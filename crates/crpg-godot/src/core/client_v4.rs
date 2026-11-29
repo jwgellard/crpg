@@ -533,6 +533,7 @@ impl ClientV4 {
             }
         }
         let (option_labels, option_targets) = option_labels(&self.table, options);
+        let option_actors: Vec<i64> = options.iter().map(|o| wide(o.actor.get())).collect();
 
         let current = &self.view;
         let unchanged = net_ids == current.net_ids()
@@ -548,6 +549,7 @@ impl ClientV4 {
             && self.ended == current.ended()
             && option_labels == current.option_labels()
             && option_targets == current.option_targets()
+            && option_actors == current.option_actors()
             && positions == current.positions()
             && position_known == current.position_known()
             && moving == current.moving()
@@ -573,6 +575,7 @@ impl ClientV4 {
             self.ended,
             option_labels,
             option_targets,
+            option_actors,
             events,
             receipts,
             positions,

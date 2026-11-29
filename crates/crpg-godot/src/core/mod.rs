@@ -29,14 +29,14 @@ use crpg_net::protocol_v3::{EncounterMode as WireMode, PauseRights};
 use crpg_net::protocol_v4::Point;
 use crpg_server::host::{
     ControlGrant, DisclosureGrants, EntityFactGrant, FactGrants, Host, HostConfig, HostError,
-    PeerHandle, ProtocolSelection,
+    HostSettings, PeerHandle, ProtocolSelection,
 };
 use crpg_server::run::{HostLoop, LocalClient, LocalHost};
 use crpg_server::runner::{spawn, Clock, RunnerHandle, RunnerPanicked, SystemClock};
 use crpg_sim::{EncounterMode, HistoryWorld};
 
 use authority::v4::{
-    ai_sides, encounter_bounds, read_options, NpcHook, OptionsReply, ServerAiHook,
+    ai_sides, encounter_bounds, read_options, read_orders, NpcHook, OptionsReply, ServerAiHook,
 };
 use authority::{
     check_binding, collect_campaign, first_encounter, grants, presentation_tables,
@@ -104,6 +104,9 @@ struct LiveV4 {
     seen_refused: u64,
     /// The player's controlled replica ids, ascending (Reading 3).
     controlled: Vec<i64>,
+    /// Whether this session merges the player's real-time orders into its
+    /// options (K-3); true exactly for `ServerAiAnyMode`.
+    orders: bool,
 }
 
 /// Test-only fault injection points (K29).
@@ -148,6 +151,9 @@ enum NpcDriver {
     Peer,
     /// The server's `Host::drive_ai` (`ServerAiHook`, invariant 20).
     ServerAi,
+    /// The server's `Host::drive_ai` in both modes, gated by `Host::ai_due`
+    /// (`ServerAiHook::any_mode`, invariant 22).
+    ServerAiAnyMode,
 }
 
 /// The shared `open` prefix: everything both session kinds do identically up
@@ -342,6 +348,49 @@ impl BridgeCore {
             clock,
             EncounterMode::RealTime,
             NpcDriver::ServerAi,
+            WALK_RIGHTS,
+            true,
+        )
+    }
+
+    /// Opens the named encounter in real time for walking, with fights that
+    /// stay in real time: the host's `fight_mode` is real time, the server AI
+    /// plays the non-player side in both modes, and the player's real-time
+    /// orders are offered as options; pause rights and own pools as
+    /// `open_v4_walk` (K-1).
+    pub fn open_v4_walk_rt(
+        &mut self,
+        campaign_dir: &str,
+        encounter_id: &str,
+        player_side: &str,
+        seed: i64,
+    ) -> BridgeCode {
+        self.open_v4_walk_rt_with(
+            campaign_dir,
+            encounter_id,
+            player_side,
+            seed,
+            SystemClock::new(),
+        )
+    }
+
+    /// `open_v4_walk_rt` with the runner's clock injected.
+    pub(crate) fn open_v4_walk_rt_with(
+        &mut self,
+        campaign_dir: &str,
+        encounter_id: &str,
+        player_side: &str,
+        seed: i64,
+        clock: impl Clock,
+    ) -> BridgeCode {
+        self.open_v4_mode(
+            campaign_dir,
+            encounter_id,
+            player_side,
+            seed,
+            clock,
+            EncounterMode::RealTime,
+            NpcDriver::ServerAiAnyMode,
             WALK_RIGHTS,
             true,
         )
@@ -692,9 +741,18 @@ impl BridgeCore {
         if let Err(error) = host.bind_area_bounds(min, max) {
             return self.fail(BridgeCode::StartFailed, Some(&error.to_string()));
         }
+        if driver == NpcDriver::ServerAiAnyMode {
+            let settings = HostSettings {
+                fight_mode: EncounterMode::RealTime,
+                ..host.settings()
+            };
+            if let Err(error) = host.set_settings(settings, 0) {
+                return self.fail(BridgeCode::StartFailed, Some(&error.to_string()));
+            }
+        }
         let player_actors = prefix.player_actors.clone();
         let npc_actors = match driver {
-            NpcDriver::ServerAi => Some(prefix.npc_actors.clone()),
+            NpcDriver::ServerAi | NpcDriver::ServerAiAnyMode => Some(prefix.npc_actors.clone()),
             NpcDriver::Peer => None,
         };
         let facts = if own_pools {
@@ -746,6 +804,19 @@ impl BridgeCore {
             };
         table.movement_pool = movement_pool;
         let ai_hook = match (driver, npc_actors) {
+            (NpcDriver::ServerAiAnyMode, Some(npc_actors)) => {
+                let rows: Vec<(EntityId, String)> = prefix
+                    .bound
+                    .iter()
+                    .map(|(entity, placement)| {
+                        (*entity, prefix.presentation.combatant(*placement).1)
+                    })
+                    .collect();
+                match ai_sides(&rows) {
+                    Ok(sides) => ServerAiHook::any_mode(npc, sides, npc_actors).into_hook(),
+                    Err(fault) => return self.fail_fault(fault),
+                }
+            }
             (NpcDriver::ServerAi, Some(npc_actors)) => {
                 let rows: Vec<(EntityId, String)> = prefix
                     .bound
@@ -801,6 +872,7 @@ impl BridgeCore {
             reply: None,
             seen_refused: 0,
             controlled,
+            orders: driver == NpcDriver::ServerAiAnyMode,
         }));
         self.view = Rc::new(SessionView::default());
         self.last_error.clear();
@@ -1088,7 +1160,12 @@ impl BridgeCore {
             };
             if live.reply.is_none() {
                 let player = live.player;
-                live.reply = Some(live.runner.submit(move |l| read_options(l, player)));
+                let orders = live.orders;
+                live.reply = Some(if orders {
+                    live.runner.submit(move |l| read_orders(l, player))
+                } else {
+                    live.runner.submit(move |l| read_options(l, player))
+                });
             }
         }
         // (6) publish the view and the refusal.
