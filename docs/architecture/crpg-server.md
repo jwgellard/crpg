@@ -1189,6 +1189,61 @@ step's actor is in the controlled set and every applied `Act` is in
 `legal_actions`); D-11 state and determinism; D-12 route parity; D-13 a host
 that never calls `drive_ai` is byte-identical to today.
 
+## Walking into reach (T166b)
+
+A real-time player's click on an enemy out of reach is the host's work: the
+sim never stores or lists an out-of-range action (ADR-0036 X2 stands,
+`legal_actions` still omits far targets), so the host offers each far strike
+as an *approach twin* and carries it out with W7's trusted operations
+(ADR-0036 Amendment 2 X4/X5). Exact contract: [T166](../../tasks/T166.md)
+T166b B-1 to B-8.
+
+- **The twins (B-1, B-2, Reading 3).** `approach_orders(peer)` returns, in
+  the session's replica ids, every `UseAbility` that `approachable` keeps: its
+  `validate_action` is exactly `Err(OutOfRange)`, the target is opposed
+  (`crpg_sim::opposed`, so a faction-free fight makes everyone an opponent)
+  and both hold a mover. It lists nothing unless the session is v4, a mesh is
+  bound and the encounter is a real-time fight with its clock below
+  `RT_CLOCK_MAX` and `fight_is_live`. Abilities ascend by ULID and targets by
+  `EntityId`, both deduplicated as `legal_actions` does; candidates map through
+  `legal_body`, and more than `MAX_LEGAL_ACTIONS` is
+  `Invariant("approach options exceed their bound")`. `legal_intents` and
+  `legal_orders` are untouched: twins are not options.
+- **Admission (B-3, Readings 2, 7).** In `admit`, a v4 `DeclareAction` whose
+  only `validate_action` failure is `OutOfRange` and whose gates match B-1 is
+  an approach, not a refusal: it reserves the accepted class, clears a
+  standing order with the sim's `Stop` (which journals nothing), stores
+  `Approach { peer, ability, target, ordered: false }` under its actor and
+  commits with `commit_accepted`, so it is `Applied`, moves `executions()` by
+  one and records a zero-event command. v1–v3 sessions and every other
+  failure keep today's refusal byte for byte.
+- **The step (B-5, Readings 5, 6, 9, 11).** `advance` calls `approach_step`
+  right after the lane-1 window and before the timer, paused or not; `tick`
+  never does. Per actor, ascending: S1 drops the entry when there is no
+  real-time running fight, either party died, the entry's peer is unbound or
+  no longer controls the actor, or an entry whose order was given has lost
+  that order. S2 sends `UseAbility`: legal, it halts any route and (once) gives
+  the standing order as a host action, marking the entry ordered; `OutOfRange`,
+  it walks to `crpg_ai::approach_destination`'s standoff point with `move_to`;
+  anything else does nothing. Every host-operation error leaves the entry as
+  it was, and the step never returns an error. A repeating order keeps the
+  entry alive, so the hero follows a target that steps away; a one-shot
+  order's end drops it.
+- **What ends one (B-4, Reading 9; D82c (a)).** Any other accepted lane-0
+  action by the actor removes the entry, except an accepted `UseAbility` whose
+  ability and target are the entry's, which marks it ordered instead (Reading
+  10: a re-click keeps the chase). An accepted lane-1 `MoveTo` or `Halt`
+  removes it in `decide_move_outcome`. The map is host state: never in
+  `World`, the journal, a capture or the checkpoint, so `authority_hash` does
+  not see it and a restored host has none (F-approach-save).
+- **Reading (B-6, B-7, B-8).** `approach(actor)` is the entry as an
+  `ApproachIntent`, `None` when closed or absent. `shutdown` leaves the map
+  and the read returns `None` once closed. A host whose map stays empty — one
+  that never admits an approach — behaves byte for byte as before, and the
+  `host_approach_rt` suite mirrors every `advance` against an independent
+  `HistoryWorld` (a test-side `mirror_step` runs S1–S2 with the AI's own
+  functions) so no route, order or tick can drift.
+
 
 
 Spec §15.4 step 10 is active as **file-backed host save/load continuation
@@ -1505,3 +1560,4 @@ timeout, `tasks/T155.md` "Out of scope").
 - 2026-11-21 (UTC) · claude-code/sonnet-5.5 (implementer) + T155e · Added the G2 paragraph to "Gate-13 dedicated smoke (T041d)" (movement over the dedicated binary: what the test sets up, proves in seven steps and reads), and corrected G1's sentence that movement is not smoked, so the doc matches the smoke the crate now has.
 - 2026-11-22 (UTC) · opencode/deepseek-v4.1-flash-free + T157d · Added engagement to the T141b tick-driver section and narrowed lane 1's `WrongMode` to a turn-based encounter with a head, so the doc records that `advance` (not `tick`) requests the switch and that a finished fight frees its survivors.
 - 2026-11-29 (UTC) · opencode/deepseek-v4.1-flash-free + T165a · Added the fight-mode paragraph (the `fight_mode` setting, the `advance`-only `engaged` latch, never saved, `engaged()`) and the AI-driver bullet (real time waits for a triggered fight; `ai_due` is the hook's gate), so the doc describes the host's fight mode and its two new reads.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b · Recorded "Walking into reach (T166b)" (the `approachable` twins, the real-time admission that commits as an approach, the `advance` step order and its end conditions, the lane-0/lane-1 cancellations, and the never-saved map), so the doc describes the host's walk-up strike instead of leaving it to the contract.
