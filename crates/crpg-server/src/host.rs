@@ -492,25 +492,31 @@ pub struct HostSettings {
     /// Turn-timer length in milliseconds; `None` is off (P8). `Some(0)` is
     /// refused by [`Host::set_settings`].
     pub turn_timer_ms: Option<u32>,
+    /// The mode a fight started by the engagement rule plays in (T165a, S-1):
+    /// `TurnBased` asks for the switch (T157d); `RealTime` keeps the
+    /// encounter in real time and marks the fight started.
+    pub fight_mode: EncounterMode,
 }
 
 impl HostSettings {
-    /// `{ TurnBased, SINGLE_PLAYER_AUTO_PAUSE_BITS, None }`.
+    /// `{ TurnBased, SINGLE_PLAYER_AUTO_PAUSE_BITS, None, TurnBased }`.
     pub fn single_player() -> Self {
         Self {
             initial_mode: EncounterMode::TurnBased,
             auto_pause: AutoPauseToggles::from_bits(SINGLE_PLAYER_AUTO_PAUSE_BITS)
                 .expect("the single-player bits are defined toggles"),
             turn_timer_ms: None,
+            fight_mode: EncounterMode::TurnBased,
         }
     }
 
-    /// `{ TurnBased, bits 0, None }`.
+    /// `{ TurnBased, bits 0, None, TurnBased }`.
     pub fn multiplayer() -> Self {
         Self {
             initial_mode: EncounterMode::TurnBased,
             auto_pause: AutoPauseToggles::default(),
             turn_timer_ms: None,
+            fight_mode: EncounterMode::TurnBased,
         }
     }
 }
@@ -968,6 +974,9 @@ pub struct Host {
     /// The AI driver's turn-based decision count (T153 Reading 5); host
     /// state, never checkpointed.
     ai_turn: Option<ai::AiTurn>,
+    /// Whether the engagement rule has started a real-time fight in this
+    /// host's lifetime (T165a S-2); host state, never checkpointed.
+    engaged: bool,
     /// The host-wide lane-1 admission order (T037d Reading 13): the next slot
     /// to admit takes it and it never repeats.
     next_move_order: u64,
@@ -1022,6 +1031,7 @@ impl Host {
             timer_epoch: 0,
             nav: None,
             ai_turn: None,
+            engaged: false,
             next_move_order: 0,
         }
     }
@@ -1143,6 +1153,63 @@ impl Host {
                 Err(HostError::Invariant("legal options exceed their bound"))
             }
         }
+    }
+
+    /// Every real-time order `peer` may give now, in its replica ids (S-5).
+    /// Empty outside a live real-time fight. Options confer no authorization.
+    pub fn legal_orders(&self, peer: PeerHandle) -> Result<Vec<LegalIntent>, HostError> {
+        if self.closed {
+            return Err(HostError::Closed);
+        }
+        let session = self.sessions.get(&peer).ok_or(HostError::UnknownPeer)?;
+        let world = self.history.world();
+        let Some(combat) = world.combat() else {
+            return Ok(Vec::new());
+        };
+        let Some(clock) = combat.clock else {
+            return Ok(Vec::new());
+        };
+        if combat.mode != EncounterMode::RealTime
+            || clock.elapsed >= crpg_sim::RT_CLOCK_MAX
+            || !crpg_sim::fight_is_live(world)
+        {
+            return Ok(Vec::new());
+        }
+        let net_of = |entity: EntityId| match &session.v3 {
+            Some(v3) => v3.view.net_id(key_of(world, entity)),
+            None => session.map.get(&entity).copied(),
+        };
+        let mut orders = Vec::new();
+        for &entity in &session.control {
+            let live = world
+                .combatants()
+                .get(entity)
+                .is_some_and(|state| !state.dead());
+            if !live {
+                continue;
+            }
+            let Some(actor_net) = net_of(entity) else {
+                continue;
+            };
+            let eligible = lookup(&session.grants, entity)
+                .is_some_and(|grant| grant.present && grant.action_actor);
+            if !eligible {
+                continue;
+            }
+            match legal_actions(world, entity) {
+                Ok(list) => orders.extend(list.iter().filter_map(|action| {
+                    legal_body(&session.grants, &net_of, action).map(|body| LegalIntent {
+                        actor: actor_net,
+                        body,
+                    })
+                })),
+                Err(LegalActionsError::Actor(_)) => {}
+                Err(LegalActionsError::TooManyOptions { .. }) => {
+                    return Err(HostError::Invariant("legal options exceed their bound"));
+                }
+            }
+        }
+        Ok(orders)
     }
 
     /// The replica id this session's last map installation minted for
@@ -4567,6 +4634,40 @@ impl Host {
         }
     }
 
+    /// Whether [`drive_ai`](Self::drive_ai) would act for one of `actors` now
+    /// (S-4). Reads only.
+    pub fn ai_due(&self, actors: &[EntityId]) -> bool {
+        if self.closed {
+            return false;
+        }
+        let world = self.history.world();
+        let Some(combat) = world.combat() else {
+            return false;
+        };
+        match combat.mode {
+            EncounterMode::TurnBased => combat.active.is_some_and(|head| actors.contains(&head)),
+            EncounterMode::RealTime => {
+                let Some(clock) = combat.clock else {
+                    return false;
+                };
+                if clock.elapsed >= crpg_sim::RT_CLOCK_MAX
+                    || !crpg_sim::fight_is_live(world)
+                    || (!combat.definition.engage.is_empty() && !self.engaged)
+                {
+                    return false;
+                }
+                world.timeline().iter().any(|(key, entity)| {
+                    i64::from(key.0) <= clock.elapsed as i64
+                        && actors.contains(&entity)
+                        && world
+                            .combatants()
+                            .get(entity)
+                            .is_some_and(|state| !state.dead())
+                })
+            }
+        }
+    }
+
     // -- navigation and trusted movement (T037a) ---------------------------
 
     /// Binds `mesh` as this host's navigation mesh (H1) and reports what the
@@ -4872,6 +4973,12 @@ impl Host {
 
     // -- pause, settings and the turn timer (T141b) -------------------------
 
+    /// Whether the engagement rule has started a real-time fight in this
+    /// host's lifetime (S-2). Host state: never saved, `false` after a restore.
+    pub fn engaged(&self) -> bool {
+        self.engaged
+    }
+
     /// The operator's session settings.
     pub fn settings(&self) -> HostSettings {
         self.settings
@@ -4970,10 +5077,14 @@ impl Host {
             });
         }
         self.tick()?;
-        // T157d: engagement runs only after a successful tick, never while
-        // paused and never from `tick`; the sim decides, the host requests.
+        // T157d/T165a S-2: engagement runs only after a successful tick,
+        // never while paused and never from `tick`; the sim decides, the host
+        // requests turn-based play or latches the real-time fight.
         if crpg_sim::engagement_due(self.history.world()) {
-            self.request_mode_op(EncounterMode::TurnBased)?;
+            match self.settings.fight_mode {
+                EncounterMode::TurnBased => self.request_mode_op(EncounterMode::TurnBased)?,
+                EncounterMode::RealTime => self.engaged = true,
+            }
         }
         Ok(AdvanceReport {
             ticked: true,

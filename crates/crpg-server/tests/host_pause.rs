@@ -150,6 +150,7 @@ fn settings(bits: u8, timer_ms: Option<u32>) -> HostSettings {
         initial_mode: EncounterMode::TurnBased,
         auto_pause: toggles(bits),
         turn_timer_ms: timer_ms,
+        fight_mode: EncounterMode::TurnBased,
     }
 }
 
@@ -451,6 +452,7 @@ fn settings_defaults_and_validation() {
         initial_mode: EncounterMode::RealTime,
         auto_pause: toggles(0x1F),
         turn_timer_ms: Some(0),
+        fight_mode: EncounterMode::TurnBased,
     };
     assert_eq!(
         rig.host.set_settings(zero, 10),

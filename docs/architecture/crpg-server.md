@@ -302,6 +302,17 @@ from `new` or `from_history` starts running; a host from `load_checkpoint`
 `HostError::InvalidSettings` is the new variant; its `Display` is
 `InvalidSettings at host/admission`.
 
+**Fight mode (T165a, S-1/S-2).** `HostSettings.fight_mode` is the fourth
+setting: `TurnBased` (the default in `single_player()`, `multiplayer()` and
+`Default`) or `RealTime`, stored and returned like the others and never
+persisted. After its successful `tick()`, `advance` asks
+`crpg_sim::engagement_due`: a `TurnBased` host runs `request_mode`'s body as
+before, while a `RealTime` host makes no request and sets the private
+`engaged` latch instead. Only that path sets it — a paused `advance` ticks
+nothing and the bare `tick()` never latches — and nothing clears it; it is
+host state (never in `World`, the journal or the checkpoint), so a restored
+host starts `false`. `engaged()` is the read.
+
 ## Protocol v3 sessions (T141c)
 
 `Host::bind_v3_peer` binds a v3 session: always a snapshot session, speaking v3
@@ -1159,6 +1170,16 @@ the hook is T154's cycle: intake and `pump`, the AI hook, `advance`, deliver
   restore mid-turn restarts the count. Two hosts with equal authority, mesh and
   call history give equal reports and hashes; the driver reads no clock or RNG
   beyond the operations it calls.
+- **Real time waits for the fight in a triggered encounter (T165a S-3, S-4);
+  `ai_due` is the hook's gate.** After the clock and `fight_is_live` checks, a
+  real-time call returns an empty report while the definition has an
+  engagement trigger and `engaged` is false; an encounter with no trigger is
+  T153's unchanged. `Host::ai_due(actors)` is the read-only predicate the
+  embedding gates its AI hook on: turn-based, the active head is in `actors`;
+  real time, a clock below `RT_CLOCK_MAX`, a live fight, an empty or started
+  trigger, and some actor that is a live combatant with a timeline key at or
+  below the clock — with or without a standing order (S-4 is "due", not
+  `awaiting_orders`).
 
 The D-items are: D-1 `Closed` first; D-2 no fight → empty; D-3 the controlled
 set and mesh; D-4 the turn-based gate (no head or an uncontrolled head →
@@ -1483,3 +1504,4 @@ timeout, `tasks/T155.md` "Out of scope").
 - 2026-11-21 (UTC) · claude-code/sonnet-5.5 (implementer) + T155d · Extended "The dedicated binary (T040b)" with the `movement` key, the `facts` and `rights` invitation keys, the `bind_movement_resumable` bind and the ` movement=on` start-line suffix, so the doc matches the binary T155d ships.
 - 2026-11-21 (UTC) · claude-code/sonnet-5.5 (implementer) + T155e · Added the G2 paragraph to "Gate-13 dedicated smoke (T041d)" (movement over the dedicated binary: what the test sets up, proves in seven steps and reads), and corrected G1's sentence that movement is not smoked, so the doc matches the smoke the crate now has.
 - 2026-11-22 (UTC) · opencode/deepseek-v4.1-flash-free + T157d · Added engagement to the T141b tick-driver section and narrowed lane 1's `WrongMode` to a turn-based encounter with a head, so the doc records that `advance` (not `tick`) requests the switch and that a finished fight frees its survivors.
+- 2026-11-29 (UTC) · opencode/deepseek-v4.1-flash-free + T165a · Added the fight-mode paragraph (the `fight_mode` setting, the `advance`-only `engaged` latch, never saved, `engaged()`) and the AI-driver bullet (real time waits for a triggered fight; `ai_due` is the hook's gate), so the doc describes the host's fight mode and its two new reads.
