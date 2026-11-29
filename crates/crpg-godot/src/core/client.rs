@@ -40,6 +40,7 @@ pub struct SessionView {
     ended: bool,
     option_labels: Vec<String>,
     option_targets: Vec<i64>,
+    option_actors: Vec<i64>,
     events: Vec<ViewEvent>,
     receipts: Vec<ViewReceipt>,
     positions: Vec<i64>,
@@ -121,6 +122,12 @@ impl SessionView {
         &self.option_targets
     }
 
+    /// The acting replica id of each offered option, parallel to
+    /// `option_labels` (T165b K-4).
+    pub fn option_actors(&self) -> &[i64] {
+        &self.option_actors
+    }
+
     /// The events collected by the step that produced this revision.
     pub fn events(&self) -> &[ViewEvent] {
         &self.events
@@ -182,6 +189,7 @@ impl SessionView {
         ended: bool,
         option_labels: Vec<String>,
         option_targets: Vec<i64>,
+        option_actors: Vec<i64>,
         events: Vec<ViewEvent>,
         receipts: Vec<ViewReceipt>,
         positions: Vec<i64>,
@@ -206,6 +214,7 @@ impl SessionView {
             ended,
             option_labels,
             option_targets,
+            option_actors,
             events,
             receipts,
             positions,
@@ -579,6 +588,7 @@ impl Client {
             .map(|turn| wide(turn.round))
             .unwrap_or(0);
         let (option_labels, option_targets) = self.labels(options);
+        let option_actors: Vec<i64> = options.iter().map(|o| wide(o.actor.get())).collect();
 
         let rows = net_ids.len();
         let unchanged = net_ids == self.view.net_ids
@@ -614,6 +624,7 @@ impl Client {
             ended: self.ended,
             option_labels,
             option_targets,
+            option_actors,
             events,
             receipts,
             positions: vec![0; 3 * rows],
