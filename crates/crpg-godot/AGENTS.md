@@ -129,6 +129,8 @@ Godot4 --headless --path apps/client -s res://tests/adventure_session.gd   # exi
 Godot4 --headless --path apps/client -s res://tests/adventure.gd           # exit 0 (T157g)
 CRPG_CAMPAIGN=/no/such/dir Godot4 --headless --path apps/client -s res://tests/adventure.gd   # control: exit 3
 Godot4 --headless --path apps/client -s res://tests/adventure_rt_session.gd   # exit 0 (T165c; its G4 is the in-script control)
+Godot4 --headless --path apps/client -s res://tests/adventure_rt.gd   # exit 0 (T165d)
+CRPG_CAMPAIGN=/no/such/dir Godot4 --headless --path apps/client -s res://tests/adventure_rt.gd   # control: exit 3
 ```
 
 The `client` CI job runs the whole block above (the engine build, import, every script and every missing-campaign control).
@@ -274,3 +276,4 @@ Agent log:
 - 2026-11-28 (UTC) · claude-code/claude-sonnet-5-5 + T164 · Dropped "local only" from the gate block and said the `client` CI job runs the whole block, because T164 moved every engine gate and control into that job.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165b · Amended invariant 21 and added invariant 22 for the walk-rt open (real-time `fight_mode`, `ServerAiAnyMode`, `ai_due` gate, merged orders), plus the trap that the hook match's `(_, _)` arm silently plays the peer NPC, so a new driver gets its own arm first.
 - 2026-11-29 (UTC) · claude-code/sonnet-5.5 + T165c · Added the `adventure_rt_session.gd` engine gate to the gate block: it proves `open_v4_walk_rt` and `option_actors` and reads no environment, so its control is a case inside it.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165d · Added the `adventure_rt.gd` engine gate and its missing-campaign control to the gate block, so the real-time adventure scene has a local engine proof and a refusal proof beside the session gate.

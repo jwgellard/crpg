@@ -331,6 +331,22 @@ bridge, and the scene decides no rule (ADR-0033 §14).
   receipt. `tests/adventure.gd` is the local engine gate (AD1-AD10 plus the
   AD11 mode-line and default-scene checks) and exits 3
   when the open fails; `Adventure.tscn` is the default scene.
+- **The real-time adventure scene (T165d).** `scenes/AdventureRt.tscn`
+  (`Godot4 --path apps/client res://scenes/AdventureRt.tscn`, not the default) is
+  `Adventure.tscn`'s node tree with `scripts/AdventureRt.gd` at the root; that
+  script extends `Adventure.gd` and changes only the open and the clicks:
+  `open_v4_walk_rt` in `_ready`, `mode_text` reading `"Real time"` until
+  `ended()` and `"Exploring"` after, and `walk_click` sending a strike order
+  instead of a mode request. A click on your own hero still selects it and a
+  click on the floor still moves it; a click on anyone else calls `order(target)`,
+  which submits the first option whose `option_actors()` entry is the selected
+  hero and whose `option_targets()` entry is that row (so a second hero out of
+  reach is refused with `No option targets <name>`, not sent), following
+  `Pick.attack`'s result handling. `_process`, `_unhandled_input`, `in_fight`,
+  `move_text` and `_campaign_dir` are Adventure's unchanged, and `active()` stays
+  0, so the mode line never reads `Fight`. The client chooses no mode; the host's
+  `fight_mode` keeps the fight in real time. `tests/adventure_rt.gd` is the local
+  engine gate (ART1-ART8) and exits 3 on its missing-campaign control.
 
 ## Protocol v4 sessions (T151)
 
@@ -701,3 +717,4 @@ Agent log:
 - 2026-11-28 (UTC) · opencode-go/deepseek-v4.1-flash + T163 · Recorded the demo polish: `Adventure.tscn` is the default scene, `MoveHud/ModeLabel` shows `Fight`/`Exploring` from `mode_text()`, and `CombatHud.waiting_needs_turn` keeps the Waiting line off while the party walks.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165b · Added "Real-time fight sessions (T165b)": the walk-rt open and its `fight_mode` step, the `ai_due`-gated hook, their shared pacing, the merged orders read and the `option_actors` column, so the bridge's real-time fight path is stated as a whole and Strike's two keys are tied to D81e (a).
 - 2026-11-29 (UTC) · claude-code/sonnet-5.5 + T165c · Appended the shell paragraph to "Real-time fight sessions (T165b)": the two new `#[func]`s and the `adventure_rt_session.gd` gate with its turn-based control, so the real-time path is documented through the GDScript boundary.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165d · Added the "real-time adventure scene" bullet to the Client section: a scene that extends Adventure.gd, its order-by-actor rule, its mode line and the adventure_rt.gd gate, so the fourth part of T165 is documented where the earlier scene bullets are.
