@@ -88,6 +88,19 @@
 
 ## Campaign data
 
-## Open follow-ups
+- Ruleset `minimal-d6.json` has `round_ticks: 10` (`campaigns/demo/adventure/rulesets/minimal-d6.json:22`).
+- Ruleset has `movement` block with speed 6554 and turn pool with step_cost 1 (`campaigns/demo/adventure/rulesets/minimal-d6.json:12`).
+- Ruleset schema field `round_ticks: Option<u32>` (`crates/crpg-data/src/combat.rs:397`).
+- Ability `strike.json` has no `recovery_ticks` or `repeats_in_real_time` (`campaigns/demo/adventure/abilities/strike.json:1`).
+- Ability schema fields `recovery_ticks: Option<u32>` (`crates/crpg-data/src/combat.rs:685`) and `repeats_in_real_time: Option<bool>` (`crates/crpg-data/src/combat.rs:688`).
+- Encounter `first-blood.json` has `engage` with one `proximity` trigger distance 262144 (`campaigns/demo/adventure/encounters/first-blood.json:2`).
+- Encounter schema field `engage: Option<Vec<EngageTriggerWire>>` (`crates/crpg-data/src/combat.rs:785`).
+- Creature `goblin.json` has `faction` (goblins) and no AI fields (`campaigns/demo/adventure/creatures/goblin.json:2`).
+- Creature `hero.json` has `faction` (heroes) (`campaigns/demo/adventure/creatures/hero.json:2`).
+- Creature schema field `faction: Option<Ulid>` (`crates/crpg-data/src/document.rs:125`).
+- Faction documents `goblins.json`/`heroes.json` define two opposed factions (`campaigns/demo/adventure/factions/goblins.json:1`, `campaigns/demo/adventure/factions/heroes.json:1`).
+- No `ai` field exists in `crpg-data` creature or ruleset documents (grep `ai` in `crates/crpg-data/src/document.rs` returned none) (`crates/crpg-data/src/document.rs:1`).
+
+## Open follow-ups:
 
 ## Agent log
