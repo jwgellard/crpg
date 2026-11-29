@@ -53,6 +53,20 @@
 
 ## Server host
 
+- `Host::drive_ai(sides, actors, budget)` in `crates/crpg-server/src/host/ai.rs:85`.
+- `drive_ai` returns early with empty report when no combat (`crates/crpg-server/src/host/ai.rs:109`).
+- In TB, `drive_ai` plans only if `combat.active` is `Some(head)` and `ctl.contains(&head)` (`crates/crpg-server/src/host/ai.rs:117`).
+- In RT, `drive_ai` checks `fight_is_live(world)` and `clock.elapsed < RT_CLOCK_MAX`, then filters controlled alive combatants (`crates/crpg-server/src/host/ai.rs:136`).
+- `drive_real_time` rotates candidates by `server_tick() % n` when `n > k` (`crates/crpg-server/src/host/ai.rs:233`).
+- `Host::awaiting_orders()` returns TB head or RT due alive combatants with no order (`crates/crpg-server/src/host.rs:4537`).
+- `Host::request_mode(mode)` delegates to `request_mode_op` (`crates/crpg-server/src/host.rs:4509`).
+- Engagement runs in `advance()` after a successful tick via `engagement_due` -> `request_mode_op(TurnBased)` (`crates/crpg-server/src/host.rs:4975`).
+- Pause is host state; `tick()` ignores pause, `advance()` honours it (`crates/crpg-server/src/host.rs:4949`).
+- `QuicHost::drive_ai` is a trusted pass-through to `Host::drive_ai` (`crates/crpg-server/src/quic.rs:2737`).
+- `run.rs` `Hosting` trait declares `drive_ai(&mut self, now_ms)` (`crates/crpg-server/src/run.rs:46`).
+- `crpg-server` does not store `Sides`; caller supplies them (`crates/crpg-server/src/host.rs:4531`).
+- AI-controlled set is caller's fact (`crates/crpg-server/src/host.rs:4531`).
+
 ## Godot client
 
 ## Campaign data
