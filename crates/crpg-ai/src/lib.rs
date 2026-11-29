@@ -27,6 +27,6 @@ mod mvp;
 mod route;
 mod sides;
 
-pub use mvp::{decide, Decision};
+pub use mvp::{approach_destination, decide, Decision};
 pub use route::{host_route, point_along, RouteError, AI_ROUTE_TAG, STANDOFF_MARGIN_RAW};
 pub use sides::{SideId, Sides, SidesError};
