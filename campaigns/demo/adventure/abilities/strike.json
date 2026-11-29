@@ -26,6 +26,8 @@
   "name": "fixture.strike",
   "outcome_table": "0000000000000000000000000M",
   "range": 98304,
+  "recovery_ticks": 20,
+  "repeats_in_real_time": true,
   "requires_target": true,
   "schema": "crpg.ability/2",
   "slug": "strike"
