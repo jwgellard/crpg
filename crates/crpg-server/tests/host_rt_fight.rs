@@ -13,13 +13,15 @@ use crpg_ai::{Decision, SideId, Sides};
 use crpg_core::{EntityId, Fx16_16, Ulid};
 use crpg_nav::{bake_box, NavMesh, NavRect};
 use crpg_net::protocol::{IntentBody, NetId};
-use crpg_net::protocol_v3::PauseReason;
+use crpg_net::protocol_v3::{PauseReason, PauseRights};
 use crpg_server::host::{
-    AdvanceReport, AiReport, AiStep, ControlGrant, DisclosureGrants, EntityDisclosure, Host,
-    HostConfig, HostError, HostSettings, LegalIntent, PeerHandle, ProtocolSelection, MVP_AI_BUDGET,
+    AdvanceReport, AiReport, AiStep, ControlGrant, DisclosureGrants, EntityDisclosure, FactGrants,
+    Host, HostConfig, HostError, HostSettings, LegalIntent, PeerHandle, ProtocolSelection,
+    MVP_AI_BUDGET,
 };
 use crpg_sim::{
     history_hash, CombatAction, EncounterMode, HistoryWorld, MoveRoute, NavRevision, RouteTag,
+    RT_CLOCK_MAX,
 };
 use serde_json::{json, Value};
 
@@ -819,4 +821,219 @@ fn rf7_fight_mode_setting() {
     assert_eq!(host.set_settings(rt(), 10), Ok(()));
     assert_eq!(host.settings(), rt());
     assert_eq!(host.authority_hash(), hash);
+}
+
+// ---------------------------------------------------------------------------
+// Fix round A: the eight survivor tests.
+// ---------------------------------------------------------------------------
+
+/// `rt3_value` with a chosen real-time clock value (the fixture's clock).
+fn rt3_elapsed_value(elapsed: u64) -> Value {
+    let mut value = rt3_value();
+    value["world"]["combat"]["clock"]["elapsed"] = json!(elapsed);
+    value
+}
+
+/// S-2: a paused `advance` sets nothing even when the meeting has already
+/// happened and `engagement_due` holds. The fight state is reached with bare
+/// `host.tick()` calls, so only the paused call could latch.
+#[test]
+fn rf3b_paused_advance_at_the_meeting_sets_nothing() {
+    let mut rig = Rig::new(&engage_rt_value());
+    rig.bind_nav();
+    assert_eq!(rig.host.set_settings(rt(), 0), Ok(()));
+    rig.host.move_to(a(), m(1, 3)).expect("a trusted walk");
+    rig.mirror_route(a(), m(1, 3), 0);
+
+    // Tick 1: A at (1, 2), 3 m from C. No rule holds.
+    rig.assert_ticked(50);
+    assert!(!rig.host.engaged());
+
+    // The bare tick brings A to (1, 3), exactly 2 m from C, so
+    // `engagement_due` holds without going through `advance`.
+    rig.host.tick().expect("the operator's tick");
+    rig.mirror_tick();
+    rig.assert_authority();
+    assert_eq!(
+        rig.oracle
+            .world()
+            .movers()
+            .get(a())
+            .expect("a mover")
+            .position(),
+        m(1, 3)
+    );
+    assert!(!rig.host.engaged());
+
+    // Pause after the meeting. The paused `advance` ticks nothing and so
+    // latches nothing.
+    assert_eq!(rig.host.pause(60), Ok(()));
+    let report = rig.advance(100);
+    assert!(!report.ticked, "{report:?}");
+    assert_eq!(report.paused, Some(PauseReason::Operator));
+    assert!(!rig.host.engaged(), "a paused advance latched the fight");
+    rig.assert_authority();
+
+    // Control: the same state, unpaused, latches on its next tick, which
+    // proves `engagement_due` already held at the paused call.
+    assert_eq!(rig.host.unpause(110), Ok(()));
+    rig.assert_ticked(150);
+    assert!(rig.host.engaged());
+}
+
+/// S-2: nothing clears `engaged`. A latched host whose fight stops being due
+/// (one side wiped out, so `fight_is_live` fails) keeps the latch across a
+/// later successful `advance`.
+#[test]
+fn rf2b_engaged_latch_is_never_cleared() {
+    let mut rig = Rig::new(&engage_rt_value());
+    rig.bind_nav();
+    assert_eq!(rig.host.set_settings(rt(), 0), Ok(()));
+    rig.host.move_to(a(), m(1, 3)).expect("a trusted walk");
+    rig.mirror_route(a(), m(1, 3), 0);
+
+    // Tick 1: no rule. Tick 2: the meeting latches the fight.
+    rig.assert_ticked(50);
+    assert!(!rig.host.engaged());
+    rig.assert_ticked(100);
+    assert!(rig.host.engaged());
+
+    // A kills C: one side is left, so `engagement_due` is false from here on.
+    let kill = CombatAction::UseAbility {
+        actor: a(),
+        ability: smite(),
+        target: c(),
+    };
+    rig.host.host_action(&kill).expect("an RT standing order");
+    rig.mirror_perform(&kill);
+
+    // The next tick executes the standing order. By the time `advance` runs
+    // its engagement check, C is dead, so `engagement_due` is false.
+    rig.assert_ticked(150);
+    assert!(rig
+        .oracle
+        .world()
+        .combatants()
+        .get(c())
+        .expect("a combatant")
+        .dead());
+    assert!(
+        rig.host.engaged(),
+        "a tick with no engagement cleared the latch"
+    );
+}
+
+/// S-4: `ai_due` is false exactly at `RT_CLOCK_MAX` (`elapsed < RT_CLOCK_MAX`)
+/// and true one tick below it. `rt3` has no trigger, so no latch is needed.
+#[test]
+fn rf5b_ai_due_stops_at_the_clock_cap() {
+    assert_eq!(RT_CLOCK_MAX, 2_147_483_647);
+
+    // At the cap: the clock gate wins although A is live and key 0 is due.
+    let at = Rig::new(&rt3_elapsed_value(RT_CLOCK_MAX));
+    assert_eq!(
+        at.oracle
+            .world()
+            .combat()
+            .expect("an encounter")
+            .clock
+            .expect("a clock")
+            .elapsed,
+        RT_CLOCK_MAX
+    );
+    assert!(!at.host.ai_due(&[a()]));
+    assert!(!at.host.ai_due(&[a(), b(), c()]));
+
+    // One tick below the cap: the same actor is due, so the boundary is
+    // exactly `<`.
+    let below = Rig::new(&rt3_elapsed_value(RT_CLOCK_MAX - 1));
+    assert!(below.host.ai_due(&[a()]));
+    assert!(below.host.ai_due(&[c()]));
+}
+
+/// S-5: `legal_orders` is empty exactly at `RT_CLOCK_MAX` and lists the full
+/// set one tick below it, so its cap is the same `<`.
+#[test]
+fn rf6b_legal_orders_stops_at_the_clock_cap() {
+    let (host, p) = bound(&rt3_elapsed_value(RT_CLOCK_MAX));
+    assert_eq!(host.legal_orders(p), Ok(Vec::new()));
+
+    let (host, p) = bound(&rt3_elapsed_value(RT_CLOCK_MAX - 1));
+    assert_eq!(host.legal_orders(p), Ok(expected_orders_full()));
+}
+
+/// S-5: a v3 session's `legal_orders` uses the v3 view's replica ids (as
+/// `replica_id` reports them), not the v1/v2 map a v3 session does not have.
+#[test]
+fn rf6c_v3_session_lists_its_own_replica_ids() {
+    let mut host = Host::from_history(history_of(&rt3_value()), config(), 0).expect("wraps");
+    let p = host
+        .bind_v3_peer(
+            control(&[a(), b(), c()]),
+            full_grants(),
+            FactGrants::default(),
+            PauseRights::default(),
+            0,
+        )
+        .expect("binds");
+    // The view minted ascending ids for A, B and C.
+    assert_eq!(host.replica_id(p, a()), Ok(Some(n(1))));
+    assert_eq!(host.replica_id(p, b()), Ok(Some(n(2))));
+    assert_eq!(host.replica_id(p, c()), Ok(Some(n(3))));
+    assert_eq!(host.legal_orders(p), Ok(expected_orders_full()));
+    // The turn-head read stays empty in real time, as for a v1/v2 peer.
+    assert_eq!(host.legal_intents(p), Ok(Vec::new()));
+}
+
+/// S-5: an actor is listed only when its grant is `present && action_actor`.
+/// B is controlled, live and `action_actor`, but `present` is false, so only
+/// A's and C's six orders appear.
+#[test]
+fn rf6d_present_grant_is_required() {
+    let mut grants = full_grants();
+    grants.entities[1].present = false;
+    let mut host = Host::from_history(history_of(&rt3_value()), config(), 0).expect("wraps");
+    let p = host
+        .bind_peer(control(&[a(), b(), c()]), grants, 0)
+        .expect("binds");
+    // A not-present entity mints no replica id at bind.
+    assert_eq!(host.replica_id(p, b()), Ok(None));
+    assert_eq!(
+        host.legal_orders(p),
+        Ok(vec![
+            li(n(1), strike(), n(2)),
+            li(n(1), smite(), n(2)),
+            li(n(1), whiff(), n(2)),
+            li(n(2), strike(), n(1)),
+            li(n(2), smite(), n(1)),
+            li(n(2), whiff(), n(1)),
+        ])
+    );
+}
+
+/// S-5: a controlled entity without a replica id is skipped, not allowed to
+/// end the walk. A is first in the control set but has no grant, so B's and
+/// C's orders must still appear.
+#[test]
+fn rf6e_actor_without_replica_id_does_not_end_the_list() {
+    let mut grants = full_grants();
+    grants.entities.remove(0);
+    let mut host = Host::from_history(history_of(&rt3_value()), config(), 0).expect("wraps");
+    let p = host
+        .bind_peer(control(&[a(), b(), c()]), grants, 0)
+        .expect("binds");
+    assert_eq!(host.replica_id(p, a()), Ok(None));
+    assert_eq!(host.replica_id(p, b()), Ok(Some(n(1))));
+    assert_eq!(host.replica_id(p, c()), Ok(Some(n(2))));
+    assert_eq!(
+        host.legal_orders(p),
+        Ok(vec![
+            li(n(1), strike(), n(2)),
+            li(n(1), smite(), n(2)),
+            li(n(1), whiff(), n(2)),
+            li(n(2), strike(), n(1)),
+            li(n(2), smite(), n(1)),
+            li(n(2), whiff(), n(1)),
+        ])
+    );
 }

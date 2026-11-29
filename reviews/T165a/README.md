@@ -130,13 +130,43 @@ Every assertion read and killed above matches the contract value. Two RF cases d
 what the contract says they do: RF3(a) (cannot see "latching while paused", M10) and RF6(f) (cannot
 see "listing after the fight", M30; the result is correct but the guard is unobservable there).
 
+## Fix round A
+
+Branch `task/T165a-i1`, tests only: `rf3b`, `rf2b`, `rf5b`, `rf6b`–`rf6e` in
+`crates/crpg-server/tests/host_rt_fight.rs`. `git diff -- crates/crpg-server/src`
+is empty; no source line changed. The driver re-ran the eight named mutants on
+the same fast and full commands (`results.jsonl`, `run.log`).
+
+| id | new test | outcome |
+|---|---|---|
+| M10 | `rf3b_paused_advance_at_the_meeting_sets_nothing` | killed |
+| M12 | `rf2b_engaged_latch_is_never_cleared` | killed |
+| M18 | `rf5b_ai_due_stops_at_the_clock_cap` | killed |
+| M19 | `rf5b_ai_due_stops_at_the_clock_cap` | killed |
+| M29 | `rf6b_legal_orders_stops_at_the_clock_cap` | killed |
+| M32 | `rf6c_v3_session_lists_its_own_replica_ids` | killed |
+| M34 | `rf6d_present_grant_is_required` | **survived** (equivalent) |
+| M37 | `rf6e_actor_without_replica_id_does_not_end_the_list` | killed |
+
+**M34 is equivalent, not a test gap.** Both mint paths require `present`: the
+v1/v2 `plan_map` skips a not-present grant, and the v3 `read_world`/`InterestView`
+does the same, so a `present: false` grant never yields a replica id.
+`legal_orders` reads `net_of` before the eligibility test, so dropping `present`
+from that test cannot change a result: the entity is already skipped. The new
+`rf6d` still pins the contract end to end (B is controlled and `action_actor`,
+is not listed) and would catch a future mint path that gave a not-present entity
+an id. The first driver run of M34's full command exited non-zero with no
+failing test (a transient, no `FAILED` line); the re-run completed
+`fast: survived, full: survived`, which is the outcome recorded.
+
 ## Verdict
 
 **fix.** The source matches S-1..S-5 as far as the tests probe it; no mutant exposed a source defect.
 The test file leaves S-2 (M10, M12), the S-4/S-5 cap boundary (M18, M19, M29) and the v3 `net_of` arm
 (M32) unguarded. M37 and M34 should also be covered; M38 and M39 can be accepted as unreachable by the
-manager's call.
+manager's call. Fix round A covers every one of those but M34, which is equivalent (above).
 
 ## Agent log
 
 - 2026-11-29 (UTC) · claude-code/sonnet-5.5 + T165a mutant run · Designed and ran 40 mutants over T165a's new host lines; 27 killed, 13 survivors recorded with their S-n items and equivalence calls.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165a fix A · Added one test per survivor; the driver now kills M10, M12, M18, M19, M29, M32 and M37, and records M34 as equivalent because a not-present grant never mints a replica id.
