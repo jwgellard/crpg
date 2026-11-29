@@ -69,6 +69,23 @@
 
 ## Godot client
 
+- `NpcDriver` enum with `Peer` and `ServerAi` variants (`crates/crpg-godot/src/core/mod.rs:146`).
+- Matches on `NpcDriver`: `open_v4_guarded` sets `npc_actors` (`crates/crpg-godot/src/core/mod.rs:696`); `ai_hook` construction matches `(NpcDriver::ServerAi, Some(npc_actors))` (`crates/crpg-godot/src/core/mod.rs:748`).
+- `ServerAiHook` struct with `run` draining NPC delivery, gating on NPC peer legal options, pacing by `AiPacer` (`crates/crpg-godot/src/core/authority/v4.rs:173`).
+- `AiPacer::step(now_ms, ai_turn)` arms/fires with `AI_STEP_DELAY_MS = 600` (`crates/crpg-godot/src/core/authority/v4.rs:128`).
+- `ai_sides(rows)` numbers side strings ascending into `Sides` (`crates/crpg-godot/src/core/authority/v4.rs:155`).
+- `open_v4` uses `EncounterMode::TurnBased`, `NpcDriver::Peer` (`crates/crpg-godot/src/core/mod.rs:216`).
+- `open_v4_rt` uses `EncounterMode::RealTime`, `NpcDriver::Peer` (`crates/crpg-godot/src/core/mod.rs:256`).
+- `open_v4_ai` uses `EncounterMode::TurnBased`, `NpcDriver::ServerAi` (`crates/crpg-godot/src/core/mod.rs:296`).
+- `open_v4_walk` uses `EncounterMode::RealTime`, `NpcDriver::ServerAi`, `WALK_RIGHTS`, pools fact grant (`crates/crpg-godot/src/core/mod.rs:337`).
+- `Adventure.gd` opens with `session.open_v4_walk(...)` in real time (`apps/client/scripts/Adventure.gd:28`).
+- `Adventure.gd` `engage(id)` calls `session.request_mode(MODE_TURN_BASED)` (0) (`apps/client/scripts/Adventure.gd:100`).
+- In `Adventure.gd` the enemy is played by server AI during turn-based turns; in real time the enemy does nothing (server AI waits) (`apps/client/scripts/Adventure.gd:1`).
+- `enemy_ai.gd` asserts the Goblin acts once via server AI about 600 ms after open and the Hero then gets options (`apps/client/tests/enemy_ai.gd:178`).
+- `adventure_session.gd` asserts `combat_basic` (no `round_ticks`) open returns 25 `ModeUnsupported` (`apps/client/tests/adventure_session.gd:111`).
+- `adventure.gd` asserts the open is `open_v4_walk` and the view starts with `active() == 0` (`apps/client/tests/adventure.gd:291`, `apps/client/tests/adventure.gd:314`).
+- Trap: `open_v4_ai` is turn-based only; a real-time AI open needs a new `NpcDriver` variant (`crates/crpg-godot/AGENTS.md:238`).
+
 ## Campaign data
 
 ## Open follow-ups
