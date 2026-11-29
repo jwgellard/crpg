@@ -169,12 +169,22 @@ pub(crate) fn ai_sides(rows: &[(EntityId, String)]) -> Result<Sides, Fault> {
     })
 }
 
+/// Which host read gates a `ServerAiHook` (private to the module).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AiGate {
+    /// The hook fires only while the NPC peer has legal options (A-4).
+    TurnOnly,
+    /// The hook fires while `Host::ai_due` holds for its actors (K-2).
+    AnyMode,
+}
+
 /// The server's MVP AI as the run loop's AI hook (A-4).
 pub(crate) struct ServerAiHook {
     npc: PeerHandle,
     sides: Sides,
     actors: Vec<EntityId>,
     pacer: AiPacer,
+    gate: AiGate,
 }
 
 impl ServerAiHook {
@@ -185,13 +195,25 @@ impl ServerAiHook {
             sides,
             actors,
             pacer: AiPacer::default(),
+            gate: AiGate::TurnOnly,
+        }
+    }
+
+    /// The any-mode hook (K-2): the same hook gated by `Host::ai_due`.
+    pub(crate) fn any_mode(npc: PeerHandle, sides: Sides, actors: Vec<EntityId>) -> Self {
+        Self {
+            npc,
+            sides,
+            actors,
+            pacer: AiPacer::default(),
+            gate: AiGate::AnyMode,
         }
     }
 
     /// One AI stage (A-4): a closed host is `Closed` before any other call;
-    /// otherwise drain the NPC's delivery unread, read "the AI's turn" as "the
-    /// NPC peer has legal options", and when the pacer fires make one
-    /// `drive_ai` call, discarding its report.
+    /// otherwise drain the NPC's delivery unread, read "the AI's turn" by the
+    /// hook's gate, and when the pacer fires make one `drive_ai` call,
+    /// discarding its report.
     pub(crate) fn run(&mut self, host: &mut Host, now_ms: u64) -> Result<(), HostError> {
         if host.is_closed() {
             return Err(HostError::Closed);
@@ -200,7 +222,10 @@ impl ServerAiHook {
         if let Some(last) = entries.last() {
             host.acknowledge_delivery(self.npc, last.ordinal)?;
         }
-        let ai_turn = !host.legal_intents(self.npc)?.is_empty();
+        let ai_turn = match self.gate {
+            AiGate::TurnOnly => !host.legal_intents(self.npc)?.is_empty(),
+            AiGate::AnyMode => host.ai_due(&self.actors),
+        };
         if self.pacer.step(now_ms, ai_turn) {
             host.drive_ai(&self.sides, &self.actors, MVP_AI_BUDGET)?;
         }
@@ -248,6 +273,27 @@ pub(crate) fn read_options(
     }
 }
 
+/// The walk-rt options read (K-3): `read_options`, then the player's
+/// `legal_orders` appended as offered options, in host order.
+pub(crate) fn read_orders(
+    host_loop: &mut HostLoop<LocalHost>,
+    player: PeerHandle,
+) -> Result<OptionsReply, HostError> {
+    let mut reply = read_options(host_loop, player)?;
+    reply.options.extend(
+        host_loop
+            .hosting()
+            .host()
+            .legal_orders(player)?
+            .into_iter()
+            .map(|order| Offered {
+                actor: order.actor,
+                body: order.body,
+            }),
+    );
+    Ok(reply)
+}
+
 #[cfg(test)]
 #[path = "v4/tests/ai.rs"]
 mod ai_tests;
@@ -256,6 +302,9 @@ mod ai_tests;
 pub(crate) mod rt_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[path = "v4/tests/walk_rt.rs"]
+mod walk_rt_tests;
 #[cfg(test)]
 #[path = "v4/tests/walk.rs"]
 mod walk_tests;

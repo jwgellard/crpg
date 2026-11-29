@@ -609,6 +609,28 @@ sets a creature faction on a combatant or an engagement trigger (checked:
 `crates/crpg-data/tests/fixtures/broken_references` names a faction, and it
 never starts an encounter).
 
+## Amendment 2: fight mode and the real-time AI (T165)
+Status: Accepted by the user on 2026-11-29 (D81b, D81d; contract `tasks/T165.md`).
+
+S5. **Fight mode is a host setting (amends S3).** The host holds
+`fight_mode ∈ {TurnBased, RealTime}` among its operator settings (T11),
+default `TurnBased`. When `engagement_due` holds after the pause-aware
+driver's tick, a `TurnBased` host requests turn-based play as S3 says. A
+`RealTime` host makes no request and records that the fight has started.
+That record is host state, never in the World, the journal or the
+checkpoint. Authors still cannot lock a mode (T1).
+
+S6. **When the real-time AI acts (amends T15).** In real time the host AI
+acts for an AI-controlled combatant that is due (key ≤ clock), with or
+without a standing order, because an order held out of range under
+ADR-0036 X3 needs the AI to close in. In an encounter with at least one
+engagement trigger it acts only after the fight has started (S5). An
+encounter without triggers keeps T15. The rule is the same on every host.
+
+Compatibility: no World change. The defaults reproduce today's behaviour
+on every host, except that a host driving AI in a triggered real-time
+encounter now waits for the fight before its AI acts.
+
 ## Agent log
 
 - 2026-10-21 (UTC) · claude-code/opus-5.5 architect + T108 · Filed the proposed kernel-range, two-mode time model and ruleset-UI decision from the Beam and LongCat drafts and the R13/R14/R16 research, after checking each engine claim against the code. The main finding is that the kernel covers the five families except three named gaps, while the data/sim surface is the real limit; numbered 0029 because T024 reserves 0028.
@@ -619,3 +641,4 @@ never starts an encounter).
 - 2026-11-15 (UTC) · claude-code/claude-opus-5-5 (architect) + T037 brief, notes owed by T141 and T143 · Added two dated entries to "Supersession and corrections": §3 now points at the T141 host contract, and Follow-on 10 records T143's added `crpg-data` part; no prior entry changed.
 - 2026-11-22 (UTC) · claude-code/opus-5.5 (architect) + T157 revision 2 · Appended Amendment 1 (Proposed): sides from creature factions, a fight lasting while two sides stand, and the host's engagement rule, from the user's D79 answers; no prior text or entry changed.
 - 2026-11-22 (UTC) · claude-code/opus-5.5 (architect) + T157 revision 3 · Marked Amendment 1 Accepted as the user decided, and widened S3's trigger wording (a list of tagged triggers, variable per ruleset, with S3a's extension points) at the user's D80a condition; the accepted decisions are unchanged.
+- 2026-11-29 (UTC) · claude-code/opus-5.5 (manager) + D81 answered · Appended Amendment 2 (fight mode as a host setting; when the real-time AI acts) from the T165 contract, Accepted as the user chose; no prior text or entry changed.

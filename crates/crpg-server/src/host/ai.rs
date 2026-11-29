@@ -148,6 +148,14 @@ impl Host {
                             capped: false,
                         });
                     }
+                    // S-3 (T165a): in an encounter with an engagement trigger
+                    // the real-time AI waits until the fight has started.
+                    if !combat.definition.engage.is_empty() && !self.engaged {
+                        return Ok(AiReport {
+                            steps: Vec::new(),
+                            capped: false,
+                        });
+                    }
                     let candidates = ctl
                         .into_iter()
                         .filter(|entity| {

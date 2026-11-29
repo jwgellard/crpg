@@ -91,7 +91,8 @@ integration tests; T047b landed `src/shell.rs` and `apps/client`.
     `drive_ai` with `MVP_AI_BUDGET`, discard the report. Its actions move no
     `executions()`.
 
-21. **`open_v4_walk*` is the only open with pause rights and pool grants; its AI plays turn-based turns only.** `open_v4_walk_with` in `core/mod.rs` passes `WALK_RIGHTS` and one pools-only fact grant per player actor while every other open passes defaults, and it reuses the `ServerAi` driver whose gate only fires on turn-based turns.
+21. **`open_v4_walk*` and `open_v4_walk_rt*` are the only opens with pause rights and pool grants; `open_v4_walk*`'s AI plays turn-based turns only.** `open_v4_walk_with` and `open_v4_walk_rt_with` in `core/mod.rs` pass `WALK_RIGHTS` and one pools-only fact grant per player actor while every other open passes defaults; the walk opens reuse the `ServerAi` driver whose gate only fires on turn-based turns (the walk-rt open uses the any-mode driver below).
+22. **`open_v4_walk_rt*` is the only open with `ServerAiAnyMode`, a real-time `fight_mode` and merged orders; its hook gates on `Host::ai_due`.** `open_v4_walk_rt_with` sets `NpcDriver::ServerAiAnyMode`, calls `host.set_settings` with `fight_mode: RealTime` right after `bind_area_bounds`, builds `ServerAiHook::any_mode` and marks `LiveV4.orders`, so `poll` reads `read_orders` (the turn-head options plus the player's `legal_orders`) instead of `read_options`.
 
 ## Definition of done for any change
 
@@ -127,6 +128,9 @@ CRPG_CAMPAIGN=/no/such/dir Godot4 --headless --path apps/client -s res://tests/e
 Godot4 --headless --path apps/client -s res://tests/adventure_session.gd   # exit 0 (T157f; its E4 is the in-script control)
 Godot4 --headless --path apps/client -s res://tests/adventure.gd           # exit 0 (T157g)
 CRPG_CAMPAIGN=/no/such/dir Godot4 --headless --path apps/client -s res://tests/adventure.gd   # control: exit 3
+Godot4 --headless --path apps/client -s res://tests/adventure_rt_session.gd   # exit 0 (T165c; its G4 is the in-script control)
+Godot4 --headless --path apps/client -s res://tests/adventure_rt.gd   # exit 0 (T165d)
+CRPG_CAMPAIGN=/no/such/dir Godot4 --headless --path apps/client -s res://tests/adventure_rt.gd   # control: exit 3
 ```
 
 The `client` CI job runs the whole block above (the engine build, import, every script and every missing-campaign control).
@@ -238,6 +242,9 @@ The `client` CI job runs the whole block above (the engine build, import, every 
 - **`open_v4_ai` is turn-based only: the gate is the NPC peer's legal
   options, which real time never has.** A real-time AI open needs its own
   gate as a new `NpcDriver` variant; do not reuse `ServerAiHook`'s.
+- **`mod.rs`'s hook match ends in `(_, _)` the peer NPC: a new driver needs
+  its own arm before it.** `ServerAiAnyMode` would otherwise be driven by
+  the peer NPC and the goblin would never act in real time.
 - **A child's `_unhandled_input` runs before its parent's: switch it off in the
   parent's `_ready`.** `Adventure.tscn` keeps `Pick` as a child for `pick_proxy` and
   `attack`, but routes the click itself; `Adventure._ready` calls
@@ -267,3 +274,6 @@ Agent log:
 - 2026-11-28 (UTC) · opencode-go/muse-spark-1.3-contributor + T157e docs · Appended invariant 21 pinning the walk open as the only pause-rights and pool-grant open with turn-based-only AI, enforced in `core/mod.rs`.
 - 2026-11-28 (UTC) · claude-code/claude-sonnet-5-5 + T157g · Added the `adventure.gd` engine gate with its control to the gate block, and the trap that a child's `_unhandled_input` runs before its parent's, so `Adventure.tscn` switches `Pick`'s own handler off in its `_ready`.
 - 2026-11-28 (UTC) · claude-code/claude-sonnet-5-5 + T164 · Dropped "local only" from the gate block and said the `client` CI job runs the whole block, because T164 moved every engine gate and control into that job.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165b · Amended invariant 21 and added invariant 22 for the walk-rt open (real-time `fight_mode`, `ServerAiAnyMode`, `ai_due` gate, merged orders), plus the trap that the hook match's `(_, _)` arm silently plays the peer NPC, so a new driver gets its own arm first.
+- 2026-11-29 (UTC) · claude-code/sonnet-5.5 + T165c · Added the `adventure_rt_session.gd` engine gate to the gate block: it proves `open_v4_walk_rt` and `option_actors` and reads no environment, so its control is a case inside it.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165d · Added the `adventure_rt.gd` engine gate and its missing-campaign control to the gate block, so the real-time adventure scene has a local engine proof and a refusal proof beside the session gate.
