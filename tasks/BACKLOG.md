@@ -165,6 +165,20 @@ From the security review, not spec §24. Detail lives in `tasks/S001.md`.
 | T159–T162 | proposed | T157 | further engage trigger kinds: sight, script, dialogue, ambush (`tasks/T157.md`) |
 | T163 | done on mgr/session-105-batch, PR #107 open (Go DeepSeek V4.1 Flash attempt 1, verify PASS first time, 17m40s; free DeepSeek quota and free Muse Spark model refusals first; both hand mutants failed) | — | (apps/client) Adventure demo polish: "Exploring"/"Fight" mode line, no "Waiting..." while walking (CombatHud waiting_needs_turn), Adventure.tscn the default scene; H21, AD11 (tasks/T163.md) |
 | T164 | done on mgr/session-105-batch, PR #107 open, **waiting for the user's H-review (S-set)** (Claude Sonnet implementer attempt 1, verify PASS first time, 43k subagent tokens, 10 min) | — | (.github/workflows) every client engine gate and its missing-campaign control in the client CI job; campaigns/demo/adventure in the slice artifact (tasks/T164.md) |
+| T165a | merged in PR #108 (`d3b99ed`), merge `221b576` (Go DeepSeek V4.1 Flash; mutant run 27/40, fix A) | — | (crpg-server) host fight mode: `HostSettings.fight_mode`, `engaged`, `ai_due`, `legal_orders`; ADR-0029 Amendment 2 (tasks/T165.md) |
+| T165b | merged in PR #108 (`d3b99ed`), merge `00598b0` (Go DeepSeek V4.1 Flash; attempt 1 hit the step cap before its docs; mutant run 20/30, fix A) | — | (crpg-godot) bridge core: `open_v4_walk_rt`, `NpcDriver::ServerAiAnyMode`, `ServerAiHook::any_mode`, merged orders, `option_actors` (tasks/T165.md) |
+| T165c | merged in PR #108 (`d3b99ed`), merge `3cb151d`, S-set, H-reviewed by the user (Claude Sonnet implementer, 63k subagent tokens, 6 min) | — | (crpg-godot shell) `CrpgSession.open_v4_walk_rt`, `CrpgView.option_actors` (tasks/T165.md) |
+| T165d | merged in PR #108 (`d3b99ed`), merge `3cb151d` (Go DeepSeek V4.1 Flash) | — | (apps/client) `AdventureRt.tscn`: the adventure with an enemy that fights in real time; F-rt-ai done (tasks/T165.md) |
+| — | proposed | — | F-leave-fight: the player switches a live turn-based fight back to real time (T165) |
+| — | proposed | — | F-rt-hud: project "the fight has started" to clients so a real-time fight's mode line reads "Fight"; HUD option rows name their hero (T165) |
+| — | proposed | — | F-rt-pause: a pause key in AdventureRt.tscn (pause and give orders) (T165) |
+| — | proposed | — | F-rt-first-strike: an order on an enemy from outside the trigger distance wakes its AI (T165) |
+| — | proposed | — | F-rt-approach: clicking an enemy out of reach walks the hero there, then strikes (T166, the user's request 2026-11-29) (T165) |
+| — | proposed | — | F-rt-stop: a lane-0 Stop body, so the player can cancel an order (T165) |
+| — | proposed | — | F-ai-hook-home: ServerAiHook and AiPacer move into crpg-server, so the dedicated and embedded hosts pace alike (T165) |
+| — | proposed | — | F-rt-toggle: D81c (b), a key in Adventure.tscn that switches the fight mode (T165) |
+| — | proposed | — | F-ci-gates-rt: adventure_rt_session.gd and adventure_rt.gd in the client CI job (S-set) (T165) |
+| — | proposed | — | F-rt-remote-orders: an option list for remote clients in either mode (T165) |
 | — | done by T164 (PR #107) | — | (.github/workflows) run `adventure_session.gd` and `adventure.gd` in the `client` CI job with the other engine gates (T157; S-set) |
 | — | proposed | — | (crpg-server) the server derives AI sides from campaign data, so hosts (the Godot bridge included) pass no `crpg_ai::Sides`; then drop `ai_sides` from `crpg-godot` (D78a, the user's long-term choice) |
 | T026 | deferred (D77e, user 2026-11-22) until the client joins a server over the network | — | own-movement prediction; `tasks/T026.md` revision lists what it still needs |
@@ -366,7 +380,7 @@ Exploding dice and glitch rules are deferred until a ruleset asks for them (ADR-
 | — | proposed | — | (crpg-server) T141: host join/leave for v3 sessions. |
 | — | proposed | — | (crpg-script) T141: real-time proposals. |
 | — | proposed | — | (crpg-net-quic) T141: QUIC `/3` route. |
-| — | proposed | — | (crpg-ai) T141: AI driver for real-time. |
+| — | covered by T153 and T165 (no crpg-ai work) | — | (crpg-ai) T141: AI driver for real-time. |
 | — | proposed | — | (crpg-net, crpg-server, crpg-godot) T143 consumers: preview protocol message, host handler using `from_wire`, HUD; and a line in T141 that its host answers no preview. |
 | — | proposed | — | (crpg-data) T142 warning follow-up. |
 | — | proposed | — | (crpg-sim) `PreviewWire` also accepts the sequence form (like every crate wire struct); decide whether to refuse it. |
@@ -795,3 +809,4 @@ Record it here, one line per week.
 - 2026-11-22 (UTC) · claude-code/opus-5.5 (manager) + T156 built · Marked T156a–c done on the session batch with their routes and the user's T156b review.
 - 2026-11-28 (UTC) · claude-code/opus-5.5 (manager) + T157 built · Added the T157 and T157a–g rows as done on the session batch with their routes and the user's S-set review, plus the T158–T162 and client-CI follow-ups.
 - 2026-11-28 (UTC) · opencode-go/muse-spark-1.3-contributor + S105-bookkeeping · Added the T163 and T164 rows as done on mgr/session-105-batch (PR #107) and marked the two client-CI proposed rows done by T164.
+- 2026-11-29 (UTC) · opencode-go/muse-spark-1.3-contributor + S107-bookkeeping · Added the T165a–d merged rows (PR #108) with the ten T165 follow-up rows, and marked the (crpg-ai) T141 row covered by T153 and T165 with no crpg-ai work.
