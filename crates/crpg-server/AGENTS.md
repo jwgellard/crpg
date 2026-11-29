@@ -142,6 +142,13 @@ own operations (`host_action`, `host_move`, `move_to`, `halt`); `AiTurn` (the
 turn counter) is private in `src/host/ai.rs`, and `crpg_ai`/`crpg_sim` types
 are named by path, never re-exported.
 
+T165a's additive `host` items (S-1..S-5): `HostSettings.fight_mode` (the
+fourth setting, an `EncounterMode`, `TurnBased` in `single_player()`,
+`multiplayer()` and `Default`) and `Host::{engaged, ai_due, legal_orders}`.
+The `engaged` latch is private in `src/host.rs`; `legal_orders` is a second
+read beside `legal_intents`, and `ai_due` a second read beside
+`awaiting_orders`.
+
 ## Invariants
 
 1. **The host is the only mutator.** `HistoryWorld` stays private: no
@@ -611,6 +618,20 @@ git diff --check
   line, so the binary passes it the block with that whitespace dropped, never
   the whole file. Any other file is DER, passed through unchecked for `bind` to
   validate, and a PKCS#1 or SEC1 PEM key is "no items found".
+- **`engaged` is host state: never saved; only `advance` under real-time
+  `fight_mode` sets it (T165a).** The latch is set after `advance`'s own
+  successful `tick()` when `crpg_sim::engagement_due` holds and
+  `settings.fight_mode` is `RealTime`; a `TurnBased` host requests the switch
+  instead and never latches. Do not latch in `tick`, while paused, or from a
+  restore (a restored host starts `false`), and never clear it: it is not in
+  `World`, the journal, a capture or the checkpoint, and one encounter per
+  host lifetime.
+- **`legal_orders` is not `legal_intents`: never change `legal_intents` for
+  real time, because the peer NPC gates on it (T165a).** `legal_intents`
+  stays the turn-head list; a real-time host's options come only from
+  `legal_orders`, which lists every eligible controlled combatant in replica
+  ids and maps `Stop` to nothing. Widening `legal_intents` would wake the peer
+  NPC in every real-time session and change `host_v3_session.rs`'s pin.
 
 ## Agent log
 
@@ -645,3 +666,4 @@ git diff --check
 - 2026-11-21 (UTC) · claude-code/sonnet-5.5 (implementer) + T155c · Recorded `Rejection::Move` and the `/3` resume route in the surface, and named `bind_movement_resumable` in the `start` trap, so the crate contract matches the adapter.
 - 2026-11-21 (UTC) · claude-code/sonnet-5.5 (implementer) + T155d · Recorded the `movement` key, the v4 invitation keys and the start-line suffix in the binary's surface, so a change to them is known to be a contract change for T155e's smoke and every operator.
 - 2026-11-22 (UTC) · opencode/deepseek-v4.1-flash-free + T157d · Added the traps that engagement belongs to `advance` after its own tick and that lane 1 and `set_route` share the turn-head predicate, so nobody engages from `tick`/while paused or holds a finished fight's survivors.
+- 2026-11-29 (UTC) · opencode/deepseek-v4.1-flash-free + T165a · Recorded the fight-mode surface (`HostSettings.fight_mode`, `Host::{engaged, ai_due, legal_orders}`) and the two traps (`engaged` is host state only `advance` sets; `legal_orders` is not `legal_intents`), so the crate contract names the real-time fight without widening the turn-head read.

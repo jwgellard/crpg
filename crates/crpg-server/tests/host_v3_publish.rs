@@ -208,6 +208,7 @@ fn settings(bits: u8, timer: Option<u32>) -> HostSettings {
         initial_mode: EncounterMode::TurnBased,
         auto_pause: toggles(bits),
         turn_timer_ms: timer,
+        fight_mode: EncounterMode::TurnBased,
     }
 }
 

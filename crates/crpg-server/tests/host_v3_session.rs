@@ -1513,6 +1513,7 @@ fn c6_host_facts_delta_reads_the_host() {
         initial_mode: EncounterMode::TurnBased,
         auto_pause: toggles(0x19),
         turn_timer_ms: Some(1000),
+        fight_mode: EncounterMode::TurnBased,
     };
     host.set_settings(settings, 10).expect("accepted");
     assert_eq!(host.turn_timer_remaining_ms(), Some(1000));
