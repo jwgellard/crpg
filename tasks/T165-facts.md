@@ -18,6 +18,28 @@
 
 ## Simulation
 
+- `EncounterMode` enum with `TurnBased` (default) and `RealTime` (`crates/crpg-sim/src/combat.rs:76`).
+- `RT_CLOCK_MAX` constant `2_147_483_647` (`crates/crpg-sim/src/combat.rs:86`).
+- `EncounterClock { round_ticks: u32, elapsed: u64 }` (`crates/crpg-sim/src/combat.rs:90`).
+- `StandingOrder { ability: Ulid, target: EntityId, repeat: bool }` (`crates/crpg-sim/src/combat.rs:99`).
+- `Combatant.order: Option<StandingOrder>` (`crates/crpg-sim/src/combat.rs:223`); accessor `Combatant::order()` (`crates/crpg-sim/src/combat.rs:298`).
+- Ability definition `recovery_ticks: Option<u32>` (`crates/crpg-sim/src/combat.rs:505`) and `repeats_in_real_time: bool` (`crates/crpg-sim/src/combat.rs:509`).
+- `CombatState.mode`, `clock: Option<EncounterClock>`, `pending_mode` (`crates/crpg-sim/src/combat.rs:986`).
+- `start_encounter` is TB; `start_encounter_in_mode` publishes RT with every key 0 and `active = None` (`crates/crpg-sim/src/combat.rs:1613`).
+- `CombatAction::Stop` clears an order; `EndTurn` is `WrongMode` in RT (`crates/crpg-sim/src/combat.rs:3662`).
+- `validate_action` in RT stores a `StandingOrder` and returns `Ok(None)` (`crates/crpg-sim/src/combat.rs:3689`).
+- `request_mode(world, mode)` sets `pending_mode` only (`crates/crpg-sim/src/combat.rs:4515`).
+- `clock_stage` advances the clock +1, delivers `OnTick`, applies boundary (pending RT-to-TB or RT round start) (`crates/crpg-sim/src/combat.rs:4646`).
+- `execution_stage` runs due orders through `validate_action` and shared `resolve_use`; re-keys actor to `clock + recovery_ticks`; clears one-shot, keeps repeating (`crates/crpg-sim/src/combat.rs:4692`).
+- `TickEvent::OrderEnded { actor }` pushed when a due order fails validation (`crates/crpg-sim/src/combat.rs:1410`).
+- When an RT order's target dies, the dead combatant's timeline entry is removed and its order cleared (`crates/crpg-sim/src/combat.rs:4757`).
+- When an RT order fails validation (incl. out-of-range except `OutOfRange`), the order is cleared and `OrderEnded` journaled (`crates/crpg-sim/src/combat.rs:4732`).
+- `live_sides(world) < 2` terminates the encounter (`crates/crpg-sim/src/combat.rs:4784`).
+- RT running gate `rt_running(world)` (`crates/crpg-sim/src/combat.rs:4634`).
+- Tick order: `encounter_clock_system`, `wait_system`, `timeline_system`, `movement_system` (`crates/crpg-sim/src/tick.rs:64`).
+- `set_route` blocks only TB combatants with an active head; RT encounter combatants may route (`crates/crpg-sim/src/movement.rs:786`).
+- `World::tick` delegates movement and discards facts (`crates/crpg-sim/src/tick.rs:23`).
+
 ## AI
 
 ## Server host
