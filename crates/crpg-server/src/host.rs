@@ -5345,9 +5345,10 @@ impl Host {
                         .combatants()
                         .get(entry.target)
                         .is_some_and(|state| !state.dead());
-                let controlled = self.sessions.get(&entry.peer).is_some_and(|session| {
-                    session.control.binary_search(&actor).is_ok()
-                });
+                let controlled = self
+                    .sessions
+                    .get(&entry.peer)
+                    .is_some_and(|session| session.control.binary_search(&actor).is_ok());
                 let kept = !entry.ordered
                     || world
                         .combatants()
@@ -6798,11 +6799,13 @@ fn approachable(world: &World, action: &CombatAction) -> bool {
 
 /// `resolve_action`'s mapping/ownership/disclosure test for one sim action;
 /// `None` drops it. The actor is the L3-eligible `active`.
-fn legal_body(    grants: &DisclosureGrants,
+fn legal_body(
+    grants: &DisclosureGrants,
     net_of: &dyn Fn(EntityId) -> Option<NetId>,
     action: &CombatAction,
 ) -> Option<IntentBody> {
-    match *action {        CombatAction::UseAbility {
+    match *action {
+        CombatAction::UseAbility {
             ability, target, ..
         } => {
             let target_net = net_of(target)?;

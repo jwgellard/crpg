@@ -23,15 +23,11 @@ use crpg_net::codec_v3;
 use crpg_net::codec_v4;
 use crpg_net::facts_v3::EncounterGrants;
 use crpg_net::movement_v4::{encode_intent, MoveBody, MoveIntent};
-use crpg_net::protocol::{
-    IntentBody, NetId, ReceiptStatus, RejectionCode, LANE_COMBAT,
-};
+use crpg_net::protocol::{IntentBody, NetId, ReceiptStatus, RejectionCode, LANE_COMBAT};
 use crpg_net::protocol_v3::{
     IntentBody as IntentBodyV3, IntentFrame as IntentFrameV3, PauseReason, PauseRights,
 };
-use crpg_net::protocol_v4::{
-    IntentBody as IntentBodyV4, IntentFrame as IntentFrameV4, Point,
-};
+use crpg_net::protocol_v4::{IntentBody as IntentBodyV4, IntentFrame as IntentFrameV4, Point};
 use crpg_server::capture::CaptureEntry;
 use crpg_server::checkpoint::load_checkpoint;
 use crpg_server::host::{
@@ -200,6 +196,13 @@ fn ar() -> Value {
         ability["range"] = json!(98304);
     }
     value
+}
+
+/// AR6's control fixture (contract erratum, user-approved 2026-11-30): `ar`
+/// with the action pool at max 2, so both the walk's standing order and the
+/// re-click have room. Used by AR6's control only.
+fn ar_pool2() -> Value {
+    range_and_pool(ar())
 }
 
 /// `arf`: `ar` with A and B on `F1` and C on `F2`.
@@ -464,7 +467,9 @@ impl Rig {
 
     /// The mirror's `place`.
     fn mirror_place(&mut self, entity: EntityId, position: [Fx16_16; 3]) {
-        self.oracle.place(entity, position).expect("the mirror places");
+        self.oracle
+            .place(entity, position)
+            .expect("the mirror places");
         self.mirror_ack();
     }
 
@@ -630,7 +635,13 @@ fn assert_unchanged(host: &mut Host, before: &State) {
     assert_eq!(host.nav_revision(), before.nav);
 }
 
-fn lane1_move_to(host: &Host, peer: PeerHandle, seq: u64, actor: u64, to: (i32, i32, i32)) -> Vec<u8> {
+fn lane1_move_to(
+    host: &Host,
+    peer: PeerHandle,
+    seq: u64,
+    actor: u64,
+    to: (i32, i32, i32),
+) -> Vec<u8> {
     encode_intent(&MoveIntent {
         epoch: host.epoch(peer).expect("bound"),
         seq,
@@ -739,9 +750,7 @@ fn mirror_step(
                         .expect("acknowledges");
                 }
                 if !entry.ordered {
-                    oracle
-                        .perform_action(&action)
-                        .expect("the mirror orders");
+                    oracle.perform_action(&action).expect("the mirror orders");
                     oracle
                         .acknowledge(oracle.last_sequence())
                         .expect("acknowledges");
@@ -751,8 +760,13 @@ fn mirror_step(
                 }
             }
             Err(CombatError::OutOfRange) => {
-                let destination =
-                    crpg_ai::approach_destination(oracle.world(), actor, entry.ability, entry.target, Some(mesh));
+                let destination = crpg_ai::approach_destination(
+                    oracle.world(),
+                    actor,
+                    entry.ability,
+                    entry.target,
+                    Some(mesh),
+                );
                 if let Some(destination) = destination {
                     let route = crpg_ai::host_route(mesh, oracle.world(), actor, destination)
                         .expect("the mirror routes");
@@ -897,7 +911,7 @@ fn ar2_a_far_declare_is_an_approach() {
     let p = rig.bind_p();
     let result = rig.declare(p, 1, 1, jx(), 3);
     assert_eq!(result.status, ReceiptStatus::Applied);
-    assert_eq!(result.cached, false);
+    assert!(!result.cached);
     assert_eq!(rig.host.executions(), 1);
     assert_eq!(
         rig.host.approach(a()),
@@ -1126,7 +1140,11 @@ fn ar5c_an_in_reach_order_ends_it() {
     rig.mirror_perform(&use_ability(a(), jx(), b()));
     rig.assert_authority();
     assert_eq!(
-        rig.oracle.world().combatants().get(a()).and_then(|s| s.order()),
+        rig.oracle
+            .world()
+            .combatants()
+            .get(a())
+            .and_then(|s| s.order()),
         Some(StandingOrder {
             ability: jx(),
             target: b(),
@@ -1160,10 +1178,7 @@ fn ar5e_a_dead_target_ends_it() {
     let (mut rig, _p) = approach_rig(&ar());
     rig.host.place(c(), m(3, 2)).expect("places");
     rig.mirror_place(c(), m(3, 2));
-    assert_eq!(
-        rig.host.host_action(&use_ability(b(), jw(), c())),
-        Ok(None)
-    );
+    assert_eq!(rig.host.host_action(&use_ability(b(), jw(), c())), Ok(None));
     rig.mirror_perform(&use_ability(b(), jw(), c()));
     rig.assert_authority();
     let mut entries = std::collections::BTreeMap::new();
@@ -1202,10 +1217,7 @@ fn ar5f_a_dead_actor_ends_it() {
     let (mut rig, _p) = approach_rig(&ar());
     rig.host.place(a(), m(3, 2)).expect("places");
     rig.mirror_place(a(), m(3, 2));
-    assert_eq!(
-        rig.host.host_action(&use_ability(b(), jw(), a())),
-        Ok(None)
-    );
+    assert_eq!(rig.host.host_action(&use_ability(b(), jw(), a())), Ok(None));
     rig.mirror_perform(&use_ability(b(), jw(), a()));
     rig.assert_authority();
     let mut entries = std::collections::BTreeMap::new();
@@ -1297,7 +1309,7 @@ fn ar5i_unbinding_ends_it() {
 
 #[test]
 fn ar5j_a_restore_has_none() {
-    let (mut rig, _p) = approach_rig(&arf());
+    let (rig, _p) = approach_rig(&arf());
     let saved = rig.host.save_checkpoint().expect("saves");
     let loaded = load_checkpoint(&saved, 2, 0).expect("the save loads");
     assert_eq!(loaded.approach(a()), None);
@@ -1335,7 +1347,11 @@ fn ar6_a_new_approach_replaces_the_order() {
     rig.mirror_perform(&CombatAction::Stop { actor: a() });
     rig.assert_authority();
     assert_eq!(
-        rig.oracle.world().combatants().get(a()).and_then(|s| s.order()),
+        rig.oracle
+            .world()
+            .combatants()
+            .get(a())
+            .and_then(|s| s.order()),
         None
     );
     assert_eq!(
@@ -1347,7 +1363,7 @@ fn ar6_a_new_approach_replaces_the_order() {
     );
 
     // Control: AR3's re-click in reach marks the entry ordered, not removed.
-    let (mut rig, p) = approach_rig(&arf());
+    let (mut rig, p) = approach_rig(&ar_pool2());
     let report = rig.advance(50);
     assert!(report.ticked, "{report:?}");
     rig.mirror_route(a(), &[m(1, 1), d()], 0);
@@ -1414,7 +1430,9 @@ fn ar8_parity_with_the_ai() {
     let sides = split(&[(a(), 0), (c(), 1)]);
     for value in [ai3rt_value(), ai3_value()] {
         let mut oracle = history_of(&value);
-        oracle.bind_nav(r(&m10())).expect("the mirror binds the revision");
+        oracle
+            .bind_nav(r(&m10()))
+            .expect("the mirror binds the revision");
         oracle
             .acknowledge(oracle.last_sequence())
             .expect("acknowledges");
