@@ -155,6 +155,12 @@ T166b's additive `host` items (B-1..B-8): `ApproachIntent` and
 are private in `src/host.rs`. `approach_orders` is a third read beside
 `legal_intents` and `legal_orders`; `approach` reads the never-saved map.
 
+T166e's additive `host` item (E-1, E-3): `Host::approach_intents`. The private
+`turn_approach` and the turn-based admission with its follow-through strike
+are private in `src/host.rs`. `approach_intents` is a fourth read beside
+`legal_intents`, `legal_orders` and `approach_orders`, and its options confer
+no authorization.
+
 ## Invariants
 
 1. **The host is the only mutator.** `HistoryWorld` stays private: no
@@ -659,6 +665,15 @@ git diff --check
   accepted lane-0 `UseAbility` whose ability and target are the entry's marks
   it `ordered` instead of removing it (Reading 10), and only a *different*
   accepted action ends it.
+- **A turn-based approach is a `DeclareMove` plus a host-action strike; never
+  put both in one command record (the event bound) (T166e).** The admission
+  rewrites the resolved action to `Intent::Move(turn_approach's point)`, so
+  the existing C-2 turn/route/move checks run unchanged and the command record
+  keeps exactly one `Moved`; after `commit_accepted`, and only when the
+  original strike then validates, it runs `host_action` for the strike, whose
+  events form their own `HostRecord`. `turn_approach` is the one predicate for
+  `approach_intents` and admission, so an offered twin is accepted and an
+  unlisted one keeps today's `OutOfRange` refusal.
 
 ## Agent log
 
@@ -696,3 +711,4 @@ git diff --check
 - 2026-11-29 (UTC) · opencode/deepseek-v4.1-flash-free + T165a · Recorded the fight-mode surface (`HostSettings.fight_mode`, `Host::{engaged, ai_due, legal_orders}`) and the two traps (`engaged` is host state only `advance` sets; `legal_orders` is not `legal_intents`), so the crate contract names the real-time fight without widening the turn-head read.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b · Recorded the approach surface (`ApproachIntent`, `Host::{approach_orders, approach}`) and the three traps (approaches are host state the step owns in `advance`; twins are not options; a lane-1 move or halt ends one), so the crate contract names the real-time walk-into-reach the host now carries out.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b · Signed the surface and trap entries on the commit date and confirmed AR6's control fixture (`ar()` with A's pool at max 2), so the contract's docs carry the entry its own task owes.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166e · Recorded the turn-based approach surface (`Host::approach_intents`) and the trap that it is one `DeclareMove` plus a host-action strike, never both in one command record, so the crate contract names the turn-based walk-up path without widening `legal_intents`.

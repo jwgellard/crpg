@@ -1244,6 +1244,29 @@ T166b B-1 to B-8.
   `HistoryWorld` (a test-side `mirror_step` runs S1–S2 with the AI's own
   functions) so no route, order or tick can drift.
 
+**Turn-based play (T166e, E-1 to E-4).** The turn head gets the same walk-up
+twins through `approach_intents(peer)`: it lists the head's out-of-reach,
+opposed `UseAbility` candidates (abilities ascending by ULID, targets by
+`EntityId`, both deduplicated, mapped through `legal_body`) only when the
+session is v4, a mesh is bound and the head is controlled, mapped and granted
+`present && action_actor`. `turn_approach` is the one predicate behind both
+that list and admission: it keeps a candidate only when `approachable` holds
+and `crpg_ai::approach_destination` returns a point, so a walk that would fall
+short (the pools cannot pay for it, or the target is already in reach) is not
+offered (D82b (a)). An admitted twin is one atomic `DeclareMove` to that point:
+the admission rewrites the resolved action to `Intent::Move(point)`, so C-2's
+turn check, `plan_route` with `RouteTag(seq)` and `validate_move` run
+unchanged, paying C2–C3 and recording one `Moved` with no outcome. After
+`commit_accepted`, and only when `validate_action` of the original strike is
+then `Ok`, the strike follows at once as a host action with its own host
+record — never both in one command record, so the event bound holds. A walk
+that falls short ends there and the turn goes on; a leftover real-time entry
+(only possible between a switch to turn-based play and the next `advance`) is
+removed by that same admission. No navmesh, a v1–v3 session or any other
+`validate_action` failure keeps today's `OutOfRange` refusal byte for byte,
+`legal_intents` is untouched, and a host that never admits one behaves as
+before. Exact contract: [T166](../../tasks/T166.md) T166e E-1 to E-4.
+
 
 
 Spec §15.4 step 10 is active as **file-backed host save/load continuation
@@ -1561,3 +1584,4 @@ timeout, `tasks/T155.md` "Out of scope").
 - 2026-11-22 (UTC) · opencode/deepseek-v4.1-flash-free + T157d · Added engagement to the T141b tick-driver section and narrowed lane 1's `WrongMode` to a turn-based encounter with a head, so the doc records that `advance` (not `tick`) requests the switch and that a finished fight frees its survivors.
 - 2026-11-29 (UTC) · opencode/deepseek-v4.1-flash-free + T165a · Added the fight-mode paragraph (the `fight_mode` setting, the `advance`-only `engaged` latch, never saved, `engaged()`) and the AI-driver bullet (real time waits for a triggered fight; `ai_due` is the hook's gate), so the doc describes the host's fight mode and its two new reads.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b · Recorded "Walking into reach (T166b)" (the `approachable` twins, the real-time admission that commits as an approach, the `advance` step order and its end conditions, the lane-0/lane-1 cancellations, and the never-saved map), so the doc describes the host's walk-up strike instead of leaving it to the contract.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166e · Appended turn-based play to "Walking into reach (T166b)" (`approach_intents`, the one `turn_approach` predicate, the admission's rewrite to one `DeclareMove` with the follow-through host-action strike, and the unchanged refusals), so the doc records the turn-based walk-up path.
