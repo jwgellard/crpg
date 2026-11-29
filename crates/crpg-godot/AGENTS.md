@@ -40,7 +40,8 @@ integration tests; T047b landed `src/shell.rs` and `apps/client`.
 9. **Error codes are the closed ADR-0033 §11 table.** Fatal is exactly 50–55.
    Diagnostics go in `Fault::detail`; `last_error` prefixes the code name and
    is never control flow.
-10. **Options are the host's.** `legal_intents` is the only source; the client
+10. **Options are the host's.** `legal_intents`, `legal_orders`,
+    `approach_intents` and `approach_orders` are the only sources; the client
     formats labels and sends the chosen body. It decides no rule.
 11. **Every poll watermarks captures.** `acknowledge_captures(last_capture())`
     runs before the options are read, or admission eventually stops.
@@ -92,7 +93,7 @@ integration tests; T047b landed `src/shell.rs` and `apps/client`.
     `executions()`.
 
 21. **`open_v4_walk*` and `open_v4_walk_rt*` are the only opens with pause rights and pool grants; `open_v4_walk*`'s AI plays turn-based turns only.** `open_v4_walk_with` and `open_v4_walk_rt_with` in `core/mod.rs` pass `WALK_RIGHTS` and one pools-only fact grant per player actor while every other open passes defaults; the walk opens reuse the `ServerAi` driver whose gate only fires on turn-based turns (the walk-rt open uses the any-mode driver below).
-22. **`open_v4_walk_rt*` is the only open with `ServerAiAnyMode`, a real-time `fight_mode` and merged orders; its hook gates on `Host::ai_due`.** `open_v4_walk_rt_with` sets `NpcDriver::ServerAiAnyMode`, calls `host.set_settings` with `fight_mode: RealTime` right after `bind_area_bounds`, builds `ServerAiHook::any_mode` and marks `LiveV4.orders`, so `poll` reads `read_orders` (the turn-head options plus the player's `legal_orders`) instead of `read_options`.
+22. **`open_v4_walk_rt*` is the only open with `ServerAiAnyMode`, a real-time `fight_mode` and merged orders; its hook gates on `Host::ai_due`.** `open_v4_walk_rt_with` sets `NpcDriver::ServerAiAnyMode`, calls `host.set_settings` with `fight_mode: RealTime` right after `bind_area_bounds`, builds `ServerAiHook::any_mode` and marks `LiveV4.orders`, so `poll` reads `read_orders` (the turn-head options, the player's `legal_orders`, then its `approach_orders`) instead of `read_options`.
 
 ## Definition of done for any change
 
@@ -277,3 +278,4 @@ Agent log:
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165b · Amended invariant 21 and added invariant 22 for the walk-rt open (real-time `fight_mode`, `ServerAiAnyMode`, `ai_due` gate, merged orders), plus the trap that the hook match's `(_, _)` arm silently plays the peer NPC, so a new driver gets its own arm first.
 - 2026-11-29 (UTC) · claude-code/sonnet-5.5 + T165c · Added the `adventure_rt_session.gd` engine gate to the gate block: it proves `open_v4_walk_rt` and `option_actors` and reads no environment, so its control is a case inside it.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165d · Added the `adventure_rt.gd` engine gate and its missing-campaign control to the gate block, so the real-time adventure scene has a local engine proof and a refusal proof beside the session gate.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166c · Amended invariants 10 and 22 for the walk-up twins: the four host reads are the only option sources, and `read_orders` appends the player's `approach_orders` after `legal_orders`, so the far-goblin click is documented as the merged read it now is.

@@ -7,6 +7,7 @@ extends SceneTree
 # after `await process_frame`, so never mid-`_process`. A runtime error in the
 # coroutine would end it silently, so success is only ever printed from its last
 # line, after a check that every case reached its own last line.
+# T166c: a click on the far goblin walks the selected hero in
 # Run: Godot4 --headless --path apps/client -s res://tests/adventure_rt.gd
 # Exit 0 pass; 2 class missing; 3 open_code/stop_code non-zero or a call returned
 # an unexpected code; 4 timeout (120 s overall); 6 a value check failed.
@@ -355,12 +356,11 @@ func _art5() -> bool:
 	_want("ART5 selected 2", adv.selected == 2, str(adv.selected))
 	if _done:
 		return false
-	var before: int = _count(_log(), NO_ORDER)
+	var mark2: int = _revs.size()
 	_press(MOUSE_BUTTON_LEFT, _U(_P(3) + UP))
-	_want("ART5 no order for hero 2", _count(_log(), NO_ORDER) == before + 1, _log())
-	if _done:
-		return false
-	if not await _quiet("ART5 hero 2 sent nothing", 10):
+	var hero2_struck := func() -> bool:
+		return _has_resolved(mark2, 2, 3)
+	if not await _wait("ART5 hero 2 walks in and strikes the Goblin", hero2_struck, 20000):
 		return false
 	_press(MOUSE_BUTTON_LEFT, _U(_P(1) + UP))
 	_want("ART5 selected 1", adv.selected == 1, str(adv.selected))

@@ -598,6 +598,15 @@ GDExtension surface. v2 keeps every byte and behaviour.
   offered and submitted, and an `action_resolved` follows, with `active() == 0` in every frame;
   the turn-based `open_v4_walk` is its control (a goblin turn, then hero 1's options, all with
   actor 1).
+- **The walk-up twins (T166c, Reading 12, C-1).** `read_orders` in
+  `crates/crpg-godot/src/core/authority/v4.rs` is `read_options`' reply, then
+  the player's `legal_orders` appended, then its `approach_orders` appended,
+  each as an offered option in host order. The host lists a twin only for an
+  out-of-reach strike on an opponent, while a navmesh is bound and the
+  real-time fight is live, so the far goblin is clickable; every other open
+  still reads `read_options` unchanged. A click on the twin is the ordinary
+  declare the host admits as an approach (T166b), so the selected hero walks
+  in and strikes, and a floor click ends the walk.
 
 ## Smoothing (T049a)
 
@@ -718,3 +727,4 @@ Agent log:
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165b · Added "Real-time fight sessions (T165b)": the walk-rt open and its `fight_mode` step, the `ai_due`-gated hook, their shared pacing, the merged orders read and the `option_actors` column, so the bridge's real-time fight path is stated as a whole and Strike's two keys are tied to D81e (a).
 - 2026-11-29 (UTC) · claude-code/sonnet-5.5 + T165c · Appended the shell paragraph to "Real-time fight sessions (T165b)": the two new `#[func]`s and the `adventure_rt_session.gd` gate with its turn-based control, so the real-time path is documented through the GDScript boundary.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165d · Added the "real-time adventure scene" bullet to the Client section: a scene that extends Adventure.gd, its order-by-actor rule, its mode line and the adventure_rt.gd gate, so the fourth part of T165 is documented where the earlier scene bullets are.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166c · Appended the walk-up-twins paragraph to "Real-time fight sessions (T165b)", so the bridge's merged orders read is stated with the player's appended `approach_orders` and the far-goblin click it enables.
