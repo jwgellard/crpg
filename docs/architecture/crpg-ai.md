@@ -65,8 +65,9 @@ All modules are private; every public item is re-exported at the crate root.
   - `point_along` walks a polyline by U4 segment length with sim's `seg_len` and
     `point_at`, skipping zero-length segments; at or beyond the total it is the
     last point.
-- `mvp`: `Decision` and `decide`, plus the private `distance`, `pool_balance`
-  and `reserved_cost`. `decide` is M-1..M-9 of `tasks/T056.md`:
+- `mvp`: `Decision`, `decide` and `approach_destination`, plus the private
+  `Walk`, `walk`, `distance`, `pool_balance` and `reserved_cost`. `decide` is
+  M-1..M-9 of `tasks/T056.md`:
   1. `legal_actions` first; its error is returned unchanged.
   2. Hostiles are the live, non-self combatants on another side, ascending
      `EntityId`; with none, turn-based ends the turn and real time stops a
@@ -85,6 +86,13 @@ All modules are private; every public item is re-exported at the crate root.
      the defined fallbacks.
   6. In real time a route that already ends within range holds without a path
      query, so the mesh may be absent.
+
+  `decide`'s walk (M-6..M-8) lives in the private `walk`, which `decide` and
+  `approach_destination` share (T166a). `approach_destination(world, actor,
+  ability, target, nav)` runs that same walk for a chosen ability and target
+  and returns the destination or `None`. It is read-only, checks no range (its
+  callers do), and exists so the host can walk a player's hero into reach with
+  exactly the AI's rule.
 
 ## What exists and what is planned
 
@@ -107,8 +115,11 @@ the movement and navigation arithmetic the decision consumes; the contract is
 ## Consumers
 
 `crpg-server` (the host driver, later task) and `crpg-testkit` (the T056b
-behaviour suite). Nothing below the host may depend on this crate.
+behaviour suite). The host's click-to-attack approach (T166b, T166e) reads
+`approach_destination` for its walk-up point, so a player's walk into reach is
+the AI's own computation. Nothing below the host may depend on this crate.
 
 ## Agent log
 
 - 2026-11-15 (UTC) · opencode-go/deepseek-v4.1-flash + T056a · Opened the doc with the crate's place in the graph, the caller-supplied `Sides` boundary, the host-owns-the-route data flow, the three modules as built, and the M-1..M-9 decision order.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166a · Recorded the private `walk` that `decide` and the new `approach_destination` share, and the host's approach as its consumer, so a later change extends one walk body rather than forking it.
