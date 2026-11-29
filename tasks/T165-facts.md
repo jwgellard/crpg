@@ -117,3 +117,5 @@
 - `tasks/T157.md:702` — S-D1 gates `awaiting_orders` and `drive_ai`'s real-time plan replace `alive < 2` with `fight_is_live`.
 
 ## Agent log
+
+- 2026-11-29 (UTC) · opencode-go/beam-free + T165 facts · Fact sheet for F-rt-ai gathered from sim, AI, server, Godot client, campaign data and follow-ups.
