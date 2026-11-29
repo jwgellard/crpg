@@ -42,6 +42,15 @@
 
 ## AI
 
+- Decision entry point `crpg_ai::decide(world, actor, sides, nav)` (`crates/crpg-ai/src/mvp.rs:40`).
+- Route helpers `host_route`, `point_along` and constants `AI_ROUTE_TAG`, `STANDOFF_MARGIN_RAW` (`crates/crpg-ai/src/route.rs:77`, `crates/crpg-ai/src/route.rs:108`).
+- Sides type `Sides`, `SideId`, `SidesError` with `Sides::new`, `side`, `hostile` (`crates/crpg-ai/src/sides.rs:55`).
+- `decide` reads `legal_actions(world, actor)` first (M-1) (`crates/crpg-ai/src/mvp.rs:47`).
+- `decide` reads combat mode via `combat.mode == EncounterMode::RealTime` (the only TB/RT branch) (`crates/crpg-ai/src/mvp.rs:51`).
+- In TB, fallback/no-intent decisions are `Decision::Act(CombatAction::EndTurn { actor })`; in RT they are `Decision::Halt`/`Decision::Hold` (`crates/crpg-ai/src/mvp.rs:54`).
+- `decide` never executes or mutates: takes `&World`, reads only (`crates/crpg-ai/src/mvp.rs:40`).
+- No explicit `EncounterMode::TurnBased` check elsewhere in `crpg-ai/src` (grep returned only line 51) (`crates/crpg-ai/src/mvp.rs:51`).
+
 ## Server host
 
 ## Godot client
