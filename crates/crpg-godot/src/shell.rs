@@ -223,6 +223,30 @@ impl CrpgSession {
     fn request_mode(&mut self, mode: i64) -> i64 {
         self.core.request_mode(mode).as_i64()
     }
+
+    /// Opens a real-time walk session whose fights stay in real time (server
+    /// AI in both modes); 0 on success, otherwise a bridge code. `opened_at`
+    /// is set exactly as `open` sets it.
+    #[func]
+    fn open_v4_walk_rt(
+        &mut self,
+        campaign_dir: GString,
+        encounter_id: GString,
+        player_side: GString,
+        seed: i64,
+    ) -> i64 {
+        let code = self.core.open_v4_walk_rt(
+            &campaign_dir.to_string(),
+            &encounter_id.to_string(),
+            &player_side.to_string(),
+            seed,
+        );
+        let code = code.as_i64();
+        if code == 0 {
+            self.opened_at = Some(Instant::now());
+        }
+        code
+    }
 }
 
 /// An immutable snapshot of one view revision.
@@ -378,6 +402,12 @@ impl CrpgView {
     #[func]
     fn movement_max(&self) -> PackedInt64Array {
         PackedInt64Array::from(self.view.movement_max())
+    }
+
+    /// The acting replica id of each option, parallel to `option_labels`.
+    #[func]
+    fn option_actors(&self) -> PackedInt64Array {
+        PackedInt64Array::from(self.view.option_actors())
     }
 }
 
