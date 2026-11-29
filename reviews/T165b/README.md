@@ -72,6 +72,32 @@ Each is a finding for the manager. "Edit" is the exact change; the full old/new 
 - WR6(b) follows the contract text but its session is `opened_walk()` through `started_fight()`, not a walk-rt session, so it proves "other sessions" but not the merged read. The contract's own wording (M22) is the cause: a stronger WR6(b) opens `opened_walk_rt()`, calls `request_mode(0)`, and checks the intents appear beside the orders.
 - WR1 does not assert pause rights, which K-1 requires (M04).
 
+## Fix round A
+
+Re-ran the five real survivors after adding one test per gap. Every one is now
+killed; no source line changed (`git diff bc33dd3 -- crates/crpg-godot/src`
+is test lines only). Command: `python reviews/T165b/run_mutants.py M04 M05 M22
+M23 M25` (rows appended to `run.log`; `results.jsonl` rows replaced in place).
+
+| id | item | new outcome | killed by |
+|---|---|---|---|
+| M04 | K-1 pause rights | killed | `walk_rt_tests::wr1b_walk_rt_open_keeps_the_walk_pause_rights` (and `wr6c`: a session without the pause right cannot request turn-based mode) |
+| M05 | K-1 public wrapper | killed | `walk_rt_tests::wr1c_public_walk_rt_open_keeps_real_time` |
+| M22 | K-3 intents dropped | killed | `walk_rt_tests::wr6c_orders_keep_the_turn_intents` |
+| M23 | K-3 reversed order | killed | `walk_rt_tests::wr6d_orders_keep_the_host_order` |
+| M25 | K-4 `unchanged` actor clause | killed | `client_v4::tests::revision_bumps_when_only_option_actors_differ` |
+
+The new cases assert the contract's values, not the run's: WR1b pins the
+walk-rt pause rights exactly as `walk.rs:286-289` pins the walk open's; WR1c
+pins the public wrapper's real-time `fight_mode` against the public walk
+open's turn-based control; WR6c opens walk-rt, `request_mode(0)`, and checks
+the acting hero's turn intents survive the merged read (turn-based
+`legal_orders` is empty per S-5); WR6d brings both heroes into the goblin's
+reach so two orders are offered in one reply, then compares both columns with
+the host's own `legal_orders`; and the client test changes only each option's
+acting replica (same "End turn" labels, same target 0, `active` 0), so the
+revision must bump, with the identical options as the no-bump control.
+
 ## Verdict
 
 **fix.** 20/30 killed. Four survivors are real test gaps against K-1/K-3/K-4 (M04, M22, M23, M25) and one more is an uncalled public wrapper (M05). M10 is dead code, and M14, M15, M18, M20 are probably equivalent. No source or test was changed by this run; `git diff -- crates campaigns` is empty.
@@ -79,3 +105,4 @@ Each is a finding for the manager. "Edit" is the exact change; the full old/new 
 ## Agent log
 
 - 2026-11-29 (UTC) · claude-code/sonnet-5.5 + T165b mutant run · Ran a 30-row mutant table over T165b's changed bridge source (20 killed, 10 survived) and recorded the survivors and contract gaps for the manager to act on.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165b fix A · Added one test per real survivor (M04, M05, M22, M23, M25) so the driver now kills all five, and appended the re-run to `results.jsonl` and `run.log` without changing source.

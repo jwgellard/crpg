@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use crpg_core::Fx16_16;
+use crpg_net::protocol_v3::PauseRights;
 use crpg_sim::{seg_len, EncounterMode};
 
 use super::rt_tests::{basic_root, call, settle, walk_root, ManualClock};
@@ -218,6 +219,48 @@ fn walk_rt_open() {
     // Control: the walk open leaves the host's default fight mode alone.
     let walk = Session::opened_walk();
     assert_eq!(fight_mode(&walk.core), EncounterMode::TurnBased);
+}
+
+// ---------------------------------------------------------------------------
+// WR1b the walk-rt open's pause rights (K-1).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn wr1b_walk_rt_open_keeps_the_walk_pause_rights() {
+    let session = Session::opened_walk_rt();
+    let (player, _) = session.core.v4_peers().expect("a v4 session");
+    assert_eq!(
+        call(&session.core, move |l| l
+            .hosting()
+            .host()
+            .pause_rights(player)),
+        Ok(PauseRights {
+            pause: true,
+            unpause: true
+        })
+    );
+}
+
+// ---------------------------------------------------------------------------
+// WR1c the public walk-rt open (K-1).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn wr1c_public_walk_rt_open_keeps_real_time() {
+    // The public wrapper opens through `open_v4_walk_rt_with`, so the host
+    // fights in real time. The public walk open leaves it turn-based.
+    let mut core = BridgeCore::new();
+    assert_eq!(
+        core.open_v4_walk_rt(&adventure(), "", "", 1),
+        BridgeCode::Ok
+    );
+    assert_eq!(fight_mode(&core), EncounterMode::RealTime);
+    core.close();
+
+    let mut walk = BridgeCore::new();
+    assert_eq!(walk.open_v4_walk(&adventure(), "", "", 1), BridgeCode::Ok);
+    assert_eq!(fight_mode(&walk), EncounterMode::TurnBased);
+    walk.close();
 }
 
 // ---------------------------------------------------------------------------
@@ -553,6 +596,98 @@ fn orders_only_in_walk_rt_sessions() {
     v2.close();
 
     assert!(BridgeCore::new().view().option_actors().is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// WR6c the merged read keeps the turn intents (K-3).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn wr6c_orders_keep_the_turn_intents() {
+    // In turn-based mode `legal_orders` is empty (S-5), so the merged read's
+    // reply is exactly `read_options`': the acting hero's legal intents.
+    let mut session = Session::opened_walk_rt();
+    assert_eq!(session.core.request_mode(0), BridgeCode::Ok);
+    let mut seen = Seen::default();
+    session.run_until(3000, &mut seen, "hero 1's turn intents", |core, _| {
+        let view = core.view();
+        view.active() == 1 && !view.option_labels().is_empty()
+    });
+    let view = session.core.view();
+    assert!(!view.option_labels().is_empty());
+    assert_eq!(view.option_actors().len(), view.option_labels().len());
+    assert_eq!(view.option_targets().len(), view.option_labels().len());
+    assert!(
+        view.option_actors().iter().all(|actor| *actor == 1),
+        "{:?} against active {}",
+        view.option_actors(),
+        view.active()
+    );
+}
+
+// ---------------------------------------------------------------------------
+// WR6d two orders arrive in host order (K-3, S-5).
+// ---------------------------------------------------------------------------
+
+/// `host.legal_orders(player)`'s `(actors, targets)`, read on the loop thread.
+fn host_order_columns(core: &BridgeCore) -> (Vec<i64>, Vec<i64>) {
+    let (player, _) = core.v4_peers().expect("a v4 session");
+    call(core, move |l| {
+        l.hosting()
+            .host()
+            .legal_orders(player)
+            .expect("legal orders")
+            .into_iter()
+            .map(|order| {
+                let actor = i64::try_from(order.actor.get()).expect("replica id");
+                let target = match order.body {
+                    crpg_net::protocol::IntentBody::DeclareAction { target, .. } => {
+                        i64::try_from(target.get()).expect("replica id")
+                    }
+                    _ => 0,
+                };
+                (actor, target)
+            })
+            .unzip()
+    })
+}
+
+#[test]
+fn wr6d_orders_keep_the_host_order() {
+    // Both heroes converge on the point 3 m from the goblin's spawn; once it
+    // closes in, each offers its strike on the goblin, so two orders for the
+    // goblin are offered at once.
+    let mut session = Session::opened_walk_rt();
+    assert_eq!(session.core.move_to(1, 589824, 0, 393216), BridgeCode::Ok);
+    assert_eq!(session.core.move_to(2, 589824, 0, 393216), BridgeCode::Ok);
+    let mut seen = Seen::default();
+    session.run_until(30_000, &mut seen, "two orders on the goblin", |core, _| {
+        let view = core.view();
+        let on_goblin = view
+            .option_targets()
+            .iter()
+            .filter(|target| **target == 3)
+            .count();
+        on_goblin >= 2
+            && view
+                .option_actors()
+                .iter()
+                .zip(view.option_targets())
+                .any(|(actor, target)| *actor == 1 && *target == 3)
+            && view
+                .option_actors()
+                .iter()
+                .zip(view.option_targets())
+                .any(|(actor, target)| *actor == 2 && *target == 3)
+    });
+    let view = session.core.view();
+    assert_eq!(view.option_labels().len(), view.option_actors().len());
+    assert_eq!(view.option_targets().len(), view.option_actors().len());
+    // The host's order: the control set in ascending replica order (S-5), so
+    // hero 1's orders come before hero 2's.
+    let (actors, targets) = host_order_columns(&session.core);
+    assert_eq!(view.option_actors(), actors.as_slice());
+    assert_eq!(view.option_targets(), targets.as_slice());
 }
 
 // ---------------------------------------------------------------------------

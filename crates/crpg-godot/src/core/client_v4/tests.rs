@@ -1571,6 +1571,56 @@ fn revision_bumps_when_only_active_differs() {
     assert!(Rc::ptr_eq(&held, &client.view()));
 }
 
+/// T165b fix A: the revision rises when only the offered options' acting
+/// replicas differ (K-4: `option_actors` "joins `unchanged`"). Labels and
+/// targets stay equal, so only the actor column changes; the control with the
+/// identical options keeps the `Rc`.
+#[test]
+fn revision_bumps_when_only_option_actors_differ() {
+    let first = vec![
+        offered(2, IntentBody::EndTurn),
+        offered(1, IntentBody::EndTurn),
+    ];
+    // Same labels ("End turn") and the same target (0); only each option's
+    // acting replica changes.
+    let second = vec![
+        offered(1, IntentBody::EndTurn),
+        offered(2, IntentBody::EndTurn),
+    ];
+
+    let link = LocalLink::new(128);
+    let mut end = link.client_end();
+    let mut client = live();
+    push(&link, v4(1, 0, vec![enter(1), enter(2)]));
+    client.step(&mut end, &first, false, 0).unwrap();
+    assert_eq!(client.view().revision(), 1);
+    assert_eq!(
+        client.view().option_labels(),
+        &["End turn".to_string(), "End turn".to_string()]
+    );
+    assert_eq!(client.view().option_targets(), &[0, 0]);
+    assert_eq!(client.view().option_actors(), &[2, 1]);
+    let held = client.view();
+
+    // Only the actors differ: the revision rises by exactly 1.
+    client.step(&mut end, &second, false, 0).unwrap();
+    assert_eq!(client.view().revision(), 2);
+    assert!(!Rc::ptr_eq(&held, &client.view()));
+    assert_eq!(
+        client.view().option_labels(),
+        &["End turn".to_string(), "End turn".to_string()]
+    );
+    assert_eq!(client.view().option_targets(), &[0, 0]);
+    assert_eq!(client.view().option_actors(), &[1, 2]);
+    drop(held);
+
+    // Control: the identical options change no column, so no bump.
+    let held = client.view();
+    client.step(&mut end, &second, false, 0).unwrap();
+    assert_eq!(client.view().revision(), 2);
+    assert!(Rc::ptr_eq(&held, &client.view()));
+}
+
 /// M63b, M64 (`client.rs` lines 337-341): `ViewMoveReceipt::entries()` gives
 /// seq, actor, outcome, code, processed_tick, start_tick in that order
 /// (Interface). Six distinct values catch any swap; the control differs in

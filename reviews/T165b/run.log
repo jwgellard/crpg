@@ -30,3 +30,8 @@ M27 killed ['core::authority::v4::walk_rt_tests::orders_only_in_walk_rt_sessions
 M28 killed ['core::authority::v4::walk_rt_tests::orders_only_in_walk_rt_sessions']
 M29 killed ['core::authority::v4::walk_rt_tests::orders_only_in_walk_rt_sessions', 'core::client_v4::tests::revision_bumps_when_only_active_differs', 'core::client_v4::tests::revision_bumps_when_only_option_labels_differ', 'core::authority::v4::walk_rt_tests::a_hero_strikes_and_the_party_wins_in_real_time']
 M30 killed ['core::authority::v4::walk_rt_tests::orders_only_in_walk_rt_sessions', 'core::authority::v4::walk_tests::reach_is_one_and_a_half_metres', 'core::client_v4::tests::revision_bumps_when_only_option_labels_differ', 'core::client_v4::tests::revision_bumps_when_only_active_differs', 'core::client_v4::tests::v4_view_v2_columns_match_v2_exactly', 'core::authority::v4::walk_tests::the_party_wins_and_walks_on', 'core::authority::v4::walk_rt_tests::a_hero_strikes_and_the_party_wins_in_real_time']
+M04 killed ['core::authority::v4::walk_rt_tests::wr1b_walk_rt_open_keeps_the_walk_pause_rights', 'core::authority::v4::walk_rt_tests::wr6c_orders_keep_the_turn_intents']
+M05 killed ['core::authority::v4::walk_rt_tests::wr1c_public_walk_rt_open_keeps_real_time']
+M22 killed ['core::authority::v4::walk_rt_tests::wr6c_orders_keep_the_turn_intents']
+M23 killed ['core::authority::v4::walk_rt_tests::wr6d_orders_keep_the_host_order']
+M25 killed ['core::client_v4::tests::revision_bumps_when_only_option_actors_differ']
