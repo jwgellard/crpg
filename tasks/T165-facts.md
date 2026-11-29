@@ -101,6 +101,19 @@
 - Faction documents `goblins.json`/`heroes.json` define two opposed factions (`campaigns/demo/adventure/factions/goblins.json:1`, `campaigns/demo/adventure/factions/heroes.json:1`).
 - No `ai` field exists in `crpg-data` creature or ruleset documents (grep `ai` in `crates/crpg-data/src/document.rs` returned none) (`crates/crpg-data/src/document.rs:1`).
 
-## Open follow-ups:
+## Open follow-ups
+
+- `tasks/BACKLOG.md:169` — proposed: "(crpg-server) the server derives AI sides from campaign data, so hosts (the Godot bridge included) pass no `crpg_ai::Sides`; then drop `ai_sides` from `crpg-godot` (D78a, the user's long-term choice)".
+- `tasks/BACKLOG.md:146` — T050 row: click-to-move real-time v4 open.
+- `tasks/BACKLOG.md:151` — T156a row: `open_v4_ai`, `ServerAiHook`, `AiPacer`, `ai_sides`, `crpg-godot → crpg-ai` edge (D78a).
+- `tasks/BACKLOG.md:369` — proposed: "(crpg-ai) T141: AI driver for real-time."
+- `tasks/BACKLOG.md:367` — proposed: "(crpg-script) T141: real-time proposals."
+- `tasks/BACKLOG.md:173` — proposed: "(crpg-testkit) lane-1 mirror for T041 D4: exactly-once moves against an independent authority in real time (low)".
+- `tasks/T157.md:1405` — Out of scope: "F-rt-ai: an enemy that fights in real time (its own `NpcDriver` gate)."
+- `tasks/T157.md:1407` — Out of scope: "F-leave-fight: the player switching a live fight back to real time."
+- `tasks/T157.md:1397` — Out of scope: "F-ai-sides: the host derives AI sides from the sim (backlog row `tasks/BACKLOG.md:156`); then the bridge drops `ai_sides`."
+- `tasks/T157.md:340` — fact 5: "an enemy that fights in real time is F-rt-ai."
+- `tasks/T157.md:346` — F-ai-sides unblocked by T157a sides work.
+- `tasks/T157.md:702` — S-D1 gates `awaiting_orders` and `drive_ai`'s real-time plan replace `alive < 2` with `fight_is_live`.
 
 ## Agent log
