@@ -582,7 +582,7 @@ remain backlog obligations and become mandatory with these capabilities:
 | 7 schema drift | T010 schema generation |
 | 8 fixture/ruleset validation | T011's per-crate data + CLI split |
 | 9 golden replay | T009a implementation corrected by T009c: independent Windows/MSVC and Linux/GNU comparisons in the existing workspace-test matrix |
-| 10 save/load equivalence | T039 (on branch): `crates/crpg-server/tests/host_save.rs` file-backed host save/load continuation cases (`file_save_load_equivalence`, `repeated_restarts_match_uninterrupted_run`, `older_save_resumes_from_its_own_point`, each V1 and V2) in the existing `cargo test --workspace --locked` job on Windows/MSVC and Linux/GNU; per-target, in-process equivalence on the T022 fixture authority, no golden. Campaign-wide breadth (spec §8 "every fixture campaign") comes with T040/T041, the first tasks that build a host from campaign data |
+| 10 save/load equivalence | T039 (on branch): `crates/crpg-server/tests/host_save.rs` file-backed host save/load continuation cases (`file_save_load_equivalence`, `repeated_restarts_match_uninterrupted_run`, `older_save_resumes_from_its_own_point`, each V1 and V2) in the existing `cargo test --workspace --locked` job on Windows/MSVC and Linux/GNU; per-target, in-process equivalence on the T022 fixture authority, no golden. Campaign-wide breadth (spec §8 "every fixture campaign") moved to T070 (user, M4 exit Q2, 2026-11-30; T041 built none) |
 | 11 performance | E019 benchmark task |
 | 12 product builds | Each real binary task: Windows client/editor/server and Linux headless server artifacts; no placeholder jobs |
 | 13 integrated smoke | embedded: crpg-testkit desync D5; dedicated (Windows and Linux): crpg-server dedicated_smoke G1; in the existing workspace test job |
@@ -829,3 +829,4 @@ Record it here, one line per week.
 - 2026-11-30 (UTC) · claude-code/opus-5.5 (architect) + T042c and T043 contracts · Marked T042c and the new T043 row (BACKLOG had none) as contract drafted, awaiting the user's approval, pointing at `tasks/T042c.md` and `tasks/T043.md`.
 - 2026-11-30 (UTC) · opencode-go/muse-spark-1.3-contributor + S110-bookkeeping · Recorded the T043/T042c approvals and batch work, the T027c/T134 deferrals and the F-move-rate-hold follow-up row.
 - 2026-11-30 (UTC) · opencode-go/muse-spark-1.3-contributor + S112-bookkeeping · Recorded the PR #110 merge on the T042c/T043 rows and marked the listed M4 rows merged to master with the PR #111 batch state.
+- 2026-11-30 (UTC) · claude-code/opus-5.5 (manager) + M4 exit Q2 · Re-pointed the gate-10 row's campaign-wide save/load breadth to T070, as the user chose and T041's contract asked.

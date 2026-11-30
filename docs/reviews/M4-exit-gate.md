@@ -301,7 +301,18 @@ Questions, each with a recommendation:
    model. Recommended: drop it from the free-first column until a scout run
    succeeds, so sessions stop spending a dispatch on it.
 
+## User answers (2026-11-30, session 113)
+
+1. Accepted: M4 exits once PR #111 merges with CI green.
+2. Campaign-wide save/load breadth moves to T070 (automated acceptance), as
+   T041 said; the gate-10 row and T070's plan row now point there.
+3. Open: the CI diagnostic still waits on the user running `ci_diag.py`.
+4. Free Muse Spark leaves the free-first column (`MODELS.md` §4,
+   `MANAGER.md` §3.5) until a scout run on it succeeds; paid Go Muse Spark
+   stays.
+
 ## Agent log
 
 - 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + M4 exit gate draft · Wrote the fact-only first draft from the 2026-11-22 evidence sheet, re-checking the criterion-3 hostile-server suites and the criterion-5 gate row where that sheet was stale.
 - 2026-11-30 (UTC) · claude-code/opus-5.5 (manager) + M4 exit gate · Wrote the usage, routing and verdict sections and the four questions, and updated the closing-task facts for PR #110's merge and T042c2's 7/7 mutant run.
+- 2026-11-30 (UTC) · claude-code/opus-5.5 (manager) + M4 exit answers · Recorded the user's answers to Q1, Q2 and Q4; Q3 stays open until the diagnostic runs.
