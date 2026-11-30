@@ -149,6 +149,18 @@ The `engaged` latch is private in `src/host.rs`; `legal_orders` is a second
 read beside `legal_intents`, and `ai_due` a second read beside
 `awaiting_orders`.
 
+T166b's additive `host` items (B-1..B-8): `ApproachIntent` and
+`Host::{approach_orders, approach}`. The `Approach` entries, the private
+`approachable` and `approach_step`, and the real-time admission in `admit`
+are private in `src/host.rs`. `approach_orders` is a third read beside
+`legal_intents` and `legal_orders`; `approach` reads the never-saved map.
+
+T166e's additive `host` item (E-1, E-3): `Host::approach_intents`. The private
+`turn_approach` and the turn-based admission with its follow-through strike
+are private in `src/host.rs`. `approach_intents` is a fourth read beside
+`legal_intents`, `legal_orders` and `approach_orders`, and its options confer
+no authorization.
+
 ## Invariants
 
 1. **The host is the only mutator.** `HistoryWorld` stays private: no
@@ -632,6 +644,39 @@ git diff --check
   `legal_orders`, which lists every eligible controlled combatant in replica
   ids and maps `Stop` to nothing. Widening `legal_intents` would wake the peer
   NPC in every real-time session and change `host_v3_session.rs`'s pin.
+- **Approaches are host state: never saved; `advance` runs the step before
+  the pause check, `tick` never does (T166b).** `approaches` is empty in
+  `assemble` (so after every constructor and `load_checkpoint`), is never in
+  `World`, the journal, a capture or the checkpoint, and `authority_hash`
+  does not see it. `approach_step` runs right after `decide_move_window` so a
+  floor click decided in the same window wins, and it runs while paused
+  (W5 starts the route on unpause, and an order may be stored, ADR-0029 P2).
+  Do not add a pause guard and do not run it from `tick`.
+- **Twins are not options: never put an out-of-range action in
+  `legal_intents` or `legal_orders` (T166b).** They come only from
+  `approach_orders`, and the same `approachable` predicate gates listing and
+  the real-time admission, so an offered twin is accepted while state is
+  unchanged and an unlisted one is refused. Widening either option list wakes
+  the peer NPC and changes `host_v3_session.rs`'s pins.
+- **A lane-1 move or halt ends an approach only for a move received after the
+  approach (`moves_from`); keep B-4 (b) in `decide_move_outcome` (T166b,
+  D82c (a)).** An accepted `MoveTo` or `Halt` removes the actor's entry there
+  when the slot's admission order is at or after the entry's `moves_from`, so
+  the hero goes where the player clicked and does not turn back; an earlier
+  floor click decided after the admission leaves the walk in place, and the
+  later click wins. A rejected lane-1 intent changes nothing. An accepted
+  lane-0 `UseAbility` whose ability and target are the entry's marks it
+  `ordered` instead of removing it (Reading 10), and only a *different*
+  accepted action ends it.
+- **A turn-based approach is a `DeclareMove` plus a host-action strike; never
+  put both in one command record (the event bound) (T166e).** The admission
+  rewrites the resolved action to `Intent::Move(turn_approach's point)`, so
+  the existing C-2 turn/route/move checks run unchanged and the command record
+  keeps exactly one `Moved`; after `commit_accepted`, and only when the
+  original strike then validates, it runs `host_action` for the strike, whose
+  events form their own `HostRecord`. `turn_approach` is the one predicate for
+  `approach_intents` and admission, so an offered twin is accepted and an
+  unlisted one keeps today's `OutOfRange` refusal.
 
 ## Agent log
 
@@ -667,3 +712,7 @@ git diff --check
 - 2026-11-21 (UTC) · claude-code/sonnet-5.5 (implementer) + T155d · Recorded the `movement` key, the v4 invitation keys and the start-line suffix in the binary's surface, so a change to them is known to be a contract change for T155e's smoke and every operator.
 - 2026-11-22 (UTC) · opencode/deepseek-v4.1-flash-free + T157d · Added the traps that engagement belongs to `advance` after its own tick and that lane 1 and `set_route` share the turn-head predicate, so nobody engages from `tick`/while paused or holds a finished fight's survivors.
 - 2026-11-29 (UTC) · opencode/deepseek-v4.1-flash-free + T165a · Recorded the fight-mode surface (`HostSettings.fight_mode`, `Host::{engaged, ai_due, legal_orders}`) and the two traps (`engaged` is host state only `advance` sets; `legal_orders` is not `legal_intents`), so the crate contract names the real-time fight without widening the turn-head read.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b · Recorded the approach surface (`ApproachIntent`, `Host::{approach_orders, approach}`) and the three traps (approaches are host state the step owns in `advance`; twins are not options; a lane-1 move or halt ends one), so the crate contract names the real-time walk-into-reach the host now carries out.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b · Signed the surface and trap entries on the commit date and confirmed AR6's control fixture (`ar()` with A's pool at max 2), so the contract's docs carry the entry its own task owes.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b fix A · Narrowed the lane-1 trap with B-4 (b)'s `moves_from` comparison, so a later task does not un-admit an earlier floor click decided after the admission.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166e · Recorded the turn-based approach surface (`Host::approach_intents`) and the trap that it is one `DeclareMove` plus a host-action strike, never both in one command record, so the crate contract names the turn-based walk-up path without widening `legal_intents`.

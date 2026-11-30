@@ -651,6 +651,41 @@ pinned "a survivor of a terminal TB encounter is `TurnBased`",
 no golden records a route on a finished TB encounter's survivor; the part's
 golden check proves it.
 
+## Amendment 2: walking into reach (T166)
+Status: Accepted by the user 2026-11-29 (D82a–D82e, `tasks/T166.md`).
+
+X4. **Approach twins (host).** The sim is unchanged and X2 stands. The host
+offers, beside its options, each ability use whose only failure is
+`OutOfRange`, against an opposed combatant (ADR-0029 Amendment 1 S1), when
+it holds a navmesh and both have movers. A protocol-v4 peer orders one with
+the ordinary `DeclareAction`. v1–v3 peers are refused as before.
+
+X5. **Real time.** An approach is admitted only while the fight's clock is
+below its bound (ADR-0029 T5). An accepted approach is host state, never
+in the World, the journal or the checkpoint. In its pause-aware driver, before the tick,
+the host walks the actor toward the AI's standoff point for that ability
+(ADR-0029 T15's computation, W7's operations). Once the action is legal it
+gives the standing order as a host action, and ticks execute it (ADR-0029
+T7). X3 keeps a repeating order while the actor follows its target. A new
+approach clears the actor's standing order first (ADR-0029 T8). The approach
+ends when its order ends, either party dies, the fight ends or turns
+turn-based, the peer unbinds or loses control, the actor gets another
+lane-0 action, or the peer's lane-1 move or halt for the actor is accepted.
+This amends W6 for approaches only; the standing order itself is kept.
+
+X6. **Turn-based.** An accepted approach is one atomic move (W4, paid as
+C2–C3) to that standoff point, capped by the movement the actor may spend
+while keeping the ability's own cost. It is followed at once by the action
+as a host action when the action is then legal. A move that falls short ends
+there, and the turn goes on (D82b (a)).
+
+X7. **Every host.** The rule is the host's on every host, embedded and
+dedicated, so single-player and multiplayer agree.
+
+Compatibility: no World, schema, protocol or golden change. A v4
+out-of-range `DeclareAction` that was refused (`IllegalAction`) is applied
+when X4 holds.
+
 ## Agent log
 
 - 2026-11-08 (UTC) · claude-code/opus-5.5 (architect) + T034 · Filed the proposed movement and navigation ADR. Authoritative positions are fixed-point with an `f32` mirror, the host supplies nav routes to sim by revision and tag, TB moves are atomic pool spends, and lane 1 carries reliable intents with datagram samples. Six user questions are left open.
@@ -660,3 +695,4 @@ golden check proves it.
 - 2026-11-15 (UTC) · claude-code/claude-haiku-5-5 (bookkeeper) + S59-bookkeeping · Appended the dated Supersession note on H1's announcement and H2's per-`advance` query bound (T037 Readings 4 and 12, D60), so the ADR matches the approved contract.
 - 2026-11-22 (UTC) · claude-code/opus-5.5 (architect) + T157 revision 2 · Appended Amendment 1 (Proposed): a finished turn-based fight frees its survivors to move (M4, W2 and the host's lane-1 check), gated on the user's D80b answer; no prior text or entry changed.
 - 2026-11-22 (UTC) · claude-code/opus-5.5 (architect) + T157 revision 3 · Marked Amendment 1 Accepted as the user decided (D80b (a)) and noted that fight triggers are variable per ruleset (ADR-0029 Amendment 1); the decision itself is unchanged.
+- 2026-11-29 (UTC) · claude-code/opus-5.5 (manager) + T166 approved · Appended Amendment 2 (walking into reach: host approach twins, real-time walk then order, turn-based one paid move then the strike) from the T166 contract, Accepted as the user decided; no prior text or entry changed.

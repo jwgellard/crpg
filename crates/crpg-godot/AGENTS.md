@@ -40,7 +40,8 @@ integration tests; T047b landed `src/shell.rs` and `apps/client`.
 9. **Error codes are the closed ADR-0033 §11 table.** Fatal is exactly 50–55.
    Diagnostics go in `Fault::detail`; `last_error` prefixes the code name and
    is never control flow.
-10. **Options are the host's.** `legal_intents` is the only source; the client
+10. **Options are the host's.** `legal_intents`, `legal_orders`,
+    `approach_intents` and `approach_orders` are the only sources; the client
     formats labels and sends the chosen body. It decides no rule.
 11. **Every poll watermarks captures.** `acknowledge_captures(last_capture())`
     runs before the options are read, or admission eventually stops.
@@ -91,8 +92,8 @@ integration tests; T047b landed `src/shell.rs` and `apps/client`.
     `drive_ai` with `MVP_AI_BUDGET`, discard the report. Its actions move no
     `executions()`.
 
-21. **`open_v4_walk*` and `open_v4_walk_rt*` are the only opens with pause rights and pool grants; `open_v4_walk*`'s AI plays turn-based turns only.** `open_v4_walk_with` and `open_v4_walk_rt_with` in `core/mod.rs` pass `WALK_RIGHTS` and one pools-only fact grant per player actor while every other open passes defaults; the walk opens reuse the `ServerAi` driver whose gate only fires on turn-based turns (the walk-rt open uses the any-mode driver below).
-22. **`open_v4_walk_rt*` is the only open with `ServerAiAnyMode`, a real-time `fight_mode` and merged orders; its hook gates on `Host::ai_due`.** `open_v4_walk_rt_with` sets `NpcDriver::ServerAiAnyMode`, calls `host.set_settings` with `fight_mode: RealTime` right after `bind_area_bounds`, builds `ServerAiHook::any_mode` and marks `LiveV4.orders`, so `poll` reads `read_orders` (the turn-head options plus the player's `legal_orders`) instead of `read_options`.
+21. **`open_v4_walk*` and `open_v4_walk_rt*` are the only opens with pause rights and pool grants; `open_v4_walk*`'s AI plays turn-based turns only.** `open_v4_walk_with` and `open_v4_walk_rt_with` in `core/mod.rs` pass `WALK_RIGHTS` and one pools-only fact grant per player actor while every other open passes defaults, and their options read appends the player's `approach_intents` (`read_walk`); the walk opens reuse the `ServerAi` driver whose gate only fires on turn-based turns (the walk-rt open uses the any-mode driver below).
+22. **`open_v4_walk_rt*` is the only open with `ServerAiAnyMode`, a real-time `fight_mode` and merged orders; its hook gates on `Host::ai_due`.** `open_v4_walk_rt_with` sets `NpcDriver::ServerAiAnyMode`, calls `host.set_settings` with `fight_mode: RealTime` right after `bind_area_bounds`, builds `ServerAiHook::any_mode` and marks `LiveV4.orders`, so `poll` reads `read_orders` (`read_walk`'s reply: the turn-head options and the player's `approach_intents`; then its `legal_orders`; then its `approach_orders`) instead of `read_options`.
 
 ## Definition of done for any change
 
@@ -131,6 +132,10 @@ CRPG_CAMPAIGN=/no/such/dir Godot4 --headless --path apps/client -s res://tests/a
 Godot4 --headless --path apps/client -s res://tests/adventure_rt_session.gd   # exit 0 (T165c; its G4 is the in-script control)
 Godot4 --headless --path apps/client -s res://tests/adventure_rt.gd   # exit 0 (T165d)
 CRPG_CAMPAIGN=/no/such/dir Godot4 --headless --path apps/client -s res://tests/adventure_rt.gd   # control: exit 3
+Godot4 --headless --path apps/client -s res://tests/adventure_rt_approach.gd   # exit 0 (T166d)
+CRPG_CAMPAIGN=/no/such/dir Godot4 --headless --path apps/client -s res://tests/adventure_rt_approach.gd   # control: exit 3
+Godot4 --headless --path apps/client -s res://tests/adventure_approach.gd   # exit 0 (T166g)
+CRPG_CAMPAIGN=/no/such/dir Godot4 --headless --path apps/client -s res://tests/adventure_approach.gd   # control: exit 3
 ```
 
 The `client` CI job runs the whole block above (the engine build, import, every script and every missing-campaign control).
@@ -277,3 +282,7 @@ Agent log:
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165b · Amended invariant 21 and added invariant 22 for the walk-rt open (real-time `fight_mode`, `ServerAiAnyMode`, `ai_due` gate, merged orders), plus the trap that the hook match's `(_, _)` arm silently plays the peer NPC, so a new driver gets its own arm first.
 - 2026-11-29 (UTC) · claude-code/sonnet-5.5 + T165c · Added the `adventure_rt_session.gd` engine gate to the gate block: it proves `open_v4_walk_rt` and `option_actors` and reads no environment, so its control is a case inside it.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165d · Added the `adventure_rt.gd` engine gate and its missing-campaign control to the gate block, so the real-time adventure scene has a local engine proof and a refusal proof beside the session gate.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166c · Amended invariants 10 and 22 for the walk-up twins: the four host reads are the only option sources, and `read_orders` appends the player's `approach_orders` after `legal_orders`, so the far-goblin click is documented as the merged read it now is.
+- 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166d · Added the `adventure_rt_approach.gd` engine gate and its missing-campaign control to the gate block, so the far-goblin click that walks hero 1 in and strikes has a local engine proof beside the existing real-time gates.
+- 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166f · Amended invariants 21 and 22 for the turn-based walk-up twins: both walk opens' options read appends the player's `approach_intents` through `read_walk`, and the walk-rt merged read starts from it, so the far-goblin click is documented as one move plus a strike.
+- 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166g · Added the `adventure_approach.gd` engine gate and its missing-campaign control to the gate block, so the turn-based far-goblin click — one move plus one strike in the hero's turn — has a local engine proof beside the real-time one.

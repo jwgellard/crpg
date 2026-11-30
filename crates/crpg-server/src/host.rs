@@ -324,6 +324,15 @@ pub struct LegalIntent {
     pub body: IntentBody,
 }
 
+/// One player approach as [`Host::approach`] reports it (T166b B-6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ApproachIntent {
+    /// The ability the approach ends in.
+    pub ability: Ulid,
+    /// The combatant it walks to.
+    pub target: EntityId,
+}
+
 /// The delivery effect of [`Host::set_grants`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GrantUpdate {
@@ -931,6 +940,25 @@ struct Grace {
     deadline_ms: u64,
 }
 
+/// One admitted real-time approach (T166b B-3): host state, never saved.
+#[derive(Debug, Clone, Copy)]
+struct Approach {
+    /// The peer that ordered it; its control of the actor keeps it alive.
+    peer: PeerHandle,
+    /// The ability the approach ends in.
+    ability: Ulid,
+    /// The combatant it walks to.
+    target: EntityId,
+    /// Whether the standing order has been given (Reading 10): a re-click on
+    /// the same target keeps the chase.
+    ordered: bool,
+    /// The host-wide lane-1 admission order in force when B-3 inserted the
+    /// entry (T166b B-4 (b) amendment): only a slot admitted at or after it
+    /// may end the approach, so an earlier floor click decided after the
+    /// admission leaves the walk in place.
+    moves_from: u64,
+}
+
 // ---------------------------------------------------------------------------
 // The host.
 // ---------------------------------------------------------------------------
@@ -977,6 +1005,9 @@ pub struct Host {
     /// Whether the engagement rule has started a real-time fight in this
     /// host's lifetime (T165a S-2); host state, never checkpointed.
     engaged: bool,
+    /// The admitted real-time approaches by actor (T166b B-3/B-5); host
+    /// state, never checkpointed, empty after a restore.
+    approaches: BTreeMap<EntityId, Approach>,
     /// The host-wide lane-1 admission order (T037d Reading 13): the next slot
     /// to admit takes it and it never repeats.
     next_move_order: u64,
@@ -1032,6 +1063,7 @@ impl Host {
             nav: None,
             ai_turn: None,
             engaged: false,
+            approaches: BTreeMap::new(),
             next_move_order: 0,
         }
     }
@@ -1210,6 +1242,213 @@ impl Host {
             }
         }
         Ok(orders)
+    }
+
+    /// Every out-of-reach real-time strike `peer` may order now, in its
+    /// replica ids (T166b B-1). Options confer no authorization.
+    ///
+    /// Empty unless the session is v4, a navmesh is bound, the encounter is a
+    /// real-time fight with its clock below [`crpg_sim::RT_CLOCK_MAX`] and the
+    /// fight is live. Each entry is the ordinary `DeclareAction` of a walk-up
+    /// strike ([`ApproachIntent`]).
+    pub fn approach_orders(&self, peer: PeerHandle) -> Result<Vec<LegalIntent>, HostError> {
+        if self.closed {
+            return Err(HostError::Closed);
+        }
+        let session = self.sessions.get(&peer).ok_or(HostError::UnknownPeer)?;
+        let v4 = session
+            .v3
+            .as_ref()
+            .is_some_and(|session| session.v4.is_some());
+        if !v4 || self.nav.is_none() {
+            return Ok(Vec::new());
+        }
+        let world = self.history.world();
+        let Some(combat) = world.combat() else {
+            return Ok(Vec::new());
+        };
+        let Some(clock) = combat.clock else {
+            return Ok(Vec::new());
+        };
+        if combat.mode != EncounterMode::RealTime
+            || clock.elapsed >= crpg_sim::RT_CLOCK_MAX
+            || !crpg_sim::fight_is_live(world)
+        {
+            return Ok(Vec::new());
+        }
+        let net_of = |entity: EntityId| match &session.v3 {
+            Some(v3) => v3.view.net_id(key_of(world, entity)),
+            None => session.map.get(&entity).copied(),
+        };
+        let mut abilities: Vec<Ulid> = combat
+            .definition
+            .abilities
+            .iter()
+            .map(|entry| entry.ability)
+            .collect();
+        abilities.sort_unstable();
+        abilities.dedup();
+        let mut targets: Vec<EntityId> = world.combatants().iter().map(|(id, _)| id).collect();
+        targets.sort_unstable();
+        let mut orders = Vec::new();
+        for &entity in &session.control {
+            let live = world
+                .combatants()
+                .get(entity)
+                .is_some_and(|state| !state.dead());
+            if !live {
+                continue;
+            }
+            let Some(actor_net) = net_of(entity) else {
+                continue;
+            };
+            let eligible = lookup(&session.grants, entity)
+                .is_some_and(|grant| grant.present && grant.action_actor);
+            if !eligible {
+                continue;
+            }
+            for &ability in &abilities {
+                for &target in &targets {
+                    let action = CombatAction::UseAbility {
+                        actor: entity,
+                        ability,
+                        target,
+                    };
+                    if !approachable(world, &action) {
+                        continue;
+                    }
+                    let Some(body) = legal_body(&session.grants, &net_of, &action) else {
+                        continue;
+                    };
+                    if orders.len() == crpg_sim::MAX_LEGAL_ACTIONS {
+                        return Err(HostError::Invariant("approach options exceed their bound"));
+                    }
+                    orders.push(LegalIntent {
+                        actor: actor_net,
+                        body,
+                    });
+                }
+            }
+        }
+        Ok(orders)
+    }
+
+    /// Every out-of-reach strike the turn head `peer` controls may walk to
+    /// this turn, in its replica ids (T166e E-1). Options confer no
+    /// authorization.
+    ///
+    /// Empty unless the session is v4, a navmesh is bound, the encounter is
+    /// turn-based with an active head that this session controls, maps and may
+    /// act with. Each entry is the ordinary `DeclareAction` of a walk-up
+    /// strike: one admitted `DeclareMove` to the walk's point, then the strike
+    /// as a host action once it is legal.
+    pub fn approach_intents(&self, peer: PeerHandle) -> Result<Vec<LegalIntent>, HostError> {
+        if self.closed {
+            return Err(HostError::Closed);
+        }
+        let session = self.sessions.get(&peer).ok_or(HostError::UnknownPeer)?;
+        let v4 = session
+            .v3
+            .as_ref()
+            .is_some_and(|session| session.v4.is_some());
+        if !v4 || self.nav.is_none() {
+            return Ok(Vec::new());
+        }
+        let world = self.history.world();
+        let Some(combat) = world.combat() else {
+            return Ok(Vec::new());
+        };
+        if combat.mode != EncounterMode::TurnBased {
+            return Ok(Vec::new());
+        }
+        let Some(head) = combat.active else {
+            return Ok(Vec::new());
+        };
+        if session.control.binary_search(&head).is_err() {
+            return Ok(Vec::new());
+        }
+        let net_of = |entity: EntityId| match &session.v3 {
+            Some(v3) => v3.view.net_id(key_of(world, entity)),
+            None => session.map.get(&entity).copied(),
+        };
+        let Some(actor_net) = net_of(head) else {
+            return Ok(Vec::new());
+        };
+        let eligible =
+            lookup(&session.grants, head).is_some_and(|grant| grant.present && grant.action_actor);
+        if !eligible {
+            return Ok(Vec::new());
+        }
+        let mut abilities: Vec<Ulid> = combat
+            .definition
+            .abilities
+            .iter()
+            .map(|entry| entry.ability)
+            .collect();
+        abilities.sort_unstable();
+        abilities.dedup();
+        let mut targets: Vec<EntityId> = world.combatants().iter().map(|(id, _)| id).collect();
+        targets.sort_unstable();
+        let mut intents = Vec::new();
+        for &ability in &abilities {
+            for &target in &targets {
+                let action = CombatAction::UseAbility {
+                    actor: head,
+                    ability,
+                    target,
+                };
+                if self.turn_approach(&action).is_none() {
+                    continue;
+                }
+                let Some(body) = legal_body(&session.grants, &net_of, &action) else {
+                    continue;
+                };
+                if intents.len() == crpg_sim::MAX_LEGAL_ACTIONS {
+                    return Err(HostError::Invariant("approach options exceed their bound"));
+                }
+                intents.push(LegalIntent {
+                    actor: actor_net,
+                    body,
+                });
+            }
+        }
+        Ok(intents)
+    }
+
+    /// E-2 (T166e): where a turn-based walk-up strike would move `action`'s
+    /// actor, if it may walk there at all. It reads only; the caller checks
+    /// the session, the mode and the mesh.
+    fn turn_approach(&self, action: &CombatAction) -> Option<[Fx16_16; 3]> {
+        if !approachable(self.history.world(), action) {
+            return None;
+        }
+        let CombatAction::UseAbility {
+            actor,
+            ability,
+            target,
+        } = *action
+        else {
+            return None;
+        };
+        crpg_ai::approach_destination(
+            self.history.world(),
+            actor,
+            ability,
+            target,
+            self.nav.as_ref().map(|nav| &nav.mesh),
+        )
+    }
+
+    /// The approach `actor` is carrying out, if any (T166b B-6). Host state:
+    /// never saved, empty after a restore.
+    pub fn approach(&self, actor: EntityId) -> Option<ApproachIntent> {
+        if self.closed {
+            return None;
+        }
+        self.approaches.get(&actor).map(|entry| ApproachIntent {
+            ability: entry.ability,
+            target: entry.target,
+        })
     }
 
     /// The replica id this session's last map installation minted for
@@ -2058,14 +2297,53 @@ impl Host {
             }
         }
         // Gameplay class through sim's single legality source (no copy).
+        // B-3 (T166b): a v4 real-time strike whose only failure is
+        // `OutOfRange` is an approach, not a refusal (D82a).
+        // E-3 (T166e): a v4 turn-based one is one `DeclareMove` to the walk's
+        // point, then the strike as a host action once it is legal.
+        let mut approach: Option<CombatAction> = None;
+        let mut turn_strike: Option<CombatAction> = None;
+        let mut turned: Option<([Fx16_16; 3], CombatAction)> = None;
         if let Some(Resolved {
             intent: Intent::Action(action),
             ..
         }) = &resolved
         {
             if let Err(error) = validate_action(self.history.world(), action) {
-                terminal = Some((refusal_code(v3, &error), Some(error)));
+                let window = self.history.world().combat().is_some_and(|combat| {
+                    combat.mode == EncounterMode::RealTime
+                        && combat
+                            .clock
+                            .is_some_and(|clock| clock.elapsed < crpg_sim::RT_CLOCK_MAX)
+                });
+                let turn_based = self
+                    .history
+                    .world()
+                    .combat()
+                    .is_some_and(|combat| combat.mode == EncounterMode::TurnBased);
+                let walk = if v4 && turn_based && self.nav.is_some() {
+                    self.turn_approach(action)
+                } else {
+                    None
+                };
+                if let Some(destination) = walk {
+                    turned = Some((destination, *action));
+                } else if v4
+                    && window
+                    && self.nav.is_some()
+                    && approachable(self.history.world(), action)
+                {
+                    approach = Some(*action);
+                } else {
+                    terminal = Some((refusal_code(v3, &error), Some(error)));
+                }
             }
+        }
+        if let Some((destination, action)) = turned {
+            if let Some(resolved) = resolved.as_mut() {
+                resolved.intent = Intent::Move(destination);
+            }
+            turn_strike = Some(action);
         }
         // C-2 (Reading 19): a `DeclareMove` checks the turn, then plans its
         // route, then validates the move; steps 2 and 3 leave
@@ -2108,6 +2386,54 @@ impl Host {
                     return Ok(Step::Blocked);
                 }
                 let before = self.history.last_sequence();
+                // B-3 (T166b): an approach clears the actor's standing order
+                // (Reading 7), keeps itself in host state, and commits with no
+                // order given yet.
+                if let Some(
+                    action @ CombatAction::UseAbility {
+                        actor,
+                        ability,
+                        target,
+                    },
+                ) = approach
+                {
+                    let standing = self
+                        .history
+                        .world()
+                        .combatants()
+                        .get(actor)
+                        .is_some_and(|state| state.order().is_some());
+                    if standing {
+                        match self.history.perform_action(&CombatAction::Stop { actor }) {
+                            Ok(_) => {}
+                            Err(HistoryError::Combat(error)) => {
+                                let code = refusal_code(v3, &error);
+                                return self.reject(
+                                    peer,
+                                    &frame,
+                                    canonical,
+                                    code,
+                                    Some(error),
+                                    now_ms,
+                                    false,
+                                );
+                            }
+                            Err(_) => return Ok(Step::Blocked),
+                        }
+                    }
+                    self.approaches.insert(
+                        actor,
+                        Approach {
+                            peer,
+                            ability,
+                            target,
+                            ordered: false,
+                            moves_from: self.next_move_order,
+                        },
+                    );
+                    self.commit_accepted(peer, &frame, canonical, &action, None, before)?;
+                    return Ok(removed(seq, ReceiptStatus::Applied, false));
+                }
                 // The involved entities of a request that is no sim action are
                 // the requester and the head, as for `Stop`.
                 let evidence = match resolved.intent {
@@ -2203,6 +2529,32 @@ impl Host {
                     }
                 };
                 self.commit_accepted(peer, &frame, canonical, &evidence, outcome, before)?;
+                // E-3 (T166e): the strike follows its move at once as a host
+                // action, with its own record, only when the move brought it
+                // into reach (D82b (a)). The entry cannot have survived the
+                // rewrite, so it is removed explicitly.
+                if let Some(strike) = turn_strike {
+                    if validate_action(self.history.world(), &strike).is_ok() {
+                        let _ = self.host_action(&strike);
+                    }
+                    self.approaches.remove(&resolved.actor);
+                }
+                // B-4 (a): any other accepted action ends its actor's approach,
+                // unless it is the entry's own ability and target, which keeps
+                // the chase (Reading 10).
+                if let Intent::Action(action) = resolved.intent {
+                    let same = self.approaches.get(&resolved.actor).is_some_and(|entry| {
+                        matches!(action, CombatAction::UseAbility { ability, target, .. }
+                            if entry.ability == ability && entry.target == target)
+                    });
+                    if same {
+                        if let Some(entry) = self.approaches.get_mut(&resolved.actor) {
+                            entry.ordered = true;
+                        }
+                    } else {
+                        self.approaches.remove(&resolved.actor);
+                    }
+                }
                 Ok(removed(seq, ReceiptStatus::Applied, false))
             }
             (None, None) => Err(HostError::Invariant("admission without action or terminal")),
@@ -4102,8 +4454,9 @@ impl Host {
             return;
         };
         let body = slot.body;
+        let order = slot.order;
         let outcome = if winner {
-            self.decide_move_outcome(actor, seq, body, tick)
+            self.decide_move_outcome(actor, seq, body, order, tick)
         } else {
             MoveVerdict::Superseded
         };
@@ -4118,11 +4471,17 @@ impl Host {
     }
 
     /// D-7: HM-4's outcome for one winning slot, in its stated order.
+    ///
+    /// `order` is the slot's lane-1 admission order: B-4 (b) removes the
+    /// actor's approach only for a slot admitted at or after it (T166b
+    /// amendment), so an earlier floor click decided after the admission
+    /// cannot end the walk.
     fn decide_move_outcome(
         &mut self,
         actor: EntityId,
         seq: u64,
         body: MoveBody,
+        order: u64,
         tick: u64,
     ) -> MoveVerdict {
         // (1) Lane 1 is the real-time and exploration lane (Reading 14). A
@@ -4148,9 +4507,21 @@ impl Host {
                     Err(_) => return MoveVerdict::Rejected(CodeV3::IllegalAction),
                 };
                 match self.history.set_route(actor, route) {
-                    Ok(_) => MoveVerdict::Accepted {
-                        start_tick: tick + 1,
-                    },
+                    Ok(_) => {
+                        // B-4 (b): an accepted lane-1 move ends the actor's
+                        // approach (D82c (a)), but only a slot admitted after
+                        // the entry (T166b amendment).
+                        if self
+                            .approaches
+                            .get(&actor)
+                            .is_some_and(|entry| order >= entry.moves_from)
+                        {
+                            self.approaches.remove(&actor);
+                        }
+                        MoveVerdict::Accepted {
+                            start_tick: tick + 1,
+                        }
+                    }
                     Err(HistoryError::Move(MoveError::TurnBased { .. })) => {
                         MoveVerdict::Rejected(CodeV3::WrongMode)
                     }
@@ -4158,9 +4529,21 @@ impl Host {
                 }
             }
             MoveBody::Halt => match self.history.clear_route(actor) {
-                Ok(_) => MoveVerdict::Accepted {
-                    start_tick: tick + 1,
-                },
+                Ok(_) => {
+                    // B-4 (b): an accepted lane-1 halt ends the actor's
+                    // approach (D82c (a)), but only a slot admitted after the
+                    // entry (T166b amendment).
+                    if self
+                        .approaches
+                        .get(&actor)
+                        .is_some_and(|entry| order >= entry.moves_from)
+                    {
+                        self.approaches.remove(&actor);
+                    }
+                    MoveVerdict::Accepted {
+                        start_tick: tick + 1,
+                    }
+                }
                 Err(_) => MoveVerdict::Rejected(CodeV3::IllegalAction),
             },
         }
@@ -5064,6 +5447,9 @@ impl Host {
         // D-5: the lane-1 decision window runs before the timer, paused or
         // running; `tick` never decides.
         self.decide_move_window();
+        // B-5 (T166b): the approach step runs after the window (so a floor
+        // click decided in it wins) and before the timer, paused or not.
+        self.approach_step();
         let timer_ended_turn = if self.paused.is_none() {
             self.expire_timer(now_ms)
         } else {
@@ -5091,6 +5477,102 @@ impl Host {
             timer_ended_turn,
             paused: self.paused,
         })
+    }
+
+    /// B-5 (T166b): one step of every admitted approach, after the lane-1
+    /// window and before the timer, paused or not.
+    ///
+    /// Each actor's entry is dropped when the fight, a party or the entry's
+    /// peer no longer supports it, or when its given order has ended; a
+    /// surviving one either halts its walk and gives the standing order, or
+    /// walks toward the AI's standoff point. Every host-operation error leaves
+    /// the entry unchanged, and the step never returns an error.
+    fn approach_step(&mut self) {
+        if self.approaches.is_empty() {
+            return;
+        }
+        let actors: Vec<EntityId> = self.approaches.keys().copied().collect();
+        for actor in actors {
+            let Some(entry) = self.approaches.get(&actor).copied() else {
+                continue;
+            };
+            let drop = {
+                let world = self.history.world();
+                let running = world.combat().is_some_and(|combat| {
+                    combat.mode == EncounterMode::RealTime
+                        && combat
+                            .clock
+                            .is_some_and(|clock| clock.elapsed < crpg_sim::RT_CLOCK_MAX)
+                        && crpg_sim::fight_is_live(world)
+                });
+                let parties = world
+                    .combatants()
+                    .get(actor)
+                    .is_some_and(|state| !state.dead())
+                    && world
+                        .combatants()
+                        .get(entry.target)
+                        .is_some_and(|state| !state.dead());
+                let controlled = self
+                    .sessions
+                    .get(&entry.peer)
+                    .is_some_and(|session| session.control.binary_search(&actor).is_ok());
+                let kept = !entry.ordered
+                    || world
+                        .combatants()
+                        .get(actor)
+                        .and_then(|state| state.order())
+                        .is_some_and(|order| {
+                            order.ability == entry.ability && order.target == entry.target
+                        });
+                !running || !parties || !controlled || !kept
+            };
+            if drop {
+                self.approaches.remove(&actor);
+                continue;
+            }
+            let action = CombatAction::UseAbility {
+                actor,
+                ability: entry.ability,
+                target: entry.target,
+            };
+            match validate_action(self.history.world(), &action) {
+                Ok(()) => {
+                    let routed = {
+                        let world = self.history.world();
+                        world
+                            .movers()
+                            .get(actor)
+                            .is_some_and(|mover| mover.route().is_some())
+                    };
+                    if routed {
+                        let _ = self.halt(actor);
+                    }
+                    if !entry.ordered && self.host_action(&action).is_ok() {
+                        if let Some(stored) = self.approaches.get_mut(&actor) {
+                            stored.ordered = true;
+                        }
+                    }
+                }
+                Err(CombatError::OutOfRange) => {
+                    let destination = {
+                        let world = self.history.world();
+                        let mesh = self.nav.as_ref().map(|nav| &nav.mesh);
+                        crpg_ai::approach_destination(
+                            world,
+                            actor,
+                            entry.ability,
+                            entry.target,
+                            mesh,
+                        )
+                    };
+                    if let Some(destination) = destination {
+                        let _ = self.move_to(actor, destination);
+                    }
+                }
+                Err(_) => {}
+            }
+        }
     }
 
     /// Remaining turn-timer milliseconds at the last accepted `now_ms`:
@@ -6468,6 +6950,19 @@ fn body_v3(body: IntentBodyV4) -> Option<IntentBodyV3> {
         IntentBodyV4::RequestMode { mode } => Some(IntentBodyV3::RequestMode { mode }),
         IntentBodyV4::DeclareMove { .. } => None,
     }
+}
+
+/// B-2 (T166b): whether `action` is an approach twin — a `UseAbility` whose
+/// only failure is [`CombatError::OutOfRange`], against an opposed combatant,
+/// with a mover on both sides. It reads only; callers check the mesh.
+fn approachable(world: &World, action: &CombatAction) -> bool {
+    let CombatAction::UseAbility { actor, target, .. } = *action else {
+        return false;
+    };
+    validate_action(world, action) == Err(CombatError::OutOfRange)
+        && crpg_sim::opposed(world, actor, target)
+        && world.movers().contains(actor)
+        && world.movers().contains(target)
 }
 
 /// `resolve_action`'s mapping/ownership/disclosure test for one sim action;

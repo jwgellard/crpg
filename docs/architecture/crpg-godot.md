@@ -347,6 +347,25 @@ bridge, and the scene decides no rule (ADR-0033 §14).
   0, so the mode line never reads `Fight`. The client chooses no mode; the host's
   `fight_mode` keeps the fight in real time. `tests/adventure_rt.gd` is the local
   engine gate (ART1-ART8) and exits 3 on its missing-campaign control.
+- **The real-time approach gate (T166d).** `tests/adventure_rt_approach.gd`
+  (RA1-RA7) plays `AdventureRt.tscn` over the same demo campaign and proves
+  the far-goblin click end to end with no scene or script change: hero 1 is
+  offered the walk-up strike, the click is applied with no "No option targets
+  Goblin" notice, the hero walks in and strikes with `active()` never set and
+  `ModeLabel` still reading `"Real time"`, Strike repeats with no further
+  press, and a floor click ends the walk where it lands with the hero staying
+  there for 60 frames. Its control sets `CRPG_CAMPAIGN` to a missing
+  directory: RA1 passes and RA2 exits 3 on `open_code` 20.
+- **The turn-based approach gate (T166g).** `tests/adventure_approach.gd`
+  (AA1-AA5) plays `Adventure.tscn` over the same demo campaign and proves the
+  far-goblin click in the fight's turn-based mode with no scene or script
+  change: the engage click starts the fight, on hero 1's turn the options are
+  exactly `["End turn", "Strike -> Goblin"]` with hero 1 out of reach, a second
+  click on the far goblin is one applied move whose `Moved` comes at or before
+  the follow-through strike's `ActionResolved`, hero 1's walk ends in reach
+  with `movement()[0] < 6`, and the log never gains "No option targets
+  Goblin". Its control sets `CRPG_CAMPAIGN` to a missing directory: AA1 passes
+  and AA2 exits 3 on `open_code` 20.
 
 ## Protocol v4 sessions (T151)
 
@@ -598,6 +617,29 @@ GDExtension surface. v2 keeps every byte and behaviour.
   offered and submitted, and an `action_resolved` follows, with `active() == 0` in every frame;
   the turn-based `open_v4_walk` is its control (a goblin turn, then hero 1's options, all with
   actor 1).
+- **The walk-up twins (T166c, Reading 12, C-1).** `read_orders` in
+  `crates/crpg-godot/src/core/authority/v4.rs` is `read_options`' reply, then
+  the player's `legal_orders` appended, then its `approach_orders` appended,
+  each as an offered option in host order. The host lists a twin only for an
+  out-of-reach strike on an opponent, while a navmesh is bound and the
+  real-time fight is live, so the far goblin is clickable; every other open
+  still reads `read_options` unchanged. A click on the twin is the ordinary
+  declare the host admits as an approach (T166b), so the selected hero walks
+  in and strikes, and a floor click ends the walk.
+
+- **The walk-up twins (T166f, F-1 to F-4).** `LiveV4.walk` in
+  `crates/crpg-godot/src/core/mod.rs` is set from `open_v4_guarded`'s
+  `own_pools`, so it is true exactly for `open_v4_walk*` and
+  `open_v4_walk_rt*`. In `poll` step (5) a session with `orders` submits
+  `read_orders`, one with `walk` submits `read_walk`, and every other session
+  `read_options`; `read_walk` in `core/authority/v4.rs` is `read_options`'
+  reply with the player's `approach_intents(player)` appended as offered
+  options in host order, and `read_orders` now starts from `read_walk`'s reply
+  so the walk-rt merge is the turn-head options and the walk-up twins, then
+  `legal_orders`, then `approach_orders`. On the hero's turn a click on the
+  far goblin is one move plus a strike (T166e), so `Adventure.tscn`'s selected
+  hero walks in and strikes; every other open reads `read_options` unchanged.
+  The tests are `authority/v4/tests/walk_approach_tb.rs` (WT1–WT4).
 
 ## Smoothing (T049a)
 
@@ -718,3 +760,7 @@ Agent log:
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165b · Added "Real-time fight sessions (T165b)": the walk-rt open and its `fight_mode` step, the `ai_due`-gated hook, their shared pacing, the merged orders read and the `option_actors` column, so the bridge's real-time fight path is stated as a whole and Strike's two keys are tied to D81e (a).
 - 2026-11-29 (UTC) · claude-code/sonnet-5.5 + T165c · Appended the shell paragraph to "Real-time fight sessions (T165b)": the two new `#[func]`s and the `adventure_rt_session.gd` gate with its turn-based control, so the real-time path is documented through the GDScript boundary.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165d · Added the "real-time adventure scene" bullet to the Client section: a scene that extends Adventure.gd, its order-by-actor rule, its mode line and the adventure_rt.gd gate, so the fourth part of T165 is documented where the earlier scene bullets are.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166c · Appended the walk-up-twins paragraph to "Real-time fight sessions (T165b)", so the bridge's merged orders read is stated with the player's appended `approach_orders` and the far-goblin click it enables.
+- 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166d · Added the "real-time approach gate" bullet to the Client section: the RA1-RA7 checks that a far-goblin click walks hero 1 in and strikes with no turns and that a floor click stops it, plus the missing-campaign control, so the gate is documented beside the scene it drives.
+- 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166f · Appended the "walk-up twins (T166f)" paragraph to "Walk-then-fight sessions (T157e)", so the turn-based twin of T166c is stated where the walk open lives: `LiveV4.walk`, `read_walk`, the `read_orders` merge and the far-goblin click that walks the hero in and strikes.
+- 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166g · Added the "turn-based approach gate" bullet to the Client section: the AA1-AA5 checks that the fight's hero turn offers the walk-up strike, one click moves and strikes in that turn with the `Moved` first, and the walk spends movement, plus the missing-campaign control, so the gate is documented beside the scene it drives.

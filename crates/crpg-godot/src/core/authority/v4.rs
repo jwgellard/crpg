@@ -273,24 +273,45 @@ pub(crate) fn read_options(
     }
 }
 
-/// The walk-rt options read (K-3): `read_options`, then the player's
-/// `legal_orders` appended as offered options, in host order.
-pub(crate) fn read_orders(
+/// The walk options read (F-2, T166f): `read_options`' reply, then the
+/// player's `approach_intents` appended, in host order.
+pub(crate) fn read_walk(
     host_loop: &mut HostLoop<LocalHost>,
     player: PeerHandle,
 ) -> Result<OptionsReply, HostError> {
     let mut reply = read_options(host_loop, player)?;
-    reply.options.extend(
-        host_loop
-            .hosting()
-            .host()
-            .legal_orders(player)?
-            .into_iter()
-            .map(|order| Offered {
-                actor: order.actor,
-                body: order.body,
-            }),
-    );
+    let approaches = host_loop.hosting().host().approach_intents(player)?;
+    reply
+        .options
+        .extend(approaches.into_iter().map(|option| Offered {
+            actor: option.actor,
+            body: option.body,
+        }));
+    Ok(reply)
+}
+
+/// The walk-rt options read (K-3, T166c C-1): [`read_walk`]'s reply, then the
+/// player's `legal_orders` appended, then its `approach_orders` appended, each
+/// as offered options, in host order.
+pub(crate) fn read_orders(
+    host_loop: &mut HostLoop<LocalHost>,
+    player: PeerHandle,
+) -> Result<OptionsReply, HostError> {
+    let mut reply = read_walk(host_loop, player)?;
+    let orders = host_loop.hosting().host().legal_orders(player)?;
+    let approaches = host_loop.hosting().host().approach_orders(player)?;
+    reply
+        .options
+        .extend(orders.into_iter().map(|order| Offered {
+            actor: order.actor,
+            body: order.body,
+        }));
+    reply
+        .options
+        .extend(approaches.into_iter().map(|order| Offered {
+            actor: order.actor,
+            body: order.body,
+        }));
     Ok(reply)
 }
 
@@ -302,6 +323,12 @@ mod ai_tests;
 pub(crate) mod rt_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[path = "v4/tests/walk_approach_tb.rs"]
+mod walk_approach_tb_tests;
+#[cfg(test)]
+#[path = "v4/tests/walk_approach.rs"]
+mod walk_approach_tests;
 #[cfg(test)]
 #[path = "v4/tests/walk_rt.rs"]
 mod walk_rt_tests;

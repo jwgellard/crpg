@@ -33,6 +33,9 @@ python -m unittest discover -s tools/lint -p "test_*.py"
 - **The AI decides; it never executes or mutates.** `decide` takes `&World`,
   reads only, and calls no host operation. Purity is part of the contract
   (M-9): same inputs, same decision, and `state_hash` unchanged.
+- **`decide` and `approach_destination` share `walk`; never fork it.** The
+  walk body (M-6..M-8) is one private function called by both, so the host's
+  walk-up point and the AI's move are the same computation (T166a).
 - **A move is a destination, never a route.** The host's operations take a
   destination and compute the route themselves; `host_route` must stay the same
   computation as `plan_route` in `crpg-server` (`crates/crpg-server/src/nav.rs`),
@@ -48,7 +51,11 @@ python -m unittest discover -s tools/lint -p "test_*.py"
   disagrees with one, stop and report it; never edit the expected value.
 - **One call is bounded:** one `legal_actions`, at most one `validate_action`
   per listed ability, at most two `find_path`s. When to call it is the driver's.
+  `approach_destination` makes no `legal_actions` call and no direct
+  `validate_action` call beyond `validate_move`'s own turn check, and at most
+  two `find_path`s.
 
 ## Agent log
 
 - 2026-11-15 (UTC) · opencode-go/deepseek-v4.1-flash + T056a · Opened the file with the integer-only, one-legality-source, read-only and refusal-order rules, the route-equals-`plan_route` and caller-supplied-`Sides` boundaries, and the bounded-call budget, so a later AI change extends the MVP rather than reinterpreting it.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166a · Added the shared-`walk` rule and extended the call bound to `approach_destination`, so the host's walk-up read cannot grow into a second decision or a forked walk.

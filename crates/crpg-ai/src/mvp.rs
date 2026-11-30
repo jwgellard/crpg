@@ -152,18 +152,58 @@ pub fn decide(
     let Some(entry) = intended else {
         return Ok(no_intent);
     };
+    // M-6..M-8, shared with `approach_destination` (T166a A-1, A-2).
+    Ok(match walk(world, actor, entry, approach, nav, real_time) {
+        Walk::NoIntent => no_intent,
+        Walk::Fallback => fallback,
+        Walk::Hold => Decision::Hold,
+        Walk::To(destination) => Decision::Move {
+            target: approach,
+            destination,
+        },
+    })
+}
+
+/// What [`walk`] found for one ability and target (T166a A-1).
+enum Walk {
+    /// No intended ability applies; the caller's `no_intent` result.
+    NoIntent,
+    /// The walk failed; the caller's `fallback` result.
+    Fallback,
+    /// Real time, and a route already ends in range (M-6).
+    Hold,
+    /// Walk to this destination.
+    To([Fx16_16; 3]),
+}
+
+/// M-6..M-8 for one intended ability and one target (T166a A-1).
+///
+/// The body is the decision's own walk, moved whole: no check is added,
+/// removed or reordered. It re-reads the encounter, the actor's route and the
+/// turn-based pools from `world`, so `decide` and `approach_destination` share
+/// one computation and see the same state.
+fn walk(
+    world: &World,
+    actor: EntityId,
+    entry: &AbilityDefinition,
+    target: EntityId,
+    nav: Option<&crpg_nav::NavMesh>,
+    real_time: bool,
+) -> Walk {
+    let combat = world.combat().expect("callers validated the encounter");
+    let route = world.movers().get(actor).and_then(|mover| mover.route());
     let Some(range) = entry.range else {
-        return Ok(no_intent);
+        return Walk::NoIntent;
     };
     let range_raw = range.to_raw();
     if range_raw < 0 {
-        return Ok(no_intent);
+        return Walk::NoIntent;
     }
     let Some(actor_mover) = world.movers().get(actor) else {
-        return Ok(fallback);
+        return Walk::Fallback;
     };
-    let Some(target_mover) = world.movers().get(approach) else {
-        return Ok(fallback);
+    let Some(target_mover) = world.movers().get(target) else {
+        return Walk::Fallback;
     };
     let actor_pos = actor_mover.position();
     let target_pos = target_mover.position();
@@ -174,7 +214,7 @@ pub fn decide(
         if let Some(active) = route {
             if let Some(last) = active.route().points.last() {
                 if within_range(measure_of(world), range, *last, target_pos) {
-                    return Ok(Decision::Hold);
+                    return Walk::Hold;
                 }
             }
         }
@@ -182,22 +222,22 @@ pub fn decide(
 
     // M-7: the standoff destination, capped by what a turn can afford.
     let Some(nav) = nav else {
-        return Ok(fallback);
+        return Walk::Fallback;
     };
     let goal = nav.nearest_on_mesh(snap(measure_of(world), target_pos));
     let Ok(path) = nav.find_path(actor_pos, goal) else {
-        return Ok(fallback);
+        return Walk::Fallback;
     };
     let remaining = r.saturating_sub(STANDOFF_MARGIN_RAW);
     let mut d = path.length().saturating_sub(remaining);
     if !real_time {
         let Some(movement) = combat.definition.movement else {
-            return Ok(fallback);
+            return Walk::Fallback;
         };
         let combatant = world
             .combatants()
             .get(actor)
-            .expect("legal_actions validated the actor is a live combatant");
+            .expect("callers validated the actor is a live combatant");
         let balance = pool_balance(combatant, movement.pool);
         let reserve = reserved_cost(entry, movement.pool);
         let units = balance.saturating_sub(reserve) / movement.step_cost;
@@ -205,25 +245,63 @@ pub fn decide(
         d = d.min(u64::from(units) * step_raw);
     }
     if d == 0 {
-        return Ok(fallback);
+        return Walk::Fallback;
     }
     let destination = point_along(path.points(), d).expect("a nav path has at least two points");
 
     // M-8: verify with the host's own route and the movement validation.
     let Ok(walk) = host_route(nav, world, actor, destination) else {
-        return Ok(fallback);
+        return Walk::Fallback;
     };
     if real_time {
         if validate_route(&walk, world.nav(), actor_pos).is_err() {
-            return Ok(fallback);
+            return Walk::Fallback;
         }
     } else if validate_move(world, actor, &walk).is_err() {
-        return Ok(fallback);
+        return Walk::Fallback;
     }
-    Ok(Decision::Move {
-        target: approach,
-        destination,
-    })
+    Walk::To(destination)
+}
+
+/// Where `actor` should walk so that `ability` reaches `target` (T166a A-3):
+/// `decide`'s walk (M-6..M-8) for a chosen ability and target. Read-only and
+/// deterministic; `None` when no walk applies. It does not check that the
+/// target is out of range; its callers do.
+///
+/// `None` when the world has no encounter, when `actor` or `target` is not a
+/// live combatant, when no listed ability has `ability` (the first listed one
+/// is used), or when the shared [`walk`] finds no destination. It never calls
+/// [`legal_actions`] or [`validate_action`] directly.
+pub fn approach_destination(
+    world: &World,
+    actor: EntityId,
+    ability: Ulid,
+    target: EntityId,
+    nav: Option<&crpg_nav::NavMesh>,
+) -> Option<[Fx16_16; 3]> {
+    let combat = world.combat()?;
+    if world.combatants().get(actor).is_none_or(Combatant::dead) {
+        return None;
+    }
+    if world.combatants().get(target).is_none_or(Combatant::dead) {
+        return None;
+    }
+    let entry = combat
+        .definition
+        .abilities
+        .iter()
+        .find(|entry| entry.ability == ability)?;
+    match walk(
+        world,
+        actor,
+        entry,
+        target,
+        nav,
+        combat.mode == EncounterMode::RealTime,
+    ) {
+        Walk::To(destination) => Some(destination),
+        Walk::NoIntent | Walk::Fallback | Walk::Hold => None,
+    }
 }
 
 /// The U4 horizontal distance between two actors, `u64::MAX` without a mover
