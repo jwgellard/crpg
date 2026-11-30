@@ -362,8 +362,11 @@ fn welcome_header_must_be_17() {
         let raw = raw_server(&[ALPN_LANE0_V1]);
         let mut lane = raw_hello_open(&raw);
         read_opening(&raw, &mut lane.recv);
-        raw.write(&mut lane.send, &[0, 0, 0, 16]);
-        raw.write(&mut lane.send, &[0x5A; 16]);
+        // One write: the client refuses the header, so a second write could
+        // race the close the case is asserting.
+        let mut frame = vec![0, 0, 0, 16];
+        frame.extend_from_slice(&[0x5A; 16]);
+        raw.write(&mut lane.send, &frame);
         assert_eq!(
             lane.pending.join().expect("H2 thread").unwrap_err(),
             ConnectError::InvalidWelcome,
@@ -378,8 +381,10 @@ fn welcome_header_must_be_17() {
         let raw = raw_server(&[ALPN_LANE0_V1]);
         let mut lane = raw_hello_open(&raw);
         read_opening(&raw, &mut lane.recv);
-        raw.write(&mut lane.send, &[0, 0, 0, 18]);
-        raw.write(&mut lane.send, &[0x5A; 18]);
+        // One write, as H2: no body write can race the close.
+        let mut frame = vec![0, 0, 0, 18];
+        frame.extend_from_slice(&[0x5A; 18]);
+        raw.write(&mut lane.send, &frame);
         assert_eq!(
             lane.pending.join().expect("H3 thread").unwrap_err(),
             ConnectError::InvalidWelcome,
