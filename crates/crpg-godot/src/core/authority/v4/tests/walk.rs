@@ -473,11 +473,15 @@ fn request_mode_starts_the_fight() {
     let d2 = i128::from(end[0] - 786432).pow(2) + i128::from(end[2] - 393216).pow(2);
     assert!(reach(5) < d2 && d2 <= reach(6), "end {end:?}, squared {d2}");
 
-    // Hero 1's turn: nothing in reach but the end of the turn.
+    // Hero 1's turn: the end of the turn, and the walk-up strike on the
+    // goblin (T166).
     session.run_until(turn_start + 3 * D, &mut seen, "hero 1's turn", |_, seen| {
         seen.turn_of(1)
     });
-    assert_eq!(session.core.view().option_labels(), &["End turn"]);
+    assert_eq!(
+        session.core.view().option_labels(),
+        &["End turn", "Strike -> Goblin"]
+    );
     assert_eq!(session.executions(), x + 1);
 }
 
@@ -640,11 +644,12 @@ fn the_party_wins_and_walks_on() {
 // K9 the movement readout follows the pool (K-5, K-6).
 // ---------------------------------------------------------------------------
 
-/// Runs K9's start: the fight, then hero 1's turn with only "End turn".
+/// Runs K9's start: the fight, then hero 1's turn with "End turn" and the
+/// goblin's walk-up strike.
 fn heroes_turn() -> (Session, Seen) {
     let (mut session, mut seen) = Session::started_fight();
     session.run_until(3000, &mut seen, "hero 1's turn", |core, seen| {
-        seen.turn_of(1) && core.view().option_labels() == ["End turn"]
+        seen.turn_of(1) && core.view().option_labels() == ["End turn", "Strike -> Goblin"]
     });
     (session, seen)
 }
@@ -721,7 +726,10 @@ fn reach_is_one_and_a_half_metres() {
         "hero 2's turn",
         |core, seen| seen.turn_of(2) && !core.view().option_labels().is_empty(),
     );
-    assert_eq!(session.core.view().option_labels(), &["End turn"]);
+    assert_eq!(
+        session.core.view().option_labels(),
+        &["End turn", "Strike -> Goblin"]
+    );
     let round = seen
         .events
         .iter()

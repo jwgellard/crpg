@@ -617,6 +617,20 @@ GDExtension surface. v2 keeps every byte and behaviour.
   declare the host admits as an approach (T166b), so the selected hero walks
   in and strikes, and a floor click ends the walk.
 
+- **The walk-up twins (T166f, F-1 to F-4).** `LiveV4.walk` in
+  `crates/crpg-godot/src/core/mod.rs` is set from `open_v4_guarded`'s
+  `own_pools`, so it is true exactly for `open_v4_walk*` and
+  `open_v4_walk_rt*`. In `poll` step (5) a session with `orders` submits
+  `read_orders`, one with `walk` submits `read_walk`, and every other session
+  `read_options`; `read_walk` in `core/authority/v4.rs` is `read_options`'
+  reply with the player's `approach_intents(player)` appended as offered
+  options in host order, and `read_orders` now starts from `read_walk`'s reply
+  so the walk-rt merge is the turn-head options and the walk-up twins, then
+  `legal_orders`, then `approach_orders`. On the hero's turn a click on the
+  far goblin is one move plus a strike (T166e), so `Adventure.tscn`'s selected
+  hero walks in and strikes; every other open reads `read_options` unchanged.
+  The tests are `authority/v4/tests/walk_approach_tb.rs` (WT1–WT4).
+
 ## Smoothing (T049a)
 
 `core/smooth.rs` interpolates disclosed positions for drawing only. It is
@@ -738,3 +752,4 @@ Agent log:
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165d · Added the "real-time adventure scene" bullet to the Client section: a scene that extends Adventure.gd, its order-by-actor rule, its mode line and the adventure_rt.gd gate, so the fourth part of T165 is documented where the earlier scene bullets are.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166c · Appended the walk-up-twins paragraph to "Real-time fight sessions (T165b)", so the bridge's merged orders read is stated with the player's appended `approach_orders` and the far-goblin click it enables.
 - 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166d · Added the "real-time approach gate" bullet to the Client section: the RA1-RA7 checks that a far-goblin click walks hero 1 in and strikes with no turns and that a floor click stops it, plus the missing-campaign control, so the gate is documented beside the scene it drives.
+- 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166f · Appended the "walk-up twins (T166f)" paragraph to "Walk-then-fight sessions (T157e)", so the turn-based twin of T166c is stated where the walk open lives: `LiveV4.walk`, `read_walk`, the `read_orders` merge and the far-goblin click that walks the hero in and strikes.

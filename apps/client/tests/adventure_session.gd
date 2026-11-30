@@ -150,7 +150,7 @@ func _e3() -> bool:
 	if not await _poll_until("E3 the Goblin's turn", s, 5000, goblin_turn):
 		return false
 	var hero_turn := func(view) -> bool:
-		return view.active() == 1 and Array(view.option_labels()) == ["End turn"]
+		return view.active() == 1 and Array(view.option_labels()) == ["End turn", "Strike -> Goblin"]
 	if not await _poll_until("E3 hero 1's turn", s, 5000, hero_turn):
 		return false
 	var turn = s.view()
