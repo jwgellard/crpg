@@ -432,21 +432,38 @@ fn a_hero_strikes_and_the_party_wins_in_real_time() {
     let mut seen = Seen::default();
     session.run_until(30_000, &mut seen, "hero 1's strike", |core, _| {
         let view = core.view();
-        view.option_actors()
-            .iter()
-            .zip(view.option_targets())
-            .any(|(actor, target)| *actor == 1 && *target == 3)
+        dist(&view, 0, 2) <= 98304
+            && view
+                .option_actors()
+                .iter()
+                .zip(view.option_targets())
+                .any(|(actor, target)| *actor == 1 && *target == 3)
     });
     let view = session.core.view();
     assert_eq!(view.option_actors().len(), view.option_labels().len());
     assert_eq!(view.option_targets().len(), view.option_labels().len());
-    assert!(
-        !view
-            .option_actors()
-            .iter()
-            .zip(view.option_targets())
-            .any(|(actor, target)| *actor == 2 && *target == 3),
+    let hero_2 = view
+        .option_actors()
+        .iter()
+        .zip(view.option_targets())
+        .enumerate()
+        .filter(|(_, (actor, target))| **actor == 2 && **target == 3)
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        hero_2.len(),
+        1,
         "{:?} / {:?}",
+        view.option_actors(),
+        view.option_targets()
+    );
+    let index_2 = hero_2[0];
+    assert!(
+        view.option_actors()
+            .iter()
+            .enumerate()
+            .all(|(index, actor)| *actor != 1 || index_2 > index),
+        "hero 2 at {index_2}: {:?} / {:?}",
         view.option_actors(),
         view.option_targets()
     );
@@ -629,14 +646,15 @@ fn wr6c_orders_keep_the_turn_intents() {
 // WR6d two orders arrive in host order (K-3, S-5).
 // ---------------------------------------------------------------------------
 
-/// `host.legal_orders(player)`'s `(actors, targets)`, read on the loop thread.
+/// `host.legal_orders(player)` followed by `host.approach_orders(player)`, as
+/// `(actors, targets)`, read on the loop thread.
 fn host_order_columns(core: &BridgeCore) -> (Vec<i64>, Vec<i64>) {
     let (player, _) = core.v4_peers().expect("a v4 session");
     call(core, move |l| {
-        l.hosting()
-            .host()
-            .legal_orders(player)
-            .expect("legal orders")
+        let host = l.hosting().host();
+        let mut orders = host.legal_orders(player).expect("legal orders");
+        orders.extend(host.approach_orders(player).expect("approach orders"));
+        orders
             .into_iter()
             .map(|order| {
                 let actor = i64::try_from(order.actor.get()).expect("replica id");
@@ -668,7 +686,9 @@ fn wr6d_orders_keep_the_host_order() {
             .iter()
             .filter(|target| **target == 3)
             .count();
-        on_goblin >= 2
+        dist(&view, 0, 2) <= 98304
+            && dist(&view, 1, 2) <= 98304
+            && on_goblin >= 2
             && view
                 .option_actors()
                 .iter()
