@@ -186,6 +186,8 @@ From the security review, not spec §24. Detail lives in `tasks/S001.md`.
 | T166e | in PR #109, merge `1417913` (Go DeepSeek V4.1 Flash; mutant run 22/34, fix A, fix B: M08, M10, M11 equivalent) | — | (crpg-server) turn-based walk into reach: `approach_intents`, one paid move then the strike (tasks/T166.md) |
 | T166f | in PR #109, merge `2042312` (Go DeepSeek V4.1 Flash) | — | (crpg-godot) `read_walk` appends `approach_intents`; `LiveV4.walk` (tasks/T166.md) |
 | T166g | in PR #109, merge `6b2c7e3` (Go DeepSeek V4.1 Flash) | — | (apps/client) engine gate `adventure_approach.gd` (tasks/T166.md) |
+| T166h | stopped, no code (premise wrong: the host obeys D82b (a); the refusal was AD7's second End turn against a one-revision stale options list; Claude implementer Sonnet 5.5) | — | (crpg-server) investigation of the AD7 refusal (tasks/T166.md) |
+| T166i | done, merged PR #111 (`43dfe87`; `e18ef6d`, `8bda84b`; Claude implementer Sonnet 5.5, verify PASS) | — | (crpg-godot) `ClientV4::step_on_head` withdraws the old head's options in the same rebuild that moves the head |
 | — | proposed | — | F-approach-carry: D82b (c), a turn-based walk-up intent kept across turns (T166) |
 | — | proposed | — | F-approach-preview: the turn-based path and reach preview in the client (ADR-0036 G3's display hints) (T166) |
 | — | proposed | — | F-approach-label: a distinct label or HUD mark for a walk-up option ("Walk to and strike") (T166) |
@@ -572,6 +574,12 @@ are meaningful once `crpg-contracts` has traits in it, and authoring guides
 once there is a campaign format to author against. They stay on the scaffolding
 list above rather than being a rule the project is failing to keep.
 
+| Task | Status | Merged | Summary |
+|---|---|---|---|
+| — | done | — | M4 exit gate: accepted by the user 2026-11-30 (Q1) once PR #111 was green (`43dfe87`); report `docs/reviews/M4-exit-gate.md` |
+| — | flake, open | — | (crpg-net-quic) `tests/quic_gaps.rs:95` `outbound_host_wide_cap_filled_across_connections` (T120) failed once on ubuntu CI, run 46398056263 (2026-11-30); rerun, do not charge the worker |
+| — | flake, open | — | (crpg-net-quic) QUIC case 13 (T098 record) failed again on windows CI, run 46393420996 (2026-11-30) |
+
 ## Integration gate activation
 
 E020 rejects skipped green placeholders. The unavailable spec §15.4 gates
@@ -830,3 +838,4 @@ Record it here, one line per week.
 - 2026-11-30 (UTC) · opencode-go/muse-spark-1.3-contributor + S110-bookkeeping · Recorded the T043/T042c approvals and batch work, the T027c/T134 deferrals and the F-move-rate-hold follow-up row.
 - 2026-11-30 (UTC) · opencode-go/muse-spark-1.3-contributor + S112-bookkeeping · Recorded the PR #110 merge on the T042c/T043 rows and marked the listed M4 rows merged to master with the PR #111 batch state.
 - 2026-11-30 (UTC) · claude-code/opus-5.5 (manager) + M4 exit Q2 · Re-pointed the gate-10 row's campaign-wide save/load breadth to T070, as the user chose and T041's contract asked.
+- 2026-11-30 (UTC) · claude-code/haiku-5.5 (bookkeeper) + S114-bookkeeping · Added the T166h and T166i rows after T166g, the M4 exit acceptance and the two open QUIC CI flakes under Not yet numbered, because the session-114 facts needed a backlog record.
