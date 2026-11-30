@@ -444,8 +444,37 @@ func _ad7() -> bool:
 		handled = view.revision()
 		var targets: Array = Array(view.option_targets())
 		if targets.has(3):
-			strikes += 1
+			var before: String = _log()
 			_press(MOUSE_BUTTON_LEFT, _U(_P(3) + UP))
+			var clicked := false
+			var click_until: int = Time.get_ticks_msec() + 15000
+			var resolved := false
+			while not _done and not adv.view.ended() and not resolved:
+				if Time.get_ticks_msec() >= click_until:
+					_quit(4, "AD7 click resolved")
+					return false
+				if not await _frame("AD7 the click"):
+					return false
+				var text: String = _log()
+				if text.begins_with(before):
+					for line in text.substr(before.length()).split("\n"):
+						if line.begins_with("Rejected"):
+							_quit(6, "AD7 no click refused: %s" % line)
+							return false
+						if line.begins_with("Hero | Strike"):
+							clicked = true
+							resolved = true
+						elif line.begins_with("Turn:"):
+							resolved = true
+				# A click that only walks (or applies without a line) resolves on
+				# its new revision, so the next revision is judged on its own
+				# options rather than pressed again mid-command.
+				if adv.view.revision() != handled:
+					resolved = true
+			if _done:
+				return false
+			if clicked:
+				strikes += 1
 		else:
 			var end_index: int = targets.find(0)
 			_want("AD7 an End turn option", end_index >= 0, str(targets))

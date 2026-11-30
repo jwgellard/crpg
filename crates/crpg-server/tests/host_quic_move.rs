@@ -2763,3 +2763,145 @@ fn q11_advance_pass_through() {
         "an equal time is not below the last"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Q12 (P9, T043a R5): the QUIC adapter drops a `RateLimited` lane-1 frame
+// instead of holding it; the local link's opposite rule is pinned by
+// `run_loop_v4.rs`'s `lane1_rate_limited_holds_like_queue_full`.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn q12_rate_limited_moves_are_dropped_not_held() {
+    use crpg_server::quic::Rejection;
+
+    let (mut qh, mut clock, _) = movement_adapter(true);
+    let (mut client, _, _) = connect_movement(&mut qh, &mut clock, &inv().credential);
+
+    // Step 1: thirty-two capped frames spend exactly the 128 KiB shared byte
+    // burst; the valid frame behind them is refused on the byte bucket alone.
+    // The frames go in batches with a pump between them, because the
+    // transport's lane-1 queues are bounded (64 frames / 64 KiB each side), and
+    // every pump runs at the same `now`, so no bucket refills. Each batch waits
+    // until every frame sent so far has been ingested: a guarded wait, never an
+    // oracle.
+    let valid = halt_bytes(e(1), 1, 1);
+    let mut padded = valid.clone();
+    padded.resize(4_096, 0);
+    assert_eq!(padded.first(), valid.first(), "P is a capped Halt");
+    let mut frames: Vec<Vec<u8>> = (0..32).map(|_| padded.clone()).collect();
+    frames.push(valid.clone());
+
+    let now = CLOCK_START + 10;
+    let mut reports: Vec<QuicPumpReport> = Vec::new();
+    let mut traces: Vec<Lane1Trace> = Vec::new();
+    let mut sent = 0usize;
+    for batch in frames.chunks(8) {
+        for frame in batch {
+            client.send_lane1(frame.clone());
+        }
+        sent += batch.len();
+        let start = Instant::now();
+        while traces.len() < sent {
+            let report = qh.pump(now).expect("pump");
+            traces.extend(
+                report
+                    .lane1
+                    .iter()
+                    .filter(|trace| matches!(trace.call, Lane1Call::IngestMove { .. }))
+                    .cloned(),
+            );
+            reports.push(report);
+            assert!(
+                start.elapsed() < DEADLINE,
+                "deadline: R5 step 1's lane-1 ingests"
+            );
+            qh.wait(Duration::from_millis(5));
+        }
+    }
+    assert_eq!(traces.len(), 33, "R5 step 1: 33 lane-1 ingests");
+    for (index, trace) in traces.iter().take(32).enumerate() {
+        assert_eq!(
+            trace.call,
+            Lane1Call::IngestMove {
+                conn: client.conn,
+                peer: client.peer,
+                frame: index as u64 + 1,
+                len: 4_096,
+                result: MoveAdmission::Refused {
+                    seq: None,
+                    code: CodeV3::Malformed,
+                },
+            },
+            "R5 step 1: padded frame {} is Refused Malformed",
+            index + 1
+        );
+    }
+    assert_eq!(
+        traces[32].call,
+        Lane1Call::IngestMove {
+            conn: client.conn,
+            peer: client.peer,
+            frame: 33,
+            len: valid.len(),
+            result: MoveAdmission::Refused {
+                seq: None,
+                code: CodeV3::RateLimited,
+            },
+        },
+        "R5 step 1: the valid frame behind the burst is Refused RateLimited"
+    );
+
+    // Step 2: the refusal is counted and dropped, nothing is held or fenced.
+    assert_eq!(
+        reports
+            .iter()
+            .map(|report| report.lane1_refused)
+            .sum::<usize>(),
+        33,
+        "R5 step 2: lane1_refused sums to 33"
+    );
+    for (index, report) in reports.iter().enumerate() {
+        assert_eq!(
+            report.lane1_held, 0,
+            "R5 step 2: pump {index} holds nothing"
+        );
+        assert!(
+            report.fences.is_empty(),
+            "R5 step 2: pump {index} fences nothing: {:?}",
+            report.fences
+        );
+    }
+    let rejections: Vec<Rejection> = reports
+        .iter()
+        .flat_map(|report| report.rejections())
+        .collect();
+    assert_eq!(rejections.len(), 33, "R5 step 2: 33 move rejections");
+    assert_eq!(
+        rejections.last(),
+        Some(&Rejection::Move {
+            conn: client.conn,
+            peer: client.peer,
+            frame: 33,
+            len: valid.len(),
+            seq: None,
+            code: CodeV3::RateLimited,
+        }),
+        "R5 step 2: the last rejection is the RateLimited frame"
+    );
+
+    // Step 3 control: one millisecond refills 65 bytes, enough for the same
+    // 21-byte frame, which is admitted and receipted as seq 1.
+    client.send_lane1(valid.clone());
+    let (_, traces) = pump_ingests(&mut qh, &mut clock, now + 1, 1);
+    assert_eq!(
+        traces.last().expect("the control").call,
+        Lane1Call::IngestMove {
+            conn: client.conn,
+            peer: client.peer,
+            frame: 34,
+            len: valid.len(),
+            result: MoveAdmission::Admitted { seq: 1 },
+        },
+        "R5 step 3: the same frame one millisecond later is admitted"
+    );
+}

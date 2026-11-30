@@ -1,0 +1,16 @@
+baseline fast pass rc 0 [] 1 result lines
+baseline full pass []  9 result lines
+MW1 killed ['welcome_header_must_be_17']
+MW2 killed ['welcome_body_refusals']
+MW3 killed ['public_welcome_decode_is_the_non_movement_rule']
+MW4 killed ['m3_movement_hello_and_welcome', 'r3_endpoint_kinds_and_early_refusals']
+MW5 killed ['welcome_body_refusals', 'welcome_header_must_be_17', 'movement_welcome_needs_version_4']
+MW6 killed ['welcome_body_refusals']
+MW7 killed ['unknown_close_codes_stay_raw']
+MW8 killed ['unknown_close_codes_stay_raw']
+MW9 killed ['certificate_chain_is_refused']
+MW10 killed ['reset_mid_frame_is_a_violation']
+MW11 killed ['datagram_envelope_refusals']
+MW12 killed ['datagram_envelope_refusals']
+MW13 killed ['datagram_envelope_refusals']
+MW14 killed ['public_welcome_decode_is_the_non_movement_rule']
