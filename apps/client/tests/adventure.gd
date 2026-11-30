@@ -466,10 +466,11 @@ func _ad7() -> bool:
 							resolved = true
 						elif line.begins_with("Turn:"):
 							resolved = true
-				# A click that only walks (or applies without a line) resolves on
-				# its new revision, so the next revision is judged on its own
-				# options rather than pressed again mid-command.
-				if adv.view.revision() != handled:
+				# A click that only walks leaves the turn open and writes no line, so
+				# it resolves on the first new revision that no longer offers the
+				# Goblin. A revision that still offers it is mid-walk: keep waiting,
+				# or the loop presses again mid-walk and is refused (code 18).
+				if adv.view.revision() != handled and not Array(adv.view.option_targets()).has(3):
 					resolved = true
 			if _done:
 				return false
