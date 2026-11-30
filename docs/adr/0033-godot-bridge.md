@@ -711,6 +711,11 @@ Records the surface the user approved with T165 (D81a–e, 2026-11-29,
   PackedInt64Array`: the acting replica id of each option, parallel to
   `option_labels`.
 
+- **M6. The walk sessions' options (T166; D82, 2026-11-29).** The options
+  of `open_v4_walk*` and `open_v4_walk_rt*` sessions also list the host's
+  walk-up strikes on enemies out of reach (`approach_intents` turn-based,
+  `approach_orders` real time), after the existing options. No FFI change.
+
 ## Supersession and corrections
 
 "Amendment 2026-11-22" above supersedes decision 8's single session kind, decision 4's thread rule for v4 sessions only, §10's member list, the T049 consequence and the thin-slice cuts it names.
@@ -720,3 +725,4 @@ Records the surface the user approved with T165 (D81a–e, 2026-11-29,
 - 2026-11-01 (UTC) · claude-code/opus-5.5 (architect) + T045 · Adjudicated the two blind bridge drafts against the source into one Proposed ADR, adding the host read API, NPC driver, in-memory link and capture watermark that the thin slice needs and neither draft fully covered; numbered 0033 because ADR-0030 is reserved for T024q, and no ADR index exists to update.
 - 2026-11-22 (UTC) · claude-code/opus-5.5 (architect) + T026c attempt 2 (D77c) · Amended the bridge ADR for movement: recorded T151's v4 session kinds and members, which had not been written here, added T050's three session members, and replaced the planned `previous_positions()` with a core-smoothed `render_positions()` on the session, because a per-frame value cannot live in a revisioned view.
 - 2026-11-29 (UTC) · opencode-go/muse-spark-1.3-contributor + S107-bookkeeping · Recorded the T165 real-time adventure surface (`open_v4_walk_rt`, `option_actors`) as Amendment 2026-11-29; earlier text stands except where the amendment says otherwise.
+- 2026-11-30 (UTC) · opencode-go/muse-spark-1.3-contributor + S109-bookkeeping · Recorded the T166 walk sessions' options (`approach_intents`, `approach_orders`) as Amendment M6; earlier text stands except where the amendment says otherwise.
