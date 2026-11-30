@@ -16,7 +16,9 @@
 //! range 98,304 and both pools at max 2 (A at (1,1), B at (3,1), C at (1,5);
 //! B is 2 m away and C 4 m, both out of reach), `atf` adds A and B on `F1` and
 //! C on `F2`, `at1` keeps the ranges at pool max 1, and `ats` gives A a 1 m
-//! mover step.
+//! mover step. `atfr` is `atf`'s sides in real time with pool max 2 and a
+//! one-tick round, so a switch to turn-based play lands with an open
+//! real-time approach entry.
 
 use crpg_core::{EntityId, Fx16_16, Ulid};
 use crpg_nav::{bake_box, NavMesh, NavRect};
@@ -35,13 +37,13 @@ use crpg_net::protocol_v4::{
 use crpg_net::transfer_v3;
 use crpg_server::capture::CaptureEntry;
 use crpg_server::host::{
-    AdmissionResult, ControlGrant, DeliveryEntry, DisclosureGrants, EntityDisclosure,
-    EntityFactGrant, FactGrants, Host, HostConfig, HostError, IngestDisposition, LegalIntent,
-    PeerHandle, ProtocolSelection, TransferDisposition, DEFAULT_HOST_GRANTS,
+    AdmissionResult, ApproachIntent, ControlGrant, DeliveryEntry, DisclosureGrants,
+    EntityDisclosure, EntityFactGrant, FactGrants, Host, HostConfig, HostError, IngestDisposition,
+    LegalIntent, PeerHandle, ProtocolSelection, TransferDisposition, DEFAULT_HOST_GRANTS,
 };
 use crpg_sim::{
-    history_hash, CombatAction, CombatError, HistoryEvent, HistoryWorld, MoveRoute, NavRevision,
-    RouteTag,
+    history_hash, CombatAction, CombatError, EncounterMode, HistoryEvent, HistoryWorld, MoveRoute,
+    NavRevision, RouteTag,
 };
 use serde_json::{json, Value};
 
@@ -248,6 +250,19 @@ fn ats() -> Value {
     value
 }
 
+/// `ATFR`: the real-time twin of `ATF` with both pools at max 2 and a
+/// one-tick round, so a pending switch to turn-based play applies on the
+/// first `advance` and a real-time approach entry is still open when the
+/// first turn-based declaration arrives.
+fn atfr() -> Value {
+    let mut value = range_and_pool(mv3rt_value(), 2);
+    value["world"]["combat"]["clock"] = json!({"round_ticks": 1, "elapsed": 0});
+    value["world"]["combatants"][0][1]["faction"] = json!(f1().to_string());
+    value["world"]["combatants"][1][1]["faction"] = json!(f1().to_string());
+    value["world"]["combatants"][2][1]["faction"] = json!(f2().to_string());
+    value
+}
+
 /// `AI3`: `MOVEMENT_EDITS(TB3)` with every ability at range 98,304 and pool
 /// `JY` at max 2 (`host_ai.rs`, copied; `at()` is the same fixture and reads
 /// this helper).
@@ -430,6 +445,22 @@ impl Rig {
         self.mirror_ack();
     }
 
+    /// The mirror's `set_route` on the given points, tagged `tag` (a host
+    /// `move_to` route, which journals nothing).
+    fn mirror_route(&mut self, actor: EntityId, points: &[[Fx16_16; 3]], tag: u64) {
+        let route = route(&m10(), tag, points);
+        self.oracle
+            .set_route(actor, route)
+            .expect("the mirror sets the route");
+        self.mirror_ack();
+    }
+
+    /// The mirror's tick.
+    fn mirror_tick(&mut self) {
+        self.oracle.tick().expect("the mirror ticks");
+        self.mirror_ack();
+    }
+
     fn mirror_perform(&mut self, action: &CombatAction) {
         self.oracle
             .perform_action(action)
@@ -451,15 +482,14 @@ impl Rig {
     /// `P`: the v4 session under test, controlling `[A]`; its bind page is
     /// drained and its snapshot published, so later pages are not throttled.
     fn bind_p(&mut self) -> PeerHandle {
+        self.bind_p_with(full_grants(&[a(), b(), c()]))
+    }
+
+    /// `bind_p` under `grants` (a narrower grant list, or one flag withheld).
+    fn bind_p_with(&mut self, grants: DisclosureGrants) -> PeerHandle {
         let peer = self
             .host
-            .bind_v4_peer(
-                control(&[a()]),
-                full_grants(&[a(), b(), c()]),
-                facts(),
-                r1(),
-                self.now,
-            )
+            .bind_v4_peer(control(&[a()]), grants, facts(), r1(), self.now)
             .expect("binds");
         self.drain(peer);
         let transfer = self
@@ -729,6 +759,51 @@ fn at1_approach_intents_list_the_heads_far_opponents() {
     assert_eq!(rig.host.approach_intents(p), Err(HostError::Closed));
 }
 
+/// AT1's grant gate (E-1): the head must be granted `present` and
+/// `action_actor`, and its grant is the session's own, so a session whose
+/// grant withholds either flag is offered nothing.
+#[test]
+fn at1_a_head_grant_without_present_or_action_actor_lists_nothing() {
+    // (i) the head's grant withholds `present`.
+    let mut rig = Rig::new(&at());
+    rig.bind_nav();
+    let mut grants = full_grants(&[a(), b(), c()]);
+    grants.entities[0].present = false;
+    let p = rig.bind_p_with(grants);
+    assert_eq!(rig.host.replica_id(p, a()), Ok(None));
+    assert_eq!(rig.host.approach_intents(p), Ok(vec![]));
+
+    // (ii) the head's grant withholds `action_actor`.
+    let mut rig = Rig::new(&at());
+    rig.bind_nav();
+    let mut grants = full_grants(&[a(), b(), c()]);
+    grants.entities[0].action_actor = false;
+    let p = rig.bind_p_with(grants);
+    assert_eq!(rig.host.replica_id(p, a()), Ok(Some(n(1))));
+    assert_eq!(rig.host.approach_intents(p), Ok(vec![]));
+}
+
+/// AT1's `legal_body` filter (E-1): a target whose grant withholds
+/// `action_target` is skipped, and the later targets are still listed.
+#[test]
+fn at1_a_withheld_target_grant_skips_only_that_target() {
+    let mut rig = Rig::new(&at());
+    rig.bind_nav();
+    let mut grants = full_grants(&[a(), b(), c()]);
+    grants.entities[1].action_target = false;
+    let p = rig.bind_p_with(grants);
+    // B still has a replica id; only its action-target grant is withheld.
+    assert_eq!(rig.host.replica_id(p, b()), Ok(Some(n(2))));
+    assert_eq!(
+        rig.host.approach_intents(p),
+        Ok(vec![
+            li(n(1), jv(), n(3)),
+            li(n(1), jw(), n(3)),
+            li(n(1), jx(), n(3)),
+        ])
+    );
+}
+
 // ---------------------------------------------------------------------------
 // AT2: one click walks and strikes.
 // ---------------------------------------------------------------------------
@@ -922,6 +997,117 @@ fn at4_refusals_stay_todays() {
         other => panic!("expected the command record, got {other:?}"),
     }
     assert_eq!(rig.host.approach_intents(p), Ok(vec![]));
+}
+
+/// AT4 in real time (E-3): an out-of-reach declare in a real-time encounter
+/// is B-3's approach, never the turn-based move-then-strike class.
+#[test]
+fn at4_a_real_time_far_declare_is_not_the_turn_based_class() {
+    let mut rig = Rig::new(&ar());
+    rig.bind_nav();
+    let p = rig.bind_p();
+    let result = rig.declare(p, 1, 1, jx(), 3);
+    assert_eq!(result.status, ReceiptStatus::Applied);
+    assert_eq!(rig.host.executions(), 1);
+    assert_eq!(
+        rig.host.approach(a()),
+        Some(ApproachIntent {
+            ability: jx(),
+            target: c(),
+        })
+    );
+    // Nothing moved or struck at admission: an approach is zero events.
+    let entries = rig.entries();
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    match &entries[0] {
+        CaptureEntry::Command(record) => {
+            assert_eq!(record.outcome, None);
+            assert!(record.events.is_empty(), "{record:?}");
+        }
+        other => panic!("expected the command record, got {other:?}"),
+    }
+    // A real-time encounter has no head, so the turn-based list is empty too.
+    assert_eq!(rig.host.approach_intents(p), Ok(vec![]));
+    rig.assert_authority();
+}
+
+/// E-3's explicit entry removal: a real-time approach entry left at the
+/// switch to turn-based play is removed by the first turn-based declaration.
+#[test]
+fn at4_a_turn_based_declare_removes_a_left_real_time_entry() {
+    let mut rig = Rig::new(&atfr());
+    rig.bind_nav();
+    let p = rig.bind_p();
+    // A real-time approach on C, still open.
+    let result = rig.declare(p, 1, 1, jx(), 3);
+    assert_eq!(result.status, ReceiptStatus::Applied);
+    assert_eq!(
+        rig.host.approach(a()),
+        Some(ApproachIntent {
+            ability: jx(),
+            target: c(),
+        })
+    );
+    // Ask for turn-based play; the one-tick round applies it on the next
+    // advance's tick, after that call's approach step.
+    assert_eq!(rig.host.request_mode(EncounterMode::TurnBased), Ok(()));
+    assert_eq!(rig.oracle.request_mode(EncounterMode::TurnBased), Ok(()));
+    let report = rig.host.advance(50).expect("advances");
+    assert!(report.ticked, "{report:?}");
+    rig.now = 50;
+    // That step walks A toward C (a zero-event `move_to`); the tick then
+    // switches and stops it.
+    rig.mirror_route(a(), &[m(1, 1), d()], 0);
+    rig.mirror_tick();
+    rig.assert_authority();
+    assert_eq!(
+        rig.oracle.world().combat().expect("combat").mode,
+        EncounterMode::TurnBased
+    );
+    assert_eq!(
+        rig.host.approach(a()),
+        Some(ApproachIntent {
+            ability: jx(),
+            target: c(),
+        })
+    );
+
+    // The turn-based declare walks and strikes, and removes the entry.
+    let result = rig.declare(p, 2, 1, jx(), 3);
+    assert_eq!(result.status, ReceiptStatus::Applied);
+    rig.mirror_move(a(), &[m(1, 1), d()], 2);
+    rig.mirror_perform(&use_ability(a(), jx(), c()));
+    rig.assert_authority();
+    let entries = rig.entries();
+    assert_eq!(entries.len(), 4, "{entries:?}");
+    match &entries[2] {
+        CaptureEntry::Command(record) => {
+            assert_eq!(record.seq, 2);
+            assert_eq!(record.events.len(), 1, "{record:?}");
+            assert_eq!(
+                record.events[0].payload,
+                HistoryEvent::Moved {
+                    entity: a(),
+                    points: vec![m(1, 1), d()],
+                }
+            );
+        }
+        other => panic!("expected the command record, got {other:?}"),
+    }
+    match &entries[3] {
+        CaptureEntry::Host(record) => {
+            assert!(
+                matches!(
+                    record.events.first().map(|envelope| &envelope.payload),
+                    Some(HistoryEvent::ActionResolved { actor, target, .. })
+                        if *actor == a() && *target == c()
+                ),
+                "{record:?}"
+            );
+        }
+        other => panic!("expected the follow-through host record, got {other:?}"),
+    }
+    assert_eq!(rig.host.approach(a()), None);
 }
 
 // ---------------------------------------------------------------------------
