@@ -173,12 +173,25 @@ From the security review, not spec §24. Detail lives in `tasks/S001.md`.
 | — | proposed | — | F-rt-hud: project "the fight has started" to clients so a real-time fight's mode line reads "Fight"; HUD option rows name their hero (T165) |
 | — | proposed | — | F-rt-pause: a pause key in AdventureRt.tscn (pause and give orders) (T165) |
 | — | proposed | — | F-rt-first-strike: an order on an enemy from outside the trigger distance wakes its AI (T165) |
-| — | proposed | — | F-rt-approach: clicking an enemy out of reach walks the hero there, then strikes (T166, the user's request 2026-11-29) (T165) |
+| — | covered by T166 (PR #109) | — | F-rt-approach: clicking an enemy out of reach walks the hero there, then strikes (T166, the user's request 2026-11-29) (T165) |
 | — | proposed | — | F-rt-stop: a lane-0 Stop body, so the player can cancel an order (T165) |
 | — | proposed | — | F-ai-hook-home: ServerAiHook and AiPacer move into crpg-server, so the dedicated and embedded hosts pace alike (T165) |
 | — | proposed | — | F-rt-toggle: D81c (b), a key in Adventure.tscn that switches the fight mode (T165) |
 | — | proposed | — | F-ci-gates-rt: adventure_rt_session.gd and adventure_rt.gd in the client CI job (S-set) (T165) |
 | — | proposed | — | F-rt-remote-orders: an option list for remote clients in either mode (T165) |
+| T166a | in PR #109, merge `b1fa9d4` (Go DeepSeek V4.1 Flash) | — | (crpg-ai) private `walk`, `approach_destination` (tasks/T166.md) |
+| T166b | in PR #109, merges `a9d2541`, `405d6f0` (Go DeepSeek V4.1 Flash; attempt 1 hit the step cap; mutant run 23/40, fix A with the B-4 (b) amendment) | — | (crpg-server) real-time walk into reach: `ApproachIntent`, `approach_orders`, `approach`, the approach step in `advance` (tasks/T166.md) |
+| T166c | in PR #109, merge `bedfd56` (Go DeepSeek V4.1 Flash) | — | (crpg-godot) `read_orders` appends `approach_orders` (tasks/T166.md) |
+| T166d | in PR #109, merge `3e291d3` (Go DeepSeek V4.1 Flash) | — | (apps/client) engine gate `adventure_rt_approach.gd` (tasks/T166.md) |
+| T166e | in PR #109, merge `1417913` (Go DeepSeek V4.1 Flash; mutant run 22/34, fix A, fix B: M08, M10, M11 equivalent) | — | (crpg-server) turn-based walk into reach: `approach_intents`, one paid move then the strike (tasks/T166.md) |
+| T166f | in PR #109, merge `2042312` (Go DeepSeek V4.1 Flash) | — | (crpg-godot) `read_walk` appends `approach_intents`; `LiveV4.walk` (tasks/T166.md) |
+| T166g | in PR #109, merge `6b2c7e3` (Go DeepSeek V4.1 Flash) | — | (apps/client) engine gate `adventure_approach.gd` (tasks/T166.md) |
+| — | proposed | — | F-approach-carry: D82b (c), a turn-based walk-up intent kept across turns (T166) |
+| — | proposed | — | F-approach-preview: the turn-based path and reach preview in the client (ADR-0036 G3's display hints) (T166) |
+| — | proposed | — | F-approach-label: a distinct label or HUD mark for a walk-up option ("Walk to and strike") (T166) |
+| — | proposed | — | F-approach-save: a real-time approach that survives a save and restore (T166) |
+| — | proposed | — | F-approach-follow-in-reach: an order first given in reach also chases (T166) |
+| — | proposed | — | F-ci-gates-approach: adventure_rt_approach.gd and adventure_approach.gd in the client CI job (S-set) (T166) |
 | — | done by T164 (PR #107) | — | (.github/workflows) run `adventure_session.gd` and `adventure.gd` in the `client` CI job with the other engine gates (T157; S-set) |
 | — | proposed | — | (crpg-server) the server derives AI sides from campaign data, so hosts (the Godot bridge included) pass no `crpg_ai::Sides`; then drop `ai_sides` from `crpg-godot` (D78a, the user's long-term choice) |
 | T026 | deferred (D77e, user 2026-11-22) until the client joins a server over the network | — | own-movement prediction; `tasks/T026.md` revision lists what it still needs |
@@ -810,3 +823,4 @@ Record it here, one line per week.
 - 2026-11-28 (UTC) · claude-code/opus-5.5 (manager) + T157 built · Added the T157 and T157a–g rows as done on the session batch with their routes and the user's S-set review, plus the T158–T162 and client-CI follow-ups.
 - 2026-11-28 (UTC) · opencode-go/muse-spark-1.3-contributor + S105-bookkeeping · Added the T163 and T164 rows as done on mgr/session-105-batch (PR #107) and marked the two client-CI proposed rows done by T164.
 - 2026-11-29 (UTC) · opencode-go/muse-spark-1.3-contributor + S107-bookkeeping · Added the T165a–d merged rows (PR #108) with the ten T165 follow-up rows, and marked the (crpg-ai) T141 row covered by T153 and T165 with no crpg-ai work.
+- 2026-11-30 (UTC) · opencode-go/muse-spark-1.3-contributor + S109-bookkeeping · Added the T166a–g merged rows (PR #109) with the six T166 follow-up rows after F-rt-remote-orders, and marked F-rt-approach covered by T166.
