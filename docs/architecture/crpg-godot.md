@@ -356,6 +356,16 @@ bridge, and the scene decides no rule (ADR-0033 §14).
   press, and a floor click ends the walk where it lands with the hero staying
   there for 60 frames. Its control sets `CRPG_CAMPAIGN` to a missing
   directory: RA1 passes and RA2 exits 3 on `open_code` 20.
+- **The turn-based approach gate (T166g).** `tests/adventure_approach.gd`
+  (AA1-AA5) plays `Adventure.tscn` over the same demo campaign and proves the
+  far-goblin click in the fight's turn-based mode with no scene or script
+  change: the engage click starts the fight, on hero 1's turn the options are
+  exactly `["End turn", "Strike -> Goblin"]` with hero 1 out of reach, a second
+  click on the far goblin is one applied move whose `Moved` comes at or before
+  the follow-through strike's `ActionResolved`, hero 1's walk ends in reach
+  with `movement()[0] < 6`, and the log never gains "No option targets
+  Goblin". Its control sets `CRPG_CAMPAIGN` to a missing directory: AA1 passes
+  and AA2 exits 3 on `open_code` 20.
 
 ## Protocol v4 sessions (T151)
 
@@ -753,3 +763,4 @@ Agent log:
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166c · Appended the walk-up-twins paragraph to "Real-time fight sessions (T165b)", so the bridge's merged orders read is stated with the player's appended `approach_orders` and the far-goblin click it enables.
 - 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166d · Added the "real-time approach gate" bullet to the Client section: the RA1-RA7 checks that a far-goblin click walks hero 1 in and strikes with no turns and that a floor click stops it, plus the missing-campaign control, so the gate is documented beside the scene it drives.
 - 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166f · Appended the "walk-up twins (T166f)" paragraph to "Walk-then-fight sessions (T157e)", so the turn-based twin of T166c is stated where the walk open lives: `LiveV4.walk`, `read_walk`, the `read_orders` merge and the far-goblin click that walks the hero in and strikes.
+- 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166g · Added the "turn-based approach gate" bullet to the Client section: the AA1-AA5 checks that the fight's hero turn offers the walk-up strike, one click moves and strikes in that turn with the `Moved` first, and the walk spends movement, plus the missing-campaign control, so the gate is documented beside the scene it drives.
