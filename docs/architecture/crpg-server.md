@@ -1233,7 +1233,10 @@ T166b B-1 to B-8.
   action by the actor removes the entry, except an accepted `UseAbility` whose
   ability and target are the entry's, which marks it ordered instead (Reading
   10: a re-click keeps the chase). An accepted lane-1 `MoveTo` or `Halt`
-  removes it in `decide_move_outcome`. The map is host state: never in
+  removes it in `decide_move_outcome`, but only when the slot's admission
+  order is at or after the entry's `moves_from`, so a floor click received
+  before the admission and decided after it leaves the walk in place and the
+  later click wins. The map is host state: never in
   `World`, the journal, a capture or the checkpoint, so `authority_hash` does
   not see it and a restored host has none (F-approach-save).
 - **Reading (B-6, B-7, B-8).** `approach(actor)` is the entry as an
@@ -1561,3 +1564,4 @@ timeout, `tasks/T155.md` "Out of scope").
 - 2026-11-22 (UTC) · opencode/deepseek-v4.1-flash-free + T157d · Added engagement to the T141b tick-driver section and narrowed lane 1's `WrongMode` to a turn-based encounter with a head, so the doc records that `advance` (not `tick`) requests the switch and that a finished fight frees its survivors.
 - 2026-11-29 (UTC) · opencode/deepseek-v4.1-flash-free + T165a · Added the fight-mode paragraph (the `fight_mode` setting, the `advance`-only `engaged` latch, never saved, `engaged()`) and the AI-driver bullet (real time waits for a triggered fight; `ai_due` is the hook's gate), so the doc describes the host's fight mode and its two new reads.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b · Recorded "Walking into reach (T166b)" (the `approachable` twins, the real-time admission that commits as an approach, the `advance` step order and its end conditions, the lane-0/lane-1 cancellations, and the never-saved map), so the doc describes the host's walk-up strike instead of leaving it to the contract.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b fix A · Amended "What ends one" with B-4 (b)'s `moves_from` comparison, so the doc says an earlier floor click decided after the admission leaves the walk in place.

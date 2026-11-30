@@ -652,12 +652,15 @@ git diff --check
   the real-time admission, so an offered twin is accepted while state is
   unchanged and an unlisted one is refused. Widening either option list wakes
   the peer NPC and changes `host_v3_session.rs`'s pins.
-- **A lane-1 move or halt ends an approach; keep B-4 (b) in
-  `decide_move_outcome` (T166b, D82c (a)).** An accepted `MoveTo` or `Halt`
-  removes the actor's entry there, so the hero goes where the player clicked
-  and does not turn back; a rejected lane-1 intent changes nothing. An
-  accepted lane-0 `UseAbility` whose ability and target are the entry's marks
-  it `ordered` instead of removing it (Reading 10), and only a *different*
+- **A lane-1 move or halt ends an approach only for a move received after the
+  approach (`moves_from`); keep B-4 (b) in `decide_move_outcome` (T166b,
+  D82c (a)).** An accepted `MoveTo` or `Halt` removes the actor's entry there
+  when the slot's admission order is at or after the entry's `moves_from`, so
+  the hero goes where the player clicked and does not turn back; an earlier
+  floor click decided after the admission leaves the walk in place, and the
+  later click wins. A rejected lane-1 intent changes nothing. An accepted
+  lane-0 `UseAbility` whose ability and target are the entry's marks it
+  `ordered` instead of removing it (Reading 10), and only a *different*
   accepted action ends it.
 
 ## Agent log
@@ -696,3 +699,4 @@ git diff --check
 - 2026-11-29 (UTC) · opencode/deepseek-v4.1-flash-free + T165a · Recorded the fight-mode surface (`HostSettings.fight_mode`, `Host::{engaged, ai_due, legal_orders}`) and the two traps (`engaged` is host state only `advance` sets; `legal_orders` is not `legal_intents`), so the crate contract names the real-time fight without widening the turn-head read.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b · Recorded the approach surface (`ApproachIntent`, `Host::{approach_orders, approach}`) and the three traps (approaches are host state the step owns in `advance`; twins are not options; a lane-1 move or halt ends one), so the crate contract names the real-time walk-into-reach the host now carries out.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b · Signed the surface and trap entries on the commit date and confirmed AR6's control fixture (`ar()` with A's pool at max 2), so the contract's docs carry the entry its own task owes.
+- 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b fix A · Narrowed the lane-1 trap with B-4 (b)'s `moves_from` comparison, so a later task does not un-admit an earlier floor click decided after the admission.

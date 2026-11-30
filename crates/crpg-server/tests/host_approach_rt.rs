@@ -1387,6 +1387,21 @@ fn ar6_a_new_approach_replaces_the_order() {
             target: c()
         })
     );
+
+    // The re-click marks the entry ordered: once its order is cleared (a
+    // trusted `Stop`, not a lane-0 command), the next step drops it instead
+    // of ordering again.
+    assert_eq!(
+        rig.host.host_action(&CombatAction::Stop { actor: a() }),
+        Ok(None)
+    );
+    rig.mirror_perform(&CombatAction::Stop { actor: a() });
+    rig.assert_authority();
+    let report = rig.advance(250);
+    assert!(report.ticked, "{report:?}");
+    rig.mirror_tick();
+    rig.assert_authority();
+    assert_eq!(rig.host.approach(a()), None);
 }
 
 // ---------------------------------------------------------------------------
@@ -1419,6 +1434,342 @@ fn ar7_paused() {
 
     assert_eq!(rig.host.unpause(60), Ok(()));
     rig.advance_tick(100);
+}
+
+// ---------------------------------------------------------------------------
+// AR9: an earlier floor click does not end the approach.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn ar9_an_earlier_floor_click_does_not_end_the_approach() {
+    // The floor click is admitted before the approach: its slot takes order
+    // 0, then the far declare stores the entry with `moves_from` 1.
+    let mut rig = Rig::new(&ar());
+    rig.bind_nav();
+    let p = rig.bind_p();
+    let bytes = lane1_move_to(&rig.host, p, 1, 1, (65536, 0, 196608));
+    assert_eq!(
+        rig.ingest_move(p, &bytes, 10),
+        MoveAdmission::Admitted { seq: 1 }
+    );
+    let result = rig.declare(p, 1, 1, jx(), 3);
+    assert_eq!(result.status, ReceiptStatus::Applied);
+    assert_eq!(
+        rig.host.approach(a()),
+        Some(ApproachIntent {
+            ability: jx(),
+            target: c()
+        })
+    );
+
+    // The window decides the earlier move (order 0 < the entry's 1), so the
+    // approach stays and the step routes the walk over it.
+    let report = rig.advance(50);
+    assert!(report.ticked, "{report:?}");
+    rig.mirror_route_to(a(), m(1, 3), 1);
+    rig.mirror_route(a(), &[m(1, 1), d()], 0);
+    rig.mirror_tick();
+    rig.assert_authority();
+    assert_eq!(
+        rig.host.approach(a()),
+        Some(ApproachIntent {
+            ability: jx(),
+            target: c()
+        })
+    );
+
+    // Control: the same move submitted after the declare (order 0 >= the
+    // entry's 0) ends the approach; nothing routes the walk.
+    let mut rig = Rig::new(&ar());
+    rig.bind_nav();
+    let p = rig.bind_p();
+    let result = rig.declare(p, 1, 1, jx(), 3);
+    assert_eq!(result.status, ReceiptStatus::Applied);
+    let bytes = lane1_move_to(&rig.host, p, 1, 1, (65536, 0, 196608));
+    assert_eq!(
+        rig.ingest_move(p, &bytes, 10),
+        MoveAdmission::Admitted { seq: 1 }
+    );
+    let report = rig.advance(50);
+    assert!(report.ticked, "{report:?}");
+    rig.mirror_route_to(a(), m(1, 3), 1);
+    rig.mirror_tick();
+    rig.assert_authority();
+    assert_eq!(rig.host.approach(a()), None);
+}
+
+// ---------------------------------------------------------------------------
+// Mutant closures (T166b fix A).
+// ---------------------------------------------------------------------------
+
+/// B-1: a clocked turn-based encounter lists no twin.
+#[test]
+fn ar1_approach_orders_need_a_real_time_fight() {
+    let mut value = movement_edits(tb3c_value());
+    for ability in value["world"]["combat"]["definition"]["abilities"]
+        .as_array_mut()
+        .expect("abilities")
+    {
+        ability["range"] = json!(98304);
+    }
+    let mut rig = Rig::new(&value);
+    rig.bind_nav();
+    let p = rig.bind_p();
+    assert_eq!(rig.host.approach_orders(p), Ok(vec![]));
+}
+
+/// B-1: the clock cap excludes `elapsed == RT_CLOCK_MAX`.
+#[test]
+fn ar1_approach_orders_stop_at_the_clock_cap() {
+    let mut value = ar();
+    value["world"]["combat"]["clock"]["elapsed"] = json!(crpg_sim::RT_CLOCK_MAX);
+    let mut rig = Rig::new(&value);
+    rig.bind_nav();
+    let p = rig.bind_p();
+    assert_eq!(rig.host.approach_orders(p), Ok(vec![]));
+}
+
+/// B-1: a present grant without `action_actor` lists no twin.
+#[test]
+fn ar1_approach_orders_need_the_action_actor_grant() {
+    let mut rig = Rig::new(&arf());
+    rig.bind_nav();
+    let mut grants = full_grants(&[a(), b(), c()]);
+    for entry in &mut grants.entities {
+        if entry.entity == a() {
+            entry.action_actor = false;
+        }
+    }
+    let p = rig
+        .host
+        .bind_v4_peer(control(&[a()]), grants, facts(), r1(), rig.now)
+        .expect("binds");
+    assert_eq!(rig.host.replica_id(p, a()), Ok(Some(n(1))));
+    assert_eq!(rig.host.replica_id(p, c()), Ok(Some(n(3))));
+    assert_eq!(rig.host.approach_orders(p), Ok(vec![]));
+}
+
+/// B-1: more than `MAX_LEGAL_ACTIONS` twins is the bound's `Invariant`.
+#[test]
+fn ar1_approach_orders_respect_their_bound() {
+    // `arf` has one opposed target (C), so 4,097 abilities give exactly
+    // 4,097 candidates: `== MAX_LEGAL_ACTIONS` refuses the last one.
+    let mut value = arf();
+    let template = value["world"]["combat"]["definition"]["abilities"][0].clone();
+    let mut abilities = vec![template.clone()];
+    for index in 0_u64..4096 {
+        let mut ability = template.clone();
+        ability["ability"] = json!(Ulid::from_u128(0x0040_0000 + u128::from(index)).to_string());
+        ability["outcome_table"]["id"] =
+            json!(Ulid::from_u128(0x0050_0000 + u128::from(index)).to_string());
+        abilities.push(ability);
+    }
+    value["world"]["combat"]["definition"]["abilities"] = Value::Array(abilities);
+    let mut rig = Rig::new(&value);
+    rig.bind_nav();
+    let p = rig.bind_p();
+    assert_eq!(
+        rig.host.approach_orders(p),
+        Err(HostError::Invariant("approach options exceed their bound"))
+    );
+}
+
+/// B-2: a target without a mover is neither listed nor declared.
+#[test]
+fn ar1_approach_orders_need_a_target_mover() {
+    let mut value = arf();
+    value["world"]["movers"]
+        .as_array_mut()
+        .expect("movers")
+        .retain(|entry| entry[0]["index"].as_u64() != Some(2));
+    let mut rig = Rig::new(&value);
+    rig.bind_nav();
+    let p = rig.bind_p();
+    assert_eq!(rig.host.replica_id(p, c()), Ok(Some(n(3))));
+    assert_eq!(rig.host.approach_orders(p), Ok(vec![]));
+
+    let before = state_of(&rig.host);
+    let result = rig.declare(p, 1, 1, jx(), 3);
+    assert_eq!(
+        result.status,
+        ReceiptStatus::Rejected(RejectionCode::IllegalAction)
+    );
+    assert_eq!(rig.host.last_combat_error(), Some(CombatError::OutOfRange));
+    assert_unchanged(&mut rig.host, &before);
+    assert_eq!(rig.host.approach(a()), None);
+}
+
+/// B-3: a far declare in a clocked turn-based encounter is refused.
+#[test]
+fn ar2_a_far_declare_needs_a_real_time_fight() {
+    let mut value = movement_edits(tb3c_value());
+    for ability in value["world"]["combat"]["definition"]["abilities"]
+        .as_array_mut()
+        .expect("abilities")
+    {
+        ability["range"] = json!(98304);
+    }
+    let mut rig = Rig::new(&value);
+    rig.bind_nav();
+    let p = rig.bind_p();
+    let before = state_of(&rig.host);
+    let result = rig.declare(p, 1, 1, jx(), 3);
+    assert_eq!(
+        result.status,
+        ReceiptStatus::Rejected(RejectionCode::IllegalAction)
+    );
+    assert_eq!(rig.host.last_combat_error(), Some(CombatError::OutOfRange));
+    assert_unchanged(&mut rig.host, &before);
+    assert_eq!(rig.host.approach(a()), None);
+}
+
+/// B-3: the admission window excludes `elapsed == RT_CLOCK_MAX`.
+#[test]
+fn ar2_a_far_declare_stops_at_the_clock_cap() {
+    let mut value = ar();
+    value["world"]["combat"]["clock"]["elapsed"] = json!(crpg_sim::RT_CLOCK_MAX);
+    let mut rig = Rig::new(&value);
+    rig.bind_nav();
+    let p = rig.bind_p();
+    let before = state_of(&rig.host);
+    let result = rig.declare(p, 1, 1, jx(), 3);
+    assert_eq!(
+        result.status,
+        ReceiptStatus::Rejected(RejectionCode::IllegalAction)
+    );
+    assert_eq!(rig.host.last_combat_error(), Some(CombatError::OutOfRange));
+    assert_unchanged(&mut rig.host, &before);
+    assert_eq!(rig.host.approach(a()), None);
+}
+
+/// B-4 (a): the same ability on another target ends it at once.
+#[test]
+fn ar5c_a_same_ability_other_target_ends_it() {
+    let (mut rig, p) = approach_rig(&arf());
+    rig.host.place(a(), m(3, 2)).expect("places");
+    rig.mirror_place(a(), m(3, 2));
+    let result = rig.declare(p, 2, 1, jx(), 2);
+    assert_eq!(result.status, ReceiptStatus::Applied);
+    rig.mirror_perform(&use_ability(a(), jx(), b()));
+    rig.assert_authority();
+    assert_eq!(rig.host.approach(a()), None);
+}
+
+/// B-4 (a): another ability on the same target ends it at once.
+#[test]
+fn ar5c_a_same_target_other_ability_ends_it() {
+    let (mut rig, p) = approach_rig(&arf());
+    rig.host.place(a(), m(1, 4)).expect("places");
+    rig.mirror_place(a(), m(1, 4));
+    let result = rig.declare(p, 2, 1, jw(), 3);
+    assert_eq!(result.status, ReceiptStatus::Applied);
+    rig.mirror_perform(&use_ability(a(), jw(), c()));
+    rig.assert_authority();
+    assert_eq!(rig.host.approach(a()), None);
+}
+
+/// B-5: the lane-1 window decides first, so an in-reach mover is not
+/// ordered by the step in the same `advance`.
+#[test]
+fn ar5k_a_lane1_move_in_reach_is_decided_before_the_step() {
+    let (mut rig, p) = approach_rig(&arf());
+    rig.host.place(a(), m(1, 4)).expect("places");
+    rig.mirror_place(a(), m(1, 4));
+    let bytes = lane1_move_to(&rig.host, p, 1, 1, (196608, 0, 196608));
+    assert_eq!(
+        rig.ingest_move(p, &bytes, 10),
+        MoveAdmission::Admitted { seq: 1 }
+    );
+    let report = rig.advance(20);
+    assert!(report.ticked, "{report:?}");
+    rig.mirror_route_to(a(), m(3, 3), 1);
+    rig.mirror_tick();
+    rig.assert_authority();
+    assert_eq!(rig.host.approach(a()), None);
+}
+
+/// B-5 S1(i): an unordered entry in a clocked turn-based encounter is
+/// dropped by the mode test alone.
+#[test]
+fn ar5g_an_unordered_entry_after_the_switch_ends_it() {
+    let (mut rig, _p) = approach_rig(&arf());
+    rig.host.place(c(), m(1, 9)).expect("places");
+    rig.mirror_place(c(), m(1, 9));
+    assert_eq!(rig.host.request_mode(EncounterMode::TurnBased), Ok(()));
+    assert_eq!(rig.oracle.request_mode(EncounterMode::TurnBased), Ok(()));
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert(
+        a(),
+        MirrorApproach {
+            ability: jx(),
+            target: c(),
+            ordered: false,
+        },
+    );
+    let mesh = m10();
+    let mut now = 0;
+    for _ in 0..4 {
+        now += 50;
+        let report = rig.advance(now);
+        assert!(report.ticked, "{report:?}");
+        mirror_step(&mut rig.oracle, &mesh, &mut entries);
+        rig.mirror_tick();
+        rig.assert_authority();
+        assert_eq!(
+            rig.host.approach(a()),
+            Some(ApproachIntent {
+                ability: jx(),
+                target: c()
+            })
+        );
+    }
+    assert_eq!(
+        rig.oracle.world().combat().expect("combat").mode,
+        EncounterMode::TurnBased
+    );
+    assert_eq!(
+        rig.host.approach(a()),
+        Some(ApproachIntent {
+            ability: jx(),
+            target: c()
+        })
+    );
+    let report = rig.advance(250);
+    assert!(report.ticked, "{report:?}");
+    mirror_step(&mut rig.oracle, &mesh, &mut entries);
+    rig.mirror_tick();
+    rig.assert_authority();
+    assert_eq!(rig.host.approach(a()), None);
+}
+
+/// B-5 S2: a still-routed mover that comes into reach is halted before the
+/// order, so only the order moves it.
+#[test]
+fn ar5l_a_still_routed_mover_is_halted_in_reach() {
+    let (mut rig, _p) = approach_rig(&arf());
+    let report = rig.advance(50);
+    assert!(report.ticked, "{report:?}");
+    rig.mirror_route(a(), &[m(1, 1), d()], 0);
+    rig.mirror_tick();
+    rig.assert_authority();
+    // C steps into reach while A's route still has 1.5 m left.
+    rig.host.place(c(), m(1, 3)).expect("places");
+    rig.mirror_place(c(), m(1, 3));
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert(
+        a(),
+        MirrorApproach {
+            ability: jx(),
+            target: c(),
+            ordered: false,
+        },
+    );
+    let report = rig.advance(100);
+    assert!(report.ticked, "{report:?}");
+    let mesh = m10();
+    mirror_step(&mut rig.oracle, &mesh, &mut entries);
+    rig.mirror_tick();
+    rig.assert_authority();
 }
 
 // ---------------------------------------------------------------------------

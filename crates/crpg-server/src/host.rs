@@ -952,6 +952,11 @@ struct Approach {
     /// Whether the standing order has been given (Reading 10): a re-click on
     /// the same target keeps the chase.
     ordered: bool,
+    /// The host-wide lane-1 admission order in force when B-3 inserted the
+    /// entry (T166b B-4 (b) amendment): only a slot admitted at or after it
+    /// may end the approach, so an earlier floor click decided after the
+    /// admission leaves the walk in place.
+    moves_from: u64,
 }
 
 // ---------------------------------------------------------------------------
@@ -2292,6 +2297,7 @@ impl Host {
                             ability,
                             target,
                             ordered: false,
+                            moves_from: self.next_move_order,
                         },
                     );
                     self.commit_accepted(peer, &frame, canonical, &action, None, before)?;
@@ -4307,8 +4313,9 @@ impl Host {
             return;
         };
         let body = slot.body;
+        let order = slot.order;
         let outcome = if winner {
-            self.decide_move_outcome(actor, seq, body, tick)
+            self.decide_move_outcome(actor, seq, body, order, tick)
         } else {
             MoveVerdict::Superseded
         };
@@ -4323,11 +4330,17 @@ impl Host {
     }
 
     /// D-7: HM-4's outcome for one winning slot, in its stated order.
+    ///
+    /// `order` is the slot's lane-1 admission order: B-4 (b) removes the
+    /// actor's approach only for a slot admitted at or after it (T166b
+    /// amendment), so an earlier floor click decided after the admission
+    /// cannot end the walk.
     fn decide_move_outcome(
         &mut self,
         actor: EntityId,
         seq: u64,
         body: MoveBody,
+        order: u64,
         tick: u64,
     ) -> MoveVerdict {
         // (1) Lane 1 is the real-time and exploration lane (Reading 14). A
@@ -4355,8 +4368,15 @@ impl Host {
                 match self.history.set_route(actor, route) {
                     Ok(_) => {
                         // B-4 (b): an accepted lane-1 move ends the actor's
-                        // approach (D82c (a)).
-                        self.approaches.remove(&actor);
+                        // approach (D82c (a)), but only a slot admitted after
+                        // the entry (T166b amendment).
+                        if self
+                            .approaches
+                            .get(&actor)
+                            .is_some_and(|entry| order >= entry.moves_from)
+                        {
+                            self.approaches.remove(&actor);
+                        }
                         MoveVerdict::Accepted {
                             start_tick: tick + 1,
                         }
@@ -4370,8 +4390,15 @@ impl Host {
             MoveBody::Halt => match self.history.clear_route(actor) {
                 Ok(_) => {
                     // B-4 (b): an accepted lane-1 halt ends the actor's
-                    // approach (D82c (a)).
-                    self.approaches.remove(&actor);
+                    // approach (D82c (a)), but only a slot admitted after the
+                    // entry (T166b amendment).
+                    if self
+                        .approaches
+                        .get(&actor)
+                        .is_some_and(|entry| order >= entry.moves_from)
+                    {
+                        self.approaches.remove(&actor);
+                    }
                     MoveVerdict::Accepted {
                         start_tick: tick + 1,
                     }
