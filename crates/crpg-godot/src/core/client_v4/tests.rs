@@ -1621,6 +1621,101 @@ fn revision_bumps_when_only_option_actors_differ() {
     assert!(Rc::ptr_eq(&held, &client.view()));
 }
 
+/// T166i: the head moves from 1 to 2 while the latest options reply still
+/// lists actor 1's options. The session withdraws them at once (no options),
+/// keeps them withdrawn on the next poll, and offers actor 2's the moment
+/// their reply lands. Real-time and exploring views (no head) keep theirs.
+#[test]
+fn a_head_change_withdraws_the_old_heads_options_until_the_new_reply() {
+    let hero = vec![offered(1, IntentBody::EndTurn)];
+    let goblin = vec![offered(2, IntentBody::EndTurn)];
+    let link = LocalLink::new(128);
+    let mut end = link.client_end();
+    let mut client = live();
+    push(
+        &link,
+        v4(
+            1,
+            0,
+            vec![
+                enter(1),
+                enter(2),
+                DeltaOp::V3(DeltaOpV3::Turn {
+                    active: Some(id(1)),
+                    round: 1,
+                }),
+            ],
+        ),
+    );
+    let mut current = hero.clone();
+    client.step(&mut end, &current, false, 0).unwrap();
+    assert_eq!(client.view().revision(), 1);
+    assert_eq!(client.view().active(), 1);
+    assert_eq!(client.view().option_actors(), &[1]);
+    // The head's own options stay.
+    assert!(!client.withdraw_off_head(&mut current));
+    assert_eq!(current, hero);
+    assert_eq!(client.view().revision(), 1);
+
+    // The head moves to 2; the reply in hand is still actor 1's.
+    push(
+        &link,
+        v4(
+            2,
+            1,
+            vec![DeltaOp::V3(DeltaOpV3::Turn {
+                active: Some(id(2)),
+                round: 1,
+            })],
+        ),
+    );
+    client.step(&mut end, &current, false, 0).unwrap();
+    assert!(client.withdraw_off_head(&mut current));
+    assert!(current.is_empty());
+    let view = client.view();
+    assert_eq!(view.active(), 2);
+    assert_eq!(view.option_actors(), &[] as &[i64]);
+    assert_eq!(view.option_labels(), &[] as &[String]);
+    assert_eq!(view.option_targets(), &[] as &[i64]);
+    assert_eq!(view.revision(), 3);
+    assert_eq!(
+        client.submit(3, 0, &mut end).unwrap_err().code,
+        BridgeCode::NoSuchOption
+    );
+
+    // The next poll keeps them withdrawn: no new revision.
+    client.step(&mut end, &current, false, 0).unwrap();
+    assert!(!client.withdraw_off_head(&mut current));
+    assert_eq!(client.view().revision(), 3);
+    assert_eq!(client.view().option_actors(), &[] as &[i64]);
+
+    // Actor 2's reply lands and is offered.
+    current = goblin.clone();
+    client.step(&mut end, &current, false, 0).unwrap();
+    assert!(!client.withdraw_off_head(&mut current));
+    assert_eq!(current, goblin);
+    assert_eq!(client.view().revision(), 4);
+    assert_eq!(client.view().option_actors(), &[2]);
+    assert_eq!(client.view().option_labels(), &["End turn".to_string()]);
+}
+
+/// T166i: with no head (exploring, or real time) nothing is withdrawn.
+#[test]
+fn no_head_withdraws_nothing() {
+    let options = vec![offered(1, IntentBody::EndTurn)];
+    let link = LocalLink::new(128);
+    let mut end = link.client_end();
+    let mut client = live();
+    push(&link, v4(1, 0, vec![enter(1), enter(2)]));
+    let mut current = options.clone();
+    client.step(&mut end, &current, false, 0).unwrap();
+    assert_eq!(client.view().active(), 0);
+    assert!(!client.withdraw_off_head(&mut current));
+    assert_eq!(current, options);
+    assert_eq!(client.view().option_actors(), &[1]);
+    assert_eq!(client.view().revision(), 1);
+}
+
 /// M63b, M64 (`client.rs` lines 337-341): `ViewMoveReceipt::entries()` gives
 /// seq, actor, outcome, code, processed_tick, start_tick in that order
 /// (Interface). Six distinct values catch any swap; the control differs in

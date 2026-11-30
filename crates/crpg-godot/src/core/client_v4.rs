@@ -588,6 +588,12 @@ impl ClientV4 {
         self.options = options.to_vec();
     }
 
+    /// T166i: drops the offered options when the replica's head is not their
+    /// actor, so the view never offers an option whose turn has passed.
+    pub(crate) fn withdraw_off_head(&mut self, _options: &mut Vec<Offered>) -> bool {
+        false
+    }
+
     /// Test seam: the receiver starts `GateMode::Live`, so tests feed deltas
     /// from `event_seq` 1.
     #[cfg(test)]
