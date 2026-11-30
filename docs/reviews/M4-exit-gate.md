@@ -1,7 +1,7 @@
-# M4 exit gate report (first draft)
+# M4 exit gate report
 
-Facts for the M4 exit review, with every `path:line` opened. Judgement,
-routing commentary and the verdict are left to the manager. Sources:
+Facts for the M4 exit review, with every `path:line` opened; the last three
+sections are the manager's judgment. Sources:
 `docs/IMPLEMENTATION_PLAN.md:169` (the seven criteria, lines 173–181), the
 current `tasks/BACKLOG.md` and `docs/PROJECT_STATE.md`. The evidence sheet
 `docs/reviews/M4-exit-facts.md` (2026-11-22) was the starting point; its two
@@ -44,13 +44,10 @@ T042c2 `replica_refusal_fences_like_br13`
 `crates/crpg-godot/src/core/tests.rs:1297`). The evidence sheet cited
 `tasks/BACKLOG.md:372`; that line no longer holds a T042c row, which is now
 `tasks/BACKLOG.md:419` and records T042c1 done and mutant reviews next; T043a
-is recorded at `tasks/BACKLOG.md:420`. Gap: these suites are on the
-session-110 batch
-(`mgr/session-110-batch`, open PR #110, not merged at this commit —
-`docs/PROJECT_STATE.md:6`), and T042c2's mutant run is still pending
-(`reviews/T042c1/README.md:42` is the T042c1 run only). The BACKLOG row still
-says T042c2 next (`tasks/BACKLOG.md:419`), while the file it names is present
-(`crates/crpg-godot/src/core/tests/hostile.rs:1`).
+is recorded at `tasks/BACKLOG.md:420`. Gap (closed at session 112): T042c1 and T043a merged with PR #110
+(`c2f95b1`); T042c2's suite and both closing mutant runs are on PR #111
+(`mgr/session-112-batch`). The BACKLOG row still says T042c2 next
+(`tasks/BACKLOG.md:419`); session 112's bookkeeping updates it.
 
 **4. Reconnection within the 30-second grace works. — met.**
 Strongest tests: `the_boundary_is_exact`
@@ -159,7 +156,9 @@ T042c and T043a are not ids in the plan's M4 tables; they are the closing
 M4 work and are listed here for completeness: T042c contract approved, T042c1
 done on the session-110 batch (Go DeepSeek V4 Pro attempt 1), T042c2 next
 (`tasks/BACKLOG.md:419`); T043a done there (Go DeepSeek V4.1 Flash attempt 1)
-(`tasks/BACKLOG.md:420`).
+(`tasks/BACKLOG.md:420`). Session 112: T042c2 done on PR #111 (Go DeepSeek
+V4.1 Flash attempt 1, after free DeepSeek V4.1 Flash refused on `quota`); its
+mutant run and T043a's on Go DeepSeek V4.1 Flash, each attempt 1.
 
 ## 3. Mutant results for the closing tasks
 
@@ -167,7 +166,7 @@ done on the session-110 batch (Go DeepSeek V4 Pro attempt 1), T042c2 next
 |---|---|---|
 | T042c1 | 14/14; MW4 is killed only by the full suite, not by `hostile_welcome` alone | `reviews/T042c1/README.md:42`, row at `:30`, finding at `:49` |
 | T043a | 7/7; no survivors | `reviews/T043a/README.md:52`, survivor section at `:47` |
-| T042c2 | pending (manager fills) | — |
+| T042c2 | 7/7; each killed by its named test (HG1–HG3), no other killer | `reviews/T042c2/README.md` |
 
 ## 4. Repeat incidents and lessons
 
@@ -238,16 +237,71 @@ Rows in `tasks/BACKLOG.md` created by M4 work that are still open:
 
 ## Usage
 
-Manager fills.
+- **Claude.** Not aggregated across M4. Per-session subagent figures are in
+  the session facts of `docs/PROJECT_STATE.md` (for example sessions 92–96 and
+  100, when the free and Go tiers were out and every run went to Claude
+  implementers and reviewers at 29k–460k subagent tokens each). Sessions
+  110–112 started no Claude subagent apart from session 110's T043 architect.
+  The user's `/usage` is the figure of record for the gate.
+- **OpenCode.** `opencode stats --days 30` (all projects): 521 sessions,
+  24.9k steps, 2.8b tokens, 97.4% tool success over 20 active days. `oc.py`
+  records $0.00 per run because Go is a flat subscription (Go Plus since
+  2026-11-15); the Go quota left is shown only on the dashboard.
 
 ## Planned vs actual routing
 
-Manager fills.
+- **Plan** (`docs/agents/MANAGER.md` §3.5): free Zen models first, then paid
+  Go, Claude for S-set, contracts and escalations.
+- **Actual:** the free tier almost never ran. Free DeepSeek V4.1 Flash
+  refused on `quota` and free Muse Spark on `model` at the start of nearly
+  every session from 105 to 112 (§4 above), so Go took the runs. `oc.py stats
+  --since 2026-11-25`, role `implement`: Go DeepSeek V4.1 Flash 81% first-pass
+  (13/16, 28 runs), Go Muse Spark 100% (7/7, flagged `PROMOTE?`), Go DeepSeek
+  V4 Pro 100% (2/2), free DeepSeek V4.1 Flash 33% (1/3, 5 `quota`), free Muse
+  Spark 0/2 (3 `model`).
+- **Claude:** used as planned for contracts (Opus architect for T041, T043,
+  T042c and the T155/T156/T165/T166 contracts) and, out of plan, as the main
+  implementer in sessions 92–96 and 100 when every OpenCode tier was out.
+- Every M4-closing package of sessions 110–112 (T043a, T042c1, T042c1 fix A,
+  T042c2, three mutant runs) passed verify on its first Go attempt.
 
 ## Verdict and questions for the user
 
-Manager fills.
+**Manager's verdict: M4 exit criteria are met once PR #111 merges with CI
+green.** Criteria 1, 2, 4, 6 and 7 are met as the facts above show.
+Criterion 3 is met: the client-side, host-side, hostile-server (QUIC and
+bridge) and rate/queue suites all run in the `check` job, and the three
+closing parts' mutant tables were killed in full (14/14, 7/7, 7/7).
+Criterion 5 is met at the scope gate 10 records (per-target file save/load
+equivalence, V1 and V2, both OSes); the spec §8 "every fixture campaign"
+breadth was never built. T041's approved contract already says T041 adds
+no breadth and to re-point it to T070 or a new row (`tasks/T041.md:1153`),
+but the gate-10 row was not updated (`tasks/BACKLOG.md:585`).
+
+Not gate defects, but owed: many M4 rows in `tasks/BACKLOG.md` still say
+"PR pending" or "on batch" for work that has merged (§2: T025b-i, T025b-q,
+T026p, T108, T135, T036, T040, T042, T154a). A bookkeeping sweep will update
+them; no decision needed.
+
+Questions, each with a recommendation:
+
+1. **Accept the M4 exit once PR #111 is green?** Recommended: yes.
+2. **Campaign-wide save/load breadth** (load every fixture campaign, run 500
+   ticks, save, load, run 500 more, compare with an uninterrupted run): move
+   it to T070 (automated acceptance) as T041 said, or open its own row now?
+   Recommended: to T070, so it does not hold up M4 or M6.
+3. **The intermittent CI `CAMPAIGN_IO: open root` failure** (some runners
+   refuse every Godot campaign open; a re-run passes): it does not block the
+   exit, but needs the diagnostic step in `.github/workflows/ci.yml`, a
+   protected file only the user edits. Recommended: run
+   `python C:/crpg/dev/crpg-slots/manager/ci_diag.py .github/workflows/ci.yml`
+   and commit it to the next batch.
+4. **Free Muse Spark in the routing table:** it has refused with `model` at
+   every start since session 105, and infrastructure refusals never demote a
+   model. Recommended: drop it from the free-first column until a scout run
+   succeeds, so sessions stop spending a dispatch on it.
 
 ## Agent log
 
 - 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + M4 exit gate draft · Wrote the fact-only first draft from the 2026-11-22 evidence sheet, re-checking the criterion-3 hostile-server suites and the criterion-5 gate row where that sheet was stale.
+- 2026-11-30 (UTC) · claude-code/opus-5.5 (manager) + M4 exit gate · Wrote the usage, routing and verdict sections and the four questions, and updated the closing-task facts for PR #110's merge and T042c2's 7/7 mutant run.
