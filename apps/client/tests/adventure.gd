@@ -365,7 +365,7 @@ func _ad5() -> bool:
 	if not await _wait("AD5 the Goblin moves", goblin_moved, 10000):
 		return false
 	var hero_turn := func() -> bool:
-		return adv.view.active() == 1 and Array(adv.view.option_labels()) == ["End turn"]
+		return adv.view.active() == 1 and Array(adv.view.option_labels()) == ["End turn", "Strike -> Goblin"]
 	if not await _wait("AD5 hero 1's turn", hero_turn, 10000):
 		return false
 	_want("AD5 selected", adv.selected == 1, str(adv.selected))

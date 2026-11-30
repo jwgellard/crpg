@@ -36,7 +36,8 @@ use crpg_server::runner::{spawn, Clock, RunnerHandle, RunnerPanicked, SystemCloc
 use crpg_sim::{EncounterMode, HistoryWorld};
 
 use authority::v4::{
-    ai_sides, encounter_bounds, read_options, read_orders, NpcHook, OptionsReply, ServerAiHook,
+    ai_sides, encounter_bounds, read_options, read_orders, read_walk, NpcHook, OptionsReply,
+    ServerAiHook,
 };
 use authority::{
     check_binding, collect_campaign, first_encounter, grants, presentation_tables,
@@ -107,6 +108,9 @@ struct LiveV4 {
     /// Whether this session merges the player's real-time orders into its
     /// options (K-3); true exactly for `ServerAiAnyMode`.
     orders: bool,
+    /// Whether this session appends the player's walk-up strikes to its
+    /// options (F-1); true exactly for the two walk opens.
+    walk: bool,
 }
 
 /// Test-only fault injection points (K29).
@@ -873,6 +877,7 @@ impl BridgeCore {
             seen_refused: 0,
             controlled,
             orders: driver == NpcDriver::ServerAiAnyMode,
+            walk: own_pools,
         }));
         self.view = Rc::new(SessionView::default());
         self.last_error.clear();
@@ -1161,8 +1166,11 @@ impl BridgeCore {
             if live.reply.is_none() {
                 let player = live.player;
                 let orders = live.orders;
+                let walk = live.walk;
                 live.reply = Some(if orders {
                     live.runner.submit(move |l| read_orders(l, player))
+                } else if walk {
+                    live.runner.submit(move |l| read_walk(l, player))
                 } else {
                     live.runner.submit(move |l| read_options(l, player))
                 });
