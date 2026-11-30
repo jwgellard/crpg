@@ -132,6 +132,8 @@ CRPG_CAMPAIGN=/no/such/dir Godot4 --headless --path apps/client -s res://tests/a
 Godot4 --headless --path apps/client -s res://tests/adventure_rt_session.gd   # exit 0 (T165c; its G4 is the in-script control)
 Godot4 --headless --path apps/client -s res://tests/adventure_rt.gd   # exit 0 (T165d)
 CRPG_CAMPAIGN=/no/such/dir Godot4 --headless --path apps/client -s res://tests/adventure_rt.gd   # control: exit 3
+Godot4 --headless --path apps/client -s res://tests/adventure_rt_approach.gd   # exit 0 (T166d)
+CRPG_CAMPAIGN=/no/such/dir Godot4 --headless --path apps/client -s res://tests/adventure_rt_approach.gd   # control: exit 3
 ```
 
 The `client` CI job runs the whole block above (the engine build, import, every script and every missing-campaign control).
@@ -279,3 +281,4 @@ Agent log:
 - 2026-11-29 (UTC) · claude-code/sonnet-5.5 + T165c · Added the `adventure_rt_session.gd` engine gate to the gate block: it proves `open_v4_walk_rt` and `option_actors` and reads no environment, so its control is a case inside it.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165d · Added the `adventure_rt.gd` engine gate and its missing-campaign control to the gate block, so the real-time adventure scene has a local engine proof and a refusal proof beside the session gate.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166c · Amended invariants 10 and 22 for the walk-up twins: the four host reads are the only option sources, and `read_orders` appends the player's `approach_orders` after `legal_orders`, so the far-goblin click is documented as the merged read it now is.
+- 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166d · Added the `adventure_rt_approach.gd` engine gate and its missing-campaign control to the gate block, so the far-goblin click that walks hero 1 in and strikes has a local engine proof beside the existing real-time gates.
