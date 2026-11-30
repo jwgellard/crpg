@@ -347,6 +347,15 @@ bridge, and the scene decides no rule (ADR-0033 §14).
   0, so the mode line never reads `Fight`. The client chooses no mode; the host's
   `fight_mode` keeps the fight in real time. `tests/adventure_rt.gd` is the local
   engine gate (ART1-ART8) and exits 3 on its missing-campaign control.
+- **The real-time approach gate (T166d).** `tests/adventure_rt_approach.gd`
+  (RA1-RA7) plays `AdventureRt.tscn` over the same demo campaign and proves
+  the far-goblin click end to end with no scene or script change: hero 1 is
+  offered the walk-up strike, the click is applied with no "No option targets
+  Goblin" notice, the hero walks in and strikes with `active()` never set and
+  `ModeLabel` still reading `"Real time"`, Strike repeats with no further
+  press, and a floor click ends the walk where it lands with the hero staying
+  there for 60 frames. Its control sets `CRPG_CAMPAIGN` to a missing
+  directory: RA1 passes and RA2 exits 3 on `open_code` 20.
 
 ## Protocol v4 sessions (T151)
 
@@ -728,3 +737,4 @@ Agent log:
 - 2026-11-29 (UTC) · claude-code/sonnet-5.5 + T165c · Appended the shell paragraph to "Real-time fight sessions (T165b)": the two new `#[func]`s and the `adventure_rt_session.gd` gate with its turn-based control, so the real-time path is documented through the GDScript boundary.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T165d · Added the "real-time adventure scene" bullet to the Client section: a scene that extends Adventure.gd, its order-by-actor rule, its mode line and the adventure_rt.gd gate, so the fourth part of T165 is documented where the earlier scene bullets are.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166c · Appended the walk-up-twins paragraph to "Real-time fight sessions (T165b)", so the bridge's merged orders read is stated with the player's appended `approach_orders` and the far-goblin click it enables.
+- 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166d · Added the "real-time approach gate" bullet to the Client section: the RA1-RA7 checks that a far-goblin click walks hero 1 in and strikes with no turns and that a floor click stops it, plus the missing-campaign control, so the gate is documented beside the scene it drives.
