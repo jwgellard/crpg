@@ -459,6 +459,10 @@ func _ad7() -> bool:
 				if text.begins_with(before):
 					for line in text.substr(before.length()).split("\n"):
 						if line.begins_with("Rejected"):
+							# Diagnostic for the CI-only refusal (S113): printed on failure only.
+							var tail: PackedStringArray = text.split("\n")
+							printerr("AD7 diag: pressed on rev %d, now rev %d, active %d, targets %s, labels %s, strikes %d" % [handled, adv.view.revision(), int(adv.view.active()), str(Array(adv.view.option_targets())), str(Array(adv.view.option_labels())), strikes])
+							printerr("AD7 diag: log tail:\n" + "\n".join(tail.slice(max(0, tail.size() - 30))))
 							_quit(6, "AD7 no click refused: %s" % line)
 							return false
 						if line.begins_with("Hero | Strike"):
