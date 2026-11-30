@@ -1647,54 +1647,50 @@ fn a_head_change_withdraws_the_old_heads_options_until_the_new_reply() {
             ],
         ),
     );
-    let mut current = hero.clone();
-    client.step(&mut end, &current, false, 0).unwrap();
+    // The head's own options stay.
+    assert_eq!(client.step_on_head(&mut end, &hero, false, 0), Ok(false));
     assert_eq!(client.view().revision(), 1);
     assert_eq!(client.view().active(), 1);
     assert_eq!(client.view().option_actors(), &[1]);
-    // The head's own options stay.
-    assert!(!client.withdraw_off_head(&mut current));
-    assert_eq!(current, hero);
-    assert_eq!(client.view().revision(), 1);
 
-    // The head moves to 2; the reply in hand is still actor 1's.
+    // The head moves to 2 in a delta carrying an event; the reply in hand is
+    // still actor 1's. It is withdrawn in the same revision, which keeps the
+    // delta's receipt.
     push(
         &link,
         v4(
             2,
             1,
-            vec![DeltaOp::V3(DeltaOpV3::Turn {
-                active: Some(id(2)),
-                round: 1,
-            })],
+            vec![
+                DeltaOp::V3(DeltaOpV3::Turn {
+                    active: Some(id(2)),
+                    round: 1,
+                }),
+                receipt(1, ReceiptStatus::Applied),
+            ],
         ),
     );
-    client.step(&mut end, &current, false, 0).unwrap();
-    assert!(client.withdraw_off_head(&mut current));
-    assert!(current.is_empty());
+    assert_eq!(client.step_on_head(&mut end, &hero, false, 0), Ok(true));
     let view = client.view();
+    assert_eq!(view.revision(), 2);
     assert_eq!(view.active(), 2);
     assert_eq!(view.option_actors(), &[] as &[i64]);
     assert_eq!(view.option_labels(), &[] as &[String]);
     assert_eq!(view.option_targets(), &[] as &[i64]);
-    assert_eq!(view.revision(), 3);
+    assert_eq!(view.receipts().len(), 1);
     assert_eq!(
-        client.submit(3, 0, &mut end).unwrap_err().code,
+        client.submit(2, 0, &mut end).unwrap_err().code,
         BridgeCode::NoSuchOption
     );
 
-    // The next poll keeps them withdrawn: no new revision.
-    client.step(&mut end, &current, false, 0).unwrap();
-    assert!(!client.withdraw_off_head(&mut current));
-    assert_eq!(client.view().revision(), 3);
+    // The next poll hands in the emptied list: nothing changes.
+    assert_eq!(client.step_on_head(&mut end, &[], false, 0), Ok(false));
+    assert_eq!(client.view().revision(), 2);
     assert_eq!(client.view().option_actors(), &[] as &[i64]);
 
     // Actor 2's reply lands and is offered.
-    current = goblin.clone();
-    client.step(&mut end, &current, false, 0).unwrap();
-    assert!(!client.withdraw_off_head(&mut current));
-    assert_eq!(current, goblin);
-    assert_eq!(client.view().revision(), 4);
+    assert_eq!(client.step_on_head(&mut end, &goblin, false, 0), Ok(false));
+    assert_eq!(client.view().revision(), 3);
     assert_eq!(client.view().option_actors(), &[2]);
     assert_eq!(client.view().option_labels(), &["End turn".to_string()]);
 }
@@ -1707,11 +1703,8 @@ fn no_head_withdraws_nothing() {
     let mut end = link.client_end();
     let mut client = live();
     push(&link, v4(1, 0, vec![enter(1), enter(2)]));
-    let mut current = options.clone();
-    client.step(&mut end, &current, false, 0).unwrap();
+    assert_eq!(client.step_on_head(&mut end, &options, false, 0), Ok(false));
     assert_eq!(client.view().active(), 0);
-    assert!(!client.withdraw_off_head(&mut current));
-    assert_eq!(current, options);
     assert_eq!(client.view().option_actors(), &[1]);
     assert_eq!(client.view().revision(), 1);
 }

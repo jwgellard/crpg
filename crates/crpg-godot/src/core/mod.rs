@@ -1142,11 +1142,15 @@ impl BridgeCore {
             let State::OpenV4(live) = &mut self.state else {
                 unreachable!("poll_v4_guarded runs only on a live v4 session");
             };
-            if let Err(fault) = live
+            // T166i: the options read is asynchronous, so a reply taken before
+            // the head moved is withdrawn rather than shown against the new head.
+            match live
                 .client
-                .step(&mut live.link, &live.options, refused_now, now_ms)
+                .step_on_head(&mut live.link, &live.options, refused_now, now_ms)
             {
-                return self.fail_fault(fault);
+                Ok(true) => live.options.clear(),
+                Ok(false) => {}
+                Err(fault) => return self.fail_fault(fault),
             }
         }
         // (4) the link closed.

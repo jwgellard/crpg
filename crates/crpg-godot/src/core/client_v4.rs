@@ -114,6 +114,7 @@ impl ClientV4 {
     /// outstanding lane-0 intent. `now_ms` drives the pool's timers. A decode,
     /// pool, replica or outbox refusal is fatal (`52` / `53`) and leaves the
     /// view at its previous revision.
+    #[cfg(test)]
     pub(crate) fn step(
         &mut self,
         link: &mut impl Transport,
@@ -121,6 +122,36 @@ impl ClientV4 {
         refused: bool,
         now_ms: u64,
     ) -> Result<(), Fault> {
+        self.step_with(link, options, refused, now_ms, false)
+            .map(|_| ())
+    }
+
+    /// [`step`](Self::step) for a live session (T166i): the options read is
+    /// asynchronous and can predate the delta that moved the head, so when the
+    /// replica names a head and any option's actor is not that head the
+    /// options are withdrawn in the same rebuild (never a separate revision,
+    /// which would drop this step's events and receipts). Returns whether it
+    /// withdrew; the caller then empties its copy, so the withdrawal holds
+    /// until a reply taken for the new head lands. No head (exploring, real
+    /// time) withdraws nothing.
+    pub(crate) fn step_on_head(
+        &mut self,
+        link: &mut impl Transport,
+        options: &[Offered],
+        refused: bool,
+        now_ms: u64,
+    ) -> Result<bool, Fault> {
+        self.step_with(link, options, refused, now_ms, true)
+    }
+
+    fn step_with(
+        &mut self,
+        link: &mut impl Transport,
+        options: &[Offered],
+        refused: bool,
+        now_ms: u64,
+        on_head: bool,
+    ) -> Result<bool, Fault> {
         let mut events = Vec::new();
         let mut receipts = Vec::new();
         let mut move_receipts = Vec::new();
@@ -179,8 +210,22 @@ impl ClientV4 {
         if refused {
             self.pending = None;
         }
-        self.rebuild(options, events, receipts, move_receipts);
-        Ok(())
+        let head = self
+            .replica
+            .v3()
+            .turn()
+            .and_then(|turn| turn.active)
+            .filter(|active| self.replica.v3().entity(*active).is_some())
+            .map(|active| wide(active.get()));
+        let withdrawn = on_head
+            && head.is_some_and(|head| {
+                options
+                    .iter()
+                    .any(|option| wide(option.actor.get()) != head)
+            });
+        let shown: &[Offered] = if withdrawn { &[] } else { options };
+        self.rebuild(shown, events, receipts, move_receipts);
+        Ok(withdrawn)
     }
 
     /// Validates and encodes one chosen option, then sends it upstream.
@@ -586,12 +631,6 @@ impl ClientV4 {
             movement_max,
         ));
         self.options = options.to_vec();
-    }
-
-    /// T166i: drops the offered options when the replica's head is not their
-    /// actor, so the view never offers an option whose turn has passed.
-    pub(crate) fn withdraw_off_head(&mut self, _options: &mut Vec<Offered>) -> bool {
-        false
     }
 
     /// Test seam: the receiver starts `GateMode::Live`, so tests feed deltas
