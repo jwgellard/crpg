@@ -383,12 +383,12 @@ thirty reviews.
 
 | Work | Free first (Zen) | Paid Go, first | Paid Go, second (another lab) | Then |
 |---|---|---|---|---|
-| I outside the S-set, routine | `opencode/deepseek-v4.1-flash-free`, or `opencode/muse-spark-1.3-contributor-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/muse-spark-1.3-contributor` | Claude `implementer` |
-| I outside the S-set, harder or after one failure | `opencode/muse-spark-1.3-contributor-free` (another lab than a failed DeepSeek run) | `opencode-go/deepseek-v4-pro` | `opencode-go/mimo-v2.6-pro` | Claude `implementer` |
-| Tests from a contract ("two keys") | A lab other than the implementer's: `opencode/deepseek-v4.1-flash-free` or `opencode/muse-spark-1.3-contributor-free` | `opencode-go/deepseek-v4-pro` (T136b-tests, T138a-tests attempt 2) or `opencode-go/deepseek-v4.1-flash` | `opencode-go/muse-spark-1.3-contributor` | Claude `implementer` |
+| I outside the S-set, routine | `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/muse-spark-1.3-contributor` | Claude `implementer` |
+| I outside the S-set, harder or after one failure | `opencode/deepseek-v4.1-flash-free` (not after a failed DeepSeek run: then paid Go, another lab) | `opencode-go/deepseek-v4-pro` | `opencode-go/mimo-v2.6-pro` | Claude `implementer` |
+| Tests from a contract ("two keys") | A lab other than the implementer's: `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4-pro` (T136b-tests, T138a-tests attempt 2) or `opencode-go/deepseek-v4.1-flash` | `opencode-go/muse-spark-1.3-contributor` | Claude `implementer` |
 | First-pass review | Up to three `opencode-go/beam-free` reviews, collated (§1 item 13; not evidence, D38), plus `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/deepseek-v4-pro` or `opencode-go/mimo-v2.6-pro` | — |
 | Scouting | `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/muse-spark-1.3-contributor` | Built-in `Explore` |
-| Bookkeeping, commit and PR text | `opencode/muse-spark-1.3-contributor-free` | `opencode-go/muse-spark-1.3-contributor` | `opencode-go/gpt-6-luna` | Claude `bookkeeper` |
+| Bookkeeping, commit and PR text | — (start on paid Go) | `opencode-go/muse-spark-1.3-contributor` | `opencode-go/gpt-6-luna` | Claude `bookkeeper` |
 | G: content through `crpgc validate --json` | `opencode/glm-5.3-flash-free` or `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/glm-5.3-flash` | — |
 | S-set, A, C, core review | Claude only (`docs/AGENT_TEAM_PLAN.md` §§4.2–4.3) | — | — | — |
 
@@ -587,3 +587,4 @@ whenever Zen or Go changes its model list:
 - 2026-10-25 (UTC) · claude-code/opus-5.5 (manager) + D38 · Recorded in §4 the user's D38 narrowing of Beam to new-file work, with its reports never counted as evidence.
 - 2026-11-01 (UTC) · opencode-go/muse-spark-1.3-contributor + S28-bookkeeping · Recorded the session 28 field record in §4.1: MiMo-V2.6-Pro demoted from implement (hang 3/3), and DeepSeek V4.1 Flash first-attempt passes on T025a2, T145 and T146.
 - 2026-11-16 (UTC) · claude-code/opus-5.5 (manager) + user: free quota first · Put the free Zen models in the routing table's first column, ahead of paid Go, because the table listed them only for when Go ran out and sessions had been routing every run to paid Go.
+- 2026-11-30 (UTC) · claude-code/opus-5.5 (manager) + M4 exit Q4 · Took free Muse Spark out of the free-first column, as the user chose, because it has refused with `model` at every session start since session 105; it returns once a scout run on it succeeds.

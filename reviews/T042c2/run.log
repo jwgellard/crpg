@@ -1,0 +1,18 @@
+MG1 anchor-ok v2 replica fault mapped to 52
+MG2 anchor-ok fail_fault records only the code's name, dropping the detail
+MG3 anchor-ok fail_fault treats 53 as non-fatal (is_fatal -> 50..=52 || 54..=55)
+MG4 anchor-ok the 0x82 route removed (compares to 0x00)
+MG5 anchor-ok transfer_fault's non-codec arm mapped to 52
+MG6 anchor-ok hand_off's detail uses entry.ordinal + 1
+MG7 anchor-ok hand_off sends the Transfer entry's bytes before returning
+baseline fast pass rc 0 []
+baseline full pass []
+MG1 killed ['core::tests::hostile::replica_refusal_fences_like_br13'] named
+MG2 killed ['core::tests::hostile::replica_refusal_fences_like_br13'] named
+MG3 killed ['core::tests::hostile::replica_refusal_fences_like_br13'] named
+MG4 killed ['core::tests::hostile::v4_transfer_frames_route_to_the_pool'] named
+MG5 killed ['core::tests::hostile::v4_transfer_frames_route_to_the_pool'] named
+MG6 survived []   [driver v1: the replace was a no-op, not a result; fixed and re-run below]
+MG7 compile-error []   [driver v1: the send landed inside the Fault literal, not a result; fixed and re-run below]
+MG6 killed ['core::tests::hostile::transfer_entry_stops_the_hand_off_exactly'] named
+MG7 killed ['core::tests::hostile::transfer_entry_stops_the_hand_off_exactly'] named

@@ -339,7 +339,7 @@ green on their targets. Then H sign-off.
 | Id | Kind | Crate | Prerequisites | Notes |
 |---|---|---|---|---|
 | T069 | G | `campaigns/mvp` | M6 | MVP campaign content, `crpgc validate` loop |
-| T070 | C → I, S | crpg-testkit (+ CI) | T069, T041 | Automated §17.2 acceptance (headless where possible); smoke on Windows embedded, Windows dedicated and Linux dedicated with two clients |
+| T070 | C → I, S | crpg-testkit (+ CI) | T069, T041 | Automated §17.2 acceptance (headless where possible); smoke on Windows embedded, Windows dedicated and Linux dedicated with two clients; campaign-wide save/load breadth (spec §8 "every fixture campaign", gate 10; M4 exit Q2) |
 | T071 | G | docs | M6 | Authoring guide (`docs/guides/`), a ruleset authoring guide, and `docs/contracts/` |
 | T111 | A | `architect` (Opus 5.5) | Before MVP sign-off | Module updates and player saves (D28m): what a save keeps when an author renames, moves or removes content in a new module version, and what the publishing tools (T093, T094) must offer authors. Format migration already exists; content change does not. H-accept |
 | T072 | C → I | crpg-data, then host/client | D03 | Client presentation-manifest export/import and strip leak test (E022 ledger, Phase 7) |
@@ -479,3 +479,4 @@ estimates slip.
 - 2026-11-19 (UTC) · opencode-go/muse-spark-1.3-contributor + S81-d71-d72-record · Recorded the D71/D72 approvals on the T041 and T100 rows (T041a–e parts and T041d prerequisites; scripted `crpgc play` with `run` kept as a health check, parts T100a/b).
 - 2026-11-21 (UTC) · claude-code/opus-5.5 (architect) + T026c · Re-cut the M5 movement rows into T050a, T050b (S) and T049a for the walk demo and marked T026 deferred, so the plan matches the new contracts and D77.
 - 2026-11-22 (UTC) · claude-code/opus-5.5 (architect) + T156c · Added the T156 combat-demo rows (T156a core AI open, T156b S-set shell and default scene, T156c click and feedback in GDScript), so the plan carries the new contract and its D78 questions.
+- 2026-11-30 (UTC) · claude-code/opus-5.5 (manager) + M4 exit Q2 · Gave T070 the campaign-wide save/load breadth that gate 10 never built, as the user chose at the M4 exit.

@@ -96,6 +96,10 @@ or engine type may move into it. The authority runs in-process behind
    The revision becomes `previous + 1` when this step collected any event or
    receipt, or when rows/active/round/ended/options differ. Otherwise the
    previous `Rc`, with its own events and receipts, is kept unchanged.
+   On a v4 session `poll` then withdraws the options when the replica names a
+   head and an option's actor is not that head (T166i): the options read is
+   asynchronous and can predate the delta that moved the head, so the view
+   shows no options until a reply taken for the new head lands.
 6. `submit_option` checks negative arguments (`3`), the fence (`c`), `Closed`
    (`1`), stale revision (`4`), index (`6`) and pending (`5`), encodes, then
    sends. A full link is `30`; only success advances `seq` and sets pending.
@@ -764,3 +768,4 @@ Agent log:
 - 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166d · Added the "real-time approach gate" bullet to the Client section: the RA1-RA7 checks that a far-goblin click walks hero 1 in and strikes with no turns and that a floor click stops it, plus the missing-campaign control, so the gate is documented beside the scene it drives.
 - 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166f · Appended the "walk-up twins (T166f)" paragraph to "Walk-then-fight sessions (T157e)", so the turn-based twin of T166c is stated where the walk open lives: `LiveV4.walk`, `read_walk`, the `read_orders` merge and the far-goblin click that walks the hero in and strikes.
 - 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166g · Added the "turn-based approach gate" bullet to the Client section: the AA1-AA5 checks that the fight's hero turn offers the walk-up strike, one click moves and strikes in that turn with the `Moved` first, and the walk spends movement, plus the missing-campaign control, so the gate is documented beside the scene it drives.
+- 2026-11-30 (UTC) · claude-code/sonnet-5.5 + T166i · Added the head-change withdrawal sentence to step 5 of the poll flow, because a stale options read made the view offer the previous head's End turn (a refused code 18) for one revision.
