@@ -1,0 +1,9 @@
+baseline fast pass rc 0 [] 2 result lines
+baseline full pass []  45 result lines
+MR1 killed ['lane0_frames_refill_at_40_per_second'] named
+MR2 killed ['lane0_bytes_refill_at_64_kib_per_second'] named
+MR3 killed ['lane0_byte_room_refuses_before_frame_room'] named
+MR4 killed ['lane0_byte_room_refuses_before_frame_room'] named
+MR5 killed ['lane0_size_cap_precedes_queue_room'] named
+MR6 killed ['q12_rate_limited_moves_are_dropped_not_held'] named
+MR7 killed ['q6_refusals_dropped_or_fenced', 'q6_stale_then_valid_same_pump', 'q6_seq_conflict_then_unauthenticated', 'q12_rate_limited_moves_are_dropped_not_held', 'q5_drain_bound_is_per_connection'] named
