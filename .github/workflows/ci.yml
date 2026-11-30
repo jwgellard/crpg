@@ -244,6 +244,27 @@ jobs:
           fi
           echo "notice check passed:"
           printf '%s\n' "$resolved"
+      # Diagnostic only (session 111, user-approved): some runners refuse every
+      # campaign open with "CAMPAIGN_IO: open root", which the bridge returns
+      # when an ancestor of the campaign root is a link or not a directory.
+      # Print each ancestor's kind so a failing run shows which one. Never fails.
+      - name: Diagnose the campaign root's ancestors
+        if: steps.scope.outputs.rust == 'true'
+        shell: pwsh
+        run: |
+          $p = (Resolve-Path 'campaigns/fixtures/combat_basic').Path
+          Write-Output "campaign root: $p"
+          while ($p) {
+            try {
+              $i = Get-Item -LiteralPath $p -Force -ErrorAction Stop
+              Write-Output ("{0} | attributes={1} | linktype={2} | target={3}" -f $p, $i.Attributes, $i.LinkType, ($i.Target -join ','))
+            } catch {
+              Write-Output ("{0} | ERROR {1}" -f $p, $_.Exception.Message)
+            }
+            $p = Split-Path -Parent $p
+          }
+          fsutil fsinfo volumeinfo $env:GITHUB_WORKSPACE.Substring(0, 2) 2>&1 | Select-String 'File System Name|Dev Drive|Volume Name'
+          exit 0
       - name: Fetch Godot 4.7.2 and check its digests
         if: steps.scope.outputs.rust == 'true'
         shell: pwsh
