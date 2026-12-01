@@ -38,6 +38,86 @@ placement's `prefab` may be only a creature or item
 map (`crates/crpg-data/src/document.rs:334`) and `QuestTransition.condition` is
 an opaque string (`crates/crpg-data/src/document.rs:279`).
 
+## Parts
+
+Order: **serial**, a → b → c → d → e → f, on one branch landing in one PR.
+Each part is `crpg-data` only, S-set (schema bytes and, for d/e, migration
+fixtures change). The serial order is dependency order: D1's annotations are
+what D6's typed-override validation reads (Reading 4) and what U-D1-1's walk
+pins; D2's `prop` kind is a target of D3's `model`, D6's overrides and D7's
+tags; D3 rides on D2's prop; D5 and D6 are the two version bumps and are
+independent of one another, ordered d before e only because d is smaller and
+unblocks U-R4-1 first.
+
+| Part | Crate | Scope | S-set | Re-baselines |
+|---|---|---|---|---|
+| T167a | `crpg-data` | D1 annotations + U-D1-1 walk | yes | the 23 `schemas/*.schema.json` (keyword-only additions) |
+| T167b | `crpg-data` | D2 `Prop` kind, `crpg.prop/1`, `ObjectKind::Prop`, layout | yes | `schemas/prop.schema.json` (new) |
+| T167c | `crpg-data` | D3 `model` on creature/item/prop (optional-missing, no bump) | yes | `schemas/{creature,item,prop}.schema.json` |
+| T167d | `crpg-data` | D5 drop `QuestTransition.condition`; `crpg.quest/1 → /2`; R4(b) code | yes | `schemas/quest.schema.json`, `migrations.json` + golden, `migration_steps/crpg.quest/1-to-2.json` |
+| T167e | `crpg-data` | D6 typed overrides; `crpg.placements/1 → /2`; override validation | yes | `schemas/{placements,placement}.schema.json`, `migrations.json` + golden, `migration_steps/crpg.placements/1-to-2.json` |
+| T167f | `crpg-data` | D7 `tags` on prop and placement (trigger subject → T053) | yes | `schemas/{prop,placements,placement}.schema.json` |
+
+### T167a owns
+- `crates/crpg-data/src/schema.rs` (new `x-fixed-point`/`x-locale-key`/
+  `x-reference` emission helpers and the per-field `#[schemars(schema_with =
+  ...)]` marks; `integer_bounds` unchanged)
+- `crates/crpg-data/src/{document,combat,types,ui}.rs` (the per-field schema
+  marks only; no wire change)
+- `crates/crpg-data/tests/schema_annotations.rs` (new, the U-D1-1 walk)
+- goldens: re-baselines the 23 `schemas/*.schema.json` (keyword additions only;
+  no `$defs` name, type or bound changes)
+
+### T167b owns
+- `crates/crpg-data/src/document.rs` (`Prop`, `Document::Prop` at
+  `crpg.prop/1`), `crates/crpg-data/src/loader.rs` (`ObjectKind::Prop`),
+  `crates/crpg-data/src/inventory.rs` (`ALL_KINDS` 18→19, `ALLOWED_CREATURE_ITEM`
+  → `ALLOWED_CREATURE_ITEM_PROP`, prop occurrence, `diagnostic_kind_name`),
+  `crates/crpg-data/src/schema.rs` (`document_schema!(Prop, "crpg.prop/1",
+  "prop.schema.json")`), `crates/crpg-data/src/migrations/mod.rs` (registry
+  21 → 22, `"crpg.prop" => 1, edges: &[]`)
+- `crates/crpg-data/tests/support/migration_gate.rs` (one prop representative)
+- goldens: `schemas/prop.schema.json` new; the 23 existing schemas unchanged
+  (prop is its own root, so no existing `$defs` grow)
+
+### T167c owns
+- `crates/crpg-data/src/document.rs` (`Creature.model`, `Item.model`,
+  `Prop.model`, optional-missing), `crates/crpg-data/src/validation.rs`
+  (`missing_asset` emission for the three `model` fields, reusing the
+  `Area.ambience`/UI-icon pattern at `crates/crpg-data/src/validation.rs:1922`)
+- goldens: `schemas/{creature,item,prop}.schema.json` (add an optional
+  `model` string; no version bump, D32c)
+
+### T167d owns
+- `crates/crpg-data/src/document.rs` (`QuestTransition` loses `condition`;
+  `Document::Quest` retag to `crpg.quest/2`),
+  `crates/crpg-data/src/migrations/mod.rs` (quest row `1 → 2`, private step),
+  `crates/crpg-data/src/migrations/quest.rs` (new, `v1_to_v2`),
+  `crates/crpg-data/src/validation.rs` (declare `quest_move_not_allowed`)
+- goldens: `schemas/quest.schema.json`; `migrations.json` manifest row +
+  `migration_v1/expected.json` golden key + `migration_steps/crpg.quest/1-to-2.json`
+
+### T167e owns
+- `crates/crpg-data/src/types.rs` (`OverrideValue`),
+  `crates/crpg-data/src/document.rs` (`Placement.overrides` type),
+  `crates/crpg-data/src/migrations/mod.rs` (placements row `1 → 2`),
+  `crates/crpg-data/src/migrations/placements.rs` (new, `v1_to_v2`),
+  `crates/crpg-data/src/inventory.rs` (override occurrences become a
+  kind-resolved `RefPolicy`, Reading 6), `crates/crpg-data/src/validation.rs`
+  (`walk_placement_overrides`, `unknown_override_field`, `override_type_mismatch`)
+- downstream typed setters (Reading 5, the one cross-crate consequence):
+  `crates/crpg-edit/tests/{commands,command_sequences,mvp_authoring,save}.rs`,
+  `crates/crpg-sim/tests/combat.rs` (their non-empty `overrides` become
+  `OverrideValue`; empty `{}` fixtures are unchanged)
+- goldens: `schemas/{placements,placement}.schema.json`; `migrations.json` +
+  `migration_v1/expected.json` + `migration_steps/crpg.placements/1-to-2.json`
+
+### T167f owns
+- `crates/crpg-data/src/document.rs` (`Prop.tags`, `Placement.tags`, both
+  `#[serde(default)]` optional-missing)
+- goldens: `schemas/{prop,placements,placement}.schema.json` (add `tags` to two
+  shapes; no version bump — prop is at `/1`, placements already `/2` from e)
+
 ## Readings
 
 ## Interface
