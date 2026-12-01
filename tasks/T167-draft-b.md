@@ -184,7 +184,68 @@ existing code, `:1740` pattern).
 
 ## Behaviour
 
-SKELETON — to fill.
+1. T167a emits `x-fixed-point: true` on every fixed-point schema site in the
+   Interface list; a generated schema missing one fails `schema_drift`.
+2. T167a emits `x-locale-key: true` on every locale-key schema site in the
+   Interface list (U-D1-1, `docs/adr/0038-authoring-ux.md:641`).
+3. T167a emits `x-ref-kinds` naming exactly the inventoried target kind(s)
+   on every reference site; pool-template references name their owning
+   ruleset scope the same way `UiPool.pool` does (`ui.rs:156`).
+4. T167a emits no keyword on identity `id` fields, on `RestId`
+   (`combat.rs:208`), or on non-reference strings; `walk`
+   (`schema_drift.rs:108`) still rejects `$id` and non-`#/$defs/` refs.
+5. T167b accepts `crpg.prop/1` documents: new `Prop` decodes, validates,
+   introspects and round-trips; slug uniqueness and locale coverage treat it
+   like creature/item.
+6. T167b lets `Placement.prefab` name a creature, an item **or a prop**;
+   a prefab naming any other kind is `wrong_ref_kind` at `/prefab` through
+   the generic walk (`validation.rs:1940`, `inventory.rs:1042`).
+7. T167c decodes a missing `model` as `None` on creature, item and prop and
+   re-encodes it as missing (current-tag rule, `AGENTS.md:41`); an explicit
+   `null` reads as absent and is never written back (T149a precedent,
+   `crates/crpg-data/AGENTS.md:464`).
+8. T167c reports a `model` naming no `assets.lock` entry as `missing_asset`
+   at `/model`; a `model` naming an entry validates clean.
+9. T167d migrates `crpg.quest/1 → 2`: empty `condition` is dropped and the
+   tag retagged; a transition with non-empty `condition` refuses with
+   `UnsupportedSchema` and nothing is published (`migrations/mod.rs:302`
+   clone-then-publish).
+10. T167d migration is idempotent: migrating a `/2` quest is a no-op success,
+    and the golden's canonical bytes equal a hand-written `condition`-free
+    quest at `/2`.
+11. T167d keeps `walk_quest_completion` (`validation.rs:2244`) green on
+    condition-free quests: reachability from `entry` (`:2259`) over owned
+    targets (`:2267`) to a terminal state (`:2273`), else
+    `quest_no_completion_path` at `/entry` (`:2281`).
+12. T167d `quest_moves()` returns exactly the owned
+    `(from_state, to_state)` pairs in ascending order; a transition whose
+    target is not owned by the same quest contributes nothing.
+13. T167e migrates `crpg.placements/1 → 2`: each `overrides` map entry
+    becomes `{pointer: "/<key>", value: <DataValue>}` in lexically sorted
+    key order, `tags` defaults to `[]`, and the tag is retagged; the ten
+    `campaigns/` placements (all with empty `overrides`,
+    `tasks/T167-facts.md:157`) migrate to `"overrides": []` with no other
+    byte change.
+14. T167e refuses an override whose pointer names no field of the prefab
+    kind's shape with `unknown_override_pointer` at
+    `/overrides/<index>/pointer`; an unknown pointer never blocks other
+    findings (collected, positioned, `AGENTS.md:75`).
+15. T167e refuses an override whose value fails the pointed-to field's
+    schema (wrong JSON type, fixed-point non-integer, locale-key without a
+    table entry where coverage applies) with `override_type_mismatch` at
+    `/overrides/<index>/value`; at most one finding per override index.
+16. T167e placement `tags` behave like creature/item `tags`: author's own
+    words in authored order; a placement's effective tags are its own plus
+    its prefab's (R6, `docs/adr/0038-authoring-ux.md:779`); no finding reads
+    a tag's spelling.
+17. T167a–T167e keep every consumer working: `crpgc schema` prints all
+    stems including `prop` (W6, `:348`); `crpgc validate` accepts the
+    migrated `campaigns/`; `explain_object` lists prop/prefab edges with no
+    new shape; `pointer_edit` still refuses the `schema` first token.
+18. After T167d no quest document carries a condition and after T167e no
+    placements document carries the untyped map (U-R4-1 first half,
+    `docs/adr/0038-authoring-ux.md:665`); `migrate_document`
+    (`migrations/mod.rs:302`) publishes only on success.
 
 ## Errors
 
