@@ -127,7 +127,60 @@ Design decisions this draft makes. Each needs the architect's confirmation.
 
 ## Interface
 
-SKELETON — to fill.
+Exact Rust types and signatures. All paths are `crates/crpg-data/src/`.
+
+```rust
+// document.rs — D2: new prefab kind beside Creature (document.rs:103) and Item.
+pub struct Prop {
+    pub id: Ulid,                                   // UlidText schema, identity (not a reference)
+    pub slug: String,
+    pub name: String,                               // locale key (x-locale-key)
+    pub note: Option<String>,                       // `_note`, optional-missing
+    pub stats: BTreeMap<String, Fx16_16>,           // fixed-point map values (x-fixed-point)
+    pub tags: Vec<String>,                          // author-defined words, authored order
+    pub model: Option<String>,                       // D3: assets.lock key, optional-missing; None = none
+}
+// document.rs — D3: one field appended last to Creature (:103) and Item (:132):
+pub model: Option<String>,   // assets.lock key, optional-missing; absent = today's behaviour
+
+// document.rs — D5: QuestTransition (:277) keeps only its target:
+pub struct QuestTransition { pub target: Ulid }     // QuestState reference (:282, :1004)
+
+// document.rs — D6+D7: Placement (:317) changes two fields:
+pub struct PlacementOverride { pub pointer: String, pub value: DataValue }
+pub overrides: Vec<PlacementOverride>,  // was BTreeMap<String, DataValue> (:334); authored order
+pub tags: Vec<String>,                   // required; migration defaults []; author's own tags
+
+// validation.rs — two new DiagnosticCode variants (beside :84 QuestNoCompletionPath):
+UnknownOverridePointer,   // wire "unknown_override_pointer"
+OverrideTypeMismatch,     // wire "override_type_mismatch"
+
+// migrations — one new step module each (shape of item.rs:11):
+pub(crate) fn v1_to_v2(value: &mut serde_json::Value) -> Result<(), DataError>  // migrations/quest.rs
+pub(crate) fn v1_to_v2(value: &mut serde_json::Value) -> Result<(), DataError>  // migrations/placements.rs
+
+// document.rs (or validation.rs) — R4(b) helper owned by data, checked by T053/T054:
+pub fn quest_moves(quest: &Quest) -> BTreeSet<(Ulid, Ulid)>  // (from_state, to_state) over owned states
+```
+
+Schema keywords (D1, T167a) — emitted on the field's schema object:
+- `"x-fixed-point": true` on every `Fx16_16` payload, `[Fx16_16; 3]` array,
+  fixed-point map value and composite (`types.rs:171`, `:238`, `:241`,
+  `:244`, `:253`, `:256`; `document.rs:119`, `:147`; `combat.rs:104`,
+  `:586`, `:695`, `:801`).
+- `"x-locale-key": true` on every locale-key string (`document.rs:24`,
+  `:67`, `:88`, `:113`, `:141`, `:162`, `:198`, `:211`, `:246`, `:265`,
+  `:295`, `:324`; `combat.rs:346`, `:375`, `:651`, `:739`, `:770`;
+  `ui.rs:125`, `:128`, `:131`, `:134`, `:147`, `:158`, `:178`, `:181`,
+  `:204`, `:220`; `ir.rs:20`).
+- `"x-ref-kinds": [<kind>…]` on every ULID reference with the inventoried
+  target kind(s) (`inventory.rs:37–53` sets, `:676` checks); identity `id`
+  fields and `RestId` (`combat.rs:208`) carry no keyword.
+
+Pointers: override diagnostics point at `/overrides/<index>/pointer`
+(`UnknownOverridePointer`) and `/overrides/<index>/value`
+(`OverrideTypeMismatch`); `model` failures at `/model` (`MissingAsset`,
+existing code, `:1740` pattern).
 
 ## Behaviour
 
