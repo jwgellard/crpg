@@ -174,4 +174,15 @@ Where event graphs are stored in a campaign:
 
 ## Rules that bind it
 
+- `crpg-script` ALLOWED row (`tools/lint/deps.py:52`): normal deps `{crpg-core, crpg-data, crpg-rules, crpg-sim}`, excluded set empty.
+- No crate declares a dependency on `crpg-script` — none found (`grep crates/*/Cargo.toml` returned only `crates/crpg-script/Cargo.toml`).
+- Determinism lint: `crates/crpg-script` is not in `CRATES` (`tools/lint/determinism.py:67`) and not in `NO_FLOAT_CRATES` (`:69`); not scanned by this lint.
+- §1.4 S-set (`docs/IMPLEMENTATION_PLAN.md:93`): `World` struct or tick order in `crpg-sim` is serialized. T053 row (`docs/IMPLEMENTATION_PLAN.md:290`) is not marked S; it depends on T052 (`docs/IMPLEMENTATION_PLAN.md:289`), which is S and touches `World`. Spec §10 stage 6 (`docs/CRPG_ENGINE_SPEC.md:952`) names event graphs/continuations; `run_systems` (`crates/crpg-sim/src/tick.rs:64`) has no stage 6 today.
+- T054 row (`docs/IMPLEMENTATION_PLAN.md:291`) — dialogue engine and quest state machine over existing `crpg-data` dialogue/quest documents, depends on T053.
+- T055 row (`docs/IMPLEMENTATION_PLAN.md:352`) — `mlua` sandbox, depends on D27e and T053.
+- T073 row (`docs/IMPLEMENTATION_PLAN.md:353`) — graph compiler: graph documents to IR, depends on T053.
+- D27f (`docs/IMPLEMENTATION_PLAN.md:150`) — IR quest hook instead of Lua confirmed.
+
 ## Agent log
+
+- 2026-12-01 (UTC) · opencode-go/beam-free + T053 facts · Filled the remaining fact-sheet sections (sim events, continuations/saves, quest/dialogue/variable state, budgets/bindings, binding rules) with path:line citations for the later T053 contract.
