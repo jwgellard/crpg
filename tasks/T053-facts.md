@@ -139,6 +139,19 @@ Where event graphs are stored in a campaign:
   - Stage 6 (event graphs and script continuations, spec §10) is not present in `run_systems` — none found.
 
 ## Continuations and saves
+
+- `ScriptContinuation` (`crates/crpg-sim/src/continuation.rs:24`) — `graph: Ulid`, `node: Ulid`, `remaining: u64`; `#[serde(deny_unknown_fields)]`.
+- `OpenDialogue` (`crates/crpg-sim/src/continuation.rs:36`) — `dialogue: Ulid`, `node: Ulid`.
+- `QuestProgress` (`crates/crpg-sim/src/continuation.rs:46`) — `quest: Ulid`, `state: Ulid`.
+- `ContinuationError` (`crates/crpg-sim/src/continuation.rs:57`) — `NotContinuation`, `NotLive`, `DialogueOpen`, `NoDialogue`.
+- `wait_system` (`crates/crpg-sim/src/continuation.rs:99`) — stage-2 countdown, saturating subtract 1 on every positive `remaining`.
+- World fields (`crates/crpg-sim/src/world.rs:119-125`) — `continuations: ComponentStore<ScriptContinuation>`, `dialogues: ComponentStore<OpenDialogue>`, `quests: Vec<QuestProgress>`; `WorldRepr` mirrors them (`crates/crpg-sim/src/world.rs:160-164`); defaults at construction (`crates/crpg-sim/src/world.rs:999-1000`).
+- World operations: `spawn_continuation` (`crates/crpg-sim/src/world.rs:1323`), `set_continuation` (`:1330`), `open_dialogue` (`:1344`), `set_dialogue_node` (`:1365`), `close_dialogue` (`:1380`), `set_quest_state` (`:1393`), `remove_quest` (`:1407`), `due_continuations` (`:1310`).
+- History wrappers (`crates/crpg-sim/src/history.rs:649-735`) — `spawn_continuation` journals one `Spawned`; the other six commit zero events; refusals surface as `HistoryError::Script` (`crates/crpg-sim/src/history.rs:312`).
+- `AreaError::ScriptState { entity }` (`crates/crpg-sim/src/area.rs:72`) — transfer refusal for a holder, checked in preflight (`crates/crpg-sim/src/area.rs:156`).
+- T033 is documentation-only (`tasks/T033.md:1`); no continuation state existed in `crpg-sim` before T052.
+- T052 save state type: the `World` itself, serialized with absence-skip on the three fields (`crates/crpg-sim/src/world.rs:119-125`); no separate save-state type in `crpg-sim`. `state_hash` (`crates/crpg-sim/src/hash.rs:37`) covers all World bytes with no exclusions; `history_hash` (`crates/crpg-sim/src/history.rs:1243`) covers the wrapper. Host save uses `HOST_SAVE_VERSION` (`crates/crpg-server/src/save.rs:43`) = 1.
+
 ## Quest, dialogue and variable state at run time
 ## Budgets and bindings
 ## Rules that bind it
