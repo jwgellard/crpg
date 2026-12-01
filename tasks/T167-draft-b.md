@@ -364,7 +364,13 @@ convention, `tasks/T052.md:18`). Each case names its control and its tripwire.
 
 ## Dependency edges
 
-SKELETON — to fill.
+No new dependency. `crpg-data` keeps its single internal edge to
+`crpg-core` and no dev-dependencies (`tools/lint/deps.py:48`); the five
+parts add no crate, no external package and no I/O-owning import
+(`IO_FREE_CRATES`, `tools/lint/deps.py:81`). `crpg-data` stays outside the
+determinism lint's crate list (`tools/lint/determinism.py:67`), so the
+`both` rules (notably `no-float`, still needed for raw-`i32` fixed-point
+wires) are unchanged.
 
 ## Out of scope
 
