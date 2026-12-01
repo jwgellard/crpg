@@ -93,7 +93,7 @@ Design decisions this draft makes. Each needs the architect's confirmation.
 4. **D3 `model` is `Option<String>` assets.lock key, optional-missing, like
    `UiPool.icon` (`crates/crpg-data/src/ui.rs:161`).** Absence means none;
    presence is checked by the one reference check `asset_known`
-   (`crates/crpg-data/src/package.rs:200` ff. per `tasks/T167-facts.md:208`)
+   (`crates/crpg-data/src/validation.rs:1012`)
    and fails as `missing_asset` at `/model`, exactly as ambience and icons
    do (`crates/crpg-data/src/validation.rs:1740`, `:1922`). *Rejected:*
    a ULID reference (assets are lock entries keyed by path, not objects).
