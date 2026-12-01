@@ -240,6 +240,178 @@ Design decisions this contract makes. Each needs approval with the contract.
 
 ## Interface
 
+Additions only. Every public item is documented (`#![warn(missing_docs)]`). No
+new dependency and no new public operation; `generated_schemas`,
+`read_document`, `write_document`, `validate`, `explain_object`,
+`migrate_document` and `schema_versions` keep their signatures.
+
+### T167a — `crates/crpg-data/src/schema.rs` (keyword contract)
+
+The emitted keyword values are the contract; the helper names are an
+implementation detail. Three private `schema_with` helpers mirror
+`nullable_ulid` (`crates/crpg-data/src/schema.rs:60`) and are applied
+per-field with `#[schemars(schema_with = "…")]`:
+
+```rust
+/// `x-fixed-point: true` on an integer schema (raw `Fx16_16`; C6 parses it as a
+/// decimal in the author's unit, positions are metres, ADR-0036 U1).
+pub(crate) fn fixed_point_schema(generator: &mut SchemaGenerator) -> Schema;
+/// `x-locale-key: true` on a string schema (V2's "Text"; I4 edits it in the
+/// current locale).
+pub(crate) fn locale_key_schema(generator: &mut SchemaGenerator) -> Schema;
+/// `x-reference: {"kinds": […]}` on a ULID string schema; `kinds` are the
+/// `ObjectKind` snake_case words the same field is checked against in the
+/// inventory (`crates/crpg-data/src/inventory.rs:37–53`).
+pub(crate) fn reference_schema(kinds: &'static [ObjectKind])
+    -> impl Fn(&mut SchemaGenerator) -> Schema;
+```
+
+`integer_bounds` (`schema.rs:64`) still runs after the helper; a fixed-point
+field keeps its `int32` bounds. The mark is on the field, not on `Fx16_16`
+itself, because `FactionRelation.disposition` (`document.rs:311`) is a plain
+`i32`, not fixed-point. Where a fixed-point field already carries
+`#[schemars(with = "i32")]` (e.g. `Creature.stats` at `document.rs:118`), the
+helper must reproduce the `with` type plus the keyword; flag the `with` vs
+`schema_with` interplay as Open question 1.
+
+### T167b — `crates/crpg-data/src/document.rs`, `loader.rs`
+
+```rust
+/// Authored placeable scenery prefab; a placement's `prefab` may name one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Prop {
+    /// Stable authored-object identity.
+    #[schemars(with = "crate::schema::UlidText")]
+    pub id: Ulid,
+    /// Renameable human-facing slug.
+    pub slug: String,
+    /// Locale key for the display name.
+    pub name: String,
+    /// Preserved author annotation.
+    #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    // `tags` joins in T167f; `model` joins in T167c.
+}
+```
+
+`Document` gains `Prop(Prop)` at `crpg.prop/1` (`document.rs:403`); `ObjectKind`
+gains `Prop` after `Effect` (`loader.rs:10`); `ALL_KINDS` 18 → 19 and
+`ALLOWED_CREATURE_ITEM` becomes `ALLOWED_CREATURE_ITEM_PROP = &[Creature, Item,
+Prop]` (`inventory.rs:16`, `:42`); `diagnostic_kind_name` gains `Prop => "prop"`
+(`inventory.rs:56`); registry gains `"crpg.prop" => 1, edges: &[]`
+(`migrations/mod.rs:77`); `generated_schemas` gains
+`document_schema!(Prop, "crpg.prop/1", "prop.schema.json")` (`schema.rs:96`).
+
+### T167c — `crates/crpg-data/src/document.rs`
+
+`Creature`, `Item` and `Prop` each gain, as their last field (no bump, D32c):
+
+```rust
+    /// Optional model asset (`assets.lock`) key; absent means no authored model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+```
+
+The portrait reference ("when T057 needs it", `docs/adr/0038-authoring-ux.md:463`)
+is out of scope. Validation emits `missing_asset` at `/model` for a present
+`model` absent from `AssetsLock`, reusing the `asset_known` check
+(`crates/crpg-data/src/validation.rs:1012`). Open question 2 covers the field
+name (`model` vs the flow's `/appearance`).
+
+### T167d — `crates/crpg-data/src/document.rs`, `migrations/quest.rs`
+
+`QuestTransition` becomes one field (`document.rs:277`):
+
+```rust
+pub struct QuestTransition {
+    /// Destination state identity.
+    #[schemars(with = "crate::schema::UlidText")]
+    pub target: Ulid,
+}
+```
+
+`Document::Quest` retags to `crpg.quest/2`. The private step (as
+`item::v1_to_v2` at `migrations/item.rs:11`):
+
+```rust
+// migrations/quest.rs
+pub(crate) fn v1_to_v2(value: &mut Value) -> Result<(), DataError>;
+// verifies value["schema"] == "crpg.quest/1"; deletes "condition" from every
+// states[*].transitions[*] object (idempotent: deleting an absent key is a
+// no-op); sets value["schema"] = "crpg.quest/2".
+```
+
+`DiagnosticCode` gains `QuestMoveNotAllowed` (`validation.rs:38`), `as_str`
+`"quest_move_not_allowed"`, message `quest move from <source> to <target> is
+not allowed`, pointer at the authored action. Declared here; emitted by T054
+(Reading 6).
+
+### T167e — `crates/crpg-data/src/types.rs`, `document.rs`, `migrations/placements.rs`
+
+```rust
+/// Plain, untagged, integer-only authored value (the "wire" sibling of
+/// `DataValue` without its `type`/`value` envelope), used for typed override
+/// values so a value is checked against its field's schema rather than carried
+/// as an opaque tagged value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum OverrideValue {
+    /// Boolean.
+    Bool(bool),
+    /// Signed integer.
+    Integer(i64),
+    /// Unsigned integer.
+    Unsigned(u64),
+    /// Raw fixed-point integer on the wire.
+    Fixed(#[schemars(with = "i32")] Fx16_16),
+    /// Literal text.
+    Text(String),
+    /// Authored-object reference (kind checked against the field's schema).
+    ObjectRef(#[schemars(with = "crate::schema::UlidText")] Ulid),
+    /// Ordered plain values.
+    List(Vec<OverrideValue>),
+    /// Lexically keyed plain values.
+    Map(BTreeMap<String, OverrideValue>),
+}
+```
+
+`Placement.overrides` becomes `BTreeMap<String, OverrideValue>` (the key is an
+object-relative RFC 6901 pointer; `document.rs:334`). `PlacementsDocument`
+retags to `crpg.placements/2`. The private step:
+
+```rust
+// migrations/placements.rs
+pub(crate) fn v1_to_v2(value: &mut Value) -> Result<(), DataError>;
+// verifies value["schema"] == "crpg.placements/1"; for each
+// placements[*].overrides entry {name: {"type": T, "value": V}} rewrites to
+// {"/<name>": unwrap(V)} where unwrap drops the tagged envelope and recurses
+// through list/map; sets value["schema"] = "crpg.placements/2".
+```
+
+`DiagnosticCode` gains `UnknownOverrideField` (`"unknown_override_field"`,
+`unknown override field <pointer> for <kind>`), `OverrideTypeMismatch`
+(`"override_type_mismatch"`, `override value for <pointer> does not match the
+field`), both at the override pointer `/overrides/<pointer>` (RFC 6901-escaped).
+`inventory`'s override walk (`inventory.rs:1046`) changes from `ALLOWED_OBJECT`
+to a kind-resolved `RefPolicy::OverrideValue` (T017a's `PoolTemplate` pattern,
+`crates/crpg-data/AGENTS.md:265`): enumerated for introspection outbound edges,
+skipped by generic `check_ref`, resolved in `walk_placement_overrides`.
+
+### T167f — `crates/crpg-data/src/document.rs`
+
+`Prop` and `Placement` each gain, as their last field (no bump: prop is at
+`/1`, placements already `/2`):
+
+```rust
+    /// Symbolic tags in authored order (R6; a placement's effective tags are
+    /// its own plus its prefab's, computed by the consumer, not stored).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+```
+
+`Creature.tags` (`document.rs:121`) and `Item.tags` (`document.rs:149`) already
+exist and are unchanged. No `Trigger` change here (Reading 7).
+
 ## Behaviour
 
 ## Errors
