@@ -42,16 +42,108 @@ citation was opened and its line checked.
 - `schema_drift_exact_filename_set_and_bytes` (`crates/crpg-data/tests/schema_drift.rs:52`) — Compares the entire generated filename set and exact bytes against the `schemas/` directory (`crates/crpg-data/tests/schema_drift.rs:53`), failing on missing, extra, changed or CRLF bytes.
 - `roots_are_single_tagged_closed_shapes_and_self_contained` (`crates/crpg-data/tests/schema_drift.rs:155`) — Asserts draft 2020-12 `$schema`, one `oneOf` variant per document root, `additionalProperties: false`, and no `$id`.
 - `UlidText` (`crates/crpg-data/src/schema.rs:20`) — String adapter with the ULID pattern and description, used through `#[schemars(with = "crate::schema::UlidText")]`.
-- `PackageText` (`crates/crpg-data/src/schema.rs:21`), `PathText` (`:26`), `DigestText` (`:31`) — String adapters carrying the package-coordinate, logical-path and BLAKE3-hex patterns.
-- `VersionText` (`crates/crpg-data/src/schema.rs:48`), `RequirementText` (`:52`) — Semver string adapters with descriptions and no pattern.
+- `PackageText` (`crates/crpg-data/src/schema.rs:21`), `PathText` (`crates/crpg-data/src/schema.rs:26`), `DigestText` (`crates/crpg-data/src/schema.rs:31`) — String adapters carrying the package-coordinate, logical-path and BLAKE3-hex patterns.
+- `VersionText` (`crates/crpg-data/src/schema.rs:48`), `RequirementText` (`crates/crpg-data/src/schema.rs:52`) — Semver string adapters with descriptions and no pattern.
 - `nullable_text` (`crates/crpg-data/src/schema.rs:56`) — `schema_with` helper rendering `Option<String>` so a required field keeps `null`; used at `crates/crpg-data/src/document.rs:99` and `crates/crpg-data/src/combat.rs:332`.
 - `nullable_ulid` (`crates/crpg-data/src/schema.rs:60`) — `schema_with` helper rendering `Option<UlidText>`; used at `crates/crpg-data/src/document.rs:124` and `crates/crpg-data/src/document.rs:205`.
 - `preview_max_cost_schema` (`crates/crpg-data/src/combat.rs:528`) — `schema_with` helper stating `1..=MAX_PREVIEW_COST` for `Ruleset.preview.max_cost` (`crates/crpg-data/src/combat.rs:546`).
-- Inline surrogates — `Fx16_16` fields emit `i32` (`crates/crpg-data/src/types.rs:171`, `crates/crpg-data/src/combat.rs:104`, `crates/crpg-data/src/combat.rs:586`, `crates/crpg-data/src/combat.rs:694`), `[Fx16_16; 3]` emits `[i32; 3]` (`crates/crpg-data/src/types.rs:237` and siblings at `:240`, `:243`, `:252`, `:255`), and optional ULIDs emit `Option<UlidText>` (`crates/crpg-data/src/combat.rs:672`).
+- Inline surrogates — `Fx16_16` fields emit `i32` (`crates/crpg-data/src/types.rs:171`, `crates/crpg-data/src/combat.rs:104`, `crates/crpg-data/src/combat.rs:586`, `crates/crpg-data/src/combat.rs:694`), `[Fx16_16; 3]` emits `[i32; 3]` (`crates/crpg-data/src/types.rs:237` and siblings at `crates/crpg-data/src/types.rs:240`, `crates/crpg-data/src/types.rs:243`, `crates/crpg-data/src/types.rs:252`, `crates/crpg-data/src/types.rs:255`), and optional ULIDs emit `Option<UlidText>` (`crates/crpg-data/src/combat.rs:672`).
 - Non-standard keyword — none found: across all 23 files the emitted key set is `$defs`, `$ref`, `$schema`, `additionalProperties`, `anyOf`, `const`, `default`, `description`, `enum`, `format`, `items`, `maxItems`, `maximum`, `minItems`, `minimum`, `oneOf`, `pattern`, `patternProperties`, `properties`, `required`, `title` and `type`, all standard draft 2020-12 keywords; the `format` values `int16`, `int32`, `int64`, `uint8`, `uint32` and `uint64` are not draft-2020-12 format names.
 - `walk` (`crates/crpg-data/tests/schema_drift.rs:108`) — Rejects `$id` and any `$ref` not rooted at `#/$defs/`; the self-containment assertion is at `crates/crpg-data/tests/schema_drift.rs:168`.
 
 ## Field inventory
+
+Rows list only fields that are fixed-point, locale keys or ULID references. Identity `id` fields are not references and are not listed. Reference targets are the checks in `crates/crpg-data/src/inventory.rs:676`; the `ALLOWED_*` kind sets are at `crates/crpg-data/src/inventory.rs:37` through `crates/crpg-data/src/inventory.rs:53`.
+
+| Type | Field | Category | Target kind(s) | path:line |
+|---|---|---|---|---|
+| `Campaign` | `name` | locale key | — | `crates/crpg-data/src/document.rs:24` |
+| `EntryPoint` | `world` | ULID reference | `World` | `crates/crpg-data/src/document.rs:48` |
+| `EntryPoint` | `area` | ULID reference | `Area` | `crates/crpg-data/src/document.rs:51` |
+| `EntryPoint` | `spawn` | ULID reference | `Placement` | `crates/crpg-data/src/document.rs:54` |
+| `World` | `name` | locale key | — | `crates/crpg-data/src/document.rs:67` |
+| `World` | `areas` | ULID reference (list) | `Area` | `crates/crpg-data/src/document.rs:73` |
+| `Area` | `name` | locale key | — | `crates/crpg-data/src/document.rs:88` |
+| `Area` | `bounds` | fixed-point (composite) | — | `crates/crpg-data/src/document.rs:93` |
+| `Area` | `neighbours` | ULID reference (list) | `Area` | `crates/crpg-data/src/document.rs:96` |
+| `Creature` | `name` | locale key | — | `crates/crpg-data/src/document.rs:113` |
+| `Creature` | `stats` | fixed-point (map value) | — | `crates/crpg-data/src/document.rs:119` |
+| `Creature` | `faction` | ULID reference (optional) | `Faction` | `crates/crpg-data/src/document.rs:125` |
+| `Creature` | `inventory` | ULID reference (list) | `Item` | `crates/crpg-data/src/document.rs:128` |
+| `Item` | `name` | locale key | — | `crates/crpg-data/src/document.rs:141` |
+| `Item` | `stats` | fixed-point (map value) | — | `crates/crpg-data/src/document.rs:147` |
+| `Dialogue` | `name` | locale key | — | `crates/crpg-data/src/document.rs:162` |
+| `Dialogue` | `entry` | ULID reference | `DialogueNode` (owned) | `crates/crpg-data/src/document.rs:168` |
+| `DialogueBody::NpcLine` | `speaker` | ULID reference | `Creature`, `Placement` | `crates/crpg-data/src/document.rs:196` |
+| `DialogueBody::NpcLine` | `text_key` | locale key | — | `crates/crpg-data/src/document.rs:198` |
+| `DialogueBody::NpcLine` | `next` | ULID reference (optional) | `DialogueNode` (owned) | `crates/crpg-data/src/document.rs:206` |
+| `DialogueBody::PlayerChoice` | `text_key` | locale key | — | `crates/crpg-data/src/document.rs:211` |
+| `DialogueBody::PlayerChoice` | `next` | ULID reference | `DialogueNode` (owned) | `crates/crpg-data/src/document.rs:218` |
+| `DialogueBody::Jump` | `target` | ULID reference | `DialogueNode` (owned) | `crates/crpg-data/src/document.rs:224` |
+| `DialogueBody::Link` | `target` | ULID reference | `Dialogue` | `crates/crpg-data/src/document.rs:230` |
+| `Quest` | `name` | locale key | — | `crates/crpg-data/src/document.rs:246` |
+| `Quest` | `entry` | ULID reference | `QuestState` (owned) | `crates/crpg-data/src/document.rs:252` |
+| `QuestState` | `name` | locale key | — | `crates/crpg-data/src/document.rs:265` |
+| `QuestTransition` | `target` | ULID reference | `QuestState` (owned) | `crates/crpg-data/src/document.rs:282` |
+| `Faction` | `name` | locale key | — | `crates/crpg-data/src/document.rs:295` |
+| `FactionRelation` | `faction` | ULID reference | `Faction` | `crates/crpg-data/src/document.rs:309` |
+| `Placement` | `name` | locale key | — | `crates/crpg-data/src/document.rs:324` |
+| `Placement` | `prefab` | ULID reference | `Creature`, `Item` | `crates/crpg-data/src/document.rs:330` |
+| `Placement` | `transform` | fixed-point (composite) | — | `crates/crpg-data/src/document.rs:332` |
+| `PlacementsDocument` | `area` | ULID reference (aggregate owner) | `Area` | `crates/crpg-data/src/document.rs:343` |
+| `TriggersDocument` | `area` | ULID reference (aggregate owner) | `Area` | `crates/crpg-data/src/document.rs:357` |
+| `LocaleDocument` | `campaign` | ULID reference (aggregate owner) | `Campaign` | `crates/crpg-data/src/document.rs:371` |
+| `VariablesDocument` | `campaign` | ULID reference (aggregate owner) | `Campaign` | `crates/crpg-data/src/document.rs:387` |
+| `Effect` | `name` | locale key | — | `crates/crpg-data/src/combat.rs:346` |
+| `Ruleset` | `name` | locale key | — | `crates/crpg-data/src/combat.rs:375` |
+| `Ruleset` | `abilities` | ULID reference (list) | `Ability` | `crates/crpg-data/src/combat.rs:394` |
+| `AbilityCost` | `pool` | ULID reference | pool template in the owning ruleset | `crates/crpg-data/src/combat.rs:263` |
+| `TurnMovementWire` | `pool` | ULID reference | pool template in the owning ruleset | `crates/crpg-data/src/combat.rs:569` |
+| `Ability` | `name` | locale key | — | `crates/crpg-data/src/combat.rs:651` |
+| `Ability` | `outcome_table` | ULID reference | `OutcomeTable` | `crates/crpg-data/src/combat.rs:661` |
+| `Ability` | `effect` | ULID reference (optional) | `Effect` | `crates/crpg-data/src/combat.rs:673` |
+| `Ability` | `range` | fixed-point (optional) | — | `crates/crpg-data/src/combat.rs:695` |
+| `OutcomeTable` | `name` | locale key | — | `crates/crpg-data/src/combat.rs:739` |
+| `EncounterParticipant` | `placement` | ULID reference | `Placement` | `crates/crpg-data/src/combat.rs:755` |
+| `Encounter` | `name` | locale key | — | `crates/crpg-data/src/combat.rs:770` |
+| `Encounter` | `ruleset` | ULID reference | `Ruleset` | `crates/crpg-data/src/combat.rs:776` |
+| `StatValueWire::Fixed` | payload | fixed-point | — | `crates/crpg-data/src/combat.rs:104` |
+| `LengthWire::Constant` | payload | fixed-point | — | `crates/crpg-data/src/combat.rs:586` |
+| `EngageTriggerWire::Proximity` | `distance` | fixed-point | — | `crates/crpg-data/src/combat.rs:801` |
+| `UiDocument` | `ruleset` | ULID reference | `Ruleset` | `crates/crpg-data/src/ui.rs:94` |
+| `UiStat` | `label` | locale key | — | `crates/crpg-data/src/ui.rs:125` |
+| `UiStat` | `short_label` | locale key (optional) | — | `crates/crpg-data/src/ui.rs:128` |
+| `UiStat` | `description` | locale key (optional) | — | `crates/crpg-data/src/ui.rs:131` |
+| `UiStat` | `group` | locale key (optional) | — | `crates/crpg-data/src/ui.rs:134` |
+| `UiEnumLabel` | `label` | locale key | — | `crates/crpg-data/src/ui.rs:147` |
+| `UiPool` | `pool` | ULID reference | pool template in the owning ruleset | `crates/crpg-data/src/ui.rs:156` |
+| `UiPool` | `label` | locale key | — | `crates/crpg-data/src/ui.rs:158` |
+| `UiAbility` | `ability` | ULID reference | `Ability` | `crates/crpg-data/src/ui.rs:176` |
+| `UiAbility` | `label` | locale key | — | `crates/crpg-data/src/ui.rs:178` |
+| `UiAbility` | `description` | locale key (optional) | — | `crates/crpg-data/src/ui.rs:181` |
+| `UiEffect` | `effect` | ULID reference | `Effect` | `crates/crpg-data/src/ui.rs:202` |
+| `UiEffect` | `label` | locale key | — | `crates/crpg-data/src/ui.rs:204` |
+| `UiOutcome` | `label` | locale key | — | `crates/crpg-data/src/ui.rs:220` |
+| `UiMeter::Pool` | payload | ULID reference | pool template in the owning ruleset | `crates/crpg-data/src/ui.rs:256` |
+| `UiPoolSelect::Ids` | payload | ULID reference (list) | pool templates in the owning ruleset | `crates/crpg-data/src/ui.rs:358` |
+| `UiAbilitySelect::Ids` | payload | ULID reference (list) | `Ability` | `crates/crpg-data/src/ui.rs:373` |
+| `EventGraph` | `name` | locale key | — | `crates/crpg-data/src/ir.rs:20` |
+| `EventGraph` | `start` | ULID reference | `Node` (owned) | `crates/crpg-data/src/ir.rs:28` |
+| `NodeBody::Sequence` | `nodes` | ULID reference (list) | `Node` (owned) | `crates/crpg-data/src/ir.rs:114` |
+| `NodeBody::CallGraph` | `graph_id` | ULID reference | `Graph` | `crates/crpg-data/src/ir.rs:132` |
+| `Edge` | `from` | ULID reference | `Node` (edge endpoint) | `crates/crpg-data/src/ir.rs:164` |
+| `Edge` | `to` | ULID reference | `Node` (edge endpoint) | `crates/crpg-data/src/ir.rs:169` |
+| `DataValue::ObjectRef` | payload | ULID reference | any object kind | `crates/crpg-data/src/types.rs:175` |
+| `DataValue::Fixed` | payload | fixed-point | — | `crates/crpg-data/src/types.rs:171` |
+| `Transform` | `position` | fixed-point (array) | — | `crates/crpg-data/src/types.rs:238` |
+| `Transform` | `rotation` | fixed-point (array) | — | `crates/crpg-data/src/types.rs:241` |
+| `Transform` | `scale` | fixed-point (array) | — | `crates/crpg-data/src/types.rs:244` |
+| `Bounds` | `min` | fixed-point (array) | — | `crates/crpg-data/src/types.rs:253` |
+| `Bounds` | `max` | fixed-point (array) | — | `crates/crpg-data/src/types.rs:256` |
+
+- Nested `DataValue::ObjectRef` values are inventoried recursively at `crates/crpg-data/src/inventory.rs:388`, covering `VarDecl.default` (`crates/crpg-data/src/inventory.rs:479`), action `on_enter`/`on_select` arguments (`crates/crpg-data/src/inventory.rs:901`), graph action/script arguments (`crates/crpg-data/src/inventory.rs:492`), placement `overrides` (`crates/crpg-data/src/inventory.rs:1046`) and `AssetRecord.import` (`crates/crpg-data/src/inventory.rs:1089`).
+- `RestId` (`crates/crpg-data/src/combat.rs:208`) is a ULID-shaped opaque rest identity, not an object reference, and is not inventoried.
+- `ActionPoolTemplate.id` (`crates/crpg-data/src/combat.rs:223`) and `EffectModifierWire.id` (`crates/crpg-data/src/combat.rs:321`) are identity declarations, not references.
 
 ## Placements and prefabs
 
