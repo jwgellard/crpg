@@ -196,6 +196,18 @@ Rows list only fields that are fixed-point, locale keys or ULID references. Iden
 
 ## Assets
 
+- `Area.ambience` (`crates/crpg-data/src/document.rs:100`) — Required-nullable `Option<String>` asset key; `deserialize_with = required_nullable` (`crates/crpg-data/src/document.rs:98`) and required-nullable schema (`crates/crpg-data/src/document.rs:99`).
+- `UiPool.icon` (`crates/crpg-data/src/ui.rs:161`) — Optional-missing `assets.lock` key of a pool icon; absent means none.
+- `UiAbility.icon` (`crates/crpg-data/src/ui.rs:184`) — Optional-missing `assets.lock` key of an ability icon.
+- `UiEffect.icon` (`crates/crpg-data/src/ui.rs:207`) — Optional-missing `assets.lock` key of an effect icon.
+- Other content asset references — none found: apart from those four fields, no field in `document.rs`, `combat.rs`, `ir.rs` or `ui.rs` names an asset.
+- `AssetRecord` (`crates/crpg-data/src/package.rs:82`) — `hash: Digest` of the source asset plus `import: BTreeMap<String, DataValue>` of tagged import settings; `Document` never reads the source file.
+- `AssetsLock` (`crates/crpg-data/src/package.rs:92`) — `assets: BTreeMap<SourcePath, AssetRecord>` plus `_note`; the record paths are the reference authority (`crates/crpg-data/src/package.rs:94`).
+- `validate_assets_lock` (`crates/crpg-data/src/package.rs:200`) — Requires every lock path to start with `assets/`, rejects `assets/assets.lock` (`crates/crpg-data/src/package.rs:204`) and rejects case collisions (`crates/crpg-data/src/package.rs:207`).
+- Required loader file (`crates/crpg-data/src/loader.rs:85`) — `assets/assets.lock` is one of three required campaign files, and the loader checks the digest recorded in `campaign.lock` against `assets_lock_digest` (`crates/crpg-data/src/loader.rs:241`).
+- `asset_known` (`crates/crpg-data/src/validation.rs:1012`) — The only reference check: exact string membership in the campaign's `AssetsLock` keys; it does not check the `assets/` prefix, a file extension or a kind.
+- `missing_asset` (`crates/crpg-data/src/validation.rs:150`) — Diagnostic text of `DiagnosticCode::MissingAsset` (`crates/crpg-data/src/validation.rs:86`), emitted for `Area.ambience` at `crates/crpg-data/src/validation.rs:1740` and for UI icons at `crates/crpg-data/src/validation.rs:1922`.
+
 ## Versions and migrations
 
 ## Rules that bind it
