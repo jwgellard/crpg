@@ -414,6 +414,118 @@ exist and are unchanged. No `Trigger` change here (Reading 7).
 
 ## Behaviour
 
+Normative; each item names the tests that prove it. First failure wins in every
+ordered list. Nothing here touches the filesystem, reads a clock, or changes a
+document outside a migration edge.
+
+### D1 annotations (T167a)
+D-1. **Every fixed-point field carries `x-fixed-point: true`.** The marked
+integer fields are exactly the `Fx16_16` wire fields (fact-sheet inventory):
+`Area.bounds` (`document.rs:93`), `Creature.stats`/`Item.stats` map values
+(`:119`, `:147`), `Placement.transform` (`:332`), `Transform.position/rotation/scale`
+(`types.rs:238/241/244`), `Bounds.min/max` (`:253/256`), `Ability.range`
+(`combat.rs:695`), `StatValueWire::Fixed.payload` (`combat.rs:104`),
+`LengthWire::Constant.payload` (`combat.rs:586`),
+`EngageTriggerWire::Proximity.distance` (`combat.rs:801`),
+`DataValue::Fixed.payload` (`types.rs:171`). A plain integer such as
+`FactionRelation.disposition` (`document.rs:311`) carries no keyword. *Tests:* A1.
+D-2. **Every locale-key field carries `x-locale-key: true`.** The marked string
+fields are exactly the locale-key fields in the fact sheet (e.g. `Campaign.name`
+`:24`, every `name`, every `text_key`, `short_label`, `label`, `description`,
+`group`, `Effect.name` …). `slug`, `_note`, `locale`, `condition`/`conditions`
+(until D5/D54) and other non-locale strings carry no keyword. *Tests:* A1.
+D-3. **Every reference field carries `x-reference: {"kinds":[…]}` whose `kinds`
+equal that field's `ALLOWED_*` set.** For example `EntryPoint.world` →
+`["world"]`, `Creature.faction` → `["faction"]`, `Placement.prefab` →
+`["creature","item","prop"]` (after T167b), `DialogueBody::NpcLine.speaker` →
+`["creature","placement"]`. The list is derived from the inventory, so no second
+reference list exists. *Tests:* A1.
+
+### D2 prop (T167b)
+D-4. **`Prop` is a full document kind.** `crpg.prop/1` decodes and re-encodes
+byte-for-byte; `ObjectKind::Prop` joins `ALL_KINDS` (19 variants);
+`Placement.prefab` may reference a prop (`wrong_reference_kind` no longer fires
+for a prop prefab); `generated_schemas` returns 24 files; `schema_versions`
+returns 22 families. The `props/` layout family joins the shared `family`
+predicate so `campaign_document_path` follows. *Tests:* B1, B2.
+
+### D3 appearance (T167c)
+D-5. **`model` is optional-missing on creature, item and prop.** Absence means
+no authored model; a present `model` is a string checked by `asset_known`
+(`validation.rs:1012`) and reported `missing_asset` at `/model` when absent from
+`AssetsLock`. No version bump (D32c): every existing creature/item decodes and
+re-encodes byte-for-byte. *Tests:* C1, C2.
+
+### D5 quest moves (T167d)
+D-6. **`QuestTransition` has only `target`.** `crpg.quest/2` rejects a
+`condition` member (`deny_unknown_fields`); `walk_quest_completion`
+(`validation.rs:2244`) walks `transition.target` unchanged. *Tests:* Q1.
+D-7. **Migration `crpg.quest/1 → /2`.** Input: a `/1` quest whose transitions
+carry `condition` (and one whose do not). Output: `crpg.quest/2` with every
+`states[*].transitions[*].condition` key deleted and every other byte preserved;
+the target ULID is untouched. Idempotence: `migrate_document` on a `/2` value is
+a no-op (current version → no steps); running twice gives the same bytes.
+Refusal: a future tag (`crpg.quest/3`) is `UnsupportedSchema`; a `/1` input whose
+envelope is not an object/string is `Malformed` (existing `dispatch`,
+`migrations/mod.rs:224`). *Tests:* Q2, Q3.
+D-8. **R4(b) allowed-move invariant (declared).** After D5 the allowed moves are
+exactly the quest's transitions. `quest_move_not_allowed` is declared with the
+message and pointer in Errors; its emission (resolving an authored `ActionCall`
+to source/target and checking the transition exists) is T054's (Reading 6). The
+data-side reachability check (`quest_no_completion_path`) still fires on a quest
+with no reachable terminal state. *Tests:* Q4 (the existing reachability test).
+
+### D6 typed overrides (T167e)
+D-9. **`Placement.overrides` is `BTreeMap<String, OverrideValue>`.** An empty
+map serializes as `{}` and is byte-identical to the old form; a non-empty map
+has object-relative pointer keys and plain (untagged) values. *Tests:* O1.
+D-10. **Migration `crpg.placements/1 → /2`.** Input: a `/1` placements document
+with `overrides: {}` (the real case) and, for the synthetic oracle, a non-empty
+map `{"stats": {"type":"fixed","value":393216}}`. Output: `crpg.placements/2`
+with `{}` unchanged, and the non-empty entry rewritten to
+`{"/stats": 393216}` (envelope dropped). Idempotence: `/2` input is a no-op;
+twice gives the same bytes. Refusal: `crpg.placements/3` → `UnsupportedSchema`.
+*Tests:* O2, O3.
+D-11. **Override validation.** `walk_placement_overrides` runs after the prefab
+reference resolves (R rule, as `walk_ui`'s, `docs/architecture/crpg-data.md:398`).
+Per placement whose `prefab` resolves to a creature/item/prop, and per override
+`(pointer, value)`, in map order: (1) `pointer` names no field of the prefab
+kind's shape → `unknown_override_field` at `/overrides/<pointer>`; (2) `value`'s
+JSON shape does not match the field's schema → `override_type_mismatch` at
+`/overrides/<pointer>`; (3) a reference-typed field whose `value` is an
+`ObjectRef` is then checked through `check_ref` for
+`dangling_reference`/`wrong_reference_kind` against that field's allowed kinds
+(not `ALLOWED_OBJECT`). A dangling or wrong-kind prefab suppresses (1)–(3) for
+that placement, as unresolved endpoints are never judged (`AGENTS.md:79`). One
+finding per pointer, in the order above. *Tests:* O4, O5, O6.
+D-12. **Inventory and introspection.** The override walk is a kind-resolved
+`RefPolicy::OverrideValue` (Reading 4): `explain_object` still lists override
+`ObjectRef` values as outbound edges at `/overrides/<pointer>`, but generic
+`check_ref` skips them (they are resolved in `walk_placement_overrides`).
+*Tests:* O7.
+
+### D7 tags (T167f)
+D-13. **`tags` on prop and placement, optional-missing.** `Prop.tags` and
+`Placement.tags` decode `[]` on absence and re-encode empty lists away
+(`skip_serializing_if = "Vec::is_empty"`); `Creature.tags`/`Item.tags` are
+unchanged. A placement's effective tags (its own plus its prefab's) are a
+consumer derivation, never stored. No version bump. *Tests:* T1.
+D-14. **Trigger subject is unchanged here.** `Trigger` keeps its eleven variants
+with no `subject` member; the subject half of D7 is T053's (Reading 7). *Tests:*
+the existing `Trigger` unknown-field tests keep passing.
+
+### Consumers that must keep working
+D-15. **`crpgc` and the editor read through the unchanged surface.**
+`generated_schemas` (forms, I4), `explain_object` (references, I5), `validate`
+(Problems, I6), `read_document`/`write_document` and `migrate_document`
+(`crpgc migrate`) all keep their signatures; `crpgc schema`'s stem list must
+grow `prop` (24 files) — a T059/`crpg-cli` obligation, out of scope here but
+named so it is not forgotten. The ten `campaigns/` placements (empty
+`overrides`, no tags) load, validate to `[]`, and re-serialize byte-identically
+through every part. *Tests:* the existing `round_trip`, `validation`, `loader`,
+`campaign_index`, `pointer_edit`, `introspection`, `migration_coverage` suites,
+plus `crpg-cli`'s `validate`/`migrate`, all green at the end of each part.
+
 ## Errors
 
 ## Tests
