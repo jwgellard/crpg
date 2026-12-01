@@ -264,7 +264,74 @@ refusals, which are `DataError` and publish nothing.
 
 ## Tests
 
-SKELETON — to fill.
+Notation: `u(n)` is the ULID parsed from 25 `0`s plus digit `n` (T052
+convention, `tasks/T052.md:18`). Each case names its control and its tripwire.
+
+- T-a1 `keywords_present_on_fixed_locale_ref`: control — generate all
+  schemas; assert `creature.stats` items carry `"x-fixed-point": true`,
+  `creature.name` carries `"x-locale-key": true`, and `placement.prefab`
+  carries `"x-ref-kinds": ["creature", "item", "prop"]`. Fails if any of the
+  three keywords is missing.
+- T-a2 `no_keyword_on_identity_or_opaque`: control — assert no `id` field
+  schema, no `RestId`, and no `DialogueBody` `conditions` entry carries any
+  `x-` keyword. Fails if annotation leaks onto non-annotated sites (B4).
+- T-a3 `annotated_pointer_set_pinned`: control — exact expected map of
+  142 field-inventory rows (`tasks/T167-facts.md:58–142`) to keywords is
+  asserted against the generated schemas; adding a field without extending
+  the map fails the test (this is the "new un-annotated field fails" guard,
+  U-D1-1).
+- T-b1 `prop_round_trip`: control — a `Prop` with two stats, one tag and no
+  model writes and re-reads byte-identical at `crpg.prop/1`. Fails if any
+  field is dropped or reordered (B5).
+- T-b2 `prefab_accepts_prop`: control — a placement whose prefab is the
+  T-b1 prop validates to zero diagnostics. Fails if prop is rejected (B6).
+- T-b3 `prefab_rejects_faction`: control — the same placement with prefab
+  retargeted at a faction validates to exactly one `wrong_ref_kind` at
+  `/prefab`. Fails if the kind set is not enforced (B6).
+- T-c1 `model_absent_is_none`: control — creature/item/prop without `model`
+  decode to `None` and re-encode without the member. Fails if absence
+  appears as `null` (B7).
+- T-c2 `model_missing_asset`: control — `model: "assets/models/ghost.glb"`
+  with no lock entry validates to exactly one `missing_asset` at `/model`;
+  adding the entry yields zero diagnostics (B8).
+- T-d1 `quest_migration_drops_empty_condition`: control — a `/1` quest with
+  two states and `"condition": ""` migrates to canonical bytes identical to
+  the same quest authored at `/2`. Fails on any other byte change (B9–B10).
+- T-d2 `quest_migration_refuses_nonempty_condition`: control — a `/1`
+  quest with `"condition": "has_key"` refuses `migrate_document` with
+  `UnsupportedSchema` and the input value is unchanged. Fails if it
+  migrates or mutates (B9).
+- T-d3 `quest_moves_table`: control — Started `u(5)` → Completed `u(6)`
+  yields exactly `{(u(5), u(6))}`; a transition targeting a foreign quest's
+  state contributes nothing. Fails on any extra or missing pair (B12).
+- T-d4 `quest_completion_survives_d5`: control — the T-d1 golden validates
+  `quest_no_completion_path`-free; deleting the terminal flag yields exactly
+  one such diagnostic at `/entry` (B11).
+- T-e1 `placements_migration_empties`: control — each of the four
+  `campaigns/` `placements.json` files (10 placements, all `"overrides":
+  {}`) migrates to `"overrides": []` plus `"tags": []` with no other byte
+  change. Fails on any further diff (B13).
+- T-e2 `override_round_trip`: control — overrides
+  `[{pointer: "/stats/might", value: {type: "fixed", value: 393216}},
+  {pointer: "/tags", value: {type: "list", value: []}}]` re-read
+  byte-identical. Fails if order or encoding shifts (B13; `393216` = 6 in
+  `Fx16_16`, the hero's might,
+  `campaigns/fixtures/combat_basic/creatures/hero.json`).
+- T-e3 `unknown_pointer`: control — pointer `"/stats/flying"` on a creature
+  prefab yields exactly one `unknown_override_pointer` at
+  `/overrides/0/pointer` and validation still reports a second file's
+  findings (B14).
+- T-e4 `override_wrong_type`: control — `{pointer: "/stats/might", value:
+  {type: "text", value: "strong"}}` yields exactly one
+  `override_type_mismatch` at `/overrides/0/value` (B15).
+- T-e5 `placement_tags_effective`: control — placement tags `["wolfpack"]`
+  on a prefab with `["forest"]` report effective `["forest", "wolfpack"]`
+  (sorted, deduplicated) in `explain_object` edges. Fails if the prefab's
+  tags are lost (B16).
+- T-x1 `consumers_keep_working`: control — `crpgc schema prop` prints the
+  new stem; `crpgc validate` on the migrated demo campaigns exits 0 with no
+  `malformed`; `explain_object` on a placement shows the prop edge. Fails
+  if any consumer errors (B17).
 
 ## What must not change
 
