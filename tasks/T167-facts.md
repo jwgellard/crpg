@@ -158,6 +158,21 @@ Rows list only fields that are fixed-point, locale keys or ULID references. Iden
 
 ## Quests and dialogue
 
+- `Quest` (`crates/crpg-data/src/document.rs:239`) — Identified quest with `id`, `slug`, locale-key `name` (`crates/crpg-data/src/document.rs:246`), `_note`, `entry` state ULID (`crates/crpg-data/src/document.rs:252`) and `states` in authored order.
+- `QuestState` (`crates/crpg-data/src/document.rs:260`) — Identified state with locale-key `name` (`crates/crpg-data/src/document.rs:265`), `terminal: bool` (`crates/crpg-data/src/document.rs:267`), `on_enter: Vec<ActionCall>` (`crates/crpg-data/src/document.rs:269`) and `transitions` in authored order (`crates/crpg-data/src/document.rs:271`).
+- `QuestTransition` (`crates/crpg-data/src/document.rs:277`) — Two fields only: `condition: String` (`crates/crpg-data/src/document.rs:279`) and `target: Ulid` (`crates/crpg-data/src/document.rs:282`), which is inventoried as a `QuestState` reference at `crates/crpg-data/src/inventory.rs:1004`.
+- `QuestTransition.condition` readers — none found outside serde: no `.condition` production access in any crate; the only construction outside the data crate is a test at `crates/crpg-edit/tests/mvp_authoring.rs:213`, and the field is otherwise only decoded and re-encoded.
+- `Dialogue` (`crates/crpg-data/src/document.rs:155`) — Identified dialogue with `entry` node ULID (`crates/crpg-data/src/document.rs:168`) and `nodes` in authored order (`crates/crpg-data/src/document.rs:170`).
+- `DialogueBody` (`crates/crpg-data/src/document.rs:191`) — Internally `kind`-tagged enum with `NpcLine`, `PlayerChoice`, `Jump`, `Link` and `End`; a hand-written `Deserialize` (`crates/crpg-data/src/document.rs:547`) enforces exact key sets per variant.
+- `DialogueBody::NpcLine` `conditions` (`crates/crpg-data/src/document.rs:200`) — `Vec<String>` of opaque conditions, decoded by `body_field` at `crates/crpg-data/src/document.rs:567`.
+- `DialogueBody::PlayerChoice` `conditions` (`crates/crpg-data/src/document.rs:213`) — Same `Vec<String>`, decoded at `crates/crpg-data/src/document.rs:585`.
+- Dialogue `conditions` readers — none found outside serde: no production crate reads them; they are set only by tests at `crates/crpg-data/tests/round_trip.rs:165`, `crates/crpg-data/tests/introspection.rs:287` and `crates/crpg-edit/tests/mvp_authoring.rs:164`.
+- `walk_dialogue_reachability` (`crates/crpg-data/src/validation.rs:2185`) — Walks `NpcLine.next`, `PlayerChoice.next` and `Jump.target` from `entry` and reports `unreachable_node` for every node not reached (`crates/crpg-data/src/validation.rs:2232`).
+- `quest_no_completion_path` (`crates/crpg-data/src/validation.rs:149`) — Diagnostic text for `DiagnosticCode::QuestNoCompletionPath` (`crates/crpg-data/src/validation.rs:84`), emitted by `walk_quest_completion` (`crates/crpg-data/src/validation.rs:2244`) from the quest arm at `crates/crpg-data/src/validation.rs:1809`.
+- `walk_quest_completion` reachability (`crates/crpg-data/src/validation.rs:2258`) — Depth-first walk from `quest.entry` over transitions whose target is owned by the same quest (`crates/crpg-data/src/validation.rs:2267`); it succeeds if any reachable state has `terminal == true` (`crates/crpg-data/src/validation.rs:2273`), otherwise it pushes `quest_no_completion_path` at `/entry` (`crates/crpg-data/src/validation.rs:2281`).
+- Quest files — none found under `campaigns/` or `rulesets/`; the three quest-shaped JSON inputs are `crates/crpg-data/tests/fixtures/broken_references/quests/broken.json:1`, `crates/crpg-cli/tests/inputs/llm-trials/quest.json:1` and `crates/crpg-cli/tests/inputs/llm-trials-r2/quest.json:1`.
+- Non-empty `condition` / `conditions` counts — zero: no JSON document under `campaigns/`, `rulesets/` or the fixture directories carries a non-empty quest `condition` or a non-empty dialogue `conditions`; the only dialogue fixture occurrence is the empty list at `crates/crpg-data/tests/fixtures/broken_references/dialogue/broken.json:8`.
+
 ## Event IR
 
 ## Assets
