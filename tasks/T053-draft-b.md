@@ -403,8 +403,141 @@ for `BadCall`/`BindingRefused` and `None` otherwise (the T029b
 its variant name. No other error type, variant or text.
 
 ## Behaviour
+Normative. "Unchanged" means the caller's `World` (bytes, `state_hash`,
+queue and every store) is as before the `step` call. First failure wins
+within a slice; slices are independent except through committed effects.
 
-TODO
+B-1. **Trigger matching.** A firing runs its graph only when
+`event.graph == graph.id` (`crates/crpg-data/src/ir.rs:16`) and
+`event.trigger == graph.entry` (`crates/crpg-data/src/ir.rs:25`); otherwise
+the slice is `Aborted` with `TriggerMismatch` (unknown graph id:
+`UnknownGraph`). `Timer { ticks }` entries never match an event; they arm
+via B-10. Triggers with no producer today (all but `Death`, `Spawned`-as-
+`AreaEnter` is NOT matched — see table) never fire. Matching table:
+`Death ← Died { entity }` (`crates/crpg-sim/src/event.rs:42`);
+`Spawned`/`Despawned` sim events match no `Trigger` kind (there is no
+spawn/despawn trigger in `crates/crpg-data/src/ir.rs:44`); every other
+kind matches only its own event when a future owner raises it. *Tests:*
+T1, T2.
+
+B-2. **Subject resolution.** The authored subject (T167's field; until then
+the page's recorded subject the host passes in `TriggerEvent.subject`) must
+satisfy: `Placement(p)` runs only when the event's entity is the holder of
+placement `p`; `Prefab(u)` only when it is a placement of prefab `u`;
+`Tag(t)` only when it carries tag `t` (its own or its prefab's, R6,
+`docs/adr/0038-authoring-ux.md:779`). Otherwise `Aborted` with
+`SubjectMismatch`, unchanged. The interpreter resolves entity → holder
+through host-supplied placement/tag facts carried on the event; it never
+scans `World` for tags. *Tests:* T3.
+
+B-3. **Evaluation order.** Nodes run in authored order: from `graph.start`
+(`crates/crpg-data/src/ir.rs:27`), each node takes exactly one outgoing
+`Edge` (`crates/crpg-data/src/ir.rs:161`) for the port it left by
+(`Port::Next` at `crates/crpg-data/src/ir.rs:146` for every node except a
+`Condition` taking `True` at `:148` or `False` at `:149`); a missing edge
+is `DeadEnd`. `Sequence { nodes }`
+(`crates/crpg-data/src/ir.rs:111`) runs its `nodes` (`:113`) in listed
+order and then takes its own `Next` edge. Conditions precede the actions
+they guard exactly as authored (E2(d), `docs/adr/0038-authoring-ux.md:387`).
+*Tests:* T4.
+
+B-4. **Condition.** `expr == "true"` takes `True`, `expr == "false"` takes
+`False`; anything else is `Aborted` with `UnsupportedExpr { node }` and a
+`pointer` of `/nodes/<id>/expr`, discarding staged effects since the last
+committed boundary. No expression language is evaluated. *Tests:* T5.
+
+B-5. **Action.** The `ActionCall` (`crates/crpg-data/src/ir.rs:175`) is
+validated with `validate_call` (`crates/crpg-data/src/action_signatures.rs:605`)
+against the bindings' declarations; failure is `BadCall` with the
+`SignatureError`'s own code and pointer (E2(f),
+`docs/adr/0038-authoring-ux.md:387`). `quest.set_state` executes
+`set_quest_state` (`crates/crpg-sim/src/world.rs:1393`) on the staged world
+with the R4(b) allowed-move check (B-8); `quest.remove` executes
+`remove_quest` (`crates/crpg-sim/src/world.rs:1407`). Any other id runs
+`ActionBindings::dispatch` (`crates/crpg-script/src/bindings.rs:409`) on
+the staged world with the trigger actor (B-2's entity); a combat refusal
+is `BindingRefused`. `UnsupportedWait` from a handler is `BindingRefused`,
+never a suspension. *Tests:* T6, T7, T14.
+
+B-6. **Branch, CallScript.** Every `Branch`
+(`crates/crpg-data/src/ir.rs:104`) is `Aborted` with `UnsupportedExpr`
+(pointer `/nodes/<id>/expr`); every `CallScript`
+(`crates/crpg-data/src/ir.rs:122`) is `Aborted` with `NoLua`
+(pointer `/nodes/<id>/script_id`), before any charging. Both discard staged
+effects since the last committed boundary. *Tests:* T8.
+
+B-7. **CallGraph and budgets.** `CallGraph { graph_id, args }`
+(`crates/crpg-data/src/ir.rs:128`) runs the target graph's nodes inline
+from its `start`; unknown id or a target already active in this slice is
+`BadCallee`. Counters are shared across the whole slice: +1 dispatch per
+node entry (abort `BudgetExceeded { Nodes }` past 1024), +1 unit per node
+entry and +1 per applied combat proposal (abort `BudgetExceeded { Units }`
+past 100,000), depth +1 per active `CallGraph` frame with the top graph at
+depth 1 (abort `BudgetExceeded { Depth }` past 32). `args`
+(`crates/crpg-data/src/ir.rs:134`) are validated as a call would be but
+locals have no runtime store yet, so a non-empty `args` map is `BadCallee`;
+empty `args` run. The first exceeded limit aborts the slice, propagates to
+the trigger (`Aborted`), and discards staged effects since the last
+committed boundary. *Tests:* T9, T10.
+
+B-8. **Quest writes and the allowed-move gate.** `quest.set_state`
+requires args `{quest: <ulid-text>, state: <ulid-text>}` (both validated as
+calls are); it commits `set_quest_state` on the staged world and records a
+`QuestMove { quest, from, to }` in the report. When `QuestMoves` holds the
+quest, a move it does not allow is `ForbiddenMove` and changes nothing;
+when it does not hold the quest, any move is allowed (quests the graphs do
+not know keep T054's future default). `quest.remove` requires
+`{quest: <ulid-text>}`. Only actions change quest state (R4(b),
+`docs/adr/0038-authoring-ux.md:726`); checks never write. *Tests:* T11.
+
+B-9. **Wait, continuation creation, resume tick.** `Wait { ticks }`
+(`crates/crpg-data/src/ir.rs:117`) with a valid slice: commit staged
+effects to the caller's world, then mint (`spawn_continuation`,
+`crates/crpg-sim/src/world.rs:1323`) or rewrite (`set_continuation`,
+`:1331`) the holder with `{ graph, node: <the Wait node>, remaining:
+ticks }`, and report `Suspended` with `resume_tick = current_tick +
+ticks` (saturating). A `Wait` inside a `CallGraph` callee commits the whole
+slice the same way; the resume re-enters the top graph at the recorded
+`Wait` node and continues along its `Next` edge (no stack is stored,
+Reading 10). A resumed slice gets a fresh dispatch/unit budget at depth 1.
+`Wait` never resumes in the same tick it suspended, even with `ticks == 0`
+(the countdown runs in `tick`, `crates/crpg-sim/src/tick.rs:68`, and due
+holders run next `step`). *Tests:* T12, T13.
+
+B-10. **Timer arming.** A graph whose entry is `Timer { ticks }`
+(`crates/crpg-data/src/ir.rs:56`) is armed by the host minting a holder
+with `{ graph, node: <an opaque marker the host maps to graph.start>,
+remaining: ticks }` through `spawn_continuation`; when due, the resume
+runs the graph from `start` rather than from a `Wait` edge. The interpreter
+never arms timers itself. *Tests:* T13 control.
+
+B-11. **Raised quest events.** Every committed `quest.set_state` appends its
+`QuestMove` to `report.quest_moves`; the host re-fires one
+`QuestStateChange` (`crates/crpg-data/src/ir.rs:54`) event per move as
+input to the next tick's `step` (R4(d), `docs/adr/0038-authoring-ux.md:738`;
+event coverage rule, `:740`). Raised events join the next tick behind
+`carry` (Reading 5); chains across ticks are bounded by the same cap, so a
+self-firing page terminates by budget, never by recursion. *Tests:* T14.
+
+B-12. **Save/load.** The interpreter persists nothing of its own: holders
+are `World` state and round-trip under T052 (B-11,
+`tasks/T052.md:389`). A save between suspend and resume, reloaded, resumes
+with the same record, the same remaining countdown, and the same outcome
+as an uninterrupted run. *Tests:* T15.
+
+B-13. **Determinism and replay.** Same binary, same `World` bytes, same
+graphs, same bindings, same `TickInput` order ⇒ same report, same
+committed `World` bytes, same `state_hash`. The interpreter draws no RNG,
+reads no clock, spawns no thread, and iterates `BTreeMap` order only;
+combat randomness flows only through the staged world's deterministic RNG
+via `perform_action`. Cross-build or cross-platform sameness is not owed
+(ADR-0009 scope, `crates/crpg-sim/AGENTS.md` traps). *Tests:* T16.
+
+B-14. **Aggregate cap accounting.** Each `step` runs at most
+`MAX_TRIGGERS_PER_TICK` slices in the order: due holders (ascending
+`EntityId`), then `carry`, then `events`; unrun firings return in
+`deferred` in the same order for next tick's `carry`. A tick that runs
+fewer reports an empty `deferred`. *Tests:* T17.
 
 ## Errors
 
