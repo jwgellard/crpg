@@ -374,7 +374,15 @@ wires) are unchanged.
 
 ## Out of scope
 
-SKELETON — to fill.
+Terrain (D4, `docs/adr/0038-authoring-ux.md:464`): T063's storage decision,
+including the one-stroke undo caps. The event interpreter and quest engine
+(T053/T054): trigger subjects (Reading 7), authored-move refusal at run time
+(R4, `:729–733`), typed dialogue conditions (E3, `:398`). The quest tab,
+placements panel, hooks-in-context and sidecars (`apps/editor`, R2/R3/R7/R8).
+The editor UI and any other crate: every part here is `crpg-data` unless the
+architect's final contract shows a part cannot be. Portrait references (with
+T057). Objectives and counters (R4(h), `:757`). No re-baseline beyond each
+part's own goldens line.
 
 ## Open questions (each with a recommendation)
 
