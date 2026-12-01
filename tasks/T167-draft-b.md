@@ -11,11 +11,12 @@ kind (Q1 recommended, accepted `tasks/T101.md:3`); D3 an optional model asset
 reference on creature, item and prop; D5 `QuestTransition` loses `condition`
 with a migration; D6 typed per-placement overrides with a migration; D7 tags on
 placements (creatures and items already carry them,
-`crates/crpg-data/src/document.rs:121`, `:149`) while the IR trigger subject
-half is T053's. Terrain (D4) stays T063's. Every part is `crpg-data` only; no
-new dependency (`tools/lint/deps.py:48`); schema versions and migrations are
-S-set (`docs/IMPLEMENTATION_PLAN.md:94`). Nothing here is approved: a Claude
-architect writes the final contract and the user approves it.
+`crates/crpg-data/src/document.rs:121`, `crates/crpg-data/src/document.rs:149`)
+while the IR trigger subject half is T053's. Terrain (D4) stays T063's. Every
+part is `crpg-data` only; no new dependency (`tools/lint/deps.py:48`); schema
+versions and migrations are S-set (`docs/IMPLEMENTATION_PLAN.md:94`). Nothing
+here is approved: a Claude architect writes the final contract and the user
+approves it.
 
 ## Parts
 
@@ -84,9 +85,9 @@ Design decisions this draft makes. Each needs the architect's confirmation.
    (`tasks/T167-facts.md:51`); no standard keyword names fixed-point, locale
    key or kind-filtered ULID, so a standard keyword would lie to third-party
    validators. *Rejected:* `format` names (the `format` values `int16`/`uint8`
-   are already non-draft names, `:51`, and overloading them collides with
-   real formats) and `description` tagging (unmachineable prose I4 cannot
-   branch on).
+   are already non-draft names, `tasks/T167-facts.md:51`, and overloading them
+   collides with real formats) and `description` tagging (unmachineable prose
+   I4 cannot branch on).
 3. **D2 is a new `Prop` kind (Q1(a)), not items-as-props.** Accepted as
    recommended (`tasks/T101.md:3`); items-as-props would show scenery among
    pick-up-able things (`tasks/T101.md:79–82`).
@@ -95,7 +96,7 @@ Design decisions this draft makes. Each needs the architect's confirmation.
    presence is checked by the one reference check `asset_known`
    (`crates/crpg-data/src/validation.rs:1012`)
    and fails as `missing_asset` at `/model`, exactly as ambience and icons
-   do (`crates/crpg-data/src/validation.rs:1740`, `:1922`). *Rejected:*
+   do (`crates/crpg-data/src/validation.rs:1740`, `crates/crpg-data/src/validation.rs:1922`). *Rejected:*
    a ULID reference (assets are lock entries keyed by path, not objects).
 5. **D5 migration refuses non-empty `condition`; empty `condition` migrates
    silently.** No JSON under `campaigns/`, `rulesets/` or fixtures carries a
@@ -120,17 +121,17 @@ Design decisions this draft makes. Each needs the architect's confirmation.
    helper.** "Source and target both fixed" spans a trigger (source) and an
    action (target), e.g. trigger "quest q enters S1" plus action "set q to
    S2"; triggers and actions are the interpreter's (`tasks/T167-facts.md:185`,
-   `:188`). Data owns the moves table; the check and its diagnostic live
-   where actions are read. U-R4-1's "problem" is therefore proven by a T053
-   test. *Rejected:* a data-side scan of action args (action-id vocabulary
-   without the interpreter drifts from it).
+   `tasks/T167-facts.md:188`). Data owns the moves table; the check and its
+   diagnostic live where actions are read. U-R4-1's "problem" is therefore
+   proven by a T053 test. *Rejected:* a data-side scan of action args
+   (action-id vocabulary without the interpreter drifts from it).
 
 ## Interface
 
 Exact Rust types and signatures. All paths are `crates/crpg-data/src/`.
 
 ```rust
-// document.rs — D2: new prefab kind beside Creature (document.rs:103) and Item.
+// document.rs — D2: new prefab kind beside Creature (crates/crpg-data/src/document.rs:103) and Item.
 pub struct Prop {
     pub id: Ulid,                                   // UlidText schema, identity (not a reference)
     pub slug: String,
@@ -140,22 +141,22 @@ pub struct Prop {
     pub tags: Vec<String>,                          // author-defined words, authored order
     pub model: Option<String>,                       // D3: assets.lock key, optional-missing; None = none
 }
-// document.rs — D3: one field appended last to Creature (:103) and Item (:132):
+// document.rs — D3: one field appended last to Creature (crates/crpg-data/src/document.rs:106) and Item (crates/crpg-data/src/document.rs:134):
 pub model: Option<String>,   // assets.lock key, optional-missing; absent = today's behaviour
 
-// document.rs — D5: QuestTransition (:277) keeps only its target:
-pub struct QuestTransition { pub target: Ulid }     // QuestState reference (:282, :1004)
+// document.rs — D5: QuestTransition (crates/crpg-data/src/document.rs:277) keeps only its target:
+pub struct QuestTransition { pub target: Ulid }     // QuestState reference (crates/crpg-data/src/document.rs:282, crates/crpg-data/src/inventory.rs:1004)
 
-// document.rs — D6+D7: Placement (:317) changes two fields:
+// document.rs — D6+D7: Placement (crates/crpg-data/src/document.rs:317) changes two fields:
 pub struct PlacementOverride { pub pointer: String, pub value: DataValue }
-pub overrides: Vec<PlacementOverride>,  // was BTreeMap<String, DataValue> (:334); authored order
+pub overrides: Vec<PlacementOverride>,  // was BTreeMap<String, DataValue> (crates/crpg-data/src/document.rs:334); authored order
 pub tags: Vec<String>,                   // required; migration defaults []; author's own tags
 
-// validation.rs — two new DiagnosticCode variants (beside :84 QuestNoCompletionPath):
+// validation.rs — two new DiagnosticCode variants (beside crates/crpg-data/src/validation.rs:84 QuestNoCompletionPath):
 UnknownOverridePointer,   // wire "unknown_override_pointer"
 OverrideTypeMismatch,     // wire "override_type_mismatch"
 
-// migrations — one new step module each (shape of item.rs:11):
+// migrations — one new step module each (shape of crates/crpg-data/src/migrations/item.rs:11):
 pub(crate) fn v1_to_v2(value: &mut serde_json::Value) -> Result<(), DataError>  // migrations/quest.rs
 pub(crate) fn v1_to_v2(value: &mut serde_json::Value) -> Result<(), DataError>  // migrations/placements.rs
 
@@ -165,22 +166,22 @@ pub fn quest_moves(quest: &Quest) -> BTreeSet<(Ulid, Ulid)>  // (from_state, to_
 
 Schema keywords (D1, T167a) — emitted on the field's schema object:
 - `"x-fixed-point": true` on every `Fx16_16` payload, `[Fx16_16; 3]` array,
-  fixed-point map value and composite (`types.rs:171`, `:238`, `:241`,
-  `:244`, `:253`, `:256`; `document.rs:119`, `:147`; `combat.rs:104`,
-  `:586`, `:695`, `:801`).
-- `"x-locale-key": true` on every locale-key string (`document.rs:24`,
-  `:67`, `:88`, `:113`, `:141`, `:162`, `:198`, `:211`, `:246`, `:265`,
-  `:295`, `:324`; `combat.rs:346`, `:375`, `:651`, `:739`, `:770`;
-  `ui.rs:125`, `:128`, `:131`, `:134`, `:147`, `:158`, `:178`, `:181`,
-  `:204`, `:220`; `ir.rs:20`).
+  fixed-point map value and composite (`crates/crpg-data/src/types.rs:171`, `crates/crpg-data/src/types.rs:238`, `crates/crpg-data/src/types.rs:241`,
+  `crates/crpg-data/src/types.rs:244`, `crates/crpg-data/src/types.rs:253`, `crates/crpg-data/src/types.rs:256`; `crates/crpg-data/src/document.rs:119`, `crates/crpg-data/src/document.rs:147`; `crates/crpg-data/src/combat.rs:104`,
+  `crates/crpg-data/src/combat.rs:586`, `crates/crpg-data/src/combat.rs:695`, `crates/crpg-data/src/combat.rs:801`).
+- `"x-locale-key": true` on every locale-key string (`crates/crpg-data/src/document.rs:24`,
+  `crates/crpg-data/src/document.rs:67`, `crates/crpg-data/src/document.rs:88`, `crates/crpg-data/src/document.rs:113`, `crates/crpg-data/src/document.rs:141`, `crates/crpg-data/src/document.rs:162`, `crates/crpg-data/src/document.rs:198`, `crates/crpg-data/src/document.rs:211`, `crates/crpg-data/src/document.rs:246`, `crates/crpg-data/src/document.rs:265`,
+  `crates/crpg-data/src/document.rs:295`, `crates/crpg-data/src/document.rs:324`; `crates/crpg-data/src/combat.rs:346`, `crates/crpg-data/src/combat.rs:375`, `crates/crpg-data/src/combat.rs:651`, `crates/crpg-data/src/combat.rs:739`, `crates/crpg-data/src/combat.rs:770`;
+  `crates/crpg-data/src/ui.rs:125`, `crates/crpg-data/src/ui.rs:128`, `crates/crpg-data/src/ui.rs:131`, `crates/crpg-data/src/ui.rs:134`, `crates/crpg-data/src/ui.rs:147`, `crates/crpg-data/src/ui.rs:158`, `crates/crpg-data/src/ui.rs:178`, `crates/crpg-data/src/ui.rs:181`,
+  `crates/crpg-data/src/ui.rs:204`, `crates/crpg-data/src/ui.rs:220`; `crates/crpg-data/src/ir.rs:20`).
 - `"x-ref-kinds": [<kind>…]` on every ULID reference with the inventoried
-  target kind(s) (`inventory.rs:37–53` sets, `:676` checks); identity `id`
-  fields and `RestId` (`combat.rs:208`) carry no keyword.
+  target kind(s) (`crates/crpg-data/src/inventory.rs:37–53` sets, `crates/crpg-data/src/inventory.rs:676` checks); identity `id`
+  fields and `RestId` (`crates/crpg-data/src/combat.rs:208`) carry no keyword.
 
 Pointers: override diagnostics point at `/overrides/<index>/pointer`
 (`UnknownOverridePointer`) and `/overrides/<index>/value`
 (`OverrideTypeMismatch`); `model` failures at `/model` (`MissingAsset`,
-existing code, `:1740` pattern).
+existing code, `crates/crpg-data/src/validation.rs:1740` pattern).
 
 ## Behaviour
 
@@ -190,33 +191,33 @@ existing code, `:1740` pattern).
    Interface list (U-D1-1, `docs/adr/0038-authoring-ux.md:641`).
 3. T167a emits `x-ref-kinds` naming exactly the inventoried target kind(s)
    on every reference site; pool-template references name their owning
-   ruleset scope the same way `UiPool.pool` does (`ui.rs:156`).
+   ruleset scope the same way `UiPool.pool` does (`crates/crpg-data/src/ui.rs:156`).
 4. T167a emits no keyword on identity `id` fields, on `RestId`
-   (`combat.rs:208`), or on non-reference strings; `walk`
-   (`schema_drift.rs:108`) still rejects `$id` and non-`#/$defs/` refs.
+   (`crates/crpg-data/src/combat.rs:208`), or on non-reference strings; `walk`
+   (`crates/crpg-data/tests/schema_drift.rs:108`) still rejects `$id` and non-`#/$defs/` refs.
 5. T167b accepts `crpg.prop/1` documents: new `Prop` decodes, validates,
    introspects and round-trips; slug uniqueness and locale coverage treat it
    like creature/item.
 6. T167b lets `Placement.prefab` name a creature, an item **or a prop**;
    a prefab naming any other kind is `wrong_ref_kind` at `/prefab` through
-   the generic walk (`validation.rs:1940`, `inventory.rs:1042`).
+   the generic walk (`crates/crpg-data/src/validation.rs:1940`, `crates/crpg-data/src/inventory.rs:1042`).
 7. T167c decodes a missing `model` as `None` on creature, item and prop and
-   re-encodes it as missing (current-tag rule, `AGENTS.md:41`); an explicit
+   re-encodes it as missing (current-tag rule, `crates/crpg-data/AGENTS.md:41`); an explicit
    `null` reads as absent and is never written back (T149a precedent,
    `crates/crpg-data/AGENTS.md:464`).
 8. T167c reports a `model` naming no `assets.lock` entry as `missing_asset`
    at `/model`; a `model` naming an entry validates clean.
 9. T167d migrates `crpg.quest/1 → 2`: empty `condition` is dropped and the
    tag retagged; a transition with non-empty `condition` refuses with
-   `UnsupportedSchema` and nothing is published (`migrations/mod.rs:302`
+   `UnsupportedSchema` and nothing is published (`crates/crpg-data/src/migrations/mod.rs:302`
    clone-then-publish).
 10. T167d migration is idempotent: migrating a `/2` quest is a no-op success,
     and the golden's canonical bytes equal a hand-written `condition`-free
     quest at `/2`.
-11. T167d keeps `walk_quest_completion` (`validation.rs:2244`) green on
-    condition-free quests: reachability from `entry` (`:2259`) over owned
-    targets (`:2267`) to a terminal state (`:2273`), else
-    `quest_no_completion_path` at `/entry` (`:2281`).
+11. T167d keeps `walk_quest_completion` (`crates/crpg-data/src/validation.rs:2244`) green on
+    condition-free quests: reachability from `entry` (`crates/crpg-data/src/validation.rs:2259`) over owned
+    targets (`crates/crpg-data/src/validation.rs:2267`) to a terminal state (`crates/crpg-data/src/validation.rs:2273`), else
+    `quest_no_completion_path` at `/entry` (`crates/crpg-data/src/validation.rs:2281`).
 12. T167d `quest_moves()` returns exactly the owned
     `(from_state, to_state)` pairs in ascending order; a transition whose
     target is not owned by the same quest contributes nothing.
@@ -229,7 +230,7 @@ existing code, `:1740` pattern).
 14. T167e refuses an override whose pointer names no field of the prefab
     kind's shape with `unknown_override_pointer` at
     `/overrides/<index>/pointer`; an unknown pointer never blocks other
-    findings (collected, positioned, `AGENTS.md:75`).
+    findings (collected, positioned, `crates/crpg-data/AGENTS.md:75`).
 15. T167e refuses an override whose value fails the pointed-to field's
     schema (wrong JSON type, fixed-point non-integer, locale-key without a
     table entry where coverage applies) with `override_type_mismatch` at
@@ -239,13 +240,13 @@ existing code, `:1740` pattern).
     its prefab's (R6, `docs/adr/0038-authoring-ux.md:779`); no finding reads
     a tag's spelling.
 17. T167a–T167e keep every consumer working: `crpgc schema` prints all
-    stems including `prop` (W6, `:348`); `crpgc validate` accepts the
+    stems including `prop` (W6, `docs/adr/0038-authoring-ux.md:348`); `crpgc validate` accepts the
     migrated `campaigns/`; `explain_object` lists prop/prefab edges with no
     new shape; `pointer_edit` still refuses the `schema` first token.
 18. After T167d no quest document carries a condition and after T167e no
     placements document carries the untyped map (U-R4-1 first half,
     `docs/adr/0038-authoring-ux.md:665`); `migrate_document`
-    (`migrations/mod.rs:302`) publishes only on success.
+    (`crates/crpg-data/src/migrations/mod.rs:302`) publishes only on success.
 
 ## Errors
 
@@ -256,11 +257,11 @@ refusals, which are `DataError` and publish nothing.
 |---|---|---|
 | `unknown_override_pointer` | `/overrides/<index>/pointer` | pointer names no field of the prefab kind's shape (B14) |
 | `override_type_mismatch` | `/overrides/<index>/value` | value fails the pointed-to field's schema (B15) |
-| `missing_asset` (existing) | `/model` | model key absent from `assets.lock` (B8; `:1740`/`:1922` pattern) |
-| `wrong_ref_kind` (existing) | `/prefab` | prefab names a non-placeable kind (B6; `:1940` walk) |
-| `quest_no_completion_path` (existing) | `/entry` | no reachable terminal state after D5 (B11; `:2281`) |
-| `UnsupportedSchema` (`DataError`) | — | `crpg.quest/1` with non-empty `condition` (B9); any below-current chain gap (`migrations/mod.rs:188`, `:224`) |
-| `Malformed` (`DataError`) | `/tags`, `/overrides` | wrong JSON type at read time (existing typed-decode path, `document.rs:481`) |
+| `missing_asset` (existing) | `/model` | model key absent from `assets.lock` (B8; `crates/crpg-data/src/validation.rs:1740`/`crates/crpg-data/src/validation.rs:1922` pattern) |
+| `wrong_ref_kind` (existing) | `/prefab` | prefab names a non-placeable kind (B6; `crates/crpg-data/src/validation.rs:1940` walk) |
+| `quest_no_completion_path` (existing) | `/entry` | no reachable terminal state after D5 (B11; `crates/crpg-data/src/validation.rs:2281`) |
+| `UnsupportedSchema` (`DataError`) | — | `crpg.quest/1` with non-empty `condition` (B9); any below-current chain gap (`crates/crpg-data/src/migrations/mod.rs:188`, `crates/crpg-data/src/migrations/mod.rs:224`) |
+| `Malformed` (`DataError`) | `/tags`, `/overrides` | wrong JSON type at read time (existing typed-decode path, `crates/crpg-data/src/document.rs:481`) |
 
 ## Tests
 
@@ -342,25 +343,25 @@ convention, `tasks/T052.md:18`). Each case names its control and its tripwire.
   T167c re-baselines the creature/item/prop schemas; T167d the quest schema
   plus one new `tests/fixtures/migrations.json` row and golden; T167e the
   placement schemas plus one new manifest row and golden.
-- `crpg.item/2` and its tag-only edge (`migrations/mod.rs:89`), and the
-  `migration_v1` fixture root (`tests/fixtures/migrations.json:1`,
-  `migration_coverage.rs:72`) stay byte-identical; new edges share that root
+- `crpg.item/2` and its tag-only edge (`crates/crpg-data/src/migrations/mod.rs:89`), and the
+  `migration_v1` fixture root (`crates/crpg-data/tests/fixtures/migrations.json:1`,
+  `crates/crpg-data/tests/migration_coverage.rs:72`) stay byte-identical; new edges share that root
   (T017a precedent, `crates/crpg-data/AGENTS.md:251`).
 - The `Document` envelope stays a closed serde tag per family
-  (`document.rs:402`); no part adds a second object per document or a
-  caller-registered edge (`AGENTS.md:31–33`).
+  (`crates/crpg-data/src/document.rs:402`); no part adds a second object per document or a
+  caller-registered edge (`crates/crpg-data/AGENTS.md:31–33`).
 - No filesystem access in the library and no baseline rewrite by any build
-  or test (`AGENTS.md:67`); drift still compares exact bytes
-  (`schema_drift.rs:52–53`).
+  or test (`crates/crpg-data/AGENTS.md:67`); drift still compares exact bytes
+  (`crates/crpg-data/tests/schema_drift.rs:52–53`).
 - `Trigger`, `NodeBody`, `Port`, `DialogueBody` keep hand-written
-  `Deserialize` impls with exact key sets (`AGENTS.md:69`); T167 adds no
+  `Deserialize` impls with exact key sets (`crates/crpg-data/AGENTS.md:69`); T167 adds no
   variant and changes no key set.
-- Dialogue `conditions` (`document.rs:200`, `:213`) are untouched: opaque
+- Dialogue `conditions` (`crates/crpg-data/src/document.rs:200`, `crates/crpg-data/src/document.rs:213`) are untouched: opaque
   strings today, typed calls are T054's (E3, `docs/adr/0038-authoring-ux.md:398`).
 - The 15-diagnostic `broken_references` snapshot and gate-8's three-root
-  `expected.json` (`AGENTS.md:95–105`) gain no new findings from existing
-  fixtures: no checked-in fixture carries a condition (`:174` fact), a
-  non-empty override map (`:157` fact) or a prop prefab.
+  `expected.json` (`crates/crpg-data/AGENTS.md:95–105`) gain no new findings from existing
+  fixtures: no checked-in fixture carries a condition (`tasks/T167-facts.md:174` fact), a
+  non-empty override map (`tasks/T167-facts.md:157` fact) or a prop prefab.
 
 ## Dependency edges
 
@@ -377,11 +378,11 @@ wires) are unchanged.
 Terrain (D4, `docs/adr/0038-authoring-ux.md:464`): T063's storage decision,
 including the one-stroke undo caps. The event interpreter and quest engine
 (T053/T054): trigger subjects (Reading 7), authored-move refusal at run time
-(R4, `:729–733`), typed dialogue conditions (E3, `:398`). The quest tab,
+(R4, `docs/adr/0038-authoring-ux.md:729–733`), typed dialogue conditions (E3, `docs/adr/0038-authoring-ux.md:398`). The quest tab,
 placements panel, hooks-in-context and sidecars (`apps/editor`, R2/R3/R7/R8).
 The editor UI and any other crate: every part here is `crpg-data` unless the
 architect's final contract shows a part cannot be. Portrait references (with
-T057). Objectives and counters (R4(h), `:757`). No re-baseline beyond each
+T057). Objectives and counters (R4(h), `docs/adr/0038-authoring-ux.md:756`). No re-baseline beyond each
 part's own goldens line.
 
 ## Open questions (each with a recommendation)
@@ -391,7 +392,7 @@ part's own goldens line.
    every other schema-changing part; the architect confirms.
 2. Should placement `tags` be required (`Vec<String>`, riding the `1→2`
    bump) or optional-missing at the current tag? Recommend required: it
-   matches the creature/item shape (`document.rs:121`, `:149`) and the bump
+   matches the creature/item shape (`crates/crpg-data/src/document.rs:121`, `crates/crpg-data/src/document.rs:149`) and the bump
    exists anyway for overrides.
 3. Does `x-ref-kinds` need the pool-template scope form, or is naming the
    owning ruleset's pool vocabulary in prose enough? Recommend the same
@@ -408,3 +409,4 @@ part's own goldens line.
 
 - 2026-12-01 (UTC) · opencode-go/muse-spark-1.3-contributor + T167 draft b · Skeleton with every section heading so the draft can be filled one section per edit.
 - 2026-12-01 (UTC) · opencode-go/muse-spark-1.3-contributor + T167 draft b · Filled all sections: five ordered parts (T167a–e, S-set marked), D1 `x-` keywords, D2 prop kind, D3 optional model key, D5/D6 migrations with refusal and idempotence, D7 tags with the trigger subject assigned to T053, and the R4(b) check as T053's over data's `quest_moves()` helper.
+- 2026-12-01 (UTC) · opencode-go/muse-spark-1.3-contributor + T167 draft b · Expanded every bare `:line` shorthand to a full `path:line` citation and re-verified each target exists, so the acceptance citation check passes.
