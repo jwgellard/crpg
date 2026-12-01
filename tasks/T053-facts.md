@@ -153,6 +153,13 @@ Where event graphs are stored in a campaign:
 - T052 save state type: the `World` itself, serialized with absence-skip on the three fields (`crates/crpg-sim/src/world.rs:119-125`); no separate save-state type in `crpg-sim`. `state_hash` (`crates/crpg-sim/src/hash.rs:37`) covers all World bytes with no exclusions; `history_hash` (`crates/crpg-sim/src/history.rs:1243`) covers the wrapper. Host save uses `HOST_SAVE_VERSION` (`crates/crpg-server/src/save.rs:43`) = 1.
 
 ## Quest, dialogue and variable state at run time
+
+- Quest state lives in `World::quests` (`crates/crpg-sim/src/world.rs:125`) as `Vec<QuestProgress>` (`crates/crpg-sim/src/continuation.rs:46`), ascending by quest; read via `World::quests` (`crates/crpg-sim/src/world.rs:1296`) / `World::quest_state` (`:1301`); written via `World::set_quest_state` (`:1393`) / `World::remove_quest` (`:1407`).
+- Dialogue state lives in `World::dialogues` (`crates/crpg-sim/src/world.rs:122`) as `ComponentStore<OpenDialogue>` (`crates/crpg-sim/src/continuation.rs:36`); read via `World::dialogues` (`crates/crpg-sim/src/world.rs:1291`); written via `World::open_dialogue` (`:1344`), `World::set_dialogue_node` (`:1365`), `World::close_dialogue` (`:1380`).
+- History wrappers for both: `HistoryWorld::set_quest_state` / `remove_quest` / `open_dialogue` / `set_dialogue_node` / `close_dialogue` (`crates/crpg-sim/src/history.rs:719-735`, `:680-715`).
+- Campaign variables (`variables/campaign_state.json`) are authored declarations only: `Document::Variables(VariablesDocument)` (`crates/crpg-data/src/document.rs:457`), `VariablesDocument` (`crates/crpg-data/src/document.rs:384`), path family `variables/campaign_state.json` (`crates/crpg-data/src/loader.rs:129`); data `World.variables: Vec<VarDecl>` (`crates/crpg-data/src/document.rs:75`).
+- No runtime store for campaign variables in `crpg-sim` or `crpg-server` — none found (grep `variables` in `crates/crpg-sim/src/` and `crates/crpg-server/src/` returned no matches).
+
 ## Budgets and bindings
 ## Rules that bind it
 
