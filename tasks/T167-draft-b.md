@@ -335,7 +335,32 @@ convention, `tasks/T052.md:18`). Each case names its control and its tripwire.
 
 ## What must not change
 
-SKELETON — to fill.
+- Existing goldens, schemas, fixtures and suites keep passing; only the
+  listed parts re-baseline their listed files: T167a re-baselines all 23
+  `schemas/*.schema.json` (keyword-only diffs); T167b adds
+  `schemas/prop.schema.json` and re-baselines the two placement schemas;
+  T167c re-baselines the creature/item/prop schemas; T167d the quest schema
+  plus one new `tests/fixtures/migrations.json` row and golden; T167e the
+  placement schemas plus one new manifest row and golden.
+- `crpg.item/2` and its tag-only edge (`migrations/mod.rs:89`), and the
+  `migration_v1` fixture root (`tests/fixtures/migrations.json:1`,
+  `migration_coverage.rs:72`) stay byte-identical; new edges share that root
+  (T017a precedent, `crates/crpg-data/AGENTS.md:251`).
+- The `Document` envelope stays a closed serde tag per family
+  (`document.rs:402`); no part adds a second object per document or a
+  caller-registered edge (`AGENTS.md:31–33`).
+- No filesystem access in the library and no baseline rewrite by any build
+  or test (`AGENTS.md:67`); drift still compares exact bytes
+  (`schema_drift.rs:52–53`).
+- `Trigger`, `NodeBody`, `Port`, `DialogueBody` keep hand-written
+  `Deserialize` impls with exact key sets (`AGENTS.md:69`); T167 adds no
+  variant and changes no key set.
+- Dialogue `conditions` (`document.rs:200`, `:213`) are untouched: opaque
+  strings today, typed calls are T054's (E3, `docs/adr/0038-authoring-ux.md:398`).
+- The 15-diagnostic `broken_references` snapshot and gate-8's three-root
+  `expected.json` (`AGENTS.md:95–105`) gain no new findings from existing
+  fixtures: no checked-in fixture carries a condition (`:174` fact), a
+  non-empty override map (`:157` fact) or a prop prefab.
 
 ## Dependency edges
 
