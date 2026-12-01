@@ -656,10 +656,93 @@ the opposite expectation. The two-keys writer authors
 
 ## What must not change
 
+- **Re-baseline surface, per part (the only schemas/fixtures any part rewrites):**
+  a → all 23 `schemas/*.schema.json` (keyword-only); b → adds
+  `schemas/prop.schema.json`; c → `schemas/{creature,item,prop}.schema.json`; d →
+  `schemas/quest.schema.json` + `migrations.json` + `migration_v1/expected.json` +
+  `migration_steps/crpg.quest/1-to-2.json`; e → `schemas/{placements,placement}.schema.json`
+  + `migrations.json` + `migration_v1/expected.json` +
+  `migration_steps/crpg.placements/1-to-2.json`; f → `schemas/{prop,placements,placement}.schema.json`.
+- **Byte-stable and untouched by every part:** the `one_area_one_creature` and
+  `broken_references` fixtures and their 15-diagnostic snapshot
+  (`crates/crpg-data/tests/fixtures/`), the three-root `expected.json` gate
+  manifest for T011b, the `migration_v1/campaign` root and its existing item/
+  ruleset/ability keys, the canonical `rulesets/{minimal-d6,srd-lite}/` sources
+  and their `combat_basic`/`combat_srd` campaign copies, every
+  `campaigns/**/placements.json` (ten placements, empty `overrides`, no `tags`),
+  and all existing `crpg-data` test binaries not named below.
+- **Every line of** `crpg-core`, `crpg-rules`, `crpg-sim` (except
+  `crates/crpg-sim/tests/combat.rs:432`, T167e's named typed-setter edit),
+  `crpg-nav`, `crpg-net`, `crpg-server`, `crpg-ai`, `tools/lint/*`,
+  `crpg-contracts`, `rust-toolchain.toml`.
+- **`crates/crpg-edit`** production code is untouched; only its four test files
+  (`tests/{commands,command_sequences,mvp_authoring,save}.rs`) change their
+  non-empty typed `overrides` to `OverrideValue` in T167e.
+- The existing `#![forbid(unsafe_code)]` root, the `no-float`/`no-f64`/hash
+  bans (crpg-data is outside the determinism lint's crate list,
+  `tools/lint/determinism.py:67`, but keeps its own AGENTS.md rules), and the
+  `ALLOWED` dependency row for `crpg-data` (core only, no dev-dependencies,
+  `tools/lint/deps.py:48`).
+
 ## Dependency edges
+
+No new crate and no new external dependency. `crpg-data` still depends only on
+`crpg-core` for normal/dev/build targets (`tools/lint/deps.py:48`); schemars,
+serde, serde_json, semver and blake3 remain the approved external set
+(`crates/crpg-data/AGENTS.md:110`). No `ALLOWED` change.
 
 ## Out of scope
 
+- **T063 terrain** (D4) and its one-stroke-per-undo cap.
+- **T053 event interpreter** — the `Trigger` subject variant, E2(b)'s storage
+  decision, and every runtime meaning of tags/subjects (Reading 7).
+- **T054 quest/dialogue engine** — the "set quest to state" action vocabulary,
+  the emission of `quest_move_not_allowed`, and typed dialogue conditions (E3).
+- **The editor UI** (`apps/editor`, `crpg-godot`): forms, the placements panel,
+  Problems, explorer — they consume this crate's outputs but change nothing here.
+- **T059/`crpg-cli`** — `crpgc schema` stems (W6), `crpgc apply`, `new campaign`;
+  the `prop` stem growth is named as a consumer obligation, not done here.
+- **The portrait reference** ("when T057 needs it",
+  `docs/adr/0038-authoring-ux.md:463`).
+- Any crate other than `crpg-data` (and T167e's named `crpg-edit`/`crpg-sim`
+  test-setter edits, Reading 5).
+
 ## Open questions
 
+1. **Emission mechanism for D1 keywords on already-surrogated fixed-point
+   fields.** `Creature.stats` already uses `#[schemars(with = "BTreeMap<String,
+   i32>")]`; `with` and `schema_with` conflict on one field, so the
+   fixed-point helper must reproduce the `with` type plus `x-fixed-point`.
+   *Recommend:* a `#[schemars(schema_with = "crate::schema::fixed_map")]`-style
+   helper that emits `{type:"object", additionalProperties:{type:"integer",
+   format:"int32", minimum:-2147483648, maximum:2147483647, x-fixed-point:true}}`;
+   flag if schemars 1.x forbids composing `with` and an extension, in which case
+   the keyword is added by a post-pass in `root()` keyed by a marker. The
+   architect should confirm the schemars 1.x attribute before the final
+   contract.
+
+2. **The D3 field name.** D3 says "model asset reference" and A1's asset class
+   is `model`, but F16's gesture writes `/appearance`
+   (`docs/adr/0038-authoring-ux.md:559`). *Recommend:* `model`, matching D3/A1;
+   rename the flow's `/appearance` reference to `/model` in the final contract.
+
+3. **The untyped `overrides` map's key convention** was never exercised by real
+   content (all ten placements are empty). The D6 migration maps old key `k` to
+   pointer `/k`; if the old keys were already full pointers or dotted paths,
+   this is wrong. *Recommend:* confirm from history that keys were bare field
+   names; if not, the migration maps them verbatim and the synthetic oracle
+   records the actual convention.
+
+4. **Whether `OverrideValue` should reuse `DataValue`'s variants** (dropping the
+   envelope) versus a separate enum. *Recommend:* a separate `OverrideValue` so
+   `DataValue`'s `type`/`value` wire (used by var defaults, branch cases, script
+   args) is untouched and the override value is genuinely plain.
+
+5. **Should `QuestMoveNotAllowed` be declared in T167d at all**, given it is
+   emitted by T054? *Recommend:* yes (declare/emit split as T142a/b); if the
+   architect prefers the code to live wholly in T054, move it out of T167d and
+   keep only the data-side reachability.
+
 ## Agent log
+
+- 2026-12-01 (UTC) · deepseek-v4-pro + T167 draft a · Wrote the blind contract draft for T167: six serial S-set parts (D1 annotations, D2 prop, D3 appearance, D5 quest moves, D6 typed overrides, D7 tags) with the three `x-` schema keywords, a closed U-D1-1 walk, exactly two version bumps (`crpg.quest/2`, `crpg.placements/2`), a plain `OverrideValue` representation, and the trigger-subject half deferred to T053.
