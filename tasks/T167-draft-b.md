@@ -72,7 +72,58 @@ run between them only if no other S-set part is in flight.
 
 ## Readings
 
-SKELETON — to fill.
+Design decisions this draft makes. Each needs the architect's confirmation.
+
+1. **Five parts in T167a→T167e order, not one large task.** One large task
+   would re-baseline all 23 schemas plus two migrations in a single review;
+   small parts keep each H-golden review to one change. *Rejected:* a single
+   T167 (unreviewable baseline churn) and per-D-item parts for D6/D7-placement
+   (one family cannot bump twice without a wasted `2→3` edge).
+2. **D1 keywords are custom `x-` keywords: `x-fixed-point`, `x-locale-key`,
+   `x-ref-kinds`.** The emitted set today is standard draft 2020-12 only
+   (`tasks/T167-facts.md:51`); no standard keyword names fixed-point, locale
+   key or kind-filtered ULID, so a standard keyword would lie to third-party
+   validators. *Rejected:* `format` names (the `format` values `int16`/`uint8`
+   are already non-draft names, `:51`, and overloading them collides with
+   real formats) and `description` tagging (unmachineable prose I4 cannot
+   branch on).
+3. **D2 is a new `Prop` kind (Q1(a)), not items-as-props.** Accepted as
+   recommended (`tasks/T101.md:3`); items-as-props would show scenery among
+   pick-up-able things (`tasks/T101.md:79–82`).
+4. **D3 `model` is `Option<String>` assets.lock key, optional-missing, like
+   `UiPool.icon` (`crates/crpg-data/src/ui.rs:161`).** Absence means none;
+   presence is checked by the one reference check `asset_known`
+   (`crates/crpg-data/src/package.rs:200` ff. per `tasks/T167-facts.md:208`)
+   and fails as `missing_asset` at `/model`, exactly as ambience and icons
+   do (`crates/crpg-data/src/validation.rs:1740`, `:1922`). *Rejected:*
+   a ULID reference (assets are lock entries keyed by path, not objects).
+5. **D5 migration refuses non-empty `condition`; empty `condition` migrates
+   silently.** No JSON under `campaigns/`, `rulesets/` or fixtures carries a
+   non-empty quest `condition` (`tasks/T167-facts.md:174`), so refusal loses
+   nothing real and silently dropping an authored condition would destroy
+   intent. *Rejected:* silent drop of non-empty conditions.
+6. **D6 overrides are a `Vec<PlacementOverride>` of `{pointer, value}` in
+   authored order, validated against the prefab kind's schema.** R5 owns this
+   shape (`docs/adr/0038-authoring-ux.md:759`); the untyped map
+   (`crates/crpg-data/src/document.rs:334`) cannot say which field a value
+   targets. *Rejected:* keeping `BTreeMap<String, DataValue>` with a
+   parallel type table (a second reference-field list, i.e. the drift defect
+   `crates/crpg-data/AGENTS.md:85` forbids).
+7. **D7 trigger subject belongs to T053, not to any T167 part.** The subject
+   needs interpreter semantics (which trigger kinds accept which of the three
+   subject forms, R6 `docs/adr/0038-authoring-ux.md:773`); data has no such
+   reader today (`Trigger` carries no subject, `crates/crpg-data/src/ir.rs:44`,
+   and `subject` matches nowhere per `tasks/T167-facts.md:180`). A data-only
+   subject field would be an unread shape. T167 only adds the tag vocabulary
+   the subject ranges over. *Rejected:* adding `subject` here.
+8. **R4(b) authored-move check is T053/T054's, over data's `quest_moves()`
+   helper.** "Source and target both fixed" spans a trigger (source) and an
+   action (target), e.g. trigger "quest q enters S1" plus action "set q to
+   S2"; triggers and actions are the interpreter's (`tasks/T167-facts.md:185`,
+   `:188`). Data owns the moves table; the check and its diagnostic live
+   where actions are read. U-R4-1's "problem" is therefore proven by a T053
+   test. *Rejected:* a data-side scan of action args (action-id vocabulary
+   without the interpreter drifts from it).
 
 ## Interface
 
