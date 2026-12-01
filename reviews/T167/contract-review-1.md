@@ -1,0 +1,28 @@
+# T167 contract — first-pass reviews (raw)
+
+Contract `tasks/T167.md` at `33b04d5`. Beam reviews are not evidence (D38); the architect's revision pass verifies each finding before acting on it.
+
+## Beam review 1 (opencode-go/beam-free, step cap, no verdict)
+```json
+[
+  {"file": "tasks/T167.md", "line": 109, "contract": "Reading 2", "severity": "medium", "summary": "cites `crates/crpg-data/src/inventory.rs:676–1100` for `push_generic`/`push_pool`, but those functions are at `:304` and `:343`; `:676` is `reference_occurrences` (evidence: crates/crpg-data/src/inventory.rs:304, :343, :676)."},
+  {"file": "tasks/T167.md", "line": 345, "contract": "D2/D3 P4", "severity": "medium", "summary": "cites `crates/crpg-data/src/validation.rs:1012` as the `/model` `missing_asset` diagnostic site, but `:1012` is the `asset_known` helper; the diagnostic emission site is not there (evidence: crates/crpg-data/src/validation.rs:1012, :1734–1745)."}
+]
+```
+
+## Beam review 2 (opencode-go/beam-free, VERDICT: fix)
+
+```json
+[{"file": "tasks/T167.md", "line": 149, "contract": "Reading 9 / Open question 4", "severity": "medium", "summary": "The closed override table contradicts ADR-0038 R5 and D83f, which say a placement may override any field of its prefab; the contract restricts to a fixed subset without amending R5 or resolving Open question 4."}, {"file": "tasks/T167.md", "line": 197, "contract": "Interface T167a (ref_kinds)", "severity": "medium", "summary": "ref_kinds takes &[ObjectKind] and kind_word takes ObjectKind, but 'pool' is not an ObjectKind and no ALLOWED_POOL constant is defined, so the contract's stated mechanism cannot produce the required [\"pool\"] x-ref-kinds sites."}]
+[exited with code 0]
+```
+
+## Go DeepSeek V4.1 Flash (opencode-go/deepseek-v4.1-flash, step cap, VERDICT: fix)
+
+```json
+[{"file":"tasks/T167.md","line":149,"contract":"Readings 9 / Behaviour O3","severity":"high","summary":"The closed override table (stats/faction/inventory/model, excluding /name and /tags) contradicts the binding R5 and D83f, which say a placement may override any field (docs/adr/0038-authoring-ux.md:759–760; tasks/DECISIONS-D83.md:35)."},{"file":"tasks/T167.md","line":375,"contract":"Behaviour O2 / Interface OverrideValue","severity":"high","summary":"Mapping DataValue::Unsigned to the bare value cannot round-trip into OverrideValue::Integer(i64) (line 277), so an old unsigned override above i64::MAX migrates to a document that fails to decode and stops the campaign loading — the failure Reading 6 rejects for quests (crates/crpg-data/src/types.rs:163–175)."},{"file":"tasks/T167.md","line":555,"contract":"Existing-test edits, c","severity":"high","summary":"The T167c edit list omits crates/crpg-data/tests/migrations.rs:104 and :158 (assert_eq!(campaign.index.len(), 11)) and the migrated-families branch at :119–151, all of which the three new quest entries oblige to change to 14."},{"file":"tasks/T167.md","line":322,"contract":"Behaviour A1/A2 with pinned_sites","severity":"medium","summary":"A1 defines a candidate as a bare string or int32 type, but the Interface annotates optional fields emitted as type arrays (schemas/area.schema.json:59–62 for ambience) and pinned_sites pins that exact site (line 428), so the walk and the pins cannot both hold."},{"file":"tasks/T167.md","line":327,"contract":"Behaviour A2","severity":"medium","summary":"\"T167a's git diff schemas/ only adds x- lines\" cannot hold under canonical key sorting, where inserting a member also rewrites the preceding line to add a comma (schemas/creature.schema.json:44–47)."},{"file":"tasks/T167.md","line":457,"contract":"Tests, model_must_be_a_locked_asset control","severity":"medium","summary":"The control \"the key in assets.lock → []\" is wrong: adding a key changes the assets-lock digest that load_campaign checks against campaign.lock, so the fixture fails to load instead of validating clean (crates/crpg-data/src/loader.rs:241)."},{"file":"tasks/T167.md","line":575,"contract":"Existing-test edits, d","severity":"medium","summary":"pointer_edit.rs:543–575 cannot \"pass unchanged\": with untagged OverrideValue the 200-level value is rejected by the strict parse as PointerEditError::Value, so the is_document assertion at crates/crpg-data/tests/pointer_edit.rs:553 fails and the contract's fallback does not restore it."},{"file":"tasks/T167.md","line":533,"contract":"Existing-test edits, b","severity":"medium","summary":"The b list adds model: None at crates/crpg-data/tests/introspection.rs:171 and :727 but never supplies a Document::Prop, so every_object_kind_has_its_report_spelling (crates/crpg-data/tests/introspection.rs:169) either breaks on ObjectKind::Prop or keeps passing without covering the new kind."},{"file":"tasks/T167.md","line":211,"contract":"Interface, x-ref-kinds pool sites","severity":"low","summary":"\"pool\" is not a kind_word and no ALLOWED_* constant backs it, so ref_kinds cannot produce it and a form built from it would offer every pool template while validation accepts only the owning ruleset's (crates/crpg-data/src/inventory.rs:274–277)."},{"file":"tasks/T167.md","line":47,"contract":"Parts table, T167e","severity":"low","summary":"The T167e row says \"two struct literals, three test pins\" but its own edit list names four test pins (crates/crpg-cli/tests/scaffolding.rs:116, validate.rs:243–256, audit_gaps.rs:154–175, migrate.rs:343)."}]
+```
+
+## Agent log
+
+- 2026-12-01 (UTC) · claude-code/opus-5.5 (manager) + T167 contract review · Collected the three first-pass reviews verbatim so the next session's architect revision pass can verify and act on them.
