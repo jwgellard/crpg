@@ -546,6 +546,114 @@ reuses `MissingAsset` (`missing_asset`) at `/model`.
 
 ## Tests
 
+Exact values throughout; every case has a control that changes one input and
+the opposite expectation. The two-keys writer authors
+`schema_annotations.rs` and the migration oracles from this contract alone.
+
+### T167a — `crates/crpg-data/tests/schema_annotations.rs`
+- **A1 `annotations_are_exhaustive_and_closed`.** Call `generated_schemas()`,
+  walk every leaf property of all 23 files, classify each as
+  `{fixed-point, locale-key, reference(kinds), plain}`, and compare the whole
+  `(file, pointer, class, keyword)` table against the checked-in expectation.
+  Pinned values: `creature.schema.json` `/stats` (map value) is
+  `x-fixed-point: true`; `/name` is `x-locale-key: true`; `/faction` is
+  `x-reference: {"kinds":["faction"]}`; `/inventory` is
+  `x-reference: {"kinds":["item"]}`. `faction.schema.json` `/relations/0/disposition`
+  is plain (no keyword). *Control:* delete one keyword from the expectation →
+  fail; add a synthetic field to the expectation not in the schema → fail.
+  *Fails if:* an un-annotated fixed-point/locale/reference field is present (it
+  classifies `plain` but the expectation says otherwise), or a keyword names a
+  kind the inventory does not allow for that field.
+
+### T167b — `crates/crpg-data/tests/*`
+- **B1 `prop_round_trip`.** A `crpg.prop/1` document with id
+  `0000000000000000000000000A`, slug `barrel`, name `prop.barrel` decodes and
+  re-encodes byte-for-byte through `read_document`/`write_document`. *Control:*
+  a `crpg.prop/1` with an unknown field `{"weight": 1}` → `Malformed`.
+  *Fails if:* the prop is not indexed, or the schema count stays 23.
+- **B2 `prop_is_a_prefab_target`.** A placement whose `prefab` is the prop's id
+  validates with no `wrong_reference_kind`. *Control:* a placement whose
+  `prefab` is a `ruleset` id → `wrong_reference_kind` naming "creature or item
+  or prop". *Fails if:* `ALLOWED_CREATURE_ITEM` is not widened, or
+  `ALL_KINDS` stays 18.
+
+### T167c — `crates/crpg-data/tests/*`
+- **C1 `model_optional_missing`.** A creature with no `model` and one with
+  `"model": "assets/models/goblin.glb"` both decode; the absent one re-encodes
+  without `model`. *Control:* `"model": null` reads as absent. *Fails if:*
+  absence fails, or a present model is dropped.
+- **C2 `model_checked_against_assets_lock`.** A campaign whose `assets.lock`
+  lacks `assets/models/goblin.glb` validates a creature with that `model` to a
+  single `missing_asset` at `/model`. *Control:* adding the key to `assets.lock`
+  clears the finding. *Fails if:* the finding is missing, or fires for an
+  absent `model`.
+
+### T167d — `crates/crpg-data/tests/*` and `migration_coverage.rs`
+- **Q1 `transition_rejects_condition`.** `{"schema":"crpg.quest/2","states":[…
+  "transitions":[{"target":"…","condition":"x"}]}]}` → `Malformed`
+  (`deny_unknown_fields`). *Control:* without `condition` → `Ok`. *Fails if:*
+  the extra member is silently ignored.
+- **Q2 `quest_migration_drops_condition`.** Input (in-memory `Value`):
+  `{"schema":"crpg.quest/1","id":"0000000000000000000000000Q","slug":"q",
+  "name":"q","entry":"0000000000000000000000000S","states":[{"id":"…0S",
+  "name":"started","terminal":false,"on_enter":[],"transitions":[{"condition":
+  "x","target":"0000000000000000000000000T"}]},{"id":"…0T","name":"done",
+  "terminal":true,"on_enter":[],"transitions":[]}]}` →
+  `crpg.quest/2`, `transitions` `[{"target":"0000000000000000000000000T"}]`,
+  every other member byte-preserved. *Control:* a `/1` transition already
+  without `condition` → the same target-only output (deleting an absent key is
+  a no-op). *Fails if:* the target ULID is touched, or a `/1` without the field
+  fails.
+- **Q3 `quest_migration_idempotent_and_refusal`.** `migrate_document` on the Q2
+  `/2` output returns the identical bytes; `"crpg.quest/3"` →
+  `UnsupportedSchema` with the original tag; a non-object `{"schema":1}` →
+  `Malformed`. *Fails if:* a second migration changes bytes, or a future tag is
+  accepted.
+- **Q4 `quest_reachability_kept`.** The existing
+  `quest_no_completion_path` case (a quest whose terminal state is unreachable)
+  still reports `quest_no_completion_path` at `/entry` after D5. *Fails if:*
+  removing `condition` breaks the transition-target walk.
+
+### T167e — `crates/crpg-data/tests/*` and `migration_coverage.rs`
+- **O1 `override_empty_map_is_byte_identical`.** A placement with
+  `"overrides": {}` re-encodes `{}` under the new type, and the ten
+  `campaigns/` placements (all `{}`) are unchanged. *Control:* a non-empty
+  override map round-trips its pointer/value pairs. *Fails if:* `{}` serializes
+  differently, or the map order is not canonical.
+- **O2 `override_migration_empty`.** `crpg.placements/1` with `"overrides": {}`
+  → `crpg.placements/2`, `"overrides": {}`, nothing else changed (the real
+  case). *Fails if:* the empty map is rewritten to anything but `{}`.
+- **O3 `override_migration_unwraps`.** `crpg.placements/1` with
+  `"overrides": {"stats": {"type":"fixed","value":393216}}` →
+  `crpg.placements/2` with `"overrides": {"/stats": 393216}` (the tagged
+  envelope dropped; 393216 is the raw fixed-point of 6). *Control:*
+  `{"name":{"type":"text","value":"Grak"}}` → `{"/name": "Grak"}`. *Fails if:*
+  the envelope survives, or the pointer key is not `/stats`.
+- **O4 `override_unknown_field`.** A creature prefab (fields `id, slug, name,
+  _note, stats, tags, faction, inventory, model`) with an override pointer
+  `/nonesuch` → one `unknown_override_field` at `/overrides/nonesuch`.
+  *Control:* `/stats/might` → no such finding. *Fails if:* an unknown pointer is
+  accepted, or a known pointer is reported.
+- **O5 `override_type_mismatch`.** Override `/stats/might` (fixed-point, raw
+  `i32`) with `"text"` value → `override_type_mismatch` at
+  `/overrides/stats/might`. *Control:* the value `393216` → no finding. *Fails
+  if:* a string is accepted for a fixed-point field, or the integer is refused.
+- **O6 `override_reference_kind`.** Override `/faction` (kind `faction`) with an
+  `item` ULID → `wrong_reference_kind` at `/overrides/faction`; with a missing
+  ULID → `dangling_reference`. *Control:* a `faction` ULID → no finding. *Fails
+  if:* the kind is not checked against `faction`, or `ALLOWED_OBJECT` is still
+  applied.
+- **O7 `override_introspection_edge`.** `explain_object` of the placement lists
+  the override's `ObjectRef` as an outbound edge at `/overrides/faction`, and
+  generic `check_ref` does not double-report it. *Fails if:* the edge is lost,
+  or reported twice (once generic, once resolved).
+
+### T167f — `crates/crpg-data/tests/*`
+- **T1 `tags_optional_missing`.** A prop and a placement with no `tags` decode
+  as `[]` and re-encode without `tags`; with `"tags": ["Wolfpack"]` they keep
+  the list in authored order. *Control:* `"tags": []` re-encodes without the
+  field. *Fails if:* absence fails, or `[]` is kept when it should be dropped.
+
 ## What must not change
 
 ## Dependency edges
