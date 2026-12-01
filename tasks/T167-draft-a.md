@@ -528,6 +528,22 @@ plus `crpg-cli`'s `validate`/`migrate`, all green at the end of each part.
 
 ## Errors
 
+New diagnostic codes only (appended to `DiagnosticCode`, `validation.rs:38`,
+with `as_str` and a message in the existing table). No new `DataError` variant;
+the migrations fail through the existing `UnsupportedSchema`/`Malformed`
+(Reading 3).
+
+| Code | `as_str` | Pointer | Message | Emitted by |
+|---|---|---|---|---|
+| `QuestMoveNotAllowed` | `quest_move_not_allowed` | the authored action | `quest move from <source> to <target> is not allowed` | T054 (declared in T167d) |
+| `UnknownOverrideField` | `unknown_override_field` | `/overrides/<pointer>` | `unknown override field <pointer> for <kind>` | T167e |
+| `OverrideTypeMismatch` | `override_type_mismatch` | `/overrides/<pointer>` | `override value for <pointer> does not match the field` | T167e |
+
+`<pointer>` is RFC 6901-escaped (as `escape_segment`, `inventory.rs:80`).
+Reference errors inside an override value reuse `DanglingReference` /
+`WrongReferenceKind` with the existing messages and the same pointer. `model`
+reuses `MissingAsset` (`missing_asset`) at `/model`.
+
 ## Tests
 
 ## What must not change
