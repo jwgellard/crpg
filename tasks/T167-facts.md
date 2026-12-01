@@ -175,6 +175,25 @@ Rows list only fields that are fixed-point, locale keys or ULID references. Iden
 
 ## Event IR
 
+- `EventGraph` (`crates/crpg-data/src/ir.rs:13`) — Independently stored or aggregate-owned graph with `id`, `slug`, locale-key `name` (`crates/crpg-data/src/ir.rs:20`), `_note`, `entry: Trigger` (`crates/crpg-data/src/ir.rs:25`), `start` node ULID (`crates/crpg-data/src/ir.rs:28`), `nodes`, `edges` and `locals`.
+- `Trigger` (`crates/crpg-data/src/ir.rs:44`) — Internally `kind`-tagged enum of `area_enter`, `area_exit`, `interact`, `dialogue_node`, `quest_state_change`, `timer`, `combat_start`, `combat_end`, `death`, `item_acquired` and `custom`; a hand-written `Deserialize` (`crates/crpg-data/src/ir.rs:236`) enforces exact key sets per variant.
+- `Trigger` triggering data — The only payloads are `Timer.ticks` (`crates/crpg-data/src/ir.rs:56`) and `Custom.id` (`crates/crpg-data/src/ir.rs:69`), a symbolic vocabulary key; no variant carries a subject, and `subject` matches nowhere in `crates/crpg-data/src`, `crates/crpg-sim/src` or `crates/crpg-script`.
+- `Node` (`crates/crpg-data/src/ir.rs:78`) — Identified graph node with `id` and `body`.
+- `NodeBody` (`crates/crpg-data/src/ir.rs:92`) — `condition{expr}`, `action{call}`, `branch{expr,cases}`, `sequence{nodes}`, `wait{ticks}`, `call_script{script_id,args}` and `call_graph{graph_id,args}`; hand-written `Deserialize` at `crates/crpg-data/src/ir.rs:312`.
+- `Port` (`crates/crpg-data/src/ir.rs:144`) — `next`, `true`, `false` and `case{index}`; hand-written `Deserialize` at `crates/crpg-data/src/ir.rs:378`.
+- `Edge` (`crates/crpg-data/src/ir.rs:161`) — `from` node ULID (`crates/crpg-data/src/ir.rs:164`), `port` (`crates/crpg-data/src/ir.rs:166`) and `to` node ULID (`crates/crpg-data/src/ir.rs:169`).
+- `ActionCall` (`crates/crpg-data/src/ir.rs:175`) — Symbolic `action_id` plus named tagged `args`; no function pointer or registry.
+- `ActionSignature` (`crates/crpg-data/src/ir.rs:185`) — `action_id` plus `parameters` in declaration order.
+- `ActionParameter` (`crates/crpg-data/src/ir.rs:195`) — `name`, `value_type: ValueType` and `required`.
+- `ActionSignatureStore` (`crates/crpg-data/src/action_signatures.rs:67`) — In-memory declaration store with `get` (`crates/crpg-data/src/action_signatures.rs:583`), `iter` (`crates/crpg-data/src/action_signatures.rs:588`) and `read_call`/`write_call` (`crates/crpg-data/src/action_signatures.rs:692`, `crates/crpg-data/src/action_signatures.rs:716`).
+- `validate_call` (`crates/crpg-data/src/action_signatures.rs:605`) — Checks bundle identity, identifier byte lengths, argument count, value budgets, canonical size, unknown action, extra arguments and declared parameters, in the documented first-failure order (`crates/crpg-data/src/action_signatures.rs:596`).
+- `creature tags` (`crates/crpg-data/src/document.rs:121`) — `Creature.tags: Vec<String>` of symbolic tags in authored order.
+- `item tags` (`crates/crpg-data/src/document.rs:149`) — `Item.tags: Vec<String>`, the same shape.
+- `category_tags` (`crates/crpg-data/src/ui.rs:187`) — Optional `UiAbility.category_tags` display grouping, the only tag-like field in `ui.rs`.
+- `StatKindWire::Tags` (`crates/crpg-data/src/combat.rs:74`) and `StatValueWire::Tags` (`crates/crpg-data/src/combat.rs:115`) — Ruleset stat-kind and stat-value tag vocabularies, bounded by `MAX_TAGS` (`crates/crpg-data/src/combat.rs:52`).
+- `Effect.grants` (`crates/crpg-data/src/combat.rs:362`) — Optional `Vec<String>` of distinct tag names granted while attached, validated at `crates/crpg-data/src/combat.rs:1836`.
+- Tag-less documents — `Placement` (`crates/crpg-data/src/document.rs:317`) and `Area` (`crates/crpg-data/src/document.rs:81`) carry no tag field, and no `prop` kind exists in `ALL_KINDS` (`crates/crpg-data/src/inventory.rs:16`); none found.
+
 ## Assets
 
 ## Versions and migrations
