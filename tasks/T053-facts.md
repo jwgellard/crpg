@@ -115,6 +115,29 @@ Where event graphs are stored in a campaign:
 - Embedded per area: `TriggersDocument.graphs: Vec<EventGraph>` (`crates/crpg-data/src/document.rs:358–359`), path family `area_file(p, "triggers.json")` (`crates/crpg-data/src/loader.rs:128`).
 
 ## Events the sim raises
+
+- `SimEvent` (`crates/crpg-sim/src/event.rs:23`) — the sim's only event vocabulary, three variants, all core-closed (`EntityId` only).
+  - `Spawned { entity: EntityId }` (`crates/crpg-sim/src/event.rs:25`) — produced by `World::spawn` (`crates/crpg-sim/src/world.rs:1048`) and `World::spawn_continuation` (`crates/crpg-sim/src/world.rs:1323`), which calls `spawn`.
+  - `Despawned { entity: EntityId }` (`crates/crpg-sim/src/event.rs:29`) — produced by `World::despawn_tracked` (`crates/crpg-sim/src/world.rs:1093`).
+  - `Died { entity: EntityId }` (`crates/crpg-sim/src/event.rs:42`) — produced once on the positive-health-to-zero transition in `perform_action` (`crates/crpg-sim/src/combat.rs:4192`).
+- No `SimEvent` variants for area enter/exit, interaction, combat start/end, item acquired, dialogue or quest change — none found (`crates/crpg-sim/src/event.rs:23-46`).
+- `MovementFact` (`crates/crpg-sim/src/movement.rs:155`) — `Arrived { entity, tag }` / `Cancelled { entity, tag, reason: Dead }`; returned by `tick_with_movement` (`crates/crpg-sim/src/tick.rs:32`) and `movement_system` (`crates/crpg-sim/src/movement.rs:981`); not a history event.
+- `TickEvent` (`crates/crpg-sim/src/combat.rs:1406`) — crate-private `Resolved(ActionOutcome)` / `OrderEnded { actor }`, collected into `TickFacts` (`crates/crpg-sim/src/combat.rs:1417`).
+- `TransitionFacts` (`crates/crpg-sim/src/combat.rs:1396`) — crate-private turn/terminal/mode/round observations.
+- Observation today:
+  - `World::events()` (`crates/crpg-sim/src/world.rs:1216`) returns `&EventQueue<SimEvent>`; `events_mut()` (`crates/crpg-sim/src/world.rs:1221`) returns `&mut`.
+  - `EventQueue<P>` (`crates/crpg-core/src/event.rs:54`) — FIFO with `(tick, seq)` ordering; `push` (`:115`), `drain` (`:125`) yields ascending and clears.
+  - History wrapper drains and translates via `translate_legacy` (`crates/crpg-sim/src/history.rs:1258`) into `HistoryEvent::{Spawned, Despawned, Died}`.
+  - crpg-net driver clones `world.events()` and drains the clone with per-peer cursors (`crates/crpg-net/tests/support/driver.rs:728`).
+- Tick order (stage list) with `path:line`:
+  - `tick` (`crates/crpg-sim/src/tick.rs:23`) → `tick_with_movement` (`:32`) → `tick_tracked` (`:41`) → `world.advance_tick()` (`:42`) → `run_systems` (`:44`).
+  - `run_systems` (`crates/crpg-sim/src/tick.rs:64`):
+    - stage 2 encounter clock: `encounter_clock_system` (`:66`) → `combat::clock_stage` (`:80`).
+    - stage 2 script waits: `crate::continuation::wait_system` (`:68`, `crates/crpg-sim/src/continuation.rs:99`).
+    - stage 3 timeline: `timeline_system` (`:70`, `:91`) → `combat::execution_stage`.
+    - stage 4 movement: `movement_system` (`crates/crpg-sim/src/tick.rs:72`, `crates/crpg-sim/src/movement.rs:981`).
+  - Stage 6 (event graphs and script continuations, spec §10) is not present in `run_systems` — none found.
+
 ## Continuations and saves
 ## Quest, dialogue and variable state at run time
 ## Budgets and bindings
