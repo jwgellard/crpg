@@ -249,7 +249,18 @@ existing code, `:1740` pattern).
 
 ## Errors
 
-SKELETON — to fill.
+All errors are collected diagnostics (never fail-fast) except migration
+refusals, which are `DataError` and publish nothing.
+
+| Code (wire) | Pointer | When |
+|---|---|---|
+| `unknown_override_pointer` | `/overrides/<index>/pointer` | pointer names no field of the prefab kind's shape (B14) |
+| `override_type_mismatch` | `/overrides/<index>/value` | value fails the pointed-to field's schema (B15) |
+| `missing_asset` (existing) | `/model` | model key absent from `assets.lock` (B8; `:1740`/`:1922` pattern) |
+| `wrong_ref_kind` (existing) | `/prefab` | prefab names a non-placeable kind (B6; `:1940` walk) |
+| `quest_no_completion_path` (existing) | `/entry` | no reachable terminal state after D5 (B11; `:2281`) |
+| `UnsupportedSchema` (`DataError`) | — | `crpg.quest/1` with non-empty `condition` (B9); any below-current chain gap (`migrations/mod.rs:188`, `:224`) |
+| `Malformed` (`DataError`) | `/tags`, `/overrides` | wrong JSON type at read time (existing typed-decode path, `document.rs:481`) |
 
 ## Tests
 
