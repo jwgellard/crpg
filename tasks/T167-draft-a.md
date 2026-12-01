@@ -723,7 +723,7 @@ serde, serde_json, semver and blake3 remain the approved external set
 
 2. **The D3 field name.** D3 says "model asset reference" and A1's asset class
    is `model`, but F16's gesture writes `/appearance`
-   (`docs/adr/0038-authoring-ux.md:559`). *Recommend:* `model`, matching D3/A1;
+   (`docs/adr/0038-authoring-ux.md:560`). *Recommend:* `model`, matching D3/A1;
    rename the flow's `/appearance` reference to `/model` in the final contract.
 
 3. **The untyped `overrides` map's key convention** was never exercised by real
