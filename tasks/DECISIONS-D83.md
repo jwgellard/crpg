@@ -1,7 +1,8 @@
 # Decision D83: the H-proto walkthrough of the editor prototype (T102)
 
 Status: **answered** (the user, 2026-12-01). ADR-0038 §R records the
-design changes. The ADR itself is still Proposed and waits for H-accept.
+design changes. The user then **accepted ADR-0038** (H-accept), with T101's
+Q1–Q5 as recommended.
 
 ## What the user found (walkthrough of F1–F17)
 - "Mostly looks good."
@@ -43,3 +44,4 @@ design changes. The ADR itself is still Proposed and waits for H-accept.
 
 ## Agent log
 - 2026-12-01 (UTC) · claude-code/opus-5.5 + D83 H-proto walkthrough · Recorded the user's walkthrough findings and answers so ADR-0038 §R and the M6 contracts can cite them.
+- 2026-12-01 (UTC) · claude-code/opus-5.5 + D83 H-accept · Recorded the user's acceptance of the revised ADR-0038.

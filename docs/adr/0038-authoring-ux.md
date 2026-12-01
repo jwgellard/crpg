@@ -1,7 +1,8 @@
 # ADR-0038: Authoring UX — personas, flows, layout, intent commands, asset import and usability gates
 
 Date: 2026-11-21 (UTC)
-Status: **Proposed**, revised by §R after the H-proto walkthrough (D83).
+Status: **Accepted** by the user, 2026-12-01 (H-accept, D83), as revised by
+§R after the H-proto walkthrough. T101's Q1–Q5 are accepted as recommended.
 Filed by T101 (architect). The user accepts it
 (H-accept, `docs/IMPLEMENTATION_PLAN.md:301`). No M6 contract is approved
 before then (`tasks/DECISIONS-2026-10-16.md:108`). Open questions for the
@@ -918,7 +919,8 @@ surface (D65i), packaging and mod combination (T093, T107), and live edits
 
 ## Acceptance and evidence
 
-Not yet run. Evidence will be: the H-accept record; the M2 re-score and the
+H-accept: the user accepted the ADR with §R on 2026-12-01
+(`tasks/DECISIONS-D83.md`). Evidence still to come: the M2 re-score and the
 M3/M4 comparison in `docs/research/T100/`; each package's U items in its
 completion record; H1 session notes per round.
 
@@ -926,9 +928,12 @@ completion record; H1 session notes per round.
 
 - 2026-12-01, D83: §R revises I2, I3, I4, I5, I10, C3, C5, E2(b), E3 (quest
   transitions), E4, E5, F5, F6, F7 and U-T067-1 after the user's H-proto
-  walkthrough. The ADR stays Proposed until H-accept.
+  walkthrough.
+- 2026-12-01, D83: the user accepted the ADR (H-accept) with §R and
+  T101's Q1–Q5 as recommended.
 
 ## Agent log
 
 - 2026-11-21 (UTC) · claude-code/opus-5.5 (architect) + T101 · Filed the authoring UX ADR as Proposed, adjudicating blind draft b against the code and the measured T100 baseline (including the scorer defect that zeroed its errors column), so T102, T103, T059, T053/T054 and T110 have numbered items to contract against.
 - 2026-12-01 (UTC) · claude-code/opus-5.5 + D83 H-proto walkthrough · Added §R from the user's walkthrough answers: a replaceable GUI, custom panels, a dialogue graph in M6, event-driven quests, typed overrides, hook subjects, editor sidecars and Play from here. The pointers on the amended items stop contract writers from missing the changes.
+- 2026-12-01 (UTC) · claude-code/opus-5.5 + D83 H-accept · Marked the ADR Accepted with §R and T101's Q1–Q5 as recommended, so M6 contracts may now be approved.
