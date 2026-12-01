@@ -161,6 +161,17 @@ Where event graphs are stored in a campaign:
 - No runtime store for campaign variables in `crpg-sim` or `crpg-server` — none found (grep `variables` in `crates/crpg-sim/src/` and `crates/crpg-server/src/` returned no matches).
 
 ## Budgets and bindings
+
+- D17 budgets (1024 node dispatches, 100,000 execution units per resumed slice, nested depth ≤ 32, 2 MiB Lua memory) are requirements only; no implementation constants or counters found in `crpg-script` — none found.
+- `MAX_BINDING_PROPOSALS` (`crates/crpg-script/src/bindings.rs:40`) = 32.
+- `ActionBindings` (`crates/crpg-script/src/bindings.rs:157`) — immutable validated table; `new` (`:323`), `declarations` (`:383`), `contains` (`:388`), `dispatch` (`:409`).
+- `ActionHandler` (`crates/crpg-script/src/bindings.rs:48`), `InvocationContext` (`:116`) with `world()` (`:123`) and `actor()` (`:128`).
+- `HandlerError` (`crates/crpg-script/src/bindings.rs:176`) — `Refused`, `UnsupportedWait`.
+- `BindingError` (`crates/crpg-script/src/bindings.rs:203`) — 12 variants.
+- `ActionSignatureStore` constants (`crates/crpg-data/src/action_signatures.rs:35-49`) — `MAX_ACTION_SIGNATURES = 1024`, `MAX_ACTION_PARAMETERS = 32`, etc.
+- `validate_call` (`crates/crpg-data/src/action_signatures.rs:605`).
+- Instruction or step counter: none found (no counter type in `crates/crpg-script/src/`).
+
 ## Rules that bind it
 
 ## Agent log
