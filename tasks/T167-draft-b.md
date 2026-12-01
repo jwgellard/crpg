@@ -386,7 +386,23 @@ part's own goldens line.
 
 ## Open questions (each with a recommendation)
 
-SKELETON — to fill.
+1. Is T167a S-set, given it changes no version or migration? Recommend yes:
+   it rewrites all 23 schema baselines at once, so it serializes against
+   every other schema-changing part; the architect confirms.
+2. Should placement `tags` be required (`Vec<String>`, riding the `1→2`
+   bump) or optional-missing at the current tag? Recommend required: it
+   matches the creature/item shape (`document.rs:121`, `:149`) and the bump
+   exists anyway for overrides.
+3. Does `x-ref-kinds` need the pool-template scope form, or is naming the
+   owning ruleset's pool vocabulary in prose enough? Recommend the same
+   keyword with a `"ruleset-pool"` marker value; the architect picks the
+   spelling.
+4. Where does the R4(b) authored-move diagnostic live — T053's own
+   diagnostic type or a new `crpg-data` code? Recommend T053's: data owns
+   only the `quest_moves()` table (Reading 8).
+5. Should the T-e1 migration also fill `tags` from a prefab's tags, or
+   always `[]`? Recommend always `[]`: effective tags already union the
+   prefab's (B16), so copying would double-report.
 
 ## Agent log
 
