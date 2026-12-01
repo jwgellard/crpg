@@ -407,3 +407,4 @@ part's own goldens line.
 ## Agent log
 
 - 2026-12-01 (UTC) · opencode-go/muse-spark-1.3-contributor + T167 draft b · Skeleton with every section heading so the draft can be filled one section per edit.
+- 2026-12-01 (UTC) · opencode-go/muse-spark-1.3-contributor + T167 draft b · Filled all sections: five ordered parts (T167a–e, S-set marked), D1 `x-` keywords, D2 prop kind, D3 optional model key, D5/D6 migrations with refusal and idempotence, D7 tags with the trigger subject assigned to T053, and the R4(b) check as T053's over data's `quest_moves()` helper.
