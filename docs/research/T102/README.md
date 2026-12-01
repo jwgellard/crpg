@@ -53,7 +53,21 @@ Flow ids F1–F17 are the ADR-0038 §F ids. The titles are plain-word titles for
 8. §I I6 says Problems renders after every committed operation; the prototype shows a static empty/problems list per screen rather than recomputing, since there is no engine.
 9. Rewriting the walkthrough (T102r) found more places where the mock has nothing to click: no Bake navigation command (F8; the Start tab stands in for it), no Actions menu or Text toggle (F5), no Save or Load (F12), no Undo control (F17), and the new fight does not appear in the explorer (F10). Each is stated in the step's *About the mock* line. T101 should say where Bake navigation and Undo live.
 
+## H-proto walkthrough (the user, 2026-12-01)
+
+U-T102-2's walkthrough is done. The findings and answers are in
+`tasks/DECISIONS-D83.md` and the design changes are in ADR-0038 §R. In
+short:
+- placements need a custom panel, not a text list;
+- dialogue becomes a node graph in M6;
+- quests are driven by event hooks, not by "Completed when" conditions, with
+  quest styles as templates;
+- the UI must stay replaceable.
+
+The prototype is not updated to match; it served its purpose.
+
 ## Agent log
 - 2026-11-21 (UTC) · opencode-go/beam-free + T102 · Built the single-file clickable prototype (index.html) covering F1–F17 with a data-driven screen/flow renderer, plus this README; findings above recorded for T101.
 - 2026-11-21 (UTC) · claude-code/opus-5.5 (manager) + session 90 cleanup · Removed model-control tokens and a stray shell command that the T102 run left at the end of the previous entry, keeping that entry's text.
 - 2026-11-22 (UTC) · claude-code/sonnet-5.5 (implementer) + T102r · Rewrote the prototype's guided walkthrough (flow introductions, three-part steps with plain-word terms, plain end-of-flow checks and a docked, readable banner) because the product owner could not follow the terse step text; targets were checked in a headless browser.
+- 2026-12-01 (UTC) · claude-code/opus-5.5 + D83 H-proto walkthrough · Recorded that the user's walkthrough is done and pointed to D83 and ADR-0038 §R, which hold its findings.

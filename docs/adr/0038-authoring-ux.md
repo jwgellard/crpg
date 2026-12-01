@@ -1,7 +1,9 @@
 # ADR-0038: Authoring UX — personas, flows, layout, intent commands, asset import and usability gates
 
 Date: 2026-11-21 (UTC)
-Status: **Proposed** — filed by T101 (architect). The user accepts it
+Status: **Accepted** by the user, 2026-12-01 (H-accept, D83), as revised by
+§R after the H-proto walkthrough. T101's Q1–Q5 are accepted as recommended.
+Filed by T101 (architect). The user accepts it
 (H-accept, `docs/IMPLEMENTATION_PLAN.md:301`). No M6 contract is approved
 before then (`tasks/DECISIONS-2026-10-16.md:108`). Open questions for the
 user are in `tasks/T101.md`.
@@ -180,7 +182,7 @@ make, never by directory: Worlds ▸ areas; Creatures; Items; Props (if D2a,
 see `tasks/T101.md` Q1); Dialogue; Quests; Fights; Events; Factions; Rules ▸
 rules, abilities, roll tables, effects; Assets; Text. Each row shows the
 display text, then the short name. "New …" on a group runs the matching
-`create` (C3) and opens the result.
+`create` (C3) and opens the result. *(Amended by R10: a Variables group.)*
 
 I3. **One tab per object or aggregate.** An area tab spans `area.json`,
 `placements.json` and its triggers; a dialogue tab is the whole dialogue.
@@ -189,6 +191,7 @@ I4. **Properties** are generated from the schema (spec §11.4 item 3) using
 the D1 annotations: a reference field is a picker filtered by kind, a text
 field edits the string in the current locale, a fixed-point field is a
 decimal box. No hand-written form exists for a field a schema can describe.
+*(Amended by R2: custom panels with a recorded reason.)*
 
 I5. **References** lists "Used by" and "Uses" for the selected object from
 `explain_object` (`docs/architecture/crpg-data.md:112`), each row clickable.
@@ -215,7 +218,7 @@ nothing until the author picks.
 I10. **Play never forces a save.** It plays the document's current canonical
 bytes (T068 may stage them in a temporary directory). It is refused only when
 the campaign cannot load or has no valid player start; other problems show
-as a banner in the play view.
+as a banner in the play view. *(Amended by R9: Play from here.)*
 
 ### C. The intent command layer (T103, `crpg-edit`)
 
@@ -395,13 +398,17 @@ diagnostic with a pointer (`validate_call`'s code and pointer).
 E3. **Typed conditions in dialogue and quests.** Dialogue `conditions` and
 quest transition `condition` become typed calls under E2(c); opaque strings
 cannot be checked or given a form. This is a schema change owned by T054's
-contract (or a `crpg-data` task before it).
+contract (or a `crpg-data` task before it). *(Superseded by R4 for quest
+transitions, which lose their condition; dialogue conditions stay typed
+calls.)*
 
 E4. The MVP quest completes by a page "When <enemy> dies → set quest to
 Completed" (Q5), not by a hardcoded hook; spec §17.3 allows either.
+*(Generalised by R4: only actions change quest state.)*
 
 E5. The visual graph editor stays M8 (T073/T074); a page is a valid graph,
-so M8 opens pages without conversion.
+so M8 opens pages without conversion. *(Amended by R3: dialogue gets its
+node graph in M6.)*
 
 ### A. Asset import (D28m)
 
@@ -460,6 +467,15 @@ stroke as one undo entry inside `MAX_HISTORY_BYTES` and `MAX_VALUE_BYTES`
 (`crates/crpg-edit/src/document.rs:27–33`), which a per-cell JSON array may
 not; T063 decides the storage.
 
+D5. **Quest moves without conditions** (R4(a)): `QuestTransition` loses
+`condition`, with a migration.
+
+D6. **Typed placement overrides** (R5), replacing the untyped map, with a
+migration.
+
+D7. **Tags and trigger subjects** (R6): tags on creatures, items, props
+and placements; a subject on the IR's triggers. The IR half may be T053's.
+
 ### F. Task flows
 
 Each flow lists the GUI path and the operations it emits; the operations are
@@ -492,11 +508,13 @@ dialogue (`create dialogue`, speaker Elder) → add a choice and a line
 (`create dialogue-choice`, `create dialogue-line`, `connect`) → on the
 choice, Actions ▸ Start quest Main (`add /…/on_select`). Text toggle shows
 the indented form and back without change (spec §5.3). Check: Walk this
-conversation (T054) reaches all three nodes; none greyed.
+conversation (T054) reaches all three nodes; none greyed. *(Amended by R3: the dialogue tab is a node graph.)*
 
 F6. **§17.2-5 Quest, completes on enemy death.** Quests ▸ New quest (Started,
 Completed) → on Completed, "Completes when…" → Goblin dies (`on` page, E4).
-Check: reachability shows Completed reachable.
+Check: reachability shows Completed reachable. *(Amended by R4(f)–(g):
+the quest comes from a template, and the gesture is "Move to Completed
+when…".)*
 
 F7. **§17.2-6 Press Play.** ▶ Play (I10) → in-process server and client in
 the document area (T068). Check: playtest log shows the session; Stop
@@ -644,6 +662,10 @@ Automated items are tests in the package's suite; H items use H1/H2.
 - **T066 (dialogue editor).** U-T066-1: text toggle round trip is
   byte-identical on every dialogue fixture. U-T066-2: unreachable nodes grey
   within one operation. U-T066-3 (H1): F5.
+- **T066/T067 additions (R3, R4).** U-R3-1: every graph gesture emits C
+operations only and undoes byte-exactly; deleting `.editor/` changes no
+campaign byte. U-R4-1: no quest document carries a condition after D5's
+migration; an authored move that is not allowed is a problem.
 - **T067 (quest editor).** U-T067-1: "Completes when…" writes an E1 page.
   U-T067-2: reachability matches `validate`. U-T067-3 (H1): F6.
 - **T068 (Play).** U-T068-1: Play without saving runs the unsaved state
@@ -661,6 +683,139 @@ Automated items are tests in the package's suite; H items use H1/H2.
   template's files are unchanged. U-T110-2: a K4 override changes only the
   campaign. U-T110-3 (H1): F14 and F15.
 - **M6 exit.** H-author on F1–F12 by someone who has never seen the JSON.
+
+### R. Revisions from the H-proto walkthrough (D83, 2026-12-01)
+
+The user walked F1–F17 in the T102 prototype (H-proto, U-T102-2) and
+answered the questions in `tasks/DECISIONS-D83.md`. These items amend or
+supersede the items they name. Where one conflicts with an earlier item, R
+wins.
+
+R1. **The GUI is replaceable (strengthens P4).** The GUI is one client of
+the operation layer (C) and the read side (C10). No authoring capability,
+check or rule exists only in the GUI. No game behaviour depends on
+editor-only data (R7). A later editor, a web editor or an agent reaches every
+capability through C and W alone. The GUI is expected to be redesigned over
+the project's lifetime, so no contract may couple a data shape to a panel's
+layout.
+
+R2. **Custom panels (amends I4).** Generated forms stay the default for
+every kind. A kind or aggregate may register a hand-built panel (a "custom
+inspector") when a generated form is a poor fit. The panel's contract must
+record the reason. A custom panel reads only through the read side and writes
+only C operations, so U-T103-1's GUI/agent equality holds for it. The first
+is the **area's placements panel** (an outliner):
+- one row per placed thing, with its icon or thumbnail, grouped by kind and
+  filterable by name and tag (R6);
+- selecting a row selects the thing in the area view, and the reverse;
+- the selected placement shows its position, facing, tags and overrides (R5).
+
+R3. **Dialogue is a node graph in M6 (amends E5, F5, I3).** The dialogue
+tab is a node graph, built on Godot's `GraphEdit` in `apps/editor`:
+- one box per line, choice, jump, link and end;
+- wires for `next` and `target`;
+- `connect`, `create` and `delete` as the graph's gestures.
+
+The data does not change, because it is already a graph. The text toggle
+(spec §5.3, U-T066-1) stays as a second view of the same data. Node
+positions are editor-only data (R7). Event pages stay pages until M8; E5
+still holds for events.
+
+R4. **Events drive quests (supersedes E3 for quest transitions; amends C3
+`connect`, C5's `quest` recipe, E4, F6 and U-T067-1).**
+(a) A quest is a set of named states plus the *allowed moves* between them.
+A move carries no condition. `QuestTransition.condition`
+(`crates/crpg-data/src/document.rs:279`) is removed by data item D5.
+(b) Only actions change a quest's state: an event page's action, or a
+dialogue node's `on_enter`/`on_select` action ("set quest <q> to <state>").
+- An authored action whose source and target states are both fixed and whose
+  move is not allowed is a validation problem.
+- Any other disallowed move is refused at run time; T053 pins the refusal.
+
+(c) Checks are "if" conditions on event pages and dialogue choices (E1, and
+E3's typed calls). They are never watchers: nothing re-evaluates a
+condition every tick.
+(d) A trigger "quest <q> enters <state>" exists (the IR's
+`QuestStateChange`, with its subject per R6). A page can therefore act on
+something already true when a state begins, for example an item the player
+held before accepting the quest.
+(e) **Event coverage rule.** Every authorable state change the engine makes
+raises an event a page can name. A change with no event is a defect in the
+task that owns that change, never a reason to add polling.
+(f) **Quest styles are templates** (C5 recipes), and the engine knows only
+states and moves. Two templates are built in:
+- *Simple*: Started → Completed, starting when an action sets it.
+- *Offered*: Offered → Accepted → Ready to hand in → Completed, plus
+  Declined.
+
+An author can save a quest as a template for the campaign.
+(g) The quest tab shows the state diagram (states and allowed moves). For
+each state it also lists the hooks that move the quest into it (R8). F6's
+"Completes when…" becomes "Move to Completed when…", which still writes an
+E1 page.
+(h) Objectives and counters ("3/5 wolves") are not in M6; a follow-on task
+adds them. Nothing in R4 blocks them.
+
+R5. **Typed per-placement overrides (data item D6; amends C3 and V2).** A
+placement may override any field of its creature, item or prop.
+- Each override is an object-relative pointer into the prefab kind's shape,
+  plus a value checked against that field's schema. An unknown pointer or a
+  wrongly typed value is a diagnostic.
+- Typed overrides replace the untyped `Placement.overrides`
+  (`crates/crpg-data/src/document.rs:335`). D6's contract pins the shape and
+  the migration.
+- `set` on a placement accepts the prefab's fields and writes an override
+  (`set /stats/health` on placement `grak`). `remove` on the same pointer
+  reverts it.
+- The placements panel (R2) marks each overridden field "differs from
+  <creature>" and offers Revert.
+
+R6. **Hook subjects (amends E2(b); data item D7).** A trigger's subject is
+one of three things:
+- a placement: this one ("When Grak dies");
+- a creature, item or prop: any placement of it ("When any Goblin dies");
+- a tag: anything carrying it ("When anything tagged Wolfpack dies").
+
+Tags are author-defined words on creatures, items, props and placements. A
+placement carries its own tags plus its prefab's. The IR's triggers gain the
+subject; `Trigger::Death` carries none today
+(`crates/crpg-data/src/ir.rs:64–65`). E2(b) still decides only where the
+subject is stored.
+
+R7. **Editor-only data.** Node positions, panel layout, test setups (R9)
+and other editor state live in sidecar files under `.editor/` in the
+campaign, keyed by ULID. Rules for these files:
+- The game, the loader, `crpgc validate` and packaging never read them, and
+  they are not in `campaign.lock`. They may be committed to version control
+  so a team shares layouts.
+- A missing or stale sidecar is never an error. The editor lays the view out
+  again and drops entries whose ids no longer exist.
+- Writing a sidecar is not a C operation. T060 pins whether layout moves are
+  session undo steps.
+
+R8. **Hooks shown where they act (amends I3, I5).** Every object tab and
+quest tab lists the event pages and dialogue actions that name the object,
+whether as a subject, in a check, or as an action's target. The rows are
+grouped "Reacts to this" and "Changes this", and each opens its page. The
+list comes from the read side: `explain_object` gains event and dialogue
+references if it lacks them, and T060/T067 pin how.
+
+R9. **Play from here (amends I10, F7).** ▶ Play has a second form, "Play
+from here…".
+- The author picks a named test setup (editor-only, R7) holding the player's
+  area and position, quest states, items and variables.
+- After load the host applies the setup through a debug-only host request on
+  the same authoritative path the game uses: no client-side write, and in
+  single player the same server runs in the background.
+- A dedicated server refuses the request unless its host enables it. A test
+  setup never changes the campaign.
+- T068 owns this, or splits it out. U-T068-4: a setup that sets quest Main to
+  Started and puts the player beside the Goblin plays F10–F11 without
+  F7–F9.
+
+R10. **Variables in the explorer (amends I2).** A Variables group lists the
+campaign's named variables (`variables/campaign_state.json`) that checks and
+actions read and write. "New variable" runs `create`.
 
 ## Authority and affected surface
 
@@ -750,21 +905,35 @@ in forms and plans (fails the Phase 6 bar); live inheritance for new rules
 | T102 prototype | doc-only | F1–F17, V2, U-T102 | accepted draft |
 | T060–T068, Apply plan… | `crpg-godot`, `apps/editor` | I, U-T060…U-T068, U-I8 | T103, T059 |
 | T110 | `crpg-edit`, `crpg-godot` | K3, K4, F14, F15, U-T110 | T108, M6 |
+| D5 quest moves, D6 typed overrides, D7 tags and subjects | `crpg-data` (S) | R4(a), R5, R6 | accepted |
+| placements panel, dialogue graph, hooks in context, sidecars | `apps/editor`, `crpg-godot` | R2, R3, R7, R8, U-R3 | T060, T103 |
+| Play from here | `crpg-server` host request, `apps/editor` | R9, U-T068-4 | T068 |
+| quest objectives and counters | `crpg-data`, `crpg-script` | R4(h) | M6 |
 
 Easier: one surface for people and agents; agents stop doing bookkeeping.
-Harder: four schema changes (D1–D3, E3) land before the editor tasks. Left
+Harder: seven schema changes (D1–D3, D5–D7, E3) land before the editor
+tasks. Left
 open: the time-mode authoring of fights (T108/ADR-0036), the AI authoring
 surface (D65i), packaging and mod combination (T093, T107), and live edits
 (T085).
 
 ## Acceptance and evidence
 
-Not yet run. Evidence will be: the H-accept record; the M2 re-score and the
+H-accept: the user accepted the ADR with §R on 2026-12-01
+(`tasks/DECISIONS-D83.md`). Evidence still to come: the M2 re-score and the
 M3/M4 comparison in `docs/research/T100/`; each package's U items in its
 completion record; H1 session notes per round.
 
 ## Supersession and corrections
 
+- 2026-12-01, D83: §R revises I2, I3, I4, I5, I10, C3, C5, E2(b), E3 (quest
+  transitions), E4, E5, F5, F6, F7 and U-T067-1 after the user's H-proto
+  walkthrough.
+- 2026-12-01, D83: the user accepted the ADR (H-accept) with §R and
+  T101's Q1–Q5 as recommended.
+
 ## Agent log
 
 - 2026-11-21 (UTC) · claude-code/opus-5.5 (architect) + T101 · Filed the authoring UX ADR as Proposed, adjudicating blind draft b against the code and the measured T100 baseline (including the scorer defect that zeroed its errors column), so T102, T103, T059, T053/T054 and T110 have numbered items to contract against.
+- 2026-12-01 (UTC) · claude-code/opus-5.5 + D83 H-proto walkthrough · Added §R from the user's walkthrough answers: a replaceable GUI, custom panels, a dialogue graph in M6, event-driven quests, typed overrides, hook subjects, editor sidecars and Play from here. The pointers on the amended items stop contract writers from missing the changes.
+- 2026-12-01 (UTC) · claude-code/opus-5.5 + D83 H-accept · Marked the ADR Accepted with §R and T101's Q1–Q5 as recommended, so M6 contracts may now be approved.
