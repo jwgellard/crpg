@@ -32,6 +32,25 @@ citation was opened and its line checked.
 
 ## Schema generation today
 
+- `generated_schemas` (`crates/crpg-data/src/schema.rs:94`) — Returns a `BTreeMap<String, Vec<u8>>` of exactly 23 filename-to-canonical-byte schemas with no filesystem I/O.
+- `document_schema!` (`crates/crpg-data/src/schema.rs:96`) — Declares one local single-variant `Envelope` enum per document root, internally tagged `"schema"` with `deny_unknown_fields`, then stores `root::<Envelope>(...)`.
+- `root` (`crates/crpg-data/src/schema.rs:81`) — Builds each root with `SchemaSettings::draft2020_12()`, inserts `title`, applies `integer_bounds`, and renders through `canonical_json`.
+- `integer_bounds` (`crates/crpg-data/src/schema.rs:64`) — Rewrites schemars integer `format` annotations into exact `minimum`/`maximum` bounds recursively.
+- Embedded roots (`crates/crpg-data/src/schema.rs:144`) — `placement.schema.json` and `action-signature.schema.json` are generated from `Placement` and `ActionSignature` directly, not through `document_schema!`.
+- Generated files — 23 files named after `document_schema!`'s filename argument live in `schemas/`, for example `schemas/quest.schema.json:1`.
+- `generate_schemas` (`crates/crpg-data/examples/generate_schemas.rs:15`) — The explicit authoring example iterates `generated_schemas()` and writes each file into an existing directory; ordinary builds never invoke it.
+- `schema_drift_exact_filename_set_and_bytes` (`crates/crpg-data/tests/schema_drift.rs:52`) — Compares the entire generated filename set and exact bytes against the `schemas/` directory (`crates/crpg-data/tests/schema_drift.rs:53`), failing on missing, extra, changed or CRLF bytes.
+- `roots_are_single_tagged_closed_shapes_and_self_contained` (`crates/crpg-data/tests/schema_drift.rs:155`) — Asserts draft 2020-12 `$schema`, one `oneOf` variant per document root, `additionalProperties: false`, and no `$id`.
+- `UlidText` (`crates/crpg-data/src/schema.rs:20`) — String adapter with the ULID pattern and description, used through `#[schemars(with = "crate::schema::UlidText")]`.
+- `PackageText` (`crates/crpg-data/src/schema.rs:21`), `PathText` (`:26`), `DigestText` (`:31`) — String adapters carrying the package-coordinate, logical-path and BLAKE3-hex patterns.
+- `VersionText` (`crates/crpg-data/src/schema.rs:48`), `RequirementText` (`:52`) — Semver string adapters with descriptions and no pattern.
+- `nullable_text` (`crates/crpg-data/src/schema.rs:56`) — `schema_with` helper rendering `Option<String>` so a required field keeps `null`; used at `crates/crpg-data/src/document.rs:99` and `crates/crpg-data/src/combat.rs:332`.
+- `nullable_ulid` (`crates/crpg-data/src/schema.rs:60`) — `schema_with` helper rendering `Option<UlidText>`; used at `crates/crpg-data/src/document.rs:124` and `crates/crpg-data/src/document.rs:205`.
+- `preview_max_cost_schema` (`crates/crpg-data/src/combat.rs:528`) — `schema_with` helper stating `1..=MAX_PREVIEW_COST` for `Ruleset.preview.max_cost` (`crates/crpg-data/src/combat.rs:546`).
+- Inline surrogates — `Fx16_16` fields emit `i32` (`crates/crpg-data/src/types.rs:171`, `crates/crpg-data/src/combat.rs:104`, `crates/crpg-data/src/combat.rs:586`, `crates/crpg-data/src/combat.rs:694`), `[Fx16_16; 3]` emits `[i32; 3]` (`crates/crpg-data/src/types.rs:237` and siblings at `:240`, `:243`, `:252`, `:255`), and optional ULIDs emit `Option<UlidText>` (`crates/crpg-data/src/combat.rs:672`).
+- Non-standard keyword — none found: across all 23 files the emitted key set is `$defs`, `$ref`, `$schema`, `additionalProperties`, `anyOf`, `const`, `default`, `description`, `enum`, `format`, `items`, `maxItems`, `maximum`, `minItems`, `minimum`, `oneOf`, `pattern`, `patternProperties`, `properties`, `required`, `title` and `type`, all standard draft 2020-12 keywords; the `format` values `int16`, `int32`, `int64`, `uint8`, `uint32` and `uint64` are not draft-2020-12 format names.
+- `walk` (`crates/crpg-data/tests/schema_drift.rs:108`) — Rejects `$id` and any `$ref` not rooted at `#/$defs/`; the self-containment assertion is at `crates/crpg-data/tests/schema_drift.rs:168`.
+
 ## Field inventory
 
 ## Placements and prefabs
