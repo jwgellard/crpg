@@ -19,7 +19,56 @@ architect writes the final contract and the user approves it.
 
 ## Parts
 
-SKELETON — to fill.
+Five parts, each one crate (`crpg-data`), in dependency order. Small beats
+large: each part re-baselines only its own schema and fixture bytes, so review
+(H-golden) sees one change at a time. S-set marks the serialized
+version-and-migration set (`docs/IMPLEMENTATION_PLAN.md:94`); the rest joins at
+the current tag under the additive rule (`crates/crpg-data/AGENTS.md:41`).
+
+| Part | D item | Scope | S-set | goldens: |
+|---|---|---|---|---|
+| T167a | D1 annotations | keyword emission in `schema.rs`, all 23 schemas re-baselined, walk test | **yes** (all 23 `schemas/*.schema.json` change at once) | `schemas/*.schema.json` (23 files) |
+| T167b | D2 prop kind | `Prop` shape, `crpg.prop/1`, `ObjectKind::Prop`, prefab widening, `props/` layout | **yes** (registry + new family) | `schemas/prop.schema.json` (new), `placement.schema.json`, `placements.schema.json` |
+| T167c | D3 model refs | optional `model` on creature, item, prop + `missing_asset` check | no (optional-missing, current tag) | `schemas/creature.schema.json`, `schemas/item.schema.json`, `schemas/prop.schema.json` |
+| T167d | D5 quest moves | `condition` removed, `crpg.quest/1→2` migration, `quest_moves` helper | **yes** (version bump + edge) | `schemas/quest.schema.json`, `tests/fixtures/migrations.json` + golden |
+| T167e | D6+D7 overrides+tags | typed overrides, required placement `tags`, `crpg.placements/1→2` migration | **yes** (version bump + edge) | `schemas/placement.schema.json`, `schemas/placements.schema.json`, `tests/fixtures/migrations.json` + golden |
+
+Order: T167a, then T167b, then T167c, then T167d, then T167e. T167e is last
+because override validation reads the D1 keywords (T167a) and the prop field
+shapes (T167b); T167c precedes T167e so the `model` field exists before the
+override pointer table is pinned. T167d is independent of T167b/T167c and may
+run between them only if no other S-set part is in flight.
+
+### T167a owns
+- `crates/crpg-data/src/schema.rs` (keyword emission only)
+- `schemas/*.schema.json` (all 23, re-baselined)
+- `crates/crpg-data/tests/schema_drift.rs` (walk-test extension)
+- goldens: the 23 schema files above.
+
+### T167b owns
+- `crates/crpg-data/src/document.rs` (`Prop` struct, `Document::Prop` arm)
+- `crates/crpg-data/src/inventory.rs` (`ObjectKind::Prop`, `ALL_KINDS`, prefab kind set)
+- `crates/crpg-data/src/validation.rs`, `introspection` (prop occurrences, slug/locale participation)
+- `crates/crpg-data/src/migrations/mod.rs` (`crpg.prop/1`, no edge), `loader.rs`/`campaign_document_path` (`props/` family)
+- `schemas/prop.schema.json` (new), `schemas/placement.schema.json`, `schemas/placements.schema.json`
+- goldens: the three schema files above.
+
+### T167c owns
+- `crates/crpg-data/src/document.rs` (`model` field ×3), `validation.rs` (one `asset_known` site)
+- `schemas/creature.schema.json`, `schemas/item.schema.json`, `schemas/prop.schema.json`
+- goldens: the three schema files above.
+
+### T167d owns
+- `crates/crpg-data/src/document.rs` (`QuestTransition` without `condition`), `validation.rs` (reachability unchanged)
+- `crates/crpg-data/src/migrations/quest.rs` (new step), `migrations/mod.rs` (`crpg.quest/2` + edge), `Document` tag
+- `schemas/quest.schema.json`, `tests/fixtures/migrations.json` (new row) + golden
+- goldens: `schemas/quest.schema.json`, the quest migration golden.
+
+### T167e owns
+- `crates/crpg-data/src/document.rs` (`PlacementOverride`, `Placement::overrides`, `Placement::tags`)
+- `crates/crpg-data/src/migrations/placements.rs` (new step), `migrations/mod.rs` (`crpg.placements/2` + edge), `validation.rs` (two new codes)
+- `schemas/placement.schema.json`, `schemas/placements.schema.json`, `tests/fixtures/migrations.json` (new row) + golden
+- goldens: the two schema files, the placements migration golden.
 
 ## Readings
 
