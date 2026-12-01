@@ -120,6 +120,124 @@ unblocks U-R4-1 first.
 
 ## Readings
 
+Design decisions this contract makes. Each needs approval with the contract.
+
+1. **Six serial parts, one per D item, all `crpg-data`, all S-set.** Every D
+   item touches generated schema bytes and d/e touch migration fixtures, and
+   `docs/IMPLEMENTATION_PLAN.md:98` marks schema versions and migrations in
+   `crpg-data` as the serialized S-set. One part per D item keeps each goldens
+   line to the schemas that part actually changes. Order a→f is dependency
+   order (Task/Parts). *Rejected:* one large part — its `What must not change`
+   would name all 23 schemas at once and hide which part a review must
+   re-baseline; two parts (D1+D2+D3, D5+D6+D7) — D6's override validation
+   reads D1's annotations and D2's prop, so D1 must land before D6 anyway.
+
+2. **D1's keywords are three custom `x-` JSON Schema keywords.** Draft 2020-12
+   allows `x-` extension keywords and the emitted key set today is entirely
+   standard (`crates/crpg-data/tests/schema_drift.rs:155` asserts one closed
+   shape but no `$id`); the fact sheet's keyword inventory found none. The
+   three are: `x-fixed-point: true` (an integer field/array/map-value that is
+   raw `Fx16_16`; C6 parses it with `Fx16_16::from_str`, positions in metres,
+   `docs/adr/0038-authoring-ux.md:280`), `x-locale-key: true` (a string edited
+   in the current locale, V2's "Text", `:162`), and `x-reference: {"kinds":
+   ["creature","item",…]}` (a ULID string naming specific `ObjectKind`s, read
+   by C4's `<kind>:<slug>`/`@name`/ULID resolution and `wrong_ref_kind`,
+   `:259`). Kind spellings are `diagnostic_kind_name`'s snake_case words
+   (`crates/crpg-data/src/inventory.rs:56`). *Rejected:* `format` values —
+   `format` is an annotation with no acceptance constraint and is already
+   overloaded by `integer_bounds`; a `$defs`-based per-kind reference type per
+   field — changes `$defs` names and breaks `roots_are_single_tagged_closed…`;
+   hand-written forms (I4 forbids them for schema-describable fields).
+   **U-D1-1 walks the Rust shapes through the generated schema bytes**
+   (`generated_schemas`, which are schemars' reflection of the structs) and
+   asserts a *closed, exhaustive* classification: every leaf property in all 23
+   schemas falls into exactly one of {fixed-point, locale-key, reference(kinds),
+   plain} and the whole table equals a checked-in expectation. A new field of
+   any type changes the table and fails the equality until the author annotates
+   it and records it; an un-annotated fixed-point/locale/reference field fails
+   because its property is classified "plain" in the recorded table but the
+   expectation marks it one of the three. The reference half is *derived* from
+   the production inventory (no second reference list, `crates/crpg-data/AGENTS.md:85`);
+   fixed-point and locale are closed hand-authored lists. See Behaviour D-1 and
+   Tests A1.
+
+3. **Version bumps: exactly two, one edge each, on the existing machinery.** D5
+   bumps `crpg.quest/1 → /2` and D6 `crpg.placements/1 → /2`; every other
+   change (D1 marks, D3 `model`, D7 `tags`, D2's new `crpg.prop/1`) joins at the
+   current tag with no edge — D32c's additive rule (`crates/crpg-data/AGENTS.md:41`):
+   each new field is optional-missing (`model`, `tags`) or a brand-new family
+   (`prop`), so every existing document decodes and re-encodes byte-for-byte.
+   Each bump edits the registry row and edge list
+   (`crates/crpg-data/src/migrations/mod.rs:77`), a private step module (as
+   `crates/crpg-data/src/migrations/item.rs:11`), the `Document` tag
+   (`crates/crpg-data/src/document.rs:423`), a `migrations.json` manifest row +
+   golden + `migration_steps/<type>/1-to-2.json` immediate oracle
+   (`crates/crpg-data/AGENTS.md:99`), the generated schema, and the trap list.
+   *Rejected:* bumping creature/item/prop for D3/D7 — D32c says absence must
+   equal today's behaviour, which `model: None`/`tags: []` satisfy; bumping
+   placements for D7 separately from D6 — D7 rides e's `/2`.
+
+4. **Typed overrides are `BTreeMap<String, OverrideValue>` on `Placement.overrides`.** A
+   new public `OverrideValue` (Reading in Interface) is the plain, untagged,
+   integer-only, `Eq` sibling of `DataValue`; its key is an object-relative
+   RFC 6901 pointer (`/stats/might`, R5/C7's pointer,
+   `docs/adr/0038-authoring-ux.md:761`). A map keeps one override per field and
+   canonical JSON sorts it. Validation is a new `walk_placement_overrides` that
+   resolves each pointer against the prefab kind's typed shape and emits
+   `unknown_override_field` (pointer names no field of creature/item/prop) and
+   `override_type_mismatch` (value shape ≠ field's schema), and for
+   reference-typed values reuses `dangling_reference`/`wrong_reference_kind`.
+   *Rejected:* `Vec<{pointer,value}>` — allows two overrides of one field with
+   no benefit and breaks canonical-key sorting; keeping `DataValue` — its
+   `type`/`value` envelope is exactly the "untyped" shape R5 removes and it
+   cannot be checked "against that field's schema"; `serde_json::Value` — kills
+   `Placement`'s `Eq` derive. The ten placements in `campaigns/` all carry empty
+   `overrides` (`tasks/T167-facts.md`), so the `/1 → /2` migration's real input
+   is `{}` and its non-empty arm (key `k` → pointer `/k`, `DataValue` unwrapped
+   to plain value) is pinned only by a synthetic oracle — flag as Open question.
+
+5. **D6 is the one cross-crate consequence, and it is test-only.** No production
+   reader of `Placement.overrides` exists in `crpg-sim`, `crpg-script`,
+   `crpg-cli`, `crpg-edit` or `crpg-godot`; only `crpg-edit` and `crpg-sim`
+   tests *set* non-empty overrides as `DataValue`
+   (`crates/crpg-edit/tests/{commands,command_sequences,mvp_authoring,save}.rs`,
+   `crates/crpg-sim/tests/combat.rs:432`). T167e therefore edits those typed
+   setters to the new `OverrideValue`, and every `"overrides": {}` fixture string
+   (including `crates/crpg-net/tests/support/fixture.rs:180`) stays byte-identical
+   because an empty map serializes as `{}` under either type. *Rejected:*
+   declaring the typed setters out of scope and letting the workspace break
+   (the root rule "finish only when the stated command passes" forbids landing a
+   broken workspace); a same-task `crpg-edit` part (one task = one crate).
+
+6. **R4(b)'s check splits: the data invariant here, the action-resolution in
+   T054.** After D5 a quest's allowed moves are exactly its transitions
+   (`docs/adr/0038-authoring-ux.md:726`), and `walk_quest_completion`
+   (`crates/crpg-data/src/validation.rs:2244`) keeps working on `transition.target`
+   alone. But "an authored action whose source and target states are fixed and
+   whose move is not allowed" (`:729`) requires resolving an `ActionCall` to a
+   "set quest <q> to <state>" action and statically fixing its source state,
+   and `crpg-data` has no quest-move action vocabulary today (no production
+   reader of `QuestTransition.condition`; `ActionCall.action_id` is a symbolic
+   string). T167d therefore *declares* the `quest_move_not_allowed` diagnostic
+   (code, `as_str`, message, pointer at the action) and pins the data-side
+   reachability, and T054 *emits* it when it defines the action. This mirrors
+   the T142a-declares/T142b-emits split. *Rejected:* emitting it in T167d — it
+   would have to invent the action id and a source-state static analysis that
+   T053/T054 own.
+
+7. **D7's trigger-subject half is T053's, not this contract's.** R6 gives the
+   three subject shapes (placement / any-of-kind / tag) and says the IR's
+   triggers "gain the subject" while E2(b) still decides only *where* it is
+   stored (`docs/adr/0038-authoring-ux.md:773`, `:387`). T053 is the parallel
+   event-interpreter contract that owns `Trigger`'s runtime semantics
+   (`tasks/T101.md` row 7, "unblocks T053"); `Trigger::Death` has no subject
+   today (`crates/crpg-data/src/ir.rs:64`). T167f delivers the *data* the
+   subject needs — `tags` on creature/item/prop/placement — so T053 can add the
+   subject variant against real fields. *Rejected:* adding the `Trigger` subject
+   here — it would pin a `crpg-data` wire shape for an interpreter semantics
+   that is not yet contracted, and R6/E2(b) explicitly leave the storage site
+   open.
+
 ## Interface
 
 ## Behaviour
