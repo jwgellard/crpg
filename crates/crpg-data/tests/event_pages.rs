@@ -331,6 +331,13 @@ fn trigger_subjects_round_trip_and_bare_forms_are_unchanged() {
         r#"{"kind":"death","subject":{"kind":"prefab"}}"#.to_string(),
         r#"{"kind":"death","subject":{"kind":"tag"}}"#.to_string(),
         r#"{"kind":"quest_state_change","x":1}"#.to_string(),
+        // Present but malformed optional values are errors, not absent.
+        r#"{"kind":"quest_state_change","quest":"nope"}"#.to_string(),
+        r#"{"kind":"quest_state_change","state":"nope"}"#.to_string(),
+        r#"{"kind":"quest_state_change","quest":5}"#.to_string(),
+        r#"{"kind":"death","subject":"any"}"#.to_string(),
+        r#"{"kind":"death","subject":5}"#.to_string(),
+        r#"{"kind":"death","subject":{}}"#.to_string(),
     ] {
         assert!(decode(&bad).is_err(), "{bad}");
     }
@@ -377,6 +384,10 @@ fn check_takes_true_and_false_only() {
     assert_eq!(d.code, DiagnosticCode::GraphPortMismatch);
     assert_eq!(d.file.as_ref().unwrap().as_str(), TRIGGERS);
     assert_eq!(d.pointer, "/graphs/0/edges/2/port");
+    assert_eq!(
+        d.message,
+        "edge port next is not allowed for check source node"
+    );
 }
 
 // ---------------------------------------------------------------- D3
@@ -776,6 +787,226 @@ fn quest_moves_in_pages_are_checked() {
             u(71),
             u(73)
         ),
+    );
+}
+
+// ------------------------------------------- D5/D7 structural cases
+
+fn node(n: u128, body: NodeBody) -> Node {
+    Node { id: id(n), body }
+}
+
+fn next(from: u128, to: u128) -> Edge {
+    Edge {
+        from: id(from),
+        port: Port::Next,
+        to: id(to),
+    }
+}
+
+/// `validate` of the fixture with D5's quests and graph 0 replaced in the
+/// loaded model: `load_campaign` refuses repeated ids, `validate` does not.
+fn raw_page_findings(nodes: Vec<Node>, edges: Vec<Edge>, start: Ulid) -> Vec<Diagnostic> {
+    let mut files = fixture();
+    with_quests(&mut files);
+    set_entry(&mut files, died_placement(5));
+    let mut campaign = loaded(&files);
+    let Document::Triggers(triggers) = campaign.documents.get_mut(&path(TRIGGERS)).unwrap() else {
+        panic!("triggers document");
+    };
+    let graph = &mut triggers.graphs[0];
+    graph.start = start;
+    graph.nodes = nodes;
+    graph.edges = edges;
+    validate(&campaign)
+}
+
+fn only_page_codes(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    diagnostics
+        .into_iter()
+        .filter(|d| {
+            matches!(
+                d.code,
+                DiagnosticCode::QuestMoveNotAllowed | DiagnosticCode::InvalidActionCall
+            )
+        })
+        .collect()
+}
+
+fn move_at(j: usize, message: &str) -> (DiagnosticCode, String, String) {
+    (
+        DiagnosticCode::QuestMoveNotAllowed,
+        format!("/graphs/0/nodes/{j}/body/call/args/state"),
+        message.to_string(),
+    )
+}
+
+fn summary(diagnostics: &[Diagnostic]) -> Vec<(DiagnosticCode, String, String)> {
+    diagnostics
+        .iter()
+        .map(|d| (d.code, d.pointer.clone(), d.message.clone()))
+        .collect()
+}
+
+const U70: &str = "00000000000000000000000026";
+const U74: &str = "0000000000000000000000002A";
+
+/// B-5a "for each node of g" and B-4a item 1 do not depend on the start
+/// resolving: a graph whose start dangles still has both judgements.
+#[test]
+fn page_judgements_do_not_need_a_valid_start() {
+    let nodes = vec![
+        node(80, set(70, 74)),
+        node(
+            81,
+            NodeBody::Action {
+                call: call("quest.set", &[("quest", object(70))]),
+            },
+        ),
+    ];
+    let all = raw_page_findings(nodes, Vec::new(), id(9000));
+    // The dangling start is itself a finding, so the control is that it exists.
+    assert!(all
+        .iter()
+        .any(|d| d.code == DiagnosticCode::DanglingReference && d.pointer == "/graphs/0/start"));
+    assert_eq!(
+        summary(&only_page_codes(all)),
+        vec![
+            move_at(0, &format!("quest {U70} can never move to state {U74}")),
+            (
+                DiagnosticCode::InvalidActionCall,
+                "/graphs/0/nodes/1/body/call/args/state".to_string(),
+                "call to quest.set is invalid: missing_argument at /args/state".to_string()
+            ),
+        ]
+    );
+}
+
+/// Reading 1: B-4a judges the first occurrence of a node id, B-5a every
+/// occurrence.
+#[test]
+fn duplicate_node_ids_pin_first_occurrence_for_moves_and_every_one_for_calls() {
+    let run = |nodes: Vec<Node>| only_page_codes(raw_page_findings(nodes, Vec::new(), id(80)));
+    // Two identical bad moves under one id: only the first is judged.
+    assert_eq!(
+        summary(&run(vec![node(80, set(70, 74)), node(80, set(70, 74))])),
+        vec![move_at(
+            0,
+            &format!("quest {U70} can never move to state {U74}")
+        )]
+    );
+    // The first occurrence is not a move: a bad move under the same id later
+    // is not judged at all.
+    assert_eq!(
+        run(vec![node(80, wait(1)), node(80, set(70, 74))]),
+        Vec::new()
+    );
+    // Both occurrences carry a malformed call: both are findings.
+    let bad = || NodeBody::Action {
+        call: call("quest.set", &[("quest", object(70))]),
+    };
+    let pointers: Vec<String> = run(vec![node(80, bad()), node(80, bad())])
+        .iter()
+        .map(|d| d.pointer.clone())
+        .collect();
+    assert_eq!(
+        pointers,
+        vec![
+            "/graphs/0/nodes/0/body/call/args/state".to_string(),
+            "/graphs/0/nodes/1/body/call/args/state".to_string(),
+        ]
+    );
+    // A later occurrence is judged for its call even when the first is fine.
+    let found = run(vec![node(80, set(70, 71)), node(80, bad())]);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(found[0].code, DiagnosticCode::InvalidActionCall);
+    assert_eq!(found[0].pointer, "/graphs/0/nodes/1/body/call/args/state");
+}
+
+/// B-4a item 2: "stop if visited already". A cycle must end the walk; a
+/// walk that does not stop never returns, so the call is bounded in time.
+#[test]
+fn a_cyclic_page_ends_the_walk() {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(raw_page_findings(
+            vec![node(80, set(70, 71)), node(81, set(70, 71))],
+            vec![next(80, 81), next(81, 80)],
+            id(80),
+        ));
+    });
+    let done = receiver
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .expect("the walk did not stop on a cycle");
+    assert_eq!(done, Vec::new());
+}
+
+/// B-4a item 2: "follow port p takes the first edge in authored order";
+/// a second edge from the same port (itself a duplicate-port finding) is not
+/// followed.
+#[test]
+fn the_walk_follows_the_first_edge_of_a_port() {
+    // 80 sets A; its first `next` goes to 81 (A -> C, not allowed), its
+    // second to 82 (A -> B, allowed).
+    let all = raw_page_findings(
+        vec![
+            node(80, set(70, 71)),
+            node(81, set(70, 73)),
+            node(82, set(70, 72)),
+        ],
+        vec![next(80, 81), next(80, 82)],
+        id(80),
+    );
+    assert!(all
+        .iter()
+        .any(|d| d.code == DiagnosticCode::DuplicateGraphPort));
+    assert_eq!(
+        summary(&only_page_codes(all)),
+        vec![move_at(
+            1,
+            &format!(
+                "quest {U70} cannot move from state 00000000000000000000000027 to state 00000000000000000000000029"
+            )
+        )]
+    );
+}
+
+/// B-4a: a move node is `quest.set` only, and a fixed source comes from
+/// `quest.is` only; other actions and checks carrying the same arguments are
+/// no move and no source.
+#[test]
+fn only_quest_set_moves_and_only_quest_is_fixes_a_source() {
+    let args_70_74 = [("quest", object(70)), ("state", object(74))];
+    let args_70_71 = [("quest", object(70)), ("state", object(71))];
+    let noop_with = |args: &[(&str, DataValue)]| NodeBody::Action {
+        call: call("test.noop", args),
+    };
+    let chk_with = |args: &[(&str, DataValue)]| NodeBody::Check {
+        call: call("test.chk", args),
+    };
+    // Item 1: an unrelated action naming an unreachable state is no move.
+    assert_eq!(
+        findings(&page(vec![noop_with(&args_70_74)], &[])),
+        Vec::new()
+    );
+    // Item 2: an unrelated action is no move after a fixed source.
+    assert_eq!(
+        findings(&page(
+            vec![
+                is(70, 71),
+                noop_with(&[("quest", object(70)), ("state", object(73))])
+            ],
+            &[(0, Port::True, 1)],
+        )),
+        Vec::new()
+    );
+    // Item 2: an unrelated check fixes no source.
+    assert_eq!(
+        findings(&page(
+            vec![chk_with(&args_70_71), set(70, 73)],
+            &[(0, Port::True, 1)],
+        )),
+        Vec::new()
     );
 }
 

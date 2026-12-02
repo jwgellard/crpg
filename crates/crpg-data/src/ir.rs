@@ -82,7 +82,7 @@ pub enum Trigger {
     Interact,
     /// Entering a dialogue node.
     DialogueNode,
-    /// Changing quest state; an absent field means "any".
+    /// Changing quest state.
     QuestStateChange {
         /// The quest that changed, when the page is about one quest.
         #[serde(default, skip_serializing_if = "Option::is_none")]

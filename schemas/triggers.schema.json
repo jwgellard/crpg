@@ -733,7 +733,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Changing quest state; an absent field means \"any\".",
+          "description": "Changing quest state.",
           "properties": {
             "kind": {
               "const": "quest_state_change",
