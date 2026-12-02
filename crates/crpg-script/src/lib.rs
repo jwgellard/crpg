@@ -1,18 +1,32 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
-//! Scripting: trusted action bindings today; the Lua 5.4 sandbox, event IR
-//! interpreter and serializable continuations are later tasks.
+//! Scripting: trusted action bindings and the event-page interpreter.
 //!
-//! What exists is the T029b synchronous slice ([`bindings`], D17): an
-//! immutable startup table pairing each T029a action declaration with one
-//! trusted Rust handler, and a transactional dispatch that turns a validated
-//! call into bounded `CombatAction` proposals applied through the public
-//! `crpg-sim` controller. No Lua runtime, graph interpreter, wait/yield,
-//! continuation, native loading or host integration is implemented here.
+//! Two slices exist today, both over the legacy [`World`](crpg_sim::World).
+//! The T029b synchronous slice ([`bindings`], D17) pairs each T029a action
+//! declaration with a trusted Rust handler and dispatches one validated call
+//! into bounded `CombatAction` proposals. The T053b slice ([`pages`],
+//! [`interpreter`]) runs authored event pages: it matches the events the host
+//! hands it, executes the page's `check`/`action`/`wait` nodes inside D17's
+//! budgets, commits each slice atomically against a staged world, and
+//! suspends at `wait` into T052's world-owned continuations, resuming them
+//! when due. The Lua 5.4 sandbox and serialized script frames are still later
+//! tasks.
 
 pub mod bindings;
+pub mod interpreter;
+pub mod pages;
 
 pub use bindings::{
     ActionBinding, ActionBindings, ActionHandler, BindingError, HandlerError, InvocationContext,
     MAX_BINDING_PROPOSALS,
+};
+pub use interpreter::{
+    AdvanceReport, BudgetLimit, DuplicatePlacement, Fault, Interpreter, Limits, PageProblem,
+    PlacementFacts, ProblemCode, ScriptEvent, SliceCause, SliceOutcome, SliceReport, SubjectIndex,
+    MAX_EXECUTION_UNITS, MAX_NODE_DISPATCHES, MAX_SLICES_PER_ADVANCE,
+};
+pub use pages::{
+    CheckBinding, CheckHandler, EffectBinding, EffectHandler, PageContext, PageEffect,
+    PageVocabulary, VocabularyError, MAX_PAGE_EFFECTS,
 };
