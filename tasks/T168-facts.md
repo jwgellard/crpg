@@ -162,6 +162,26 @@ S-set per `docs/IMPLEMENTATION_PLAN.md` §1.4:
 
 ## Quest state at run time
 
+Where quest state lives:
+- `World.quests` (`crates/crpg-sim/src/world.rs:125`) — `Vec<QuestProgress>`, "strictly ascending by quest", defaulted and skipped when empty (`:123`–`:124`); quests are not entities.
+- `QuestProgress` (`crates/crpg-sim/src/continuation.rs:44`) — `{ quest: Ulid, state: Ulid }`.
+- `World::quest_state` (`crates/crpg-sim/src/world.rs:1301`) — binary-search read of one quest's state; `World::quests` (`:1296`) reads all.
+- Persisted as part of the world: `WorldRepr.quests` (`crates/crpg-sim/src/world.rs:164`), so a checkpoint carries it (section 4).
+
+Who writes it:
+- `World::set_quest_state` (`crates/crpg-sim/src/world.rs:1393`) — the only setter on `World`; keeps the ascending order and returns the previous state.
+- `World::remove_quest` (`crates/crpg-sim/src/world.rs:1407`) — the only remover.
+- `HistoryWorld::set_quest_state` (`crates/crpg-sim/src/history.rs:719`) and `HistoryWorld::remove_quest` (`crates/crpg-sim/src/history.rs:731`) — the journaled wrappers; both commit zero events (`crates/crpg-sim/AGENTS.md`, Script-state invariant: "the other six commit zero events and never change `version()`").
+- Callers today: the interpreter (`crates/crpg-script/src/interpreter.rs:1171`, via `PageEffect::SetQuestState`). In `crates/crpg-server` the only caller is a test setup (`crates/crpg-server/tests/host_script_state.rs:86`); no host code writes quest state — none found.
+
+How a client sees a change:
+- `SimEvent` — no quest variant; the enum is `Spawned`, `Despawned`, `Died` only (`crates/crpg-sim/src/event.rs:23`–`:46`).
+- `HistoryEvent` — no quest variant; the thirteen variants are the section-4 list (`crates/crpg-sim/src/history.rs:90`–`:173`), and `set_quest_state` commits no envelope.
+- Wire ops — no quest op: `DeltaOp` (`crates/crpg-net/src/protocol_v3.rs:753`) has entity, combat, `Position` and fact ops and no quest variant, and no `RequestMode`-style intent reads or writes one (`crates/crpg-net/src/protocol_v4.rs:112` is the mode request).
+- Host views — `FactView` holds the epoch, encounter, timeline and per-entity fact sets (`crates/crpg-net/src/facts_v3.rs:161`); it carries no quest.
+- Server-side reads only: `Host` exposes no quest accessor; the authority is reachable through `save_checkpoint`'s `history` (the test reads it that way, `crates/crpg-server/tests/host_script_state.rs:112`) or `HistoryWorld::world().quest_state`.
+- A quest change therefore reaches no client today — none found.
+
 ## Dependency and lint rules
 
 ## Tests that pin the host
