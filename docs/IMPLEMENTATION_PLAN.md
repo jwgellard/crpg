@@ -287,7 +287,9 @@ something to show. Neither needs a build slot.
 |---|---|---|---|---|
 | T029b | I **ready** | crpg-script | — | Synchronous trusted bindings (D17, D21). Opens the crate |
 | T052 | C → I, S | crpg-sim | D27f | Persisted continuation state for dialogue, quests and waits; `World` touch |
-| T053 | C → I | crpg-script | T029b, T052, T101 draft | Event IR interpreter with serializable `Wait` continuations (§19.2 #19) and D17 budgets. The IR must be authorable by people through M8's graph editor and by agents; its contract waits on the T101 draft's event-authoring section |
+| T053a | C → I, S | crpg-data | T167a–d (starts once T167's PR, a–g, is merged) | Trigger subjects (`Subject` with `Any`), the two trigger fields, typed `Check`, the page vocabulary (`quest.set`, `quest.is`), `quest_move_not_allowed` and `invalid_action_call`; builds on T167's `prop`, `ALLOWED_PREFAB`, keywords, `Quest::allows_move` and `Placement::effective_tags` |
+| T053b | C → I | crpg-script | T053a | Event-page interpreter with serializable `Wait` continuations (§19.2 #19) and D17 budgets; the MVP quest page runs end to end in its tests |
+| T168 | C → I | crpg-server | T053b | Host task (Reading 15, decided by the user 2026-12-01): builds the `Interpreter` on campaign load, feeds it each tick's events, records its changes in the history; adds the approved edge `crpg-server → crpg-script`; before T068 |
 | T054 | C → I | crpg-script | T053 | Dialogue engine and quest state machine over the existing `crpg-data` dialogue/quest documents |
 | T056 | C → I | crpg-ai | T028, T036 | MVP AI: move to nearest hostile and attack, consuming `legal_actions` only. Opens the crate. Contract written (`tasks/T056.md`; D62 answered: the caller passes `Sides` and the two test-only edges are approved); split T056a (`crpg-ai`) → T056b (`crpg-testkit`), serial, neither S-set; next a Sonnet contract review |
 | T057 | C → I | crpg-godot | T051, T054 | Dialogue UI and quest journal |
@@ -307,7 +309,7 @@ needs a build slot.
 | T100 | I | OpenCode O1, from a manager contract | — | Agent authoring benchmark under `tools/`: campaign briefs of rising size given to several models with only `crpgc` and the schemas; scores validity, playability (`crpgc play`, scripted) with `crpgc run` kept as a health check, steps and errors. Baseline on today's tools first; re-run on each candidate command design. Includes a "define a small rule system" brief beside the campaign briefs; parts T100a, T100b |
 | T101 | A | `architect` (Opus 5.5) | T099, T100 baseline | Authoring UX ADR: personas (module authors first, agents equal: D28l), task flows for each spec §17.2 editor item and for creating a ruleset from a template, information architecture, an intent-level command layer above T058's `EditCommand` shared by the GUI and `crpgc apply`, the asset-import flow for custom content, and usability acceptance criteria for each M6 package. Set against a blind design from another lab (T101b, an expensive Go model) and compared by the `reviewer`. H-accept |
 | T102 | I | OpenCode or `implementer` | T101 draft | Clickable HTML prototype of the main window and the MVP flows. **H-proto:** you walk through it first, then module authors; findings return to T101 |
-| T103 | C → I | crpg-edit (then crpg-cli) | T101 accepted | The intent-level command layer, if T101 keeps it; T059's JSON format follows it |
+| T103 | C → I | crpg-data (T103a) and crpg-edit | T101 accepted | The intent-level command layer, if T101 keeps it; T059's JSON format follows it |
 
 ### M6 — Editor v1 (spec Phase 6; headless command API first, per D18)
 
@@ -480,3 +482,4 @@ estimates slip.
 - 2026-11-21 (UTC) · claude-code/opus-5.5 (architect) + T026c · Re-cut the M5 movement rows into T050a, T050b (S) and T049a for the walk demo and marked T026 deferred, so the plan matches the new contracts and D77.
 - 2026-11-22 (UTC) · claude-code/opus-5.5 (architect) + T156c · Added the T156 combat-demo rows (T156a core AI open, T156b S-set shell and default scene, T156c click and feedback in GDScript), so the plan carries the new contract and its D78 questions.
 - 2026-11-30 (UTC) · claude-code/opus-5.5 (manager) + M4 exit Q2 · Gave T070 the campaign-wide save/load breadth that gate 10 never built, as the user chose at the M4 exit.
+- 2026-12-02 (UTC) · opencode-go/muse-spark-1.3-contributor + S120-books · Split the T053 row into T053a (`crpg-data`, S) → T053b (`crpg-script`) ordered after T167, added the T168 host row before T068, and pointed the T103 row at `crpg-data` (T103a) and `crpg-edit`, per the three contracts.

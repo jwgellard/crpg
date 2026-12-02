@@ -1783,6 +1783,7 @@ fn run_new(kind: NewKind, slug: &str, id: Ulid, entry_id: Option<Ulid>) -> Outco
             tags: Vec::new(),
             faction: None,
             inventory: Vec::new(),
+            model: None,
         }),
         NewKind::Item => crpg_data::Document::Item(crpg_data::Item {
             id,
@@ -1791,6 +1792,7 @@ fn run_new(kind: NewKind, slug: &str, id: Ulid, entry_id: Option<Ulid>) -> Outco
             note: None,
             stats: BTreeMap::new(),
             tags: Vec::new(),
+            model: None,
         }),
         NewKind::Dialogue => {
             // The parser requires an entry id for dialogue; this documents

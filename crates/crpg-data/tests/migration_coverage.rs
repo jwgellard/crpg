@@ -15,17 +15,25 @@ fn edit(files: &mut gate::Snapshot, name: &str, change: impl FnOnce(&mut Value))
 #[test]
 fn registry_schema_and_serde_agree_on_twenty_current_tags() {
     let versions = schema_versions();
-    assert_eq!(versions.len(), 21);
+    assert_eq!(versions.len(), 22);
     let schemas = generated_schemas().unwrap();
-    assert_eq!(schemas.len(), 23);
+    assert_eq!(schemas.len(), 24);
     let serialized = gate::representatives(&gate::snapshot().unwrap()).unwrap();
-    assert_eq!(serialized.len(), 21);
+    assert_eq!(serialized.len(), 22);
     gate::check_tags(versions, &schemas, &serialized).unwrap();
     // Retain the concrete version assertions independently of the checker.
     for version in versions {
         assert_eq!(
             version.current,
-            if ["crpg.item", "crpg.ruleset", "crpg.ability"].contains(&version.schema_type) {
+            if [
+                "crpg.item",
+                "crpg.ruleset",
+                "crpg.ability",
+                "crpg.quest",
+                "crpg.placements",
+            ]
+            .contains(&version.schema_type)
+            {
                 2
             } else {
                 1
@@ -55,6 +63,22 @@ fn manifest_covers_every_edge_with_checked_in_fixtures() {
                 to: 2,
                 root: "migration_v1/campaign".into(),
                 document: "items/item.json".into(),
+                golden: "migration_v1/expected.json".into(),
+            },
+            gate::Entry {
+                schema_type: "crpg.placements".into(),
+                from: 1,
+                to: 2,
+                root: "migration_v1/campaign".into(),
+                document: "areas/start/placements.json".into(),
+                golden: "migration_v1/expected.json".into(),
+            },
+            gate::Entry {
+                schema_type: "crpg.quest".into(),
+                from: 1,
+                to: 2,
+                root: "migration_v1/campaign".into(),
+                document: "quests/migrated.json".into(),
                 golden: "migration_v1/expected.json".into(),
             },
             gate::Entry {

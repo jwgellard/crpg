@@ -8,12 +8,12 @@
 //! diagnostic messages, precedence, reachability, and sort policy; introspection
 //! retains its report shape, subtree, and ordering rules.
 
-use crate::{DataValue, Document, EventGraph, ObjectKind, SourcePath};
+use crate::{DataValue, Document, EventGraph, ObjectKind, OverrideValue, SourcePath};
 use crpg_core::Ulid;
 use std::collections::BTreeMap;
 
 /// Every indexed object kind; untyped object references accept any of them.
-pub(crate) const ALL_KINDS: [ObjectKind; 18] = [
+pub(crate) const ALL_KINDS: [ObjectKind; 19] = [
     ObjectKind::Campaign,
     ObjectKind::World,
     ObjectKind::Area,
@@ -32,25 +32,63 @@ pub(crate) const ALL_KINDS: [ObjectKind; 18] = [
     ObjectKind::OutcomeTable,
     ObjectKind::Encounter,
     ObjectKind::Effect,
+    ObjectKind::Prop,
 ];
 
-static ALLOWED_WORLD: &[ObjectKind] = &[ObjectKind::World];
-static ALLOWED_AREA: &[ObjectKind] = &[ObjectKind::Area];
-static ALLOWED_PLACEMENT: &[ObjectKind] = &[ObjectKind::Placement];
-static ALLOWED_FACTION: &[ObjectKind] = &[ObjectKind::Faction];
-static ALLOWED_ITEM: &[ObjectKind] = &[ObjectKind::Item];
-static ALLOWED_CREATURE_ITEM: &[ObjectKind] = &[ObjectKind::Creature, ObjectKind::Item];
-static ALLOWED_CREATURE_PLACEMENT: &[ObjectKind] = &[ObjectKind::Creature, ObjectKind::Placement];
-static ALLOWED_DIALOGUE_NODE: &[ObjectKind] = &[ObjectKind::DialogueNode];
-static ALLOWED_DIALOGUE: &[ObjectKind] = &[ObjectKind::Dialogue];
-static ALLOWED_QUEST_STATE: &[ObjectKind] = &[ObjectKind::QuestState];
-static ALLOWED_NODE: &[ObjectKind] = &[ObjectKind::Node];
-static ALLOWED_GRAPH: &[ObjectKind] = &[ObjectKind::Graph];
-static ALLOWED_ABILITY: &[ObjectKind] = &[ObjectKind::Ability];
-static ALLOWED_TABLE: &[ObjectKind] = &[ObjectKind::OutcomeTable];
-static ALLOWED_RULESET: &[ObjectKind] = &[ObjectKind::Ruleset];
-static ALLOWED_EFFECT: &[ObjectKind] = &[ObjectKind::Effect];
-static ALLOWED_OBJECT: &[ObjectKind] = &ALL_KINDS;
+pub(crate) static ALLOWED_WORLD: &[ObjectKind] = &[ObjectKind::World];
+pub(crate) static ALLOWED_AREA: &[ObjectKind] = &[ObjectKind::Area];
+/// Annotation-only: the four aggregate-owner sites carry no validation kind set.
+pub(crate) static ALLOWED_CAMPAIGN: &[ObjectKind] = &[ObjectKind::Campaign];
+pub(crate) static ALLOWED_PLACEMENT: &[ObjectKind] = &[ObjectKind::Placement];
+pub(crate) static ALLOWED_FACTION: &[ObjectKind] = &[ObjectKind::Faction];
+pub(crate) static ALLOWED_ITEM: &[ObjectKind] = &[ObjectKind::Item];
+pub(crate) static ALLOWED_PREFAB: &[ObjectKind] =
+    &[ObjectKind::Creature, ObjectKind::Item, ObjectKind::Prop];
+pub(crate) static ALLOWED_CREATURE_PLACEMENT: &[ObjectKind] =
+    &[ObjectKind::Creature, ObjectKind::Placement];
+pub(crate) static ALLOWED_DIALOGUE_NODE: &[ObjectKind] = &[ObjectKind::DialogueNode];
+pub(crate) static ALLOWED_DIALOGUE: &[ObjectKind] = &[ObjectKind::Dialogue];
+pub(crate) static ALLOWED_QUEST_STATE: &[ObjectKind] = &[ObjectKind::QuestState];
+pub(crate) static ALLOWED_NODE: &[ObjectKind] = &[ObjectKind::Node];
+pub(crate) static ALLOWED_GRAPH: &[ObjectKind] = &[ObjectKind::Graph];
+pub(crate) static ALLOWED_ABILITY: &[ObjectKind] = &[ObjectKind::Ability];
+pub(crate) static ALLOWED_TABLE: &[ObjectKind] = &[ObjectKind::OutcomeTable];
+pub(crate) static ALLOWED_RULESET: &[ObjectKind] = &[ObjectKind::Ruleset];
+pub(crate) static ALLOWED_EFFECT: &[ObjectKind] = &[ObjectKind::Effect];
+pub(crate) static ALLOWED_OBJECT: &[ObjectKind] = &ALL_KINDS;
+
+/// Report spelling of an object kind, shared by `explain_object` and the schema keywords.
+pub(crate) fn kind_word(kind: ObjectKind) -> &'static str {
+    match kind {
+        ObjectKind::Campaign => "campaign",
+        ObjectKind::World => "world",
+        ObjectKind::Area => "area",
+        ObjectKind::Creature => "creature",
+        ObjectKind::Item => "item",
+        ObjectKind::Dialogue => "dialogue",
+        ObjectKind::Quest => "quest",
+        ObjectKind::Faction => "faction",
+        ObjectKind::Placement => "placement",
+        ObjectKind::Graph => "graph",
+        ObjectKind::Node => "node",
+        ObjectKind::DialogueNode => "dialogue_node",
+        ObjectKind::QuestState => "quest_state",
+        ObjectKind::Ruleset => "ruleset",
+        ObjectKind::Ability => "ability",
+        ObjectKind::OutcomeTable => "outcome_table",
+        ObjectKind::Encounter => "encounter",
+        ObjectKind::Effect => "effect",
+        ObjectKind::Prop => "prop",
+    }
+}
+
+/// `x-ref-kinds` value for an allowed kind set, in the set's order.
+pub(crate) fn ref_kinds(allowed: &[ObjectKind]) -> Vec<&'static str> {
+    allowed.iter().map(|kind| kind_word(*kind)).collect()
+}
+
+/// `x-ref-kinds` value of a pool-template id resolved in the owning ruleset (Reading 2).
+pub(crate) const POOL_REF_KINDS: [&str; 1] = ["pool"];
 
 /// Stable lowercase kind word used inside diagnostic messages.
 pub(crate) fn diagnostic_kind_name(kind: ObjectKind) -> &'static str {
@@ -73,6 +111,7 @@ pub(crate) fn diagnostic_kind_name(kind: ObjectKind) -> &'static str {
         ObjectKind::OutcomeTable => "outcome table",
         ObjectKind::Encounter => "encounter",
         ObjectKind::Effect => "effect",
+        ObjectKind::Prop => "prop",
     }
 }
 
@@ -117,6 +156,7 @@ pub(crate) fn object_occurrences(
             Document::Area(v) => Some((v.id, ObjectKind::Area)),
             Document::Creature(v) => Some((v.id, ObjectKind::Creature)),
             Document::Item(v) => Some((v.id, ObjectKind::Item)),
+            Document::Prop(v) => Some((v.id, ObjectKind::Prop)),
             Document::Dialogue(v) => Some((v.id, ObjectKind::Dialogue)),
             Document::Quest(v) => Some((v.id, ObjectKind::Quest)),
             Document::Faction(v) => Some((v.id, ObjectKind::Faction)),
@@ -371,6 +411,147 @@ fn push_edge(
         target,
         policy: RefPolicy::EdgeEndpoint,
     });
+}
+
+/// How one placement override value must look for a prefab pointer (Reading 9).
+pub(crate) enum OverrideField {
+    /// A fixed-point stat: an integer in `i32`.
+    Fixed,
+    /// An `assets.lock` key.
+    AssetKey,
+    /// An object id of the allowed kinds, or null.
+    NullableRef(&'static [ObjectKind]),
+    /// A list of object ids of the allowed kinds, as one value.
+    RefList(&'static [ObjectKind]),
+}
+
+/// First-occurrence root document with this id, if it is a creature, item or prop.
+///
+/// Uses the identity order of [`object_occurrences`], so a prefab id first
+/// declared by something else, or by a non-prefab kind, resolves to nothing.
+pub(crate) fn prefab_document(
+    documents: &BTreeMap<SourcePath, Document>,
+    id: Ulid,
+) -> Option<&Document> {
+    let first = object_occurrences(documents)
+        .into_iter()
+        .find(|occurrence| occurrence.id == id)?;
+    if !first.pointer.is_empty() {
+        return None;
+    }
+    documents.get(&first.path).filter(|document| {
+        matches!(
+            document,
+            Document::Creature(_) | Document::Item(_) | Document::Prop(_)
+        )
+    })
+}
+
+/// Reading 9's override table; `None` for every other pointer, including invalid RFC 6901 text.
+pub(crate) fn override_field(prefab: &Document, pointer: &str) -> Option<OverrideField> {
+    let tokens = crate::pointer_tokens(pointer).ok()?;
+    let tokens: Vec<&str> = tokens.iter().map(String::as_str).collect();
+    match (prefab, tokens.as_slice()) {
+        (Document::Creature(_) | Document::Item(_), ["stats", _]) => Some(OverrideField::Fixed),
+        (Document::Creature(_), ["faction"]) => Some(OverrideField::NullableRef(ALLOWED_FACTION)),
+        (Document::Creature(_), ["inventory"]) => Some(OverrideField::RefList(ALLOWED_ITEM)),
+        (Document::Creature(_) | Document::Item(_) | Document::Prop(_), ["model"]) => {
+            Some(OverrideField::AssetKey)
+        }
+        _ => None,
+    }
+}
+
+/// Words naming what an override field expects, for `override_type_mismatch`.
+pub(crate) fn override_expected(field: &OverrideField) -> &'static str {
+    match field {
+        OverrideField::Fixed => "fixed",
+        OverrideField::AssetKey => "asset key",
+        OverrideField::NullableRef(_) => "object id or null",
+        OverrideField::RefList(_) => "list of object ids",
+    }
+}
+
+/// Words naming an override value's variant, for `override_type_mismatch`.
+fn override_variant(value: &OverrideValue) -> &'static str {
+    match value {
+        OverrideValue::Null => "null",
+        OverrideValue::Bool(_) => "bool",
+        OverrideValue::Integer(_) | OverrideValue::Unsigned(_) => "integer",
+        OverrideValue::Text(_) => "text",
+        OverrideValue::List(_) => "list",
+        OverrideValue::Map(_) => "map",
+    }
+}
+
+/// Reads an override text as an object id with core's ULID parser.
+fn override_id(value: &OverrideValue) -> Option<Ulid> {
+    match value {
+        OverrideValue::Text(text) => text.parse().ok(),
+        _ => None,
+    }
+}
+
+/// Judges one override value against its field.
+///
+/// `Err` carries the `found` words of the mismatch message.
+pub(crate) fn override_fit(
+    field: &OverrideField,
+    value: &OverrideValue,
+) -> Result<(), &'static str> {
+    match field {
+        OverrideField::Fixed => match value {
+            OverrideValue::Integer(v) if i32::try_from(*v).is_ok() => Ok(()),
+            OverrideValue::Integer(_) | OverrideValue::Unsigned(_) => Err("integer out of range"),
+            other => Err(override_variant(other)),
+        },
+        OverrideField::AssetKey => match value {
+            OverrideValue::Text(_) => Ok(()),
+            other => Err(override_variant(other)),
+        },
+        OverrideField::NullableRef(_) => match value {
+            OverrideValue::Null => Ok(()),
+            OverrideValue::Text(_) => override_id(value)
+                .map(|_| ())
+                .ok_or("text that is not an object id"),
+            other => Err(override_variant(other)),
+        },
+        OverrideField::RefList(_) => match value {
+            OverrideValue::List(items) => {
+                if items.iter().all(|item| override_id(item).is_some()) {
+                    Ok(())
+                } else {
+                    Err("list with an item that is not an object id")
+                }
+            }
+            other => Err(override_variant(other)),
+        },
+    }
+}
+
+/// The object ids a fitting override value holds, with each id's pointer suffix.
+///
+/// A suffix is empty for a nullable reference and `/<j>` for list item `j`.
+/// A value that does not fit its field holds none.
+pub(crate) fn override_ids(
+    field: &OverrideField,
+    value: &OverrideValue,
+) -> Vec<(String, Ulid, &'static [ObjectKind])> {
+    if override_fit(field, value).is_err() {
+        return Vec::new();
+    }
+    match (field, value) {
+        (OverrideField::NullableRef(allowed), value) => override_id(value)
+            .map(|id| (String::new(), id, *allowed))
+            .into_iter()
+            .collect(),
+        (OverrideField::RefList(allowed), OverrideValue::List(items)) => items
+            .iter()
+            .enumerate()
+            .filter_map(|(j, item)| override_id(item).map(|id| (format!("/{j}"), id, *allowed)))
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// Recursively inventories object references inside one tagged value.
@@ -775,7 +956,7 @@ pub(crate) fn reference_occurrences(
                     );
                 }
             }
-            Document::Item(_) => {}
+            Document::Item(_) | Document::Prop(_) => {}
             Document::Ruleset(v) => {
                 for (i, ability) in v.abilities.iter().enumerate() {
                     push_generic(
@@ -1039,18 +1220,34 @@ pub(crate) fn reference_occurrences(
                         format!("{pbase}/prefab"),
                         Some(placement.id),
                         placement.prefab,
-                        ALLOWED_CREATURE_ITEM,
+                        ALLOWED_PREFAB,
                         None,
                         "placement prefab",
                     );
+                    if placement.overrides.is_empty() {
+                        continue;
+                    }
+                    // Overrides are judged only when the prefab resolves to a
+                    // creature, item or prop (O4).
+                    let Some(prefab) = prefab_document(documents, placement.prefab) else {
+                        continue;
+                    };
                     for (key, value) in &placement.overrides {
-                        inventory_value(
-                            &mut out,
-                            path,
-                            format!("{pbase}/overrides/{}", escape_segment(key)),
-                            value,
-                            Some(placement.id),
-                        );
+                        let Some(field) = override_field(prefab, key) else {
+                            continue;
+                        };
+                        for (suffix, id, allowed) in override_ids(&field, value) {
+                            push_generic(
+                                &mut out,
+                                path,
+                                format!("{pbase}/overrides/{}{suffix}", escape_segment(key)),
+                                Some(placement.id),
+                                id,
+                                allowed,
+                                None,
+                                "placement override",
+                            );
+                        }
                     }
                 }
             }
@@ -1097,4 +1294,21 @@ pub(crate) fn reference_occurrences(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ref_kinds_follow_the_allowed_set_order() {
+        assert_eq!(ref_kinds(ALLOWED_PREFAB), ["creature", "item", "prop"]);
+        assert_eq!(ref_kinds(ALLOWED_CAMPAIGN), ["campaign"]);
+        assert_eq!(ref_kinds(&[]), Vec::<&str>::new());
+        let all = ref_kinds(&ALL_KINDS);
+        assert_eq!(all.len(), ALL_KINDS.len());
+        assert_eq!(all.first(), Some(&"campaign"));
+        assert_eq!(all.last(), Some(&"prop"));
+        assert_eq!(POOL_REF_KINDS, ["pool"]);
+    }
 }

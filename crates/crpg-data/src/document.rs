@@ -1,8 +1,8 @@
 //! Typed entity and explicit aggregate documents with versioned envelopes.
 
 use crate::{
-    ActionCall, Bounds, DataError, DataValue, EventGraph, PackageId, PackageRequirement, Transform,
-    VarDecl,
+    ActionCall, Bounds, DataError, EventGraph, OverrideValue, PackageId, PackageRequirement,
+    Transform, VarDecl,
 };
 use crpg_core::{Fx16_16, Ulid};
 use schemars::JsonSchema;
@@ -21,6 +21,7 @@ pub struct Campaign {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
@@ -45,12 +46,15 @@ pub struct Campaign {
 pub struct EntryPoint {
     /// Starting world identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_WORLD)))]
     pub world: Ulid,
     /// Starting area identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_AREA)))]
     pub area: Ulid,
     /// Placement identity whose transform supplies the spawn point.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_PLACEMENT)))]
     pub spawn: Ulid,
 }
 
@@ -64,12 +68,14 @@ pub struct World {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Area identities in authored order.
     #[schemars(with = "Vec<crate::schema::UlidText>")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_AREA)))]
     pub areas: Vec<Ulid>,
     /// World variable declarations.
     pub variables: Vec<VarDecl>,
@@ -85,6 +91,7 @@ pub struct Area {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
@@ -93,10 +100,12 @@ pub struct Area {
     pub bounds: Bounds,
     /// Adjacent area identities in authored order.
     #[schemars(with = "Vec<crate::schema::UlidText>")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_AREA)))]
     pub neighbours: Vec<Ulid>,
     /// Optional asset key; explicit null is required when absent.
     #[serde(deserialize_with = "crate::types::required_nullable")]
     #[schemars(required, schema_with = "crate::schema::nullable_text")]
+    #[schemars(extend("x-asset" = true))]
     pub ambience: Option<String>,
 }
 
@@ -110,22 +119,30 @@ pub struct Creature {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Symbolic stat keys mapped to raw fixed-point values.
     #[schemars(with = "BTreeMap<String, i32>")]
+    #[schemars(extend("x-fixed-point" = true))]
     pub stats: BTreeMap<String, Fx16_16>,
     /// Symbolic tags in authored order.
     pub tags: Vec<String>,
     /// Faction reference; explicit null is required when absent.
     #[serde(deserialize_with = "crate::types::required_nullable")]
     #[schemars(required, schema_with = "crate::schema::nullable_ulid")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_FACTION)))]
     pub faction: Option<Ulid>,
     /// Item identities in authored order.
     #[schemars(with = "Vec<crate::schema::UlidText>")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_ITEM)))]
     pub inventory: Vec<Ulid>,
+    /// `assets.lock` key of the model; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-asset" = true))]
+    pub model: Option<String>,
 }
 
 /// Authored item prefab.
@@ -138,15 +155,44 @@ pub struct Item {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Symbolic stat keys mapped to raw fixed-point values.
     #[schemars(with = "BTreeMap<String, i32>")]
+    #[schemars(extend("x-fixed-point" = true))]
     pub stats: BTreeMap<String, Fx16_16>,
     /// Symbolic tags in authored order.
     pub tags: Vec<String>,
+    /// `assets.lock` key of the model; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-asset" = true))]
+    pub model: Option<String>,
+}
+
+/// Authored placeable scenery prefab with tags and an optional model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Prop {
+    /// Stable authored-object identity.
+    #[schemars(with = "crate::schema::UlidText")]
+    pub id: Ulid,
+    /// Renameable human-facing slug.
+    pub slug: String,
+    /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
+    pub name: String,
+    /// Preserved author annotation.
+    #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Symbolic tags in authored order.
+    pub tags: Vec<String>,
+    /// `assets.lock` key of the model; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-asset" = true))]
+    pub model: Option<String>,
 }
 
 /// Authored dialogue and identified nodes.
@@ -159,12 +205,14 @@ pub struct Dialogue {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Initial dialogue node identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_DIALOGUE_NODE)))]
     pub entry: Ulid,
     /// Identified nodes in authored order.
     pub nodes: Vec<DialogueNode>,
@@ -193,8 +241,10 @@ pub enum DialogueBody {
     NpcLine {
         /// Speaker object identity.
         #[schemars(with = "crate::schema::UlidText")]
+        #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_CREATURE_PLACEMENT)))]
         speaker: Ulid,
         /// Locale key for speech text.
+        #[schemars(extend("x-locale-key" = true))]
         text_key: String,
         /// Opaque conditions in authored order.
         conditions: Vec<String>,
@@ -203,11 +253,13 @@ pub enum DialogueBody {
         /// Optional continuation; explicit null is required when absent.
         #[serde(deserialize_with = "crate::types::required_nullable")]
         #[schemars(required, schema_with = "crate::schema::nullable_ulid")]
+        #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_DIALOGUE_NODE)))]
         next: Option<Ulid>,
     },
     /// Player-selectable response.
     PlayerChoice {
         /// Locale key for choice text.
+        #[schemars(extend("x-locale-key" = true))]
         text_key: String,
         /// Opaque conditions in authored order.
         conditions: Vec<String>,
@@ -215,18 +267,21 @@ pub enum DialogueBody {
         on_select: Vec<ActionCall>,
         /// Continuation identity.
         #[schemars(with = "crate::schema::UlidText")]
+        #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_DIALOGUE_NODE)))]
         next: Ulid,
     },
     /// Jump to a dialogue node.
     Jump {
         /// Target identity.
         #[schemars(with = "crate::schema::UlidText")]
+        #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_DIALOGUE_NODE)))]
         target: Ulid,
     },
     /// Link to another dialogue object.
     Link {
         /// Target identity.
         #[schemars(with = "crate::schema::UlidText")]
+        #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_DIALOGUE)))]
         target: Ulid,
     },
     /// End the dialogue.
@@ -243,12 +298,14 @@ pub struct Quest {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Initial state identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_QUEST_STATE)))]
     pub entry: Ulid,
     /// Identified states in authored order.
     pub states: Vec<QuestState>,
@@ -262,6 +319,7 @@ pub struct QuestState {
     #[schemars(with = "crate::schema::UlidText")]
     pub id: Ulid,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Whether this is a terminal state.
     pub terminal: bool,
@@ -271,15 +329,38 @@ pub struct QuestState {
     pub transitions: Vec<QuestTransition>,
 }
 
-/// Authored quest transition.
+/// Authored allowed move between quest states.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct QuestTransition {
-    /// Opaque condition expression.
-    pub condition: String,
     /// Destination state identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_QUEST_STATE)))]
     pub target: Ulid,
+    /// Preserved author annotation.
+    #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+impl Quest {
+    /// Whether R4's allowed moves include `from` → `to`; `None` is "not started".
+    ///
+    /// A move is allowed only when `to` is the id of one of this quest's
+    /// states and either `from` is `None` and `to` is the entry state, or
+    /// `from` is the id of one of the states and that state has a transition
+    /// targeting `to`. There are no implicit self-moves.
+    pub fn allows_move(&self, from: Option<Ulid>, to: Ulid) -> bool {
+        if !self.states.iter().any(|state| state.id == to) {
+            return false;
+        }
+        match from {
+            None => to == self.entry,
+            Some(from) => self
+                .states
+                .iter()
+                .any(|state| state.id == from && state.transitions.iter().any(|t| t.target == to)),
+        }
+    }
 }
 
 /// Authored faction relations.
@@ -292,6 +373,7 @@ pub struct Faction {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
@@ -306,6 +388,7 @@ pub struct Faction {
 pub struct FactionRelation {
     /// Target faction identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_FACTION)))]
     pub faction: Ulid,
     /// Rules-interpreted integer disposition.
     pub disposition: i32,
@@ -321,17 +404,32 @@ pub struct Placement {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Prefab object identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_PREFAB)))]
     pub prefab: Ulid,
     /// Authored fixed-point transform.
     pub transform: Transform,
-    /// Named tagged overrides.
-    pub overrides: BTreeMap<String, DataValue>,
+    /// Overrides keyed by object-relative JSON Pointer into the prefab's shape.
+    pub overrides: BTreeMap<String, OverrideValue>,
+    /// Author-defined tags in authored order; absent means none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+}
+
+impl Placement {
+    /// R6 tags: this placement's own plus its prefab's, ascending, without duplicates.
+    pub fn effective_tags(&self, prefab_tags: &[String]) -> Vec<String> {
+        let mut tags: Vec<String> = self.tags.iter().chain(prefab_tags).cloned().collect();
+        tags.sort();
+        tags.dedup();
+        tags
+    }
 }
 
 /// Explicit area-owned placement aggregate.
@@ -340,6 +438,7 @@ pub struct Placement {
 pub struct PlacementsDocument {
     /// Owning area identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_AREA)))]
     pub area: Ulid,
     /// Instances in authored order.
     pub placements: Vec<Placement>,
@@ -354,6 +453,7 @@ pub struct PlacementsDocument {
 pub struct TriggersDocument {
     /// Owning area identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_AREA)))]
     pub area: Ulid,
     /// Graphs in authored order.
     pub graphs: Vec<EventGraph>,
@@ -368,6 +468,7 @@ pub struct TriggersDocument {
 pub struct LocaleDocument {
     /// Owning campaign identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_CAMPAIGN)))]
     pub campaign: Ulid,
     /// Locale matching the file stem.
     pub locale: String,
@@ -384,6 +485,7 @@ pub struct LocaleDocument {
 pub struct VariablesDocument {
     /// Owning campaign identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_CAMPAIGN)))]
     pub campaign: Ulid,
     /// Declarations in authored order.
     pub variables: Vec<VarDecl>,
@@ -416,11 +518,14 @@ pub enum Document {
     /// Item prefab.
     #[serde(rename = "crpg.item/2")]
     Item(Item),
+    /// Prop prefab.
+    #[serde(rename = "crpg.prop/1")]
+    Prop(Prop),
     /// Dialogue entity.
     #[serde(rename = "crpg.dialogue/1")]
     Dialogue(Dialogue),
     /// Quest entity.
-    #[serde(rename = "crpg.quest/1")]
+    #[serde(rename = "crpg.quest/2")]
     Quest(Quest),
     /// Faction entity.
     #[serde(rename = "crpg.faction/1")]
@@ -444,7 +549,7 @@ pub enum Document {
     #[serde(rename = "crpg.effect/1")]
     Effect(crate::Effect),
     /// Area placement aggregate.
-    #[serde(rename = "crpg.placements/1")]
+    #[serde(rename = "crpg.placements/2")]
     Placements(PlacementsDocument),
     /// Area trigger aggregate.
     #[serde(rename = "crpg.triggers/1")]

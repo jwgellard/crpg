@@ -87,7 +87,7 @@ fn root<T: JsonSchema>(title: &str) -> Result<Vec<u8>, DataError> {
     canonical_json(&schema)
 }
 
-/// Generates exactly 23 filename-to-canonical-byte schemas without filesystem I/O.
+/// Generates exactly 24 filename-to-canonical-byte schemas without filesystem I/O.
 ///
 /// Document roots use single-variant derive wrappers to enforce one schema tag.
 /// Each file has local definitions and no external schema identifier.
@@ -109,8 +109,9 @@ pub fn generated_schemas() -> Result<BTreeMap<String, Vec<u8>>, DataError> {
     document_schema!(Area, "crpg.area/1", "area.schema.json");
     document_schema!(Creature, "crpg.creature/1", "creature.schema.json");
     document_schema!(Item, "crpg.item/2", "item.schema.json");
+    document_schema!(Prop, "crpg.prop/1", "prop.schema.json");
     document_schema!(Dialogue, "crpg.dialogue/1", "dialogue.schema.json");
-    document_schema!(Quest, "crpg.quest/1", "quest.schema.json");
+    document_schema!(Quest, "crpg.quest/2", "quest.schema.json");
     document_schema!(Faction, "crpg.faction/1", "faction.schema.json");
     document_schema!(EventGraph, "crpg.graph/1", "graph.schema.json");
     document_schema!(Ruleset, "crpg.ruleset/2", "ruleset.schema.json");
@@ -124,7 +125,7 @@ pub fn generated_schemas() -> Result<BTreeMap<String, Vec<u8>>, DataError> {
     document_schema!(Effect, "crpg.effect/1", "effect.schema.json");
     document_schema!(
         PlacementsDocument,
-        "crpg.placements/1",
+        "crpg.placements/2",
         "placements.schema.json"
     );
     document_schema!(TriggersDocument, "crpg.triggers/1", "triggers.schema.json");

@@ -101,7 +101,17 @@ substrate stays in `crpg-core`, the `SimEvent` vocabulary and the live queue
 stay in `crpg-sim`, and of the new operations only `spawn_continuation`
 journals one event, `Spawned`. No new traits, no handler, no routing.
 
+## Note 2026-12-02 — T053 additions to the IR in crpg-data
+
+T053 (contract approved by the user, 2026-12-02) joins to the IR in
+`crpg-data`: `Subject` (placement, prefab, tag, any), the two trigger fields,
+`NodeBody::Check` and the page vocabulary; `quest.set`/`quest.is` calls are
+validated there (`invalid_action_call`). Event ownership is unchanged: the
+substrate stays in `crpg-core`, the `SimEvent` vocabulary and the live queue
+stay in `crpg-sim`, and the editor validates graphs against `crpg-data` types.
+
 ## Agent log
 
 - 2026-09-05 (UTC) · opencode/muse-spark + E001 decision · Recorded the A′ split decided with the maintainer: generic substrate in core, SimEvent in sim, IR types in data, hooks in rules.
 - 2026-11-19 (UTC) · opencode-go/deepseek-v4.1-flash + S79-d69-record · Appended the dated note that T052 (approved D69) adds the continuation, dialogue and quest stores and their operations to the `crpg-sim` public API, with event ownership unchanged.
+- 2026-12-02 (UTC) · opencode-go/muse-spark-1.3-contributor + S120-books · Added the 2026-12-02 note recording T053's IR additions in `crpg-data` (`Subject`, the trigger fields, `NodeBody::Check`, the page vocabulary, `invalid_action_call`).

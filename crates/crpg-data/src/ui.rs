@@ -91,6 +91,7 @@ const SEC_CHOICE_STEPS: usize = 7;
 pub struct UiDocument {
     /// The ruleset this document describes.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_RULESET)))]
     pub ruleset: Ulid,
     /// Stat display entries; absent means generated for every stat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -122,15 +123,19 @@ pub struct UiStat {
     /// Declared stat name.
     pub stat: String,
     /// Locale key of the label.
+    #[schemars(extend("x-locale-key" = true))]
     pub label: String,
     /// Locale key of the short label; absent means use `label`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-locale-key" = true))]
     pub short_label: Option<String>,
     /// Locale key of the description; absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-locale-key" = true))]
     pub description: Option<String>,
     /// Locale key naming the group; absent means ungrouped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-locale-key" = true))]
     pub group: Option<String>,
     /// How to format the value; absent means render the replicated value by its own type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -144,6 +149,7 @@ pub struct UiEnumLabel {
     /// A variant of the stat's enum.
     pub variant: String,
     /// Locale key of the label.
+    #[schemars(extend("x-locale-key" = true))]
     pub label: String,
 }
 
@@ -153,11 +159,14 @@ pub struct UiEnumLabel {
 pub struct UiPool {
     /// A pool-template id of the ruleset.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::POOL_REF_KINDS))]
     pub pool: Ulid,
     /// Locale key of the label.
+    #[schemars(extend("x-locale-key" = true))]
     pub label: String,
     /// `assets.lock` key of the icon; absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-asset" = true))]
     pub icon: Option<String>,
     /// How to draw the pool; absent means a bar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -173,14 +182,18 @@ pub struct UiPool {
 pub struct UiAbility {
     /// An ability listed by the ruleset.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_ABILITY)))]
     pub ability: Ulid,
     /// Locale key of the label.
+    #[schemars(extend("x-locale-key" = true))]
     pub label: String,
     /// Locale key of the description; absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-locale-key" = true))]
     pub description: Option<String>,
     /// `assets.lock` key of the icon; absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-asset" = true))]
     pub icon: Option<String>,
     /// Category tags; absent means none, nonempty when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -199,11 +212,14 @@ pub struct UiAbility {
 pub struct UiEffect {
     /// An effect applied by a listed ability.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_EFFECT)))]
     pub effect: Ulid,
     /// Locale key of the label.
+    #[schemars(extend("x-locale-key" = true))]
     pub label: String,
     /// `assets.lock` key of the icon; absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-asset" = true))]
     pub icon: Option<String>,
     /// Whether the remaining duration shows; absent means true.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -217,6 +233,7 @@ pub struct UiOutcome {
     /// Outcome spelling, for example `success` or `custom:3`.
     pub outcome: String,
     /// Locale key of the label.
+    #[schemars(extend("x-locale-key" = true))]
     pub label: String,
 }
 
@@ -253,7 +270,13 @@ pub enum UiMeter {
     /// A declared stat, by name.
     Stat(String),
     /// A pool template of the ruleset.
-    Pool(#[schemars(with = "crate::schema::UlidText")] Ulid),
+    Pool(
+        #[schemars(
+            with = "crate::schema::UlidText",
+            extend("x-ref-kinds" = crate::inventory::POOL_REF_KINDS)
+        )]
+        Ulid,
+    ),
 }
 
 /// How a stat value is formatted (U3). Unknown spellings are tolerated (U6).
@@ -355,7 +378,13 @@ pub enum UiPoolSelect {
     /// Every pool.
     All,
     /// These pool templates.
-    Ids(#[schemars(with = "Vec<crate::schema::UlidText>")] Vec<Ulid>),
+    Ids(
+        #[schemars(
+            with = "Vec<crate::schema::UlidText>",
+            extend("x-ref-kinds" = crate::inventory::POOL_REF_KINDS)
+        )]
+        Vec<Ulid>,
+    ),
 }
 
 /// Which abilities an `ability_list` section shows.
@@ -370,7 +399,13 @@ pub enum UiAbilitySelect {
     /// Every ability.
     All,
     /// These abilities.
-    Ids(#[schemars(with = "Vec<crate::schema::UlidText>")] Vec<Ulid>),
+    Ids(
+        #[schemars(
+            with = "Vec<crate::schema::UlidText>",
+            extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_ABILITY))
+        )]
+        Vec<Ulid>,
+    ),
     /// Abilities whose `abilities` entry carries this category tag.
     Tag(String),
 }

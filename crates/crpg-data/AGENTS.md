@@ -26,8 +26,13 @@ prescribed accessors. Do not extend the surface casually.
 
 ## Wire and validation traps
 
-- One schema-tagged object per document; fourteen families stay at version 1
-  while `crpg.item` is at version 2 behind the single `1 -> 2` tag-only edge.
+- One schema-tagged object per document; most families stay at version 1
+  while `crpg.item` is at version 2 behind the single `1 -> 2` tag-only edge,
+  `crpg.quest` is at version 2 (T167c: transition `condition` becomes a
+  `_note`; `Quest::allows_move` is the one move rule) and `crpg.placements` is
+  at version 2 (T167d: `overrides` are plain values keyed by an
+  object-relative JSON Pointer; `Placement::effective_tags` is the one
+  tag rule).
   Placement and ActionSignature are embedded schema roots, not document kinds.
   Per-type steps are private `fn v1_to_v2` mutations; one sorted registry backs
   both dispatch and `schema_versions`, with no caller registration.
@@ -35,7 +40,8 @@ prescribed accessors. Do not extend the surface casually.
   `natural_die`, `round_ticks`, `recovery_ticks`, `repeats_in_real_time`,
   `derived`, `initiative`, `bonus_stats`, `range`, damage `dice`, `grants`,
   `creature_persistence`, `late_join`, `effects_on_exit`, `movement` and its
-  `measure`, encounter `respawns` and `engage`) may
+  `measure`, encounter `respawns` and `engage`, the prefab `model` of
+  creature, item and prop, and a placement's `tags`) may
   be missing; other nullable fields
   need a required-nullable serde helper and matching schema required annotation.
 - A field may join a family at its current version, with no tag change and no
@@ -93,7 +99,7 @@ prescribed accessors. Do not extend the surface casually.
   contribute no edge; never scan strings for ULIDs. No CLI semantics here:
   id-text parsing and `None` exit treatment belong to T013.
 - Fixture and snapshot bytes are read-only in tests: `one_area_one_creature`
-  validates to zero diagnostics, `broken_references` to exactly its 15
+  validates to zero diagnostics, `broken_references` to exactly its 14
   checked-in findings, and `expected.json` lists exactly three roots including
   clean `migration_v1/campaign` for T011b's generic gate. Author
   `migration_v1/expected.json` and `migrations.json` through production writers
@@ -500,3 +506,26 @@ meaning here.
   T157c.
 
 - 2026-11-22 (UTC) · claude-code/sonnet-5.5 (implementer) + T157b · Added encounter `engage` to the optional-missing list and recorded the tagged trigger vocabulary (`proximity` only), its exact-key decoder and its two read-time limits.
+
+## Schema authoring keywords (T167a)
+
+- **Trap: a new reference, locale-key, asset or fixed-point field needs its
+  `x-` keyword and its row.** The generated schemas carry `x-fixed-point`,
+  `x-locale-key`, `x-asset` and `x-ref-kinds` (ADR-0038 D1). Put the keyword on
+  the field with `#[schemars(extend(...))]`, take reference kinds from
+  `inventory::ref_kinds(inventory::ALLOWED_X)` (or `POOL_REF_KINDS` for a pool
+  template), never a literal list, and add the row to `EXPECTED` in
+  `tests/schema_annotations.rs`; the closed walk fails for any new int32,
+  string or id field until it is classified. Never hand-edit a schema file.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167a · Recorded the keyword placement rule, the single reference list and the classification table a new field must join.
+
+- `model` (creature, item, prop; T167b) is an optional `assets.lock` key joining its family at the current tag. `crpg.prop/1` is the only prop tag; a placement's `prefab` is a creature, item or prop (`ALLOWED_PREFAB`).
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167b · Added `model` to the optional-missing list and recorded the prop kind and the widened prefab set.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167c · Updated the version line for `crpg.quest/2` and named `Quest::allows_move` as the single move rule.
+
+- Placement `overrides` are `BTreeMap<String, OverrideValue>` keyed by an object-relative RFC 6901 pointer (T167d). The one table of overridable prefab fields is `inventory::override_field`; a field added to creature, item or prop must join it or be a field the placement has itself (`id`, `slug`, `name`, `_note`, `tags`), or `override_table_covers_prefab_fields` fails. Overrides are judged only when the prefab resolves to a creature, item or prop; the fixture campaigns `combat_basic` and `combat_srd` keep `placements/1` on purpose.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167d · Updated the version line, the optional-missing list and the snapshot count, and recorded where the override field table lives.

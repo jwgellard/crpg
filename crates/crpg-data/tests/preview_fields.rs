@@ -411,5 +411,5 @@ fn constant_and_schema() {
         .find(|entry| entry.schema_type == "crpg.ruleset")
         .map(|entry| entry.current);
     assert_eq!(current, Some(2));
-    assert_eq!(versions.len(), 21);
+    assert_eq!(versions.len(), 22);
 }

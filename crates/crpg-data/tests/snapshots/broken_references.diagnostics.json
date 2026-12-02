@@ -24,17 +24,9 @@
     "suggested_fix": "set the owner to the sibling or root id"
   },
   {
-    "code": "dangling_reference",
-    "file": "areas/start/placements.json",
-    "message": "dangling object reference to 000000000000000000000000W7",
-    "pointer": "/placements/0/overrides/broken/value",
-    "severity": "error",
-    "suggested_fix": "point at an existing object id or create the target"
-  },
-  {
     "code": "wrong_reference_kind",
     "file": "areas/start/placements.json",
-    "message": "wrong kind for placement prefab reference to 00000000000000000000000002: found world, expected creature or item",
+    "message": "wrong kind for placement prefab reference to 00000000000000000000000002: found world, expected creature or item or prop",
     "pointer": "/placements/0/prefab",
     "severity": "error",
     "suggested_fix": "point at an object of the expected kind"

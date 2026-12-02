@@ -151,7 +151,7 @@ fn run_samples_are_independently_reencoded_and_use_index_k_minus_1() {
 /// #18 — a semantically invalid campaign must render the data-owned findings,
 /// in the order `crpg_data::validate` returned them, before any replay work.
 ///
-/// The 15 lines below are the `broken_references` fixture's checked-in
+/// The 14 lines below are the `broken_references` fixture's checked-in
 /// findings as `crpg-data` owns them; the combat replay path must print exactly
 /// these bytes on stderr, in this order, with empty stdout and exit 1. A
 /// dropped, reordered, duplicated or reworded finding changes the bytes.
@@ -160,8 +160,7 @@ fn broken_references_findings() -> String {
         "areas/start/area.json/ambience: error[missing_asset]: asset key \"assets/missing.ogg\" is not in assets.lock; suggested fix: add the asset to assets.lock or fix the key",
         "areas/start/area.json/neighbours/0: error[dangling_reference]: dangling area neighbour reference to 000000000000000000000000W5; suggested fix: point at an existing object id or create the target",
         "areas/start/placements.json/area: error[aggregate_owner_mismatch]: placements owner 00000000000000000000000002 does not match the required owner 00000000000000000000000003; suggested fix: set the owner to the sibling or root id",
-        "areas/start/placements.json/placements/0/overrides/broken/value: error[dangling_reference]: dangling object reference to 000000000000000000000000W7; suggested fix: point at an existing object id or create the target",
-        "areas/start/placements.json/placements/0/prefab: error[wrong_reference_kind]: wrong kind for placement prefab reference to 00000000000000000000000002: found world, expected creature or item; suggested fix: point at an object of the expected kind",
+        "areas/start/placements.json/placements/0/prefab: error[wrong_reference_kind]: wrong kind for placement prefab reference to 00000000000000000000000002: found world, expected creature or item or prop; suggested fix: point at an object of the expected kind",
         "areas/start/triggers.json/graphs/0/edges/0/port: error[graph_port_mismatch]: edge port true is not allowed for wait source node; suggested fix: use the port allowed by the source node body",
         "campaign.json/entry/area: error[dangling_reference]: dangling entry area reference to 000000000000000000000000W4; suggested fix: point at an existing object id or create the target",
         "campaign.json/entry/world: error[wrong_reference_kind]: wrong kind for entry world reference to 00000000000000000000000003: found area, expected world; suggested fix: point at an object of the expected kind",

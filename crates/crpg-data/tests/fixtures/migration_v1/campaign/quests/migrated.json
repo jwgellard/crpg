@@ -1,0 +1,33 @@
+{
+  "entry": "0000000000000000000000001N",
+  "id": "0000000000000000000000001M",
+  "name": "fixture.creature",
+  "schema": "crpg.quest/1",
+  "slug": "migrated-quest",
+  "states": [
+    {
+      "id": "0000000000000000000000001N",
+      "name": "fixture.creature",
+      "on_enter": [],
+      "terminal": false,
+      "transitions": [
+        {
+          "condition": "player_has_key",
+          "target": "0000000000000000000000001P"
+        }
+      ]
+    },
+    {
+      "id": "0000000000000000000000001P",
+      "name": "fixture.creature",
+      "on_enter": [],
+      "terminal": true,
+      "transitions": [
+        {
+          "condition": "",
+          "target": "0000000000000000000000001N"
+        }
+      ]
+    }
+  ]
+}

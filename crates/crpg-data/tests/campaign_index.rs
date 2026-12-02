@@ -144,6 +144,7 @@ fn placement(n: u128) -> Placement {
             scale: [Fx16_16::ONE; 3],
         },
         overrides: BTreeMap::new(),
+        tags: Vec::new(),
     }
 }
 

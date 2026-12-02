@@ -195,7 +195,8 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "natural_rules": {
           "description": "Natural-face rules in authored order.",

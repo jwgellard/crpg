@@ -53,6 +53,7 @@ fn creature(n: u128, slug: &str, tag: &str, stats: BTreeMap<String, Fx16_16>) ->
         tags: vec![tag.to_owned()],
         faction: None,
         inventory: Vec::new(),
+        model: None,
     })
 }
 
@@ -83,6 +84,7 @@ fn place(n: u128, slug: &str, prefab: u128, x: i32) -> EditCommand {
             prefab: id(prefab),
             transform: transform(x),
             overrides: BTreeMap::new(),
+            tags: Vec::new(),
         },
     }
 }
@@ -130,6 +132,7 @@ fn mvp_campaign_shape_is_authorable_headlessly() {
                 note: None,
                 stats: [("damage".to_owned(), whole(3))].into_iter().collect(),
                 tags: vec!["weapon".to_owned()],
+                model: None,
             }),
         ),
         text("mvp.sword", "Sword"),
@@ -210,8 +213,8 @@ fn mvp_campaign_shape_is_authorable_headlessly() {
                     terminal: false,
                     on_enter: Vec::new(),
                     transitions: vec![QuestTransition {
-                        condition: "goblin_dead".to_owned(),
                         target: id(COMPLETED),
+                        note: None,
                     }],
                 }],
             }),

@@ -57,6 +57,7 @@ fn item(n: u128, slug: &str) -> Item {
         note: None,
         stats: BTreeMap::new(),
         tags: Vec::new(),
+        model: None,
     }
 }
 
@@ -69,6 +70,7 @@ fn placement(n: u128, slug: &str) -> Placement {
         prefab: id(4),
         transform: transform(0),
         overrides: BTreeMap::new(),
+        tags: Vec::new(),
     }
 }
 

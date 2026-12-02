@@ -151,6 +151,7 @@ fn documents(
         note: Some(text.clone()),
         stats: BTreeMap::from([(text.clone(), Fx16_16::from_raw(raw))]),
         tags: vec![text.clone(), String::new()],
+        model: None,
     }));
     result.push(Document::Dialogue(Dialogue {
         id,
@@ -200,8 +201,8 @@ fn documents(
                 terminal: false,
                 on_enter: vec![call],
                 transitions: vec![QuestTransition {
-                    condition: text.clone(),
                     target: id,
+                    note: Some(text.clone()),
                 }],
             },
             QuestState {
@@ -418,7 +419,10 @@ fn documents(
             }
             Document::Placements(v) => {
                 v.note = Some(text.clone());
-                v.placements[0].overrides = args.clone();
+                v.placements[0].overrides = BTreeMap::from([(
+                    "/stats/health".to_string(),
+                    OverrideValue::Integer(1310720),
+                )]);
                 v.placements[0].note = Some(text.clone());
                 v.placements[0].transform.rotation = [Fx16_16::from_raw(raw); 3];
             }
@@ -611,6 +615,7 @@ fn old_and_new_item_bytes_converge_to_current() {
         note: Some("T012 migration fixture".into()),
         stats: BTreeMap::new(),
         tags: Vec::new(),
+        model: None,
     };
     let current_bytes = write_document(&Document::Item(item.clone())).unwrap();
     let current_value: serde_json::Value = serde_json::from_slice(&current_bytes).unwrap();

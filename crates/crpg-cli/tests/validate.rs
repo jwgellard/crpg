@@ -240,7 +240,7 @@ fn validate_valid_json_flag_before_root_is_empty_array() {
 }
 
 #[test]
-fn broken_plain_prints_fifteen_data_owned_display_lines() {
+fn broken_plain_prints_fourteen_data_owned_display_lines() {
     let root = broken_root();
     let out = run(&["validate", root.to_str().expect("utf-8 fixture path")]);
     assert_eq!(out.status.code(), Some(1), "broken must exit 1: {out:?}");
@@ -250,8 +250,8 @@ fn broken_plain_prints_fifteen_data_owned_display_lines() {
         serde_json::from_slice(&snapshot).expect("snapshot must parse");
     assert_eq!(
         diagnostics.len(),
-        15,
-        "fixture contract is fifteen findings"
+        14,
+        "fixture contract is fourteen findings"
     );
     let mut expected = String::new();
     for diagnostic in &diagnostics {

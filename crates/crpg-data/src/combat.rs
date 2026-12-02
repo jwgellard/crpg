@@ -101,7 +101,7 @@ pub enum StatValueWire {
     /// A whole number.
     Int(i32),
     /// Core's raw fixed-point integer.
-    Fixed(#[schemars(with = "i32")] Fx16_16),
+    Fixed(#[schemars(with = "i32", extend("x-fixed-point" = true))] Fx16_16),
     /// A flag.
     Bool(bool),
     /// A member of a declared enum domain.
@@ -260,6 +260,7 @@ pub enum DefenseWire {
 pub struct AbilityCost {
     /// Pool-template identity drawn from the owning ruleset.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::POOL_REF_KINDS))]
     pub pool: Ulid,
     /// Amount spent from that pool, always at least one.
     pub amount: u32,
@@ -343,6 +344,7 @@ pub struct Effect {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
@@ -372,6 +374,7 @@ pub struct Ruleset {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
@@ -391,6 +394,7 @@ pub struct Ruleset {
     pub pools: Vec<ActionPoolTemplate>,
     /// Ability identities in authored order.
     #[schemars(with = "Vec<crate::schema::UlidText>")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_ABILITY)))]
     pub abilities: Vec<Ulid>,
     /// Ticks per real-time round, nonzero; absent means turn-based only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -566,6 +570,7 @@ pub struct MovementWire {
 pub struct TurnMovementWire {
     /// Pool template paid from.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::POOL_REF_KINDS))]
     pub pool: Ulid,
     /// Distance bought by one step: a constant or a fixed stat.
     pub step: LengthWire,
@@ -583,7 +588,7 @@ pub struct TurnMovementWire {
 )]
 pub enum LengthWire {
     /// Core's raw fixed-point length.
-    Constant(#[schemars(with = "i32")] Fx16_16),
+    Constant(#[schemars(with = "i32", extend("x-fixed-point" = true))] Fx16_16),
     /// The name of a declared fixed stat.
     Stat(String),
 }
@@ -648,6 +653,7 @@ pub struct Ability {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
@@ -658,6 +664,7 @@ pub struct Ability {
     pub attribute: String,
     /// Outcome-table identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_TABLE)))]
     pub outcome_table: Ulid,
     /// Per-outcome flat damage in authored order.
     pub damage: Vec<DamageEntry>,
@@ -670,6 +677,7 @@ pub struct Ability {
     /// Optional effect applied on success; explicit absence omits the field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<crate::schema::UlidText>")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_EFFECT)))]
     pub effect: Option<Ulid>,
     /// How the defense value is selected.
     pub defense: DefenseWire,
@@ -692,6 +700,7 @@ pub struct Ability {
     /// Largest horizontal distance to the target, raw fixed-point metres; absent means unlimited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<i32>")]
+    #[schemars(extend("x-fixed-point" = true))]
     pub range: Option<Fx16_16>,
 }
 
@@ -736,6 +745,7 @@ pub struct OutcomeTable {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
@@ -752,6 +762,7 @@ pub struct OutcomeTable {
 pub struct EncounterParticipant {
     /// Placed-creature identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_PLACEMENT)))]
     pub placement: Ulid,
     /// Authored initiative key; ties are allowed.
     pub initiative: i32,
@@ -767,12 +778,14 @@ pub struct Encounter {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Ruleset identity governing this encounter.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_RULESET)))]
     pub ruleset: Ulid,
     /// Participants in authored order.
     pub participants: Vec<EncounterParticipant>,
@@ -798,6 +811,7 @@ pub enum EngageTriggerWire {
     Proximity {
         /// Raw fixed-point metres, positive.
         #[schemars(with = "i32")]
+        #[schemars(extend("x-fixed-point" = true))]
         distance: Fx16_16,
     },
 }

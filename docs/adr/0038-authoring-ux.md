@@ -931,9 +931,31 @@ completion record; H1 session notes per round.
   walkthrough.
 - 2026-12-01, D83: the user accepted the ADR (H-accept) with §R and
   T101's Q1–Q5 as recommended.
+- 2026-12-02, T167/T053/T103 contracts: F16's `set /appearance` (`:560`) is
+  `set /model`; U-D1-1 covers 24 schemas.
+- 2026-12-02, T167/T053/T103 contracts: R6 — a death trigger's subject may
+  also be the explicit "any" choice (`Subject::Any`, user decision
+  2026-12-01); an empty or missing subject is still a problem
+  (`missing_subject`).
+- 2026-12-02, T167/T053/T103 contracts: T103 — C3's `text` compiles to
+  `SetValue` or `CreateDocument` (never `InsertValue`); C6's receipt sentence
+  is met by `Fx16_16`'s `Display` (Reading 24); U-T103-5's "plays" half is
+  T059's (Reading 5); C9's code set adds `bad_plan`; W2's "number literals …
+  handed to C6 as text" holds as written (Reading 11); a plan reads numbers
+  with `crpg-data`'s scanner, which refuses an exponent and negative zero;
+  C5's creature "every stat the campaign's rules declare" is only the
+  non-derived `int` and `fixed` stats (Reading 15); C5's "no new diagnostic"
+  holds for every recipe except a `dialogue-line`, `-choice` or `-end`
+  created without `after`, which `unreachable_node` reports until `connect`
+  (Reading 22); C3's `set` on a text field writes the words, not the key
+  (Reading 12).
+- 2026-12-02, T167/T053/T103 contracts: the "new campaign + templates" row
+  (`:901`) now reads K1 (`crpgc new campaign`), `crpgc help new` and U-K over
+  T103g's `templates/`; it no longer writes the templates.
 
 ## Agent log
 
 - 2026-11-21 (UTC) · claude-code/opus-5.5 (architect) + T101 · Filed the authoring UX ADR as Proposed, adjudicating blind draft b against the code and the measured T100 baseline (including the scorer defect that zeroed its errors column), so T102, T103, T059, T053/T054 and T110 have numbered items to contract against.
 - 2026-12-01 (UTC) · claude-code/opus-5.5 + D83 H-proto walkthrough · Added §R from the user's walkthrough answers: a replaceable GUI, custom panels, a dialogue graph in M6, event-driven quests, typed overrides, hook subjects, editor sidecars and Play from here. The pointers on the amended items stop contract writers from missing the changes.
 - 2026-12-01 (UTC) · claude-code/opus-5.5 + D83 H-accept · Marked the ADR Accepted with §R and T101's Q1–Q5 as recommended, so M6 contracts may now be approved.
+- 2026-12-02 (UTC) · opencode-go/muse-spark-1.3-contributor + S120-books · Appended the T167/T053/T103 contract supersession bullets (F16 `set /model`, the R6 `any` subject, the T103 list, the templates-row change), editing no earlier item.
