@@ -195,4 +195,47 @@ How a client sees a change:
 
 ## Tests that pin the host
 
+Tick order and the loop:
+- `cycle_order` (`crates/crpg-server/tests/run_loop.rs:424`) — one cycle logs `intake`, `ai`, `advance`, `deliver`, `retire` in that order (`FIRST_CYCLE`, `:284`) and returns the exact `StepReport`.
+- `first_error_stops_the_cycle` (`crates/crpg-server/tests/run_loop.rs:448`) — the first failing stage ends the cycle, no later stage runs, and the next cycle runs all five.
+- `pause_runs_every_stage_and_the_ai_hook` (`crates/crpg-server/tests/run_loop.rs:493`) — every stage including the AI hook runs on a paused host, while `advance` reports `paused: Some(Operator)` and the tick does not run.
+- `cadence_on_the_grid` (`crates/crpg-server/tests/run_loop.rs:292`) — pins `TICK_PERIOD_MS` 50, a step before the due time runs no cycle, and a due step advances the next due by one period.
+- `cycle_order_and_report` (`crates/crpg-server/tests/run_loop_contract.rs:333`) — the same five-stage order and cycle report from the contract text.
+- `pause_runs_every_stage_and_ai_hook` (`crates/crpg-server/tests/run_loop_contract.rs:379`) — the contract's paused cycle; the AI hook may act and the tick still does not run.
+- `round_trip_equals_direct_calls` (`crates/crpg-server/tests/run_loop.rs:574`) — one loop cycle equals the hand-driven cycle order and ends at the same `authority_hash()` (`:595`).
+- `loop_state_is_not_saved` (`crates/crpg-server/tests/run_loop.rs:1051`) — a host driven through `HostLoop` saves a checkpoint byte-identical to a twin driven by direct `pump`/`advance`/`acknowledge_*` calls (`:1079`).
+- `run_rs_source_rule` (`crates/crpg-server/tests/run_loop.rs:1085`) — `src/run.rs` names no `Instant`, `SystemTime`, `thread::`, `sleep`, socket, `crpg_ai`, `HashMap` or `HashSet` token.
+
+History and the journal:
+- `rt_tick_is_recorded` (`crates/crpg-server/tests/host_records.rs:441`) — a real-time `Host::tick()` that resolves a standing order journals its envelopes as one `HostRecord`, matching a mirror `HistoryWorld`.
+- `turn_based_hosts_write_v1` (`crates/crpg-server/tests/host_records.rs:632`) — three turn-based ticks record nothing and save `"version":1`; a real-time tick with no order journals nothing.
+- `history_ranges_contiguous` (`crates/crpg-server/tests/host_records.rs:1040`) — consecutive records' `(history_start, history_end)` abut; an overlap or gap refuses to load as `Malformed` (`:1072`, `:1080`).
+- `journal_entry_count_bound` (`crates/crpg-server/tests/host_records.rs:1177`) — a 4,096-entry journal (commands plus one host record) saves, loads, and keeps `authority_hash()`; one more entry refuses.
+- `s1_rt_tick_is_recorded` (`crates/crpg-server/tests/host_records_contract.rs:555`) — the contract's real-time tick record case.
+- `s5_history_ranges_contiguous` (`crates/crpg-server/tests/host_records_contract.rs:1445`) — the contract's contiguous-range and refusal case.
+- `four_event_command` (`crates/crpg-server/tests/host_records.rs:672`) — pins `MAX_NEW_EVENTS_PER_COMMAND` 3 and 4 (real time) and the four-event command journal.
+
+Replay:
+- `replay` (`crates/crpg-server/tests/host_quic.rs:701`) — re-issues every traced `HostCall` against a fresh host built from the same fixture, recovering each ingest's bytes from the client log by ordinal; `Err` names the first divergence.
+- `quic_admitted_schedule_matches_in_memory` (`crates/crpg-server/tests/host_quic.rs:980`; run under both versions at `:1109`) — the trace replays exactly, a flipped byte or dropped ingest diverges, and impaired, in-memory and clean-relay runs agree on hash, captures and bytes.
+- `q4_trace_replays` (`crates/crpg-server/tests/host_quic_move.rs:1321`) — a twin host replays the pump reports through `replay_reports` (`:1164`) and matches the live host.
+
+Save and load:
+- `file_save_load_equivalence` (`crates/crpg-server/tests/host_save.rs:709`) — 1,000 steps with a file save/load at 500 ends at the uninterrupted run's `authority_hash()` (`assert_final`, `:594`).
+- `repeated_restarts_match_uninterrupted_run` (`crates/crpg-server/tests/host_save.rs:727`) — restarts at 250, 500 and 750 still match the uninterrupted run.
+- `older_save_resumes_from_its_own_point` (`crates/crpg-server/tests/host_save.rs:751`) — an older save resumes at its own hash, and skipping 250..500 diverges (`assert_ne!`, `:789`).
+- `resave_after_load_differs_only_in_incarnation` (`crates/crpg-server/tests/host_save.rs:876`) — a resave differs from the saved bytes only in the incarnation field.
+- `payload_layout_matches_hand_built_bytes` (`crates/crpg-server/tests/host_save.rs:805`) — pins the save header layout and that the checkpoint follows verbatim; the `quiescent` helper (`:677`) saves after 20 steps.
+- `checkpoint_continuation_equivalence` (`crates/crpg-server/tests/host_capture.rs:1970`; both versions at `:2105`) — a save/load between a command prefix and suffix keeps `authority_hash()`, journal, captures, watermarks and delivery bytes equal to an uninterrupted run.
+- `checkpoint_rejects_history_gap_between_capture_records` (`crates/crpg-server/tests/host_capture.rs:2744`) — the loader refuses a gap between two capture records' history ranges.
+- `restart_keeps_script_state` (`crates/crpg-server/tests/host_script_state.rs:175`) — a save/load at step 500 keeps the continuation, dialogue and quest state, the countdown continues, the final `authority_hash()` equals the uninterrupted host's (`:226`), and a save at 599 gives the same final hash (`:255`).
+- `serves_logs_and_saves_on_quit` (`crates/crpg-server/tests/server_binary.rs:627`) — the binary writes a save on `quit` and the next run loads it at a spent incarnation.
+
+Determinism hashes and goldens:
+- Stored hashes or replay artifacts under `crates/crpg-server` — none found: no `.replay` or `.golden` file, no `goldens` reference and no hex hash literal in the crate; every hash pin compares in-process runs (`crates/crpg-server/tests/host_save.rs:594`–`:599`) or a run against a test-owned mirror `HistoryWorld` (`history_hash(&mirror.0)`, `crates/crpg-server/tests/host_save.rs:599`).
+- `history_v1.<target>.txt` (`crates/crpg-sim/tests/history_golden.rs:12`) — the target-scoped sim history golden; generated and read only by `crates/crpg-sim`, never by a `crpg-server` test (as are the v2/v3, movement and surface goldens, `crates/crpg-sim/tests/history_golden.rs:12`).
+- `combat_basic.replay` (`crates/crpg-testkit/tests/support/combat.rs:52`) — the testkit replay fixture, read by `crates/crpg-testkit` only (`crates/crpg-testkit/tests/combat_replay.rs:7`), as is `replay_basic.replay` (`crates/crpg-testkit/tests/support/mod.rs:23`).
+
 ## Agent log
+
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T168 facts · Finished the fact sheet's section 7, naming the server tests that pin the loop order, the journal, replay and save/load hashes, so T168's contract is written against today's pins.
