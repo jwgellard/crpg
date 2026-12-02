@@ -85,6 +85,42 @@ Continuation types:
 
 ## The host today
 
+Where a campaign is loaded and the `World` built:
+- `Host::new` (`crates/crpg-server/src/host.rs:1019`) — an empty authority; it wraps `HistoryWorld::new(seed)` (`:1020`).
+- `Host::from_history` (`crates/crpg-server/src/host.rs:1026`) — the embedding-choreographed authority; it refuses a non-empty sim journal as `PendingHistory` (`:1031`).
+- `Host::assemble` (`crates/crpg-server/src/host.rs:1037`) — the single constructor body; every field's start value is here.
+- `Host::restore` (`crates/crpg-server/src/host.rs:1072`) — rebuilds a host from validated checkpoint parts and starts it `Restore`-paused (`:1081`).
+- `load_host_file` (`crates/crpg-server/src/main.rs:731`) — the binary's one load path: the host comes from the save file behind a campaign identity (`:727`), then `unpause(START_MS)` (`:743`).
+- Campaign assets, `start_encounter` and any `crpg-data` load — none found in `crates/crpg-server/src`; the only `start_encounter` mention is a comment (`crates/crpg-server/src/host.rs:497`).
+
+The tick loop, in order:
+- `HostLoop::run_cycle` (`crates/crpg-server/src/run.rs:186`) — the one cycle order: `intake` (`:187`), `drive_ai` (`:188`), `advance` (`:189`), `deliver` (`:190`), `retire_captures` (`:191`), stopping at the first failure.
+- `Host::advance` (`crates/crpg-server/src/host.rs:5441`) — `Closed` (`:5442`), `check_time` (`:5445`), record `now_ms` (`:5446`), `decide_move_window` (`:5449`), `approach_step` (`:5452`), `expire_timer` when running (`:5454`), a paused early return (`:5458`), `tick()` (`:5465`), then `engagement_due` → `request_mode_op` or the `engaged` latch (`:5469`–`:5473`).
+- `Host::tick` (`crates/crpg-server/src/host.rs:4896`) — `Closed` (`:4897`), `reserve_host_record` when the encounter is real time (`:4901`), `history.tick()` (`:4905`), `complete_host_op(HostOp::Tick, before)` (`:4909`), then `project_tick_samples` (`:4910`).
+- `HistoryWorld::tick` (`crates/crpg-sim/src/history.rs:819`) — delegates to `tick_with_movement` (`:820`), which stages a clone (`:828`), runs `tick_tracked` (`:829`), drains the legacy queue (`:830`) and `commit`s (`:866`).
+- `run_systems` (`crates/crpg-sim/src/tick.rs:64`) — the four stages in order: encounter clock (`:66`), `wait_system` (`:68`), timeline (`:70`), movement (`:72`).
+- `Host::complete_host_op` (`crates/crpg-server/src/host.rs:5266`) — `after_commit(before, after)` (`:5270`), a zero-event publish and return (`:5274`), `read_host_record` (`:5277`), `finish_host_op` (`:5278`).
+- `Host::after_commit` (`crates/crpg-server/src/host.rs:5631`) — `auto_pause` (`:5632`) then `observe_timer` (`:5633`), infallible.
+- `Host::finish_host_op` (`crates/crpg-server/src/host.rs:5331`) — `publish_v3_with` (`:5339`), append `CaptureEntry::Host` (`:5348`), then `history.acknowledge(after)` (`:5352`).
+
+Where `SimEvent`s are produced, drained or forwarded each tick:
+- Produced by the sim: `World`'s private queue field `events: EventQueue<SimEvent>` (`crates/crpg-sim/src/world.rs:75`), read by `World::events` (`:1216`) and drained by `World::events_mut` (`:1221`); ADR-0008 decision 2 puts it there (`docs/adr/0008-event-ownership.md:36`).
+- Drained inside each `HistoryWorld` operation on its staged clone (`crates/crpg-sim/src/history.rs:830` for `tick_with_movement`; `:572` for `perform_move`), then translated one-for-one by `translate_legacy` (`crates/crpg-sim/src/history.rs:1258`).
+- Forwarded to the host as journal envelopes only: `Host::read_events` (`crates/crpg-server/src/host.rs:5282`) pages them with `history.read_after` (`:5292`), and `capture_accepted` reads a command's range the same way (`crates/crpg-server/src/host.rs:2832`).
+- The host never touches `World.events` — `events_mut` — none found in `crates/crpg-server/src`.
+
+Where AI (`drive_ai`) is hooked in:
+- `HostLoop::run_cycle` calls `hosting.drive_ai(now_ms)` as cycle stage 2, between intake and advance (`crates/crpg-server/src/run.rs:188`).
+- `LocalHost::drive_ai` (`crates/crpg-server/src/run.rs:659`) — calls the stored `AiHook`, or nothing (`:661`).
+- `Host::drive_ai` (`crates/crpg-server/src/host/ai.rs:85`) — `Closed` first (`:92`); turn-based one head step, real-time the due candidates (`:173`–`:176`).
+- `QuicHosting::drive_ai` (`crates/crpg-server/src/run.rs:935`) — the QUIC hosting's AI stage.
+- The binary installs the hook (`crates/crpg-server/src/main.rs:779`) calling `quic.drive_ai(&sides, &controlled, MVP_AI_BUDGET)` (`:780`).
+
+Where host records / history entries are written:
+- A host operation: `finish_host_op` builds one `HostRecord` and pushes `CaptureEntry::Host` (`crates/crpg-server/src/host.rs:5340`–`:5349`), then acknowledges (`:5350`).
+- A peer command: `commit_accepted` (`crates/crpg-server/src/host.rs:2788`) → `capture_accepted` (`:2814`) → `CaptureEntry::Command` (`:2962`), then acknowledge (`:2801`–`:2804`).
+- The journal itself is sim-side: `HistoryWorld::commit` is its only writer (`crates/crpg-sim/AGENTS.md` invariant 14; `crates/crpg-sim/src/history.rs:589` reads `version`).
+
 ## History, replay and saves
 
 ## Quest state at run time
