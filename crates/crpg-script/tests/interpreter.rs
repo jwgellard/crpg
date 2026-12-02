@@ -181,6 +181,35 @@ fn vocab_raw() -> PageVocabulary {
     .expect("valid vocabulary")
 }
 
+/// Two different `SetQuestState` effects, applied in the authored order.
+fn test_order(
+    _context: &PageContext<'_>,
+    _call: &ActionCall,
+) -> Result<Vec<PageEffect>, HandlerError> {
+    Ok(vec![
+        PageEffect::SetQuestState {
+            quest: uid(Q2),
+            state: uid(S4),
+        },
+        PageEffect::SetQuestState {
+            quest: uid(Q),
+            state: uid(S1),
+        },
+    ])
+}
+
+/// A vocabulary with the `test.order` effect.
+fn vocab_order() -> PageVocabulary {
+    PageVocabulary::new(
+        vec![EffectBinding {
+            signature: signature("test.order", vec![]),
+            handler: test_order,
+        }],
+        vec![],
+    )
+    .expect("valid vocabulary")
+}
+
 fn signature(action_id: &str, parameters: Vec<(&str, ValueType)>) -> ActionSignature {
     ActionSignature {
         action_id: action_id.to_owned(),
@@ -2013,4 +2042,328 @@ fn displays_and_sources() {
         code: crpg_script::ProblemCode::MissingSubject,
     };
     assert!(no_source.source().is_none());
+}
+
+// ---------------------------------------------------------------------------
+// T053b fix A — the 13 mutant-run survivors
+// ---------------------------------------------------------------------------
+// Each test pins one contract sentence the T053b mutant run found untested.
+
+#[test]
+fn limits_lowering_refuses_zero_units() {
+    // D17: `Limits::lowered` refuses any value of 0; `units == 0` was only
+    // untested because P6 pins `(0,1,1)` (dispatches) and `(1,1,257)` (slices).
+    assert_eq!(Limits::lowered(1, 0, 1), None);
+}
+
+#[test]
+fn limits_lowering_refuses_zero_slices() {
+    // D17: `slices == 0` is refused too; a zero cap would run nothing.
+    assert_eq!(Limits::lowered(1, 1, 0), None);
+}
+
+#[test]
+fn a_duplicated_page_is_not_checked_further() {
+    // B-2: pages sharing an id give one DuplicateGraph and are not checked
+    // further, so a duplicated page that is also broken (missing subject)
+    // reports only the duplicate, never its own problem.
+    let broken = page_with_trigger(1, death_none(), vec![node(101, set(Q, S2))], vec![]);
+    let err = Interpreter::new(
+        vec![broken.clone(), broken],
+        &quests(),
+        subject_index(),
+        PageVocabulary::builtin(),
+    )
+    .expect_err("a duplicated page is refused");
+    let displays: Vec<String> = err.iter().map(|problem| problem.to_string()).collect();
+    assert_eq!(displays, vec!["duplicate_graph at /"]);
+}
+
+#[test]
+fn quest_is_is_not_judged_as_a_move() {
+    // B-2 item 4 / B-4a item 1: `QuestMoveNeverAllowed` judges `quest.set`
+    // only; an `is(Q, S3)` check (S3 has no move into it) reads state and is
+    // not a problem.
+    let page_1 = page(1, vec![node(101, is(Q, S3))], vec![]);
+    Interpreter::new(
+        vec![page_1],
+        &quests(),
+        subject_index(),
+        PageVocabulary::builtin(),
+    )
+    .expect("is(Q,S3) reads state, it does not move");
+}
+
+#[test]
+fn a_check_node_with_a_next_edge_is_refused() {
+    // B-2 item 5: a check takes only `true` and `false`; a `next` edge from it
+    // is a PortMismatch at /edges/<i>/port.
+    let page_1 = page(
+        1,
+        vec![node(101, is(Q, S1)), node(102, set(Q, S2))],
+        vec![edge(101, Port::Next, 102)],
+    );
+    let err = Interpreter::new(
+        vec![page_1],
+        &quests(),
+        subject_index(),
+        PageVocabulary::builtin(),
+    )
+    .expect_err("a check takes no next edge");
+    let displays: Vec<String> = err.iter().map(|problem| problem.to_string()).collect();
+    assert_eq!(displays, vec!["port_mismatch at /edges/0/port"]);
+}
+
+#[test]
+fn tag_match_is_exact_and_case_sensitive() {
+    // B-3: a tag matches exactly; "Boss" does not match placement P's "boss".
+    let g = page_with_trigger(1, death_tag("Boss"), vec![node(101, set(Q, S1))], vec![]);
+    let interp = interpreter(vec![g], quests());
+    let mut world = World::new(1);
+    let report = interp.advance(&mut world, &[died(P)], Limits::DEFAULT);
+    assert!(report.slices.is_empty(), "Boss != boss");
+
+    // Control: the exact tag matches.
+    let g = page_with_trigger(1, death_tag("boss"), vec![node(101, set(Q, S1))], vec![]);
+    let interp = interpreter(vec![g], quests());
+    let report = interp.advance(&mut world, &[died(P)], Limits::DEFAULT);
+    assert_eq!(report.slices.len(), 1);
+}
+
+#[test]
+fn a_quest_trigger_needs_the_same_quest_and_state() {
+    // B-3: `QuestEntered` matches equal quest AND equal state; the same state
+    // on another quest does not fire.
+    let g = page_with_trigger(
+        2,
+        quest_change(Some(Q), Some(S1)),
+        vec![node(102, set(Q2, S4))],
+        vec![],
+    );
+    let interp = interpreter(vec![g], quests());
+    let mut world = World::new(1);
+    let report = interp.advance(
+        &mut world,
+        &[ScriptEvent::QuestEntered {
+            quest: uid(Q2),
+            state: uid(S1),
+        }],
+        Limits::DEFAULT,
+    );
+    assert!(report.slices.is_empty(), "Q2 != Q, so no match");
+
+    // Control: the matching quest and state fires.
+    let mut world = World::new(1);
+    let report = interp.advance(
+        &mut world,
+        &[ScriptEvent::QuestEntered {
+            quest: uid(Q),
+            state: uid(S1),
+        }],
+        Limits::DEFAULT,
+    );
+    assert_eq!(report.slices.len(), 1);
+}
+
+#[test]
+fn a_resumed_slices_events_fire_pages_in_the_same_advance() {
+    // B-5/B-8: a resumed slice's committed quest event is queued and fires the
+    // matching page in the same `advance` call.
+    let g4 = page_with_trigger(
+        4,
+        death_placement(P2),
+        vec![node(140, wait(1)), node(141, set(Q, S1))],
+        vec![edge(140, Port::Next, 141)],
+    );
+    let watcher = page_with_trigger(
+        2,
+        quest_change(Some(Q), Some(S1)),
+        vec![node(102, set(Q2, S4))],
+        vec![],
+    );
+    let mut world = World::new(1);
+    let holder = world.spawn_continuation(ScriptContinuation {
+        graph: uid(4),
+        node: uid(140),
+        remaining: 0,
+    });
+    let interp = interpreter(vec![g4, watcher], quests());
+    let report = interp.advance(&mut world, &[], Limits::DEFAULT);
+    assert_eq!(
+        report
+            .slices
+            .iter()
+            .map(|slice| (slice.graph, slice.cause, slice.outcome.clone()))
+            .collect::<Vec<_>>(),
+        vec![
+            (
+                uid(4),
+                SliceCause::Resume { holder },
+                SliceOutcome::Completed
+            ),
+            (
+                uid(2),
+                SliceCause::Event { index: 0 },
+                SliceOutcome::Completed,
+            ),
+        ]
+    );
+    assert_eq!(
+        report.raised,
+        vec![
+            ScriptEvent::QuestEntered {
+                quest: uid(Q),
+                state: uid(S1),
+            },
+            ScriptEvent::QuestEntered {
+                quest: uid(Q2),
+                state: uid(S4),
+            },
+        ]
+    );
+}
+
+#[test]
+fn the_skip_count_includes_events_still_queued_at_the_cap() {
+    // B-5: each remaining (event, matching page) pair adds 1 to
+    // `skipped_firings`, including events still in the FIFO when the cap is
+    // reached.
+    let g1 = page(1, vec![node(101, set(Q2, S4))], vec![]);
+    let interp = interpreter(vec![g1], quests());
+    let limits = Limits::lowered(1024, 100_000, 1).expect("a cap of one slice");
+    let mut world = World::new(1);
+    let report = interp.advance(&mut world, &[died(P), died(P), died(P)], limits);
+    assert_eq!(report.slices.len(), 1);
+    assert_eq!(report.skipped_firings, 2);
+}
+
+#[test]
+fn a_handlers_effects_apply_in_order() {
+    // B-6: effects apply in order; two different effects whose order is
+    // observable via `raised`.
+    let page_1 = page(
+        1,
+        vec![node(
+            101,
+            NodeBody::Action {
+                call: call("test.order", vec![]),
+            },
+        )],
+        vec![],
+    );
+    let interp =
+        Interpreter::new(vec![page_1], &quests(), subject_index(), vocab_order()).expect("pages");
+    let mut world = World::new(1);
+    let report = interp.advance(&mut world, &[died(P)], Limits::DEFAULT);
+    assert_eq!(report.slices[0].outcome, SliceOutcome::Completed);
+    assert_eq!(
+        (report.slices[0].dispatches, report.slices[0].units),
+        (1, 3)
+    );
+    assert_eq!(
+        report.raised,
+        vec![
+            ScriptEvent::QuestEntered {
+                quest: uid(Q2),
+                state: uid(S4),
+            },
+            ScriptEvent::QuestEntered {
+                quest: uid(Q),
+                state: uid(S1),
+            },
+        ]
+    );
+    assert_eq!(world.quest_state(uid(Q2)), Some(uid(S4)));
+    assert_eq!(world.quest_state(uid(Q)), Some(uid(S1)));
+}
+
+#[test]
+fn a_refused_move_out_of_a_state_reports_that_state() {
+    // B-7: an `allows_move` refusal reports `from: Some(current state)` when
+    // the quest has one.
+    let page_1 = page(1, vec![node(101, set(Q, S2))], vec![]);
+    let interp = interpreter(vec![page_1], quests());
+    let mut world = World::new(1);
+    world.set_quest_state(uid(Q), uid(S3));
+    let report = interp.advance(&mut world, &[died(P)], Limits::DEFAULT);
+    assert_eq!(
+        report.slices[0].outcome,
+        SliceOutcome::Faulted(Fault::QuestMoveRefused {
+            node: uid(101),
+            quest: uid(Q),
+            from: Some(uid(S3)),
+            to: uid(S2),
+        })
+    );
+    assert_eq!(
+        (report.slices[0].dispatches, report.slices[0].units),
+        (1, 2)
+    );
+}
+
+#[test]
+fn a_faulted_resume_drops_the_events_it_committed_before_the_fault() {
+    // B-8: a fault drops the staged world and the held events; a faulted
+    // resumed slice reports nothing raised.
+    let page_1 = page(
+        1,
+        vec![
+            node(101, wait(1)),
+            node(102, set(Q2, S4)),
+            node(103, set(Q, S2)),
+        ],
+        vec![edge(101, Port::Next, 102), edge(102, Port::Next, 103)],
+    );
+    let mut world = World::new(1);
+    let interp = interpreter(vec![page_1], quests());
+    let _ = interp.advance(&mut world, &[died(P)], Limits::DEFAULT);
+    tick(&mut world);
+    let report = interp.advance(&mut world, &[], Limits::DEFAULT);
+    assert_eq!(
+        report.slices[0].outcome,
+        SliceOutcome::Faulted(Fault::QuestMoveRefused {
+            node: uid(103),
+            quest: uid(Q),
+            from: None,
+            to: uid(S2),
+        })
+    );
+    assert_eq!(
+        (report.slices[0].dispatches, report.slices[0].units),
+        (2, 4)
+    );
+    assert!(report.raised.is_empty(), "the held Q2 write is dropped");
+    assert_eq!(world.quest_state(uid(Q2)), None);
+    assert_eq!(world.quest_state(uid(Q)), None);
+    assert!(world.continuations().is_empty());
+}
+
+#[test]
+fn a_resumed_wait_with_no_next_edge_completes_and_ends_its_holder() {
+    // B-8: a `wait` with no `next` edge completes on resume and despawns its
+    // holder, so it is not retried.
+    let page_1 = page(1, vec![node(101, wait(1))], vec![]);
+    let mut world = World::new(1);
+    let interp = interpreter(vec![page_1], quests());
+    let report = interp.advance(&mut world, &[died(P)], Limits::DEFAULT);
+    assert_eq!(
+        report.slices[0].outcome,
+        SliceOutcome::Suspended {
+            holder: eid(0),
+            remaining: 1,
+        }
+    );
+    tick(&mut world);
+    let report = interp.advance(&mut world, &[], Limits::DEFAULT);
+    assert_eq!(
+        report.slices[0].cause,
+        SliceCause::Resume { holder: eid(0) }
+    );
+    assert_eq!(report.slices[0].outcome, SliceOutcome::Completed);
+    assert_eq!(
+        (report.slices[0].dispatches, report.slices[0].units),
+        (0, 0)
+    );
+    assert!(world.continuations().is_empty());
+    assert!(!world.contains(eid(0)));
 }

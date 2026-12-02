@@ -102,3 +102,36 @@ disagrees with the contract, and the pinned numbers (P1-P8, P14, P15) were exerc
 
 ## Agent log
 - 2026-12-02 (UTC) · claude-code/sonnet-5.5 + T053b mutant run · Ran 40 single-edit mutants over `interpreter.rs` and `pages.rs`, recorded 26 kills and 14 survivors (13 real test gaps, 1 probably equivalent) and which tests killed nothing.
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T053b fix A · Closed the 13 real survivor gaps with one test each in `tests/interpreter.rs` (plus a `test.order` two-effect handler), re-ran the driver and got every row killed; M34 stays open as likely equivalent.
+
+## Fix A
+
+Added 13 tests to `crates/crpg-script/tests/interpreter.rs` (and one `test.order`
+effect handler, `vocab_order()`), one per surviving mutant, with expected values
+written from `tasks/T053.md` (B-2..B-8 and the D17 budget rule), never read from
+the running code. `src/` is unchanged. Re-run
+(`run_mutants.py M06 M07 M10 M19 M23 M25 M30 M40 M42 M55 M61 M66 M69`,
+`CARGO_INCREMENTAL=0`, `-j 2`):
+
+| id | B item | killing test | result |
+|---|---|---|---|
+| M06 | D17 | limits_lowering_refuses_zero_units | killed |
+| M07 | D17 | limits_lowering_refuses_zero_slices | killed |
+| M10 | B-2 | a_duplicated_page_is_not_checked_further | killed |
+| M19 | B-2.4 | quest_is_is_not_judged_as_a_move | killed |
+| M23 | B-2.5 | a_check_node_with_a_next_edge_is_refused | killed |
+| M25 | B-3 | tag_match_is_exact_and_case_sensitive | killed |
+| M30 | B-3 | a_quest_trigger_needs_the_same_quest_and_state | killed |
+| M40 | B-5/B-8 | a_resumed_slices_events_fire_pages_in_the_same_advance | killed |
+| M42 | B-5 | the_skip_count_includes_events_still_queued_at_the_cap | killed |
+| M55 | B-6 | a_handlers_effects_apply_in_order | killed |
+| M61 | B-7 | a_refused_move_out_of_a_state_reports_that_state | killed |
+| M66 | B-8 | a_faulted_resume_drops_the_events_it_committed_before_the_fault | killed |
+| M69 | B-8 | a_resumed_wait_with_no_next_edge_completes_and_ends_its_holder | killed |
+
+M34 (`from_sim` store order) is left as-is: it is likely equivalent (a placement
+cannot hold both a combatant and a creature record under T139's duplicate
+refusal), so no test can reach it through the public surface. The four new
+startup/matching tests (M10, M19, M23, M25, M30) assert via `Interpreter::new`
+return values and `Display` strings; the five scheduling/slice tests (M40, M42,
+M55, M61, M66, M69) assert full `SliceReport`/`raised` values.
