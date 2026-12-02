@@ -140,6 +140,7 @@ fn command(doc: &CampaignDocument, op: &Op) -> EditCommand {
                 prefab: id(4),
                 transform: transform(0),
                 overrides: BTreeMap::new(),
+                tags: Vec::new(),
             },
         },
         Op::Move { pick: index, seed } => EditCommand::MovePlacement {
@@ -158,6 +159,7 @@ fn command(doc: &CampaignDocument, op: &Op) -> EditCommand {
                 note: None,
                 stats: BTreeMap::new(),
                 tags: Vec::new(),
+                model: None,
             }),
         },
         Op::DeleteDocument { pick: index } => EditCommand::DeleteDocument {

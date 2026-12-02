@@ -30,6 +30,7 @@ fn sword() -> EditCommand {
             note: None,
             stats: BTreeMap::new(),
             tags: Vec::new(),
+            model: None,
         }),
     }
 }
@@ -189,6 +190,7 @@ fn edits_never_migrate_or_retag() {
             prefab: id(4),
             transform: transform(2),
             overrides: BTreeMap::new(),
+            tags: Vec::new(),
         },
     })
     .unwrap();
