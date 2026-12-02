@@ -95,8 +95,13 @@ pub(crate) enum FieldKind {
 /// Everything the field walk learned about a resolved field.
 #[derive(Debug, Clone)]
 pub(crate) struct FieldFacts {
-    /// The resolved schema node at the final position.
+    /// The resolved schema node at the final position (past `$ref` and the
+    /// stored value's `oneOf` branch), for `array_items` and nullability.
     pub node: JsonValue,
+    /// The final child before resolution, for [`convert_value`] to re-resolve
+    /// against the value being written (B-S4: a written value uses its own
+    /// consts to pick a `oneOf` branch, which may differ from the stored one).
+    pub raw: JsonValue,
     /// How the last token addressed it.
     pub kind: FieldKind,
     /// Whether the member is in its object's `required` list.
@@ -151,8 +156,14 @@ fn is_null_type(value: &JsonValue) -> bool {
 }
 
 /// Resolves one step of `$ref` (`#/$defs/<name>`), then follows `anyOf` and
-/// `oneOf`, reporting nullability. `root` supplies `$defs`.
-fn resolve<'a>(root: &'a JsonValue, node: &'a JsonValue) -> (&'a JsonValue, bool) {
+/// `oneOf`, reporting nullability. `root` supplies `$defs`. At a `oneOf` the
+/// branch whose `const` members all equal `value`'s is chosen (B-S1); with no
+/// value, the first branch.
+fn resolve<'a>(
+    root: &'a JsonValue,
+    node: &'a JsonValue,
+    value: Option<&JsonValue>,
+) -> (&'a JsonValue, bool) {
     let mut nullable = false;
     let mut current = node;
     while let Some(map) = as_map(current) {
@@ -169,7 +180,7 @@ fn resolve<'a>(root: &'a JsonValue, node: &'a JsonValue) -> (&'a JsonValue, bool
             continue;
         }
         if let Some(one_of) = map.get("oneOf").and_then(as_list) {
-            current = one_of.first().unwrap_or(current);
+            current = select_one_of(one_of, value).unwrap_or(current);
             continue;
         }
         if let Some(types) = map.get("type").and_then(as_list) {
@@ -180,6 +191,53 @@ fn resolve<'a>(root: &'a JsonValue, node: &'a JsonValue) -> (&'a JsonValue, bool
         break;
     }
     (current, nullable)
+}
+
+/// Selects the `oneOf` branch whose `const` members all equal `value`'s
+/// (B-S1), falling back to the first branch when no branch matches or there
+/// is no value.
+fn select_one_of<'a>(
+    branches: &'a [JsonValue],
+    value: Option<&JsonValue>,
+) -> Option<&'a JsonValue> {
+    let value = value?;
+    for branch in branches {
+        if branch_matches(branch, value) {
+            return Some(branch);
+        }
+    }
+    branches.first()
+}
+
+/// Whether a `oneOf` branch's `const` members all equal `value`'s. A branch
+/// that is itself a `const` (a `ValueType`/`VariableScope` spelling) matches
+/// an equal value; otherwise every `properties` member carrying a `const`
+/// must equal the value's member (discriminators `kind`, `type`, `schema`).
+fn branch_matches(branch: &JsonValue, value: &JsonValue) -> bool {
+    let Some(map) = as_map(branch) else {
+        return false;
+    };
+    if let Some(const_value) = map.get("const") {
+        return value == const_value;
+    }
+    let Some(properties) = map.get("properties").and_then(as_map) else {
+        return false;
+    };
+    let JsonValue::Map(value_map) = value else {
+        return false;
+    };
+    let mut has_const = false;
+    for (name, property) in properties {
+        if let Some(property) = as_map(property) {
+            if let Some(const_value) = property.get("const") {
+                has_const = true;
+                if value_map.get(name) != Some(const_value) {
+                    return false;
+                }
+            }
+        }
+    }
+    has_const
 }
 
 /// Follows a `#/$defs/<name>` reference to the definition in `root`.
@@ -262,10 +320,17 @@ fn enter_envelope(root: &JsonValue) -> &JsonValue {
 }
 
 /// Walks an absolute pointer (its RFC 6901 tokens) from a document schema,
-/// returning the field facts or the no-field information.
-pub(crate) fn walk_field(schema: &JsonValue, tokens: &[String]) -> Result<FieldFacts, NoFieldInfo> {
+/// returning the field facts or the no-field information. `root_value` is the
+/// document's parsed root value, tracked alongside the schema so a `oneOf` is
+/// resolved against the stored value (B-S1).
+pub(crate) fn walk_field(
+    schema: &JsonValue,
+    tokens: &[String],
+    root_value: Option<&JsonValue>,
+) -> Result<FieldFacts, NoFieldInfo> {
     let root = schema;
     let mut node = enter_envelope(root).to_owned();
+    let mut value = root_value;
     let mut kw = keywords_of(&node);
     let mut required = false;
     let mut nullable = false;
@@ -274,7 +339,7 @@ pub(crate) fn walk_field(schema: &JsonValue, tokens: &[String]) -> Result<FieldF
 
     for token in tokens {
         // Resolve the current node (follow $ref/anyOf/oneOf) before descending.
-        let (resolved, null) = resolve(root, &node);
+        let (resolved, null) = resolve(root, &node, value);
         node = resolved.to_owned();
         nullable |= null;
 
@@ -297,6 +362,7 @@ pub(crate) fn walk_field(schema: &JsonValue, tokens: &[String]) -> Result<FieldF
                     .get("required")
                     .and_then(as_list)
                     .is_some_and(|list| list.iter().any(|name| as_text(name) == Some(token)));
+                value = descend_value(value, token);
                 node = child.to_owned();
                 kind = FieldKind::Member;
                 continue;
@@ -304,6 +370,7 @@ pub(crate) fn walk_field(schema: &JsonValue, tokens: &[String]) -> Result<FieldF
             if let Some(additional) = additional {
                 pointer.push('/');
                 pointer.push_str(token);
+                value = descend_value(value, token);
                 node = additional.to_owned();
                 kind = FieldKind::MapEntry;
                 continue;
@@ -319,6 +386,7 @@ pub(crate) fn walk_field(schema: &JsonValue, tokens: &[String]) -> Result<FieldF
         if let Some(additional) = additional {
             pointer.push('/');
             pointer.push_str(token);
+            value = descend_value(value, token);
             node = additional.to_owned();
             kind = FieldKind::MapEntry;
             continue;
@@ -329,6 +397,7 @@ pub(crate) fn walk_field(schema: &JsonValue, tokens: &[String]) -> Result<FieldF
             if valid_index(token) {
                 pointer.push('/');
                 pointer.push_str(token);
+                value = descend_value(value, token);
                 node = items.to_owned();
                 kind = FieldKind::ListMember;
                 continue;
@@ -348,14 +417,25 @@ pub(crate) fn walk_field(schema: &JsonValue, tokens: &[String]) -> Result<FieldF
         });
     }
 
-    let (resolved, null) = resolve(root, &node);
+    let (resolved, null) = resolve(root, &node, value);
     Ok(FieldFacts {
         node: resolved.to_owned(),
+        raw: node,
         kind,
         required,
         nullable: nullable || null,
         keywords: kw,
     })
+}
+
+/// Descends the tracked value one pointer token: a map member or a list index
+/// (`-` and out-of-range indices are `None`).
+fn descend_value<'a>(value: Option<&'a JsonValue>, token: &str) -> Option<&'a JsonValue> {
+    match value {
+        Some(JsonValue::Map(map)) => map.get(token),
+        Some(JsonValue::List(list)) => token.parse::<usize>().ok().and_then(|i| list.get(i)),
+        _ => None,
+    }
 }
 
 /// Walks a placement's prefab schema for its override classification. Returns
@@ -365,7 +445,7 @@ pub(crate) fn walk_field(schema: &JsonValue, tokens: &[String]) -> Result<FieldF
 pub(crate) fn walk_override(schema: &JsonValue, tokens: &[String]) -> Option<FieldFacts> {
     let root = schema;
     let branch = enter_envelope(root);
-    let (resolved, _) = resolve(root, branch);
+    let (resolved, _) = resolve(root, branch, None);
     let map = as_map(resolved)?;
     let properties = map.get("properties").and_then(as_map)?;
 
@@ -379,12 +459,13 @@ pub(crate) fn walk_override(schema: &JsonValue, tokens: &[String]) -> Option<Fie
     // A single-token field must name a non-map member of the root.
     if tokens.len() == 1 {
         let member = properties.get(&tokens[0])?;
-        let (member_resolved, nullable) = resolve(root, member);
+        let (member_resolved, nullable) = resolve(root, member, None);
         if is_map_member(member_resolved) {
             return None;
         }
         return Some(FieldFacts {
             node: member_resolved.to_owned(),
+            raw: member_resolved.to_owned(),
             kind: FieldKind::Member,
             required: map
                 .get("required")
@@ -398,14 +479,15 @@ pub(crate) fn walk_override(schema: &JsonValue, tokens: &[String]) -> Option<Fie
     // Two tokens: the first must be a map member, the second one entry of it.
     if tokens.len() == 2 {
         let member = properties.get(&tokens[0])?;
-        let (member_resolved, _) = resolve(root, member);
+        let (member_resolved, _) = resolve(root, member, None);
         if !is_map_member(member_resolved) {
             return None;
         }
         let additional = as_map(member_resolved)?.get("additionalProperties")?;
-        let (entry_resolved, nullable) = resolve(root, additional);
+        let (entry_resolved, nullable) = resolve(root, additional, None);
         return Some(FieldFacts {
             node: entry_resolved.to_owned(),
+            raw: entry_resolved.to_owned(),
             kind: FieldKind::MapEntry,
             required: false,
             nullable,
@@ -438,7 +520,7 @@ pub(crate) fn convert_value(
     value_path: &str,
 ) -> Result<JsonValue, OpError> {
     let root = schema;
-    let (resolved, _nullable) = resolve(root, node);
+    let (resolved, _nullable) = resolve(root, node, Some(value));
 
     // Leaf conversions first.
     let is_scalar = !matches!(value, JsonValue::List(_) | JsonValue::Map(_));

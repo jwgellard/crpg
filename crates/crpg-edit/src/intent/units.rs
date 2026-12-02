@@ -67,7 +67,9 @@ fn is_decimal(text: &str) -> bool {
 }
 
 /// Whether `text` (a well-formed decimal with at most 30 fraction digits) lies
-/// in `[-32768, 32767.9999847412109375]`, computed entirely in integers.
+/// in `[-32768, 32767.9999847412109375]`, computed entirely in integers and
+/// without parsing the whole part (so a 39+-digit whole part is out of range,
+/// never an overflow).
 fn in_range(text: &str) -> bool {
     let negative = text.starts_with('-');
     let unsigned = text.strip_prefix('-').unwrap_or(text);
@@ -75,34 +77,43 @@ fn in_range(text: &str) -> bool {
         Some((whole, fraction)) => (whole, fraction),
         None => (unsigned, ""),
     };
-    let whole: i128 = whole.parse().expect("checked digits");
     if negative {
         // value = -(whole + fraction/10^f) >= -32768  <=>  whole + fraction <= 32768
-        if whole < 32768 {
-            true
-        } else if whole == 32768 {
-            fraction.bytes().all(|b| b == b'0')
-        } else {
-            false
+        match cmp_whole(whole, 32768) {
+            std::cmp::Ordering::Less => true,
+            std::cmp::Ordering::Greater => false,
+            std::cmp::Ordering::Equal => fraction.bytes().all(|b| b == b'0'),
         }
     } else {
         // value = whole + fraction/10^f <= 32767 + 65535/65536
-        if whole < 32767 {
-            true
-        } else if whole == 32767 {
-            // fraction * 65536 <= 65535 * 10^f
-            let f = fraction.len() as u32;
-            let ten: i128 = 10_i128.pow(f);
-            let frac: i128 = if fraction.is_empty() {
-                0
-            } else {
-                fraction.parse().expect("checked digits")
-            };
-            frac * 65_536 <= 65_535 * ten
-        } else {
-            false
+        match cmp_whole(whole, 32767) {
+            std::cmp::Ordering::Less => true,
+            std::cmp::Ordering::Greater => false,
+            std::cmp::Ordering::Equal => {
+                // fraction * 65536 <= 65535 * 10^f
+                let f = fraction.len() as u32;
+                let ten: i128 = 10_i128.pow(f);
+                let frac: i128 = if fraction.is_empty() {
+                    0
+                } else {
+                    fraction.parse().expect("checked digits")
+                };
+                frac * 65_536 <= 65_535 * ten
+            }
         }
     }
+}
+
+/// Compares a non-empty digit string (which may carry leading zeros) against a
+/// small bound, without parsing it into an integer.
+fn cmp_whole(whole: &str, bound: u32) -> std::cmp::Ordering {
+    let trimmed = whole.trim_start_matches('0');
+    let trimmed = if trimmed.is_empty() { "0" } else { trimmed };
+    let bound = bound.to_string();
+    if trimmed.len() != bound.len() {
+        return trimmed.len().cmp(&bound.len());
+    }
+    trimmed.cmp(&bound)
 }
 
 /// Floor of `value * 65536` and that plus one, for `text` in range but inexact.

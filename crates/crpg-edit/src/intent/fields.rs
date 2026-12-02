@@ -81,7 +81,8 @@ fn resolve_field(
         .schemas
         .get(schema::schema_file_for(document))
         .expect("every document has a schema");
-    schema::walk_field(schema, &all_tokens).map_err(|no_field| {
+    let root_value = read_value(ctx, &entry.path, "");
+    schema::walk_field(schema, &all_tokens, root_value.as_ref()).map_err(|no_field| {
         OpError::new(
             ctx.op,
             OpCode::UnknownField,
@@ -172,7 +173,7 @@ fn object_set(
     let converted = convert_value(
         ctx,
         schema,
-        &facts.node,
+        &facts.raw,
         &facts.keywords,
         value,
         kind.word(),
@@ -193,6 +194,7 @@ fn compile_add(ctx: &CompileCtx<'_>, add: &AddOp) -> Result<Vec<EditCommand>, Op
     let (id, kind) = refs::resolve_ref(ctx, &add.what, &pointer)?;
     let entry = entry(ctx, id);
     let facts = resolve_field(ctx, entry, &add.field, kind.word())?;
+    check_protected(ctx, kind, &add.field)?;
     let items = schema::array_items(&facts.node).ok_or_else(|| {
         OpError::new(
             ctx.op,
@@ -234,49 +236,64 @@ fn compile_remove(ctx: &CompileCtx<'_>, remove: &RemoveOp) -> Result<Vec<EditCom
     }
     let entry = entry(ctx, id);
     let facts = resolve_field(ctx, entry, &remove.field, kind.word())?;
+    check_protected(ctx, kind, &remove.field)?;
 
     if let Some(value) = &remove.value {
-        let items = schema::array_items(&facts.node).ok_or_else(|| {
-            OpError::new(
-                ctx.op,
-                OpCode::BadValue,
-                format!("/ops/{}/field", ctx.op),
-                format!("{} is not a list", remove.field),
-                format!("{} with a list field", ctx.op_name),
-            )
-        })?;
-        let schema = object_schema(ctx, entry);
-        let converted = convert_value(
-            ctx,
-            schema,
-            items,
-            &facts.keywords,
-            value,
-            kind.word(),
-            &remove.field,
-            "",
-        )?;
-        let absolute = format!("{}{}", entry.pointer, remove.field);
-        let members = match read_value(ctx, &entry.path, &absolute) {
-            Some(JsonValue::List(members)) => members,
-            _ => Vec::new(),
-        };
-        let Some(index) = members.iter().position(|member| member == &converted) else {
-            return Err(OpError::new(
-                ctx.op,
-                OpCode::BadValue,
-                value_pointer(ctx),
-                format!("{} has no member equal to the value", remove.field),
-                format!("{} with a value that is in the list", ctx.op_name),
-            ));
-        };
-        return Ok(vec![EditCommand::RemoveValue {
-            target: EditTarget::Object(id),
-            pointer: format!("{}/{}", remove.field, index),
-        }]);
+        return remove_list_member(ctx, id, entry, &remove.field, &facts, value, kind.word());
     }
 
     remove_field(ctx, id, &remove.field, &facts)
+}
+
+/// The `remove` command with a `value` (B-O3): `field` must be a list and the
+/// first member equal to the converted value is removed; none is `bad_value`.
+fn remove_list_member(
+    ctx: &CompileCtx<'_>,
+    id: Ulid,
+    entry: &IndexEntry,
+    field: &str,
+    facts: &FieldFacts,
+    value: &JsonValue,
+    kind_word: &str,
+) -> Result<Vec<EditCommand>, OpError> {
+    let items = schema::array_items(&facts.node).ok_or_else(|| {
+        OpError::new(
+            ctx.op,
+            OpCode::BadValue,
+            format!("/ops/{}/field", ctx.op),
+            format!("{field} is not a list"),
+            format!("{} with a list field", ctx.op_name),
+        )
+    })?;
+    let schema = object_schema(ctx, entry);
+    let converted = convert_value(
+        ctx,
+        schema,
+        items,
+        &facts.keywords,
+        value,
+        kind_word,
+        field,
+        "",
+    )?;
+    let absolute = format!("{}{field}", entry.pointer);
+    let members = match read_value(ctx, &entry.path, &absolute) {
+        Some(JsonValue::List(members)) => members,
+        _ => Vec::new(),
+    };
+    let Some(index) = members.iter().position(|member| member == &converted) else {
+        return Err(OpError::new(
+            ctx.op,
+            OpCode::BadValue,
+            value_pointer(ctx),
+            format!("{field} has no member equal to the value"),
+            format!("{} with a value that is in the list", ctx.op_name),
+        ));
+    };
+    Ok(vec![EditCommand::RemoveValue {
+        target: EditTarget::Object(id),
+        pointer: format!("{field}/{index}"),
+    }])
 }
 
 /// The `remove` command for a field without a value (B-O3).
@@ -460,24 +477,54 @@ fn text_write(
     Ok(commands)
 }
 
-/// A generated locale key `<kind word>.<slug>` (Reading 14), made free by
-/// appending `-2`, `-3`, …. Unreachable in T103c: every fixture object has a key.
+/// A generated locale key (Reading 14), made free by appending `-2`, `-3`, …
+/// for the `<kind word>.<slug>` form; quest states and dialogue nodes use
+/// `quest_state.<quest slug>.<n>` and `dialogue_node.<dialogue slug>.<n>` with
+/// the least unused `n` from 1 (their owner's slug comes from the file name).
 fn generate_key(ctx: &CompileCtx<'_>, entry: &IndexEntry) -> String {
-    let absolute = format!("{}/slug", entry.pointer);
-    let slug = read_value(ctx, &entry.path, &absolute)
-        .and_then(|value| match value {
-            JsonValue::Text(text) => Some(text),
-            _ => None,
-        })
-        .unwrap_or_else(|| "object".to_owned());
-    let base = format!("{}.{}", entry.kind.word(), slug);
-    let mut candidate = base.clone();
-    let mut n = 2;
-    while key_used(ctx, &candidate) {
-        candidate = format!("{base}-{n}");
+    match entry.kind {
+        ObjectKind::DialogueNode => {
+            numbered_key(ctx, "dialogue_node", owner_slug(entry).as_deref())
+        }
+        ObjectKind::QuestState => numbered_key(ctx, "quest_state", owner_slug(entry).as_deref()),
+        _ => {
+            let absolute = format!("{}/slug", entry.pointer);
+            let slug = read_value(ctx, &entry.path, &absolute)
+                .and_then(|value| match value {
+                    JsonValue::Text(text) => Some(text),
+                    _ => None,
+                })
+                .unwrap_or_else(|| "object".to_owned());
+            let base = format!("{}.{}", entry.kind.word(), slug);
+            let mut candidate = base.clone();
+            let mut n = 2;
+            while key_used(ctx, &candidate) {
+                candidate = format!("{base}-{n}");
+                n += 1;
+            }
+            candidate
+        }
+    }
+}
+
+/// `<prefix>.<slug>.<n>` with the least unused `n` from 1 (Reading 14).
+fn numbered_key(ctx: &CompileCtx<'_>, prefix: &str, slug: Option<&str>) -> String {
+    let slug = slug.unwrap_or("object");
+    let mut n = 1_u64;
+    loop {
+        let candidate = format!("{prefix}.{slug}.{n}");
+        if !key_used(ctx, &candidate) {
+            return candidate;
+        }
         n += 1;
     }
-    candidate
+}
+
+/// The slug of the document owning a nested object, from the file name
+/// (`dialogue/talk.json` → `talk`).
+fn owner_slug(entry: &IndexEntry) -> Option<String> {
+    let stem = entry.path.as_str().rsplit('/').next()?;
+    stem.strip_suffix(".json").map(str::to_owned)
 }
 
 /// Whether a locale key already appears in any locale document.
@@ -510,7 +557,7 @@ fn placement_set(ctx: &CompileCtx<'_>, id: Ulid, set: &SetOp) -> Result<Vec<Edit
     let converted = convert_value(
         ctx,
         schema,
-        &facts.node,
+        &facts.raw,
         &facts.keywords,
         &set.value,
         prefab_word,
@@ -616,6 +663,17 @@ fn placement_remove(
         if ["name", "tags", "slug", "_note", "transform", "prefab"].contains(&token) {
             let entry = entry(ctx, id);
             let facts = resolve_field(ctx, entry, &remove.field, entry.kind.word())?;
+            if let Some(value) = &remove.value {
+                return remove_list_member(
+                    ctx,
+                    id,
+                    entry,
+                    &remove.field,
+                    &facts,
+                    value,
+                    entry.kind.word(),
+                );
+            }
             return remove_field(ctx, id, &remove.field, &facts);
         }
     }

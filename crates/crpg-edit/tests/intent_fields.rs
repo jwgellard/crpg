@@ -7,7 +7,10 @@ mod support;
 use std::collections::BTreeMap;
 
 use crpg_core::Ulid;
-use crpg_data::{Document, Faction, JsonValue, SourcePath};
+use crpg_data::{
+    Dialogue, DialogueBody, DialogueNode, Document, Faction, JsonValue, Quest, QuestState,
+    SourcePath,
+};
 use crpg_edit::{
     apply_ops, compile, diagnostic_hint, AddOp, ChangeKind, EditCommand, EditError, EditTarget, Op,
     OpCode, Ref, RemoveOp, SetOp, TextOp, OP_NAMES,
@@ -27,6 +30,11 @@ fn area() -> Ref {
 /// `placement:spawn`.
 fn spawn() -> Ref {
     Ref::parse("placement:spawn").expect("a placement reference")
+}
+
+/// `graph:on-enter`.
+fn graph() -> Ref {
+    Ref::parse("graph:on-enter").expect("a graph reference")
 }
 
 /// `fresh(100)`.
@@ -940,40 +948,137 @@ fn diagnostic_hints() {
         assert_eq!(diagnostic_hint(code), None, "{code:?} has no hint");
     }
     let some = [
-        DiagnosticCode::DuplicateSlug,
-        DiagnosticCode::DanglingReference,
-        DiagnosticCode::WrongReferenceKind,
-        DiagnosticCode::ForeignReference,
-        DiagnosticCode::AggregateOwnerMismatch,
-        DiagnosticCode::GraphPortMismatch,
-        DiagnosticCode::DuplicateGraphPort,
-        DiagnosticCode::UnreachableNode,
-        DiagnosticCode::QuestNoCompletionPath,
-        DiagnosticCode::MissingAsset,
-        DiagnosticCode::MissingLocaleKey,
-        DiagnosticCode::ValueTypeMismatch,
-        DiagnosticCode::UnknownStat,
-        DiagnosticCode::MissingStat,
-        DiagnosticCode::InvalidStatValue,
-        DiagnosticCode::InvalidCost,
-        DiagnosticCode::UnknownPool,
-        DiagnosticCode::RealTimeFieldsWithoutRoundTicks,
-        DiagnosticCode::UnknownKind,
-        DiagnosticCode::ReservedKind,
-        DiagnosticCode::DuplicateBinding,
-        DiagnosticCode::UnknownOutcome,
-        DiagnosticCode::UnknownTag,
-        DiagnosticCode::UnknownGroup,
-        DiagnosticCode::UnknownVariant,
-        DiagnosticCode::FormatMismatch,
-        DiagnosticCode::RangeWithoutMovement,
-        DiagnosticCode::UnknownOverrideField,
-        DiagnosticCode::OverrideTypeMismatch,
-        DiagnosticCode::QuestMoveNotAllowed,
-        DiagnosticCode::InvalidActionCall,
+        (
+            DiagnosticCode::DuplicateSlug,
+            "rename one of them to a short name no other object of its kind uses",
+        ),
+        (
+            DiagnosticCode::DanglingReference,
+            "set the reference to an existing object, or create the object it names",
+        ),
+        (
+            DiagnosticCode::WrongReferenceKind,
+            "set the reference to an object of the kind the problem names",
+        ),
+        (
+            DiagnosticCode::ForeignReference,
+            "set the reference to a node of the same dialogue or graph",
+        ),
+        (
+            DiagnosticCode::AggregateOwnerMismatch,
+            "set the aggregate's area to the area whose directory holds it",
+        ),
+        (
+            DiagnosticCode::GraphPortMismatch,
+            "remove the edge, then add one with a port its node allows",
+        ),
+        (
+            DiagnosticCode::DuplicateGraphPort,
+            "remove one of the two edges",
+        ),
+        (
+            DiagnosticCode::UnreachableNode,
+            "connect a reachable node to it, or delete it",
+        ),
+        (
+            DiagnosticCode::QuestNoCompletionPath,
+            "connect a state to a terminal state, or set terminal on one",
+        ),
+        (
+            DiagnosticCode::MissingAsset,
+            "import the asset, or set the field to an imported asset",
+        ),
+        (
+            DiagnosticCode::MissingLocaleKey,
+            "text the field to give it words in this locale",
+        ),
+        (
+            DiagnosticCode::ValueTypeMismatch,
+            "set the default to a value of the declared type",
+        ),
+        (
+            DiagnosticCode::UnknownStat,
+            "set the ability's stat to one its rules list",
+        ),
+        (
+            DiagnosticCode::MissingStat,
+            "set the missing stat on the creature",
+        ),
+        (
+            DiagnosticCode::InvalidStatValue,
+            "set the stat to a value the problem allows",
+        ),
+        (
+            DiagnosticCode::InvalidCost,
+            "set the cost to at most the pool's maximum",
+        ),
+        (
+            DiagnosticCode::UnknownPool,
+            "set the pool to one of its rules' pools",
+        ),
+        (
+            DiagnosticCode::RealTimeFieldsWithoutRoundTicks,
+            "remove the real-time fields, or set round_ticks on the rules",
+        ),
+        (
+            DiagnosticCode::UnknownKind,
+            "remove the entry, or set its kind to one the schema defines",
+        ),
+        (
+            DiagnosticCode::ReservedKind,
+            "remove the entry until its data family exists",
+        ),
+        (
+            DiagnosticCode::DuplicateBinding,
+            "remove the second binding",
+        ),
+        (
+            DiagnosticCode::UnknownOutcome,
+            "set the label to an outcome the rules produce",
+        ),
+        (
+            DiagnosticCode::UnknownTag,
+            "set the tag to one an ability or item carries",
+        ),
+        (
+            DiagnosticCode::UnknownGroup,
+            "set the group to one a stat uses",
+        ),
+        (
+            DiagnosticCode::UnknownVariant,
+            "set the label to a variant the stat declares",
+        ),
+        (
+            DiagnosticCode::FormatMismatch,
+            "set a format that suits the stat's kind",
+        ),
+        (
+            DiagnosticCode::RangeWithoutMovement,
+            "remove the range, or set movement on the rules",
+        ),
+        (
+            DiagnosticCode::UnknownOverrideField,
+            "remove the override, or set the field on the placement itself",
+        ),
+        (
+            DiagnosticCode::OverrideTypeMismatch,
+            "set the override again with a value of the field's type",
+        ),
+        (
+            DiagnosticCode::QuestMoveNotAllowed,
+            "connect the two quest states, or set the action to a state the quest can move to",
+        ),
+        (
+            DiagnosticCode::InvalidActionCall,
+            "set the call's quest and state to object ids, as quest.set and quest.is declare",
+        ),
     ];
-    for code in some {
+    for (code, expected) in some {
         let hint = diagnostic_hint(code).expect("has a hint");
+        assert_eq!(
+            hint, expected,
+            "{code:?} hint must be the Errors table text"
+        );
         assert!(
             OP_NAMES
                 .iter()
@@ -981,4 +1086,213 @@ fn diagnostic_hints() {
             "hint {hint:?} must begin with an operation word"
         );
     }
+}
+
+#[test]
+fn one_of_walks_the_matching_branch() {
+    // The fixture's graph node body is `{"kind":"wait","ticks":1}`: the field
+    // walk must select the `wait` branch, not the first (`condition`) branch.
+    assert_eq!(
+        compiled_ops(&[set(graph(), "/nodes/0/body/ticks", JsonValue::Integer(5))]),
+        vec![EditCommand::SetValue {
+            target: EditTarget::Object(id(6)),
+            pointer: "/nodes/0/body/ticks".to_owned(),
+            value: b"5\n".to_vec(),
+        }]
+    );
+
+    // Setting the whole body re-resolves the `oneOf` against the written
+    // value's own consts, so a kind different from the stored one converts.
+    let value = JsonValue::Map(BTreeMap::from([
+        ("kind".to_owned(), JsonValue::Text("condition".to_owned())),
+        ("expr".to_owned(), JsonValue::Text("1".to_owned())),
+    ]));
+    assert_eq!(
+        compiled_ops(&[set(graph(), "/nodes/0/body", value)]),
+        vec![EditCommand::SetValue {
+            target: EditTarget::Object(id(6)),
+            pointer: "/nodes/0/body".to_owned(),
+            value: b"{\n  \"expr\": \"1\",\n  \"kind\": \"condition\"\n}\n".to_vec(),
+        }]
+    );
+}
+
+#[test]
+fn placement_remove_value() {
+    // An own list field with a value removes the first equal member.
+    let mut doc = open();
+    let mut fresh = fresh_ids();
+    apply_ops(
+        &mut doc,
+        &[set(
+            spawn(),
+            "/tags",
+            JsonValue::List(vec![text("a"), text("b"), text("a")]),
+        )],
+        &mut fresh,
+    )
+    .expect("sets tags");
+    let mut fresh = fresh_ids();
+    let op = Op::Remove(RemoveOp {
+        what: spawn(),
+        field: "/tags".to_owned(),
+        value: Some(text("a")),
+    });
+    let compiled = compile(&doc, &[op], &mut fresh).expect("compiles");
+    assert_eq!(
+        compiled.commands,
+        vec![EditCommand::RemoveValue {
+            target: EditTarget::Object(id(5)),
+            pointer: "/tags/0".to_owned(),
+        }]
+    );
+
+    // A non-list own field with a value is bad_value "<field> is not a list".
+    let error = refused(&[Op::Remove(RemoveOp {
+        what: spawn(),
+        field: "/name".to_owned(),
+        value: Some(text("x")),
+    })]);
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/field");
+    assert_eq!(error.message, "/name is not a list");
+}
+
+#[test]
+fn out_of_range_decimals_do_not_panic() {
+    let error = refused(&[set(
+        c(),
+        "/stats/health",
+        text("999999999999999999999999999999999999999"),
+    )]);
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(
+        error.message,
+        "999999999999999999999999999999999999999 is outside -32768 to 32767.9999847412109375"
+    );
+}
+
+#[test]
+fn protected_fields_on_add_and_remove() {
+    let campaign = Ref::parse("campaign:campaign").expect("a campaign reference");
+
+    let error = refused(&[Op::Add(AddOp {
+        what: campaign.clone(),
+        field: "/requires".to_owned(),
+        value: text("x"),
+        index: None,
+    })]);
+    assert_eq!(error.code, OpCode::Protected);
+    assert_eq!(error.pointer, "/ops/0/field");
+    assert_eq!(error.message, "campaign.json/requires is protected");
+
+    let error = refused(&[Op::Remove(RemoveOp {
+        what: campaign.clone(),
+        field: "/requires/0".to_owned(),
+        value: None,
+    })]);
+    assert_eq!(error.code, OpCode::Protected);
+    assert_eq!(error.message, "campaign.json/requires is protected");
+
+    let error = refused(&[Op::Remove(RemoveOp {
+        what: c(),
+        field: "/id".to_owned(),
+        value: None,
+    })]);
+    assert_eq!(error.code, OpCode::Protected);
+    assert_eq!(error.message, "ids never change");
+}
+
+#[test]
+fn generated_keys_follow_reading_14() {
+    // A dialogue node with an empty text key generates dialogue_node.<slug>.<n>.
+    let mut doc = open();
+    doc.apply(EditCommand::CreateDocument {
+        path: sp("dialogue/talk.json"),
+        document: Document::Dialogue(Dialogue {
+            id: id(50),
+            slug: "talk".to_owned(),
+            name: "fixture.talk".to_owned(),
+            note: None,
+            entry: id(51),
+            nodes: vec![DialogueNode {
+                id: id(51),
+                body: DialogueBody::NpcLine {
+                    speaker: id(4),
+                    text_key: String::new(),
+                    conditions: vec![],
+                    on_enter: vec![],
+                    next: None,
+                },
+            }],
+        }),
+    })
+    .expect("dialogue created");
+    let mut fresh = fresh_ids();
+    let op = Op::Text(TextOp {
+        what: Ref::Id(id(51)),
+        field: Some("/body/text_key".to_owned()),
+        locale: None,
+        value: "Hello".to_owned(),
+    });
+    let compiled = compile(&doc, &[op], &mut fresh).expect("compiles");
+    assert_eq!(
+        compiled.commands,
+        vec![
+            EditCommand::SetValue {
+                target: EditTarget::Object(id(51)),
+                pointer: "/body/text_key".to_owned(),
+                value: b"\"dialogue_node.talk.1\"\n".to_vec(),
+            },
+            EditCommand::SetValue {
+                target: EditTarget::Document(sp("locale/en.json")),
+                pointer: "/strings/dialogue_node.talk.1".to_owned(),
+                value: b"\"Hello\"\n".to_vec(),
+            },
+        ]
+    );
+
+    // A quest state with an empty name key generates quest_state.<slug>.<n>.
+    let mut doc = open();
+    doc.apply(EditCommand::CreateDocument {
+        path: sp("quests/main.json"),
+        document: Document::Quest(Quest {
+            id: id(50),
+            slug: "main".to_owned(),
+            name: "fixture.main".to_owned(),
+            note: None,
+            entry: id(51),
+            states: vec![QuestState {
+                id: id(51),
+                name: String::new(),
+                terminal: false,
+                on_enter: vec![],
+                transitions: vec![],
+            }],
+        }),
+    })
+    .expect("quest created");
+    let mut fresh = fresh_ids();
+    let op = Op::Text(TextOp {
+        what: Ref::Id(id(51)),
+        field: None,
+        locale: None,
+        value: "Started".to_owned(),
+    });
+    let compiled = compile(&doc, &[op], &mut fresh).expect("compiles");
+    assert_eq!(
+        compiled.commands,
+        vec![
+            EditCommand::SetValue {
+                target: EditTarget::Object(id(51)),
+                pointer: "/name".to_owned(),
+                value: b"\"quest_state.main.1\"\n".to_vec(),
+            },
+            EditCommand::SetValue {
+                target: EditTarget::Document(sp("locale/en.json")),
+                pointer: "/strings/quest_state.main.1".to_owned(),
+                value: b"\"Started\"\n".to_vec(),
+            },
+        ]
+    );
 }
