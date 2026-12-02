@@ -10,11 +10,11 @@ the T058 headless document, command, undo and validation API.
 
 ## Public surface
 
-Modules `command`, `document` and `error`, plus the private `history`. Every
-public item is re-exported at the root by name (no glob re-export). T058 §3
-is exhaustive. Adding a public item, trait, subscription or callback API,
-filesystem function, ID generator, serde derive, command wire format or
-merge/coalesce API needs a new approved contract.
+Modules `command`, `document`, `error`, `intent` and `plan`, plus the private
+`history`. Every public item is re-exported at the root by name (no glob
+re-export). T058 §3 is exhaustive. Adding a public item, trait, subscription
+or callback API, filesystem function, ID generator, serde derive, command wire
+format or merge/coalesce API needs a new approved contract.
 
 - `command`: `EditTarget` (`Document(path)`, `Object(id)`) and the closed
   ten-variant `EditCommand`.
@@ -26,6 +26,13 @@ merge/coalesce API needs a new approved contract.
   `mark_saved`); `ChangeKind`, `PathChange`, `CommandReceipt`, `SavePlan`.
 - `error`: `EditLimit` and the 16-variant `EditError`, with pinned lowercase
   `Display` text (T058 §3.3) and no error source.
+- `intent`: the operation layer above `EditCommand` (ADR-0038 §C). The
+  thirteen `Op` variants and their structs (T103c ships `Set`, `Add`, `Remove`,
+  `Text` and the shared types; the rest join in T103d–f), `Ref`, `compile` and
+  `apply_ops`, `Compiled`, `OpReceipt`, the closed `OpCode`/`OpError` set and
+  `diagnostic_hint`.
+- `plan`: the `crpg.plan/1` codec — `PLAN_SCHEMA`, `parse_plan`, `write_plan`
+  (W1, W2; T103c arms only).
 
 ## Invariants
 
@@ -66,6 +73,15 @@ merge/coalesce API needs a new approved contract.
     `VecDeque` only. No unordered hash collections, clocks, threads,
     environment reads, randomness, floating-point types or OS branches.
     `CampaignDocument` is plain owned data, `Send + Sync` (tested).
+11. **Operations are compiled, never applied piecemeal** (B-C1, B-C2).
+    `compile` runs every operation's checks against a private stage copy (so
+    later operations see earlier ones) and `apply_ops` applies the whole list
+    with one `apply_batch` — one undo entry. Compile failures change nothing.
+12. **Types come from the generated schemas** (Reading 7); no field table.
+    Field typing, reference leaves (`x-ref-kinds`), fixed-point decimals
+    (`x-fixed-point`) and text fields (`x-locale-key`) are read from
+    `crpg_data::generated_schemas()` through `parse_json`.
+13. **`RecordAsset` is the only lock writer** (B-R2).
 
 ## Dependencies
 
@@ -104,6 +120,19 @@ dev edge or a feature, needs its own approved record.
   Retain any regression seed file a failure produces.
 - Fixture bytes are embedded read-only with `include_bytes!` by explicit
   path. No test writes a file.
+- **`diagnostic_hint` is an exhaustive `match` over `DiagnosticCode`.** A new
+  code in `crpg-data` must land in the same PR as its `Some`/`None` arm here,
+  or the build breaks (B-H2, T103).
+- **A bare fraction never reaches `compile` from a plan.** `parse_plan`
+  replaces every `JsonValue::Decimal(t)` with `Text(t)` (B-P2), and `write_plan`
+  always writes the quoted form. `compile` still reads a typed `Decimal(t)` as
+  `Text(t)` (B-S4), so a caller may hold either; the outcome is identical.
+- **Never hand-write a field table.** The schema walk in
+  `intent/schema.rs` is the single source of field types; add a keyword to a
+  schema (in `crpg-data`), not a field list here.
+- The `OpError` `Err` variant is deliberately large (it carries `EditError`
+  unchanged, Reading 9). Keep the `#![allow(clippy::result_large_err)]` on
+  `intent/mod.rs` and `plan.rs`; do not box the error.
 - The DoD `rg` in T058 §12 covers this whole directory, this file included.
   Keep the listed words out of prose here too.
 
@@ -136,3 +165,4 @@ Never weaken an existing test to make a build pass.
 
 - 2026-10-04 (UTC) · claude-code + T058 · Wrote the crate's first working contract with its first code: the exact surface, the atomicity, precedence, history and no-migration invariants, the approved dependency set and the traps, so T059 and the editor views extend the document rather than route around it.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T103b · Recorded the tenth command, `RecordAsset`, as the one lock writer with its narrow protection exemption, so later commands cannot copy the exemption or split the two lock writes.
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T103c · Recorded the `intent` and `plan` modules on the surface, added the three operation-layer invariants and the intent traps, so the layer's single-batch apply, schema-derived typing and lock-writer rule are documented where the other invariants live.

@@ -49,7 +49,7 @@ read-only explorer).
 
 ## Module flow
 
-Three public modules and one private one. Every public item is re-exported at
+Five public modules and one private one. Every public item is re-exported at
 the crate root by name.
 
 - **`command`**: `EditTarget` and `EditCommand`, plain data with no behaviour.
@@ -64,6 +64,8 @@ the crate root by name.
   `crpg_data::campaign_index` and checks identity. After the last command it
   diffs canonical bytes, builds the history entry, and commits or reports a
   no-op.
+- **`intent`**: the operation layer above `EditCommand` (see below).
+- **`plan`**: the `crpg.plan/1` codec beside it.
 - **`history`** (private): undo entries oldest first and redo entries
   newest-undone last. Each entry is a list of `(path, before, after)`
   canonical bytes, and its size is the byte sum (§6.3).
@@ -126,6 +128,51 @@ every other command keeps it. A key the assets lock itself refuses (not under
 `assets/assets.lock`, raised by `edit_document`'s local invariants, not by
 `crpg-edit`.
 
+## Intent layer (T103)
+
+Above `EditCommand` sits the `intent` module (ADR-0038 §C): one operation
+layer that compiles an ordered list of author operations into `EditCommand`s
+and applies them with a single `apply_batch` ([T103](../../tasks/T103.md),
+contract approved 2026-12-02). T103c ships the core and four operations;
+`rename`, `delete`, `import` (d), `create`, `place`, `move`, `start`,
+`connect` (e) and `on` (f) join the `Op` enum in later parts on the same
+branch.
+
+- **`Ref`** (C4) resolves an object three ways: `@name` (a handle bound
+  earlier in the list by `as`), `<kind>:<slug>` (the one object of that kind
+  with that short name), or a 26-character ULID. Resolution runs against the
+  private stage and the handles bound so far, so a field of an object created
+  two operations earlier can be set.
+- **`compile` / `apply_ops`** (C2) are the driver. `compile` reads only `doc`,
+  `ops`, `fresh` and the generated schemas, stages each operation's commands
+  on a private copy as it goes (later operations see earlier ones), draws new
+  ids from `fresh`, and returns the whole command list. `apply_ops` then
+  applies it once, so one list is one undo entry and a compile failure changes
+  nothing.
+- **Schema-derived typing** (Reading 7). Field facts, fixed-point decimals
+  (`x-fixed-point`), reference leaves (`x-ref-kinds`) and text fields
+  (`x-locale-key`) are walked out of `crpg_data::generated_schemas()` through
+  `parse_json` (`intent/schema.rs`). There is no field table: a field is
+  addressed by an object-relative RFC 6901 pointer, and a placement's
+  non-own field is routed to its prefab's `overrides` by the schema, not a
+  hand list.
+- **Author-unit decimals** (C6, `intent/units.rs`) convert through
+  `Fx16_16::from_str` only — never a float. A value within range but not
+  exact in 16 fractional bits is `bad_unit`, with a hint naming its two
+  neighbours as `Fx16_16` `Display`, computed in integers.
+- **The closed `OpCode` / `OpError` set** (C9), fifteen codes with a hint on
+  every error; `OpError` carries the `EditError` unchanged (Reading 9), so
+  the `edit` code keeps its variant. `diagnostic_hint` (`intent/hints.rs`) is
+  an exhaustive match over `DiagnosticCode` (B-H2).
+
+Beside it, the `plan` module is the `crpg.plan/1` codec (W1, W2):
+`parse_plan` reads a plan document only through `crpg_data::parse_json`, and
+`write_plan` writes the canonical text of `{"schema": "crpg.plan/1", "ops":
+[...]}`. A bare fraction (`1.5`) and the quoted `"1.5"` are the same value:
+the strict reader keeps the literal's text as `JsonValue::Decimal`, the codec
+replaces every `Decimal(t)` with `Text(t)`, and `write_plan` always writes
+the quoted form (B-P2, B-P3).
+
 ## Spec §11.2 deviation: a pure save plan
 
 Spec §11.2 sketches `save(&self) -> Result<Vec<PathBuf>>`. T058 replaces it
@@ -152,3 +199,4 @@ unchanged.
 
 - 2026-10-04 (UTC) · claude-code + T058 · Wrote the crate's architecture doc with its first code: its position above `crpg-data`, what exists versus what is planned, the structural-blocks/semantic-reports split, the no-migration rule and the spec §11.2 save deviation, so T059 and T060 build on the document rather than reinterpret it.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T103b · Added the `RecordAsset` section and moved the command count to ten, so the two-lock write, its single undo entry and its narrow protection exemption are described where the other command semantics live.
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T103c · Added the "Intent layer (T103)" section and counted the two new public modules, so the operation layer's single-batch compile, schema-derived typing, integer-only decimals and the `crpg.plan/1` codec are described next to the document model they extend.
