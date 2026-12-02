@@ -745,7 +745,10 @@ impl HistoryWorld {
     /// continuation holders, journaling their drained `Spawned`/`Despawned`
     /// in drain order. Anything else is [`HistoryError::NotScriptChange`]
     /// and commits nothing; a commit refusal commits nothing.
-    pub fn run_script<R>(&mut self, script: impl FnOnce(&mut World) -> R) -> Result<R, HistoryError> {
+    pub fn run_script<R>(
+        &mut self,
+        script: impl FnOnce(&mut World) -> R,
+    ) -> Result<R, HistoryError> {
         let mut staged = self.world.clone();
         let result = script(&mut staged);
         let drained = staged.events_mut().drain();
