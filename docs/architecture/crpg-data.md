@@ -708,3 +708,14 @@ so `canonical_json` of it writes the quoted form.
   report spelling `explain_object` and `x-ref-kinds` use is the only one.
 
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T103a · Documented the public strict scanner, its separate-from-documents rule, the shared 127-deep bound and `Decimal` as the plan's fraction text, because `crpg-edit` reads plans through it and must not gain a second number or kind table.
+
+## Source asset digest (T059a)
+
+`package::asset_digest(bytes) -> Digest` is the crate's one BLAKE3 hash of
+arbitrary bytes: the `AssetRecord.hash` a host records for an imported source
+file. `assets_lock_digest` calls it on the canonical lock bytes, so the lock
+digest and a source file's digest are the same function and cannot diverge.
+It is pure: no filesystem, clock, environment or state, and callers own the
+read of the bytes. It adds no schema, document, migration or fixture.
+
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T059a · Added `asset_digest` beside `assets_lock_digest` and recorded that the lock digest now reuses it, so an imported asset's hash and the assets-lock digest are one hash.
