@@ -1,0 +1,586 @@
+{
+  "$defs": {
+    "call": {
+      "properties": {
+        "call": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "call"
+      ],
+      "type": "object"
+    },
+    "decimal": {
+      "description": "A decimal in author units: an integer, a number with a fraction and no exponent, or the same digits as a string.",
+      "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+      "type": [
+        "number",
+        "string"
+      ]
+    },
+    "decimal3": {
+      "items": {
+        "$ref": "#/$defs/decimal"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array"
+    },
+    "name": {
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "op_add": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "index": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "op": {
+          "const": "add",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/value"
+        },
+        "what": {
+          "$ref": "#/$defs/ref"
+        }
+      },
+      "required": [
+        "op",
+        "what",
+        "field",
+        "value"
+      ],
+      "type": "object"
+    },
+    "op_connect": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/ref"
+        },
+        "op": {
+          "const": "connect",
+          "type": "string"
+        },
+        "to": {
+          "$ref": "#/$defs/ref"
+        }
+      },
+      "required": [
+        "op",
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "op_create": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "$ref": "#/$defs/ref"
+        },
+        "as": {
+          "$ref": "#/$defs/name"
+        },
+        "from": {
+          "$ref": "#/$defs/ref"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "next": {
+          "$ref": "#/$defs/ref"
+        },
+        "op": {
+          "const": "create",
+          "type": "string"
+        },
+        "parent": {
+          "$ref": "#/$defs/ref"
+        },
+        "rules": {
+          "$ref": "#/$defs/ref"
+        },
+        "set": {
+          "additionalProperties": {
+            "$ref": "#/$defs/value"
+          },
+          "type": "object"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "speaker": {
+          "$ref": "#/$defs/ref"
+        },
+        "style": {
+          "enum": [
+            "offered",
+            "simple"
+          ],
+          "type": "string"
+        },
+        "terminal": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "bool",
+            "fixed",
+            "integer",
+            "object_ref",
+            "text",
+            "unsigned"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/value"
+        },
+        "with": {
+          "items": {
+            "$ref": "#/$defs/ref"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "op",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "op_delete": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "what"
+          ]
+        },
+        {
+          "required": [
+            "asset"
+          ]
+        }
+      ],
+      "properties": {
+        "asset": {
+          "type": "string"
+        },
+        "detach": {
+          "type": "boolean"
+        },
+        "op": {
+          "const": "delete",
+          "type": "string"
+        },
+        "what": {
+          "$ref": "#/$defs/ref"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "type": "object"
+    },
+    "op_import": {
+      "additionalProperties": false,
+      "properties": {
+        "as": {
+          "$ref": "#/$defs/name"
+        },
+        "class": {
+          "enum": [
+            "audio",
+            "font",
+            "model",
+            "portrait",
+            "texture"
+          ],
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "op": {
+          "const": "import",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "file",
+        "as",
+        "class"
+      ],
+      "type": "object"
+    },
+    "op_move": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/decimal3"
+        },
+        "op": {
+          "const": "move",
+          "type": "string"
+        },
+        "rotation": {
+          "$ref": "#/$defs/decimal3"
+        },
+        "scale": {
+          "$ref": "#/$defs/decimal3"
+        },
+        "what": {
+          "$ref": "#/$defs/ref"
+        }
+      },
+      "required": [
+        "op",
+        "what"
+      ],
+      "type": "object"
+    },
+    "op_on": {
+      "additionalProperties": false,
+      "properties": {
+        "area": {
+          "$ref": "#/$defs/ref"
+        },
+        "as": {
+          "$ref": "#/$defs/name"
+        },
+        "do": {
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "type": "array"
+        },
+        "if": {
+          "items": {
+            "$ref": "#/$defs/call"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "op": {
+          "const": "on",
+          "type": "string"
+        },
+        "slug": {
+          "$ref": "#/$defs/name"
+        },
+        "when": {
+          "additionalProperties": false,
+          "properties": {
+            "any": {
+              "type": "boolean"
+            },
+            "quest": {
+              "$ref": "#/$defs/ref"
+            },
+            "state": {
+              "$ref": "#/$defs/ref"
+            },
+            "subject": {
+              "$ref": "#/$defs/ref"
+            },
+            "tag": {
+              "type": "string"
+            },
+            "trigger": {
+              "enum": [
+                "death",
+                "quest_state_change"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "trigger"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "op",
+        "when",
+        "do"
+      ],
+      "type": "object"
+    },
+    "op_place": {
+      "additionalProperties": false,
+      "properties": {
+        "area": {
+          "$ref": "#/$defs/ref"
+        },
+        "as": {
+          "$ref": "#/$defs/name"
+        },
+        "at": {
+          "$ref": "#/$defs/decimal3"
+        },
+        "name": {
+          "type": "string"
+        },
+        "op": {
+          "const": "place",
+          "type": "string"
+        },
+        "rotation": {
+          "$ref": "#/$defs/decimal3"
+        },
+        "scale": {
+          "$ref": "#/$defs/decimal3"
+        },
+        "slug": {
+          "$ref": "#/$defs/name"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "what": {
+          "$ref": "#/$defs/ref"
+        }
+      },
+      "required": [
+        "op",
+        "what",
+        "area",
+        "at"
+      ],
+      "type": "object"
+    },
+    "op_remove": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "op": {
+          "const": "remove",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/value"
+        },
+        "what": {
+          "$ref": "#/$defs/ref"
+        }
+      },
+      "required": [
+        "op",
+        "what",
+        "field"
+      ],
+      "type": "object"
+    },
+    "op_rename": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "op": {
+          "const": "rename",
+          "type": "string"
+        },
+        "slug": {
+          "$ref": "#/$defs/name"
+        },
+        "what": {
+          "$ref": "#/$defs/ref"
+        }
+      },
+      "required": [
+        "op",
+        "what"
+      ],
+      "type": "object"
+    },
+    "op_set": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "op": {
+          "const": "set",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/value"
+        },
+        "what": {
+          "$ref": "#/$defs/ref"
+        }
+      },
+      "required": [
+        "op",
+        "what",
+        "field",
+        "value"
+      ],
+      "type": "object"
+    },
+    "op_start": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "start",
+          "type": "string"
+        },
+        "what": {
+          "$ref": "#/$defs/ref"
+        }
+      },
+      "required": [
+        "op",
+        "what"
+      ],
+      "type": "object"
+    },
+    "op_text": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "locale": {
+          "type": "string"
+        },
+        "op": {
+          "const": "text",
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "what": {
+          "$ref": "#/$defs/ref"
+        }
+      },
+      "required": [
+        "op",
+        "what",
+        "value"
+      ],
+      "type": "object"
+    },
+    "ref": {
+      "description": "@name, <kind>:<slug>, or a 26-character id.",
+      "pattern": "^(@.+|[^:]+:.+|[0-7IiLlOo][0-9A-Ta-tV-Zv-z]{25})$",
+      "type": "string"
+    },
+    "step": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/call"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "wait": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "wait"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "value": {
+      "description": "Any JSON value; a decimal may be an integer, a bare fraction or a string."
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A crpg.plan/1 document: operations applied in order as one change by crpgc apply.",
+  "properties": {
+    "ops": {
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/op_create"
+          },
+          {
+            "$ref": "#/$defs/op_delete"
+          },
+          {
+            "$ref": "#/$defs/op_rename"
+          },
+          {
+            "$ref": "#/$defs/op_set"
+          },
+          {
+            "$ref": "#/$defs/op_add"
+          },
+          {
+            "$ref": "#/$defs/op_remove"
+          },
+          {
+            "$ref": "#/$defs/op_text"
+          },
+          {
+            "$ref": "#/$defs/op_place"
+          },
+          {
+            "$ref": "#/$defs/op_move"
+          },
+          {
+            "$ref": "#/$defs/op_start"
+          },
+          {
+            "$ref": "#/$defs/op_connect"
+          },
+          {
+            "$ref": "#/$defs/op_on"
+          },
+          {
+            "$ref": "#/$defs/op_import"
+          }
+        ]
+      },
+      "type": "array"
+    },
+    "schema": {
+      "const": "crpg.plan/1",
+      "type": "string"
+    }
+  },
+  "required": [
+    "ops",
+    "schema"
+  ],
+  "title": "Plan",
+  "type": "object"
+}

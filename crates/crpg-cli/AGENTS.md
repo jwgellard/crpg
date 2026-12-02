@@ -142,6 +142,28 @@ either is a defect, not a best-effort gap.
 Command-specific traps (validate/migrate/T013/lock/LLM trials) moved to
 `docs/architecture/crpg-cli.md` §Known traps (moved from AGENTS.md).
 
+### Schema stems and `new prop` (T059c)
+
+- A new generated schema is one change with its stem arm: `is_schema_stem`
+  must accept it in the same commit that adds the file, because
+  `tests/stems_and_props.rs::every_generated_stem_and_plan` reads
+  `generated_schemas()` and pins the set at the 24 current stems. Never keep a
+  second literal list of stems.
+- The generated schemas are read-only bytes here. `plan` is the one exception:
+  `crates/crpg-cli/schemas/plan.schema.json` is hand-written source data,
+  edited as JSON and included with `include_bytes!`, never rebuilt as a
+  `const &str` and never moved into the root `schemas/` (the generator owns
+  that directory's file set). `plan_schema_is_exact` compares it against an
+  independently rebuilt value.
+- Never remove or narrow the root `.gitattributes` line
+  `crates/crpg-cli/schemas/*.json text eol=lf`. Without it an
+  `core.autocrlf=true` Windows checkout gives the plan schema CRLF, breaking
+  both the exactness test and `crpgc schema plan`'s printed bytes.
+- `new prop` behaves like creature/item: `--slug` and `--id` required,
+  `--entry-id` forbidden (usage exit 2), and the output is the explicit
+  `crpg.prop/1` document with `prop.<slug>.name`, empty tags, no note and no
+  model. Do not add a clock, RNG, registry or file lookup to it.
+
 ## Agent log
 
 - 2026-09-26 (UTC) · opencode/muse-spark + T016d documentation · Extended the scope note and added the explicit two-mode combat replay contract (parser, loading, adapter ownership, precedence, and black-box-first test rules) before source changes, superseding the reference-only statements while retaining legacy semantics and the testkit boundary.
@@ -179,4 +201,5 @@ Command-specific traps (validate/migrate/T013/lock/LLM trials) moved to
 - 2026-11-01 (UTC) · opencode-go/deepseek-v4.1-flash + T145 · Added invariant 8 so the terminal demo stays a viewer over testkit playback and the private adapter, and recorded that its name/side/round readings are contract choices rather than free-form presentation.
 - 2026-11-01 (UTC) · opencode-go/deepseek-v4.1-flash + T146 · Added invariant 9 so playable combat chooses only from `legal_actions`, performs only through `perform_action`, and shares demo's printer and the adapter's bind glue instead of growing a second rules or presentation path.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059b · Added invariant 10 so a plan has exactly one writer: the check/stage/back-up/install commit whose reverse-journal rollback is the guarantee T059d's `apply` reports on, with no per-run stage name and no automatic sweep of a leftover `.crpgc-apply`.
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059c · Added the stem/`plan`/`new prop` working rules: a generated schema and its stem arm ship together, the plan schema is hand-written source data pinned byte-exact with its `.gitattributes` LF rule, and `new prop` keeps `new`'s explicit-identity grammar.
 """

@@ -171,6 +171,41 @@ rename, over a real temp directory — U-T059-1 is proven on a real
 filesystem, not through a test-only environment variable in the shipping
 command.
 
+## Schema stems and `new prop` (T059c)
+
+This extends the T013 `schema` contract above: `crpgc schema <stem>` now
+accepts 24 generated stems — the 17 T013 stems plus `ability`, `effect`,
+`encounter`, `outcome-table`, `prop`, `ruleset` and `ui` — and the
+hand-written `plan`. The generated stems still print `generated_schemas()`'s
+`<stem>.schema.json` bytes unchanged; `plan` prints `PLAN_SCHEMA_JSON`, the
+`include_bytes!` of `crates/crpg-cli/schemas/plan.schema.json`, unchanged.
+Anything else stays usage exit 2 with
+`crpgc: usage: crpgc schema <type>\n`. The stem list is not a second table of
+file names: `tests/stems_and_props.rs::every_generated_stem_and_plan` reads
+`generated_schemas()`'s keys and fails if the set is not exactly those 24, so
+a 25th generated file cannot be missed.
+
+The plan schema is source data, not a shape derived from Rust (T103's W1
+table has no single Rust type to derive it from). It lives in the CLI crate,
+not the root `schemas/`, whose file set belongs to the generator
+(`crates/crpg-data/tests/schema_drift.rs`). It is canonical JSON with one
+trailing LF; `plan_schema_is_exact` rebuilds the whole expected value in the
+test from the contract's table and compares bytes, and
+`plan_schema_line_endings` pins the root `.gitattributes` rule
+`crates/crpg-cli/schemas/*.json text eol=lf`. Without that rule a Windows
+checkout with `core.autocrlf=true` turns the file CRLF, which both fails the
+exactness test and makes `schema plan` print non-canonical bytes. A decimal
+is `["number", "string"]` so an integer, a bare fraction and a quoted decimal
+all fit the same member schema.
+
+`crpgc new prop --slug <s> --id <id>` follows `new`'s explicit-identity
+pattern: it writes `write_document` of a `crpg.prop/1` document with name key
+`prop.<slug>.name`, empty tags, no `_note` and no model, to stdout. `--entry-id`
+with `prop` is usage exit 2, exactly as for creature and item; the usage line
+is unchanged. Like every `new` type it takes no clock, RNG, registry or
+filesystem lookup, so repeated operands repeat bytes. The author still
+supplies the locale entry and file placement.
+
 ## CLI contract (T009b)
 
 ```
@@ -1023,3 +1058,4 @@ network-dependent CI step.
 - 2026-11-01 (UTC) · opencode-go/deepseek-v4.1-flash + T145 · Documented the terminal demo contract (required `--campaign`, streamed blocks, replay-identical errors, locale-resolved names, faction-else-creature sides, one-based round display) and the additive `CombatAdapter::step` observation, so the viewer cannot drift into a second rules or replay path.
 - 2026-11-01 (UTC) · opencode-go/deepseek-v4.1-flash + T146 · Documented `play` as a chooser over `legal_actions`/`perform_action` that reuses `demo`'s `Show` and the adapter's `start`/`perform`, with its exit buckets and the document-order and unknown-side readings, so the first playable command cannot become a second rules path.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059b · Documented the all-or-nothing apply commit (check, stage under `.crpgc-apply`, back up, install by rename, reverse-journal rollback, warning-only clean-up) and named the module, because T059d's `apply` must call this one writer rather than grow a second one.
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059c · Documented the 24 generated schema stems plus the hand-written `plan` schema and `new prop`, and why the plan file needs the one `.gitattributes` LF rule, so a later stem or schema change extends this section instead of silently drifting from `generated_schemas()`.
