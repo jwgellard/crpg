@@ -237,11 +237,15 @@ pub(crate) fn validate_coverage(
     Ok(())
 }
 
+/// BLAKE3 digest of `bytes`: the `AssetRecord.hash` a host records for an
+/// imported source file. The same hash `assets_lock_digest` uses.
+pub fn asset_digest(bytes: &[u8]) -> Digest {
+    Digest::from_bytes(*blake3::hash(bytes).as_bytes())
+}
+
 /// Hashes the complete canonical assets-lock envelope, including its final LF.
 pub fn assets_lock_digest(lock: &AssetsLock) -> Result<Digest, DataError> {
-    Ok(Digest::from_bytes(
-        *blake3::hash(&write_assets_lock(lock)?).as_bytes(),
-    ))
+    Ok(asset_digest(&write_assets_lock(lock)?))
 }
 
 /// Validates assets first, resolves packages, and computes the assets-lock digest.

@@ -13,7 +13,7 @@ Public modules `types`, `ir`, `document`, `canonical`, `package`, `loader`,
 `action_signatures` (T029a), `pointer_edit` (T058a) re-export their
 public items at the root. T010 lists every required model, field and variant.
 Operations are `read_document`, `write_document`, `canonical_json`,
-`generated_schemas`, `resolve_packages`, `assets_lock_digest`,
+`generated_schemas`, `resolve_packages`, `asset_digest`, `assets_lock_digest`,
 `make_campaign_lock`, both lock read/write pairs, `load_campaign`,
 `serialize_campaign`, plus T011a's `validate`, `validate_files`,
 `diagnostic_for_data_error`, and `campaign_document_path` with the `Diagnostic`,
@@ -540,3 +540,5 @@ meaning here.
 - 2026-12-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T053a · Added the event-page surface, the `Subject` hand-written-`Deserialize` trap, the new optional-missing fields and the two page diagnostics.
 
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T103a · Added `JsonValue`, `parse_json` and `ObjectKind::word`/`from_word` to the surface list, so the one public plan reader and the one kind table are named where agents look for them.
+
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T059a · Added `asset_digest` to the surface list as the one hash of source asset bytes, beside `assets_lock_digest`, which now calls it; never add a second BLAKE3 hash of bytes.
