@@ -677,3 +677,45 @@ gives the IR what that needs; T053b (`crpg-script`) runs it.
   extras exist only in the host's vocabulary, and `Interpreter::new` judges
   every call with it at startup.
 - 2026-12-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T053a · Documented the event-page IR (subjects, optional trigger fields, `check`, page vocabulary) and the two page diagnostics, including why a trigger never fixes a quest source.
+
+## Public JSON reader (T103a)
+
+`canonical` adds `JsonValue` and `parse_json` beside the document reader. A plan
+(`crpg-edit`, W2) needs the strictness documents already get — unique object
+keys, no exponent, no negative zero, integers within `i64`/`u64` — plus a number
+with a fraction kept as the exact source text, because C6 hands that text to
+`Fx16_16::from_str` and a `serde_json` `f64` would round past 15 digits. The
+reader is therefore a hand-written recursive-descent scanner over validated
+UTF-8: no new dependency, no float conversion, no `unsafe`, and one error shape
+(`Malformed { path: None, message }`, whose `Display` is `malformed document:
+<message>`). A fraction is `JsonValue::Decimal`, which serializes as a string,
+so `canonical_json` of it writes the quoted form.
+
+- **The document reader is untouched.** `parse` and `canonical_json` are not
+  edited, so `read_document`, every document file and every canonical encoding
+  still refuse `1.5` and every other fraction or exponent. Only the plan path
+  reads through `parse_json`; a canonical document read by it re-encodes to the
+  same bytes, and the two readers agree on every integer-only input.
+- **Bounds are the document reader's.** Nesting is capped at 127 open
+  containers (the 128th bracket is `nesting deeper than 127`, exactly where
+  `serde_json`'s recursion limit of 128 refuses), the stack is bounded by that
+  cap, escapes are the RFC 8259 set with surrogate pairs joined and a lone
+  surrogate refused, and object keys must be unique after unescaping. Offsets in
+  messages are byte offsets; input that is not UTF-8 reports the standard
+  library's own text unchanged.
+- `ObjectKind::word` / `from_word` delegate to the private `inventory`'s
+  `kind_word` and `ALL_KINDS`, so `crpg-edit` has no second kind table: the
+  report spelling `explain_object` and `x-ref-kinds` use is the only one.
+
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T103a · Documented the public strict scanner, its separate-from-documents rule, the shared 127-deep bound and `Decimal` as the plan's fraction text, because `crpg-edit` reads plans through it and must not gain a second number or kind table.
+
+## Source asset digest (T059a)
+
+`package::asset_digest(bytes) -> Digest` is the crate's one BLAKE3 hash of
+arbitrary bytes: the `AssetRecord.hash` a host records for an imported source
+file. `assets_lock_digest` calls it on the canonical lock bytes, so the lock
+digest and a source file's digest are the same function and cannot diverge.
+It is pure: no filesystem, clock, environment or state, and callers own the
+read of the bytes. It adds no schema, document, migration or fixture.
+
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T059a · Added `asset_digest` beside `assets_lock_digest` and recorded that the lock digest now reuses it, so an imported asset's hash and the assets-lock digest are one hash.

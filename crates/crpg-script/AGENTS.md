@@ -2,9 +2,11 @@
 
 Read the root rules, [POST-T018-RULES](../../tasks/POST-T018-RULES.md), and
 [T029b](../../tasks/T029b.md) — its "Specification revision — 2026-09-29"
-section is the normative contract for everything in this crate today.
-Architecture: [crpg-script](../../docs/architecture/crpg-script.md). This file
-describes the T029b synchronous trusted-binding slice only.
+section is the normative contract for the `bindings` module, and
+[T053](../../tasks/T053.md) is the contract for the `pages` and `interpreter`
+modules. Architecture: [crpg-script](../../docs/architecture/crpg-script.md).
+This file describes the T029b synchronous trusted-binding slice and the T053b
+event-page interpreter.
 
 ## Public surface
 
@@ -14,6 +16,17 @@ Module `bindings`, re-exported at the root: `MAX_BINDING_PROPOSALS` (32),
 `contains`, `dispatch`), `HandlerError` (`Refused`, `UnsupportedWait`),
 `BindingError` (12 variants). The exact signatures, check order and display
 strings are in T029b; changing any of them needs a reviewed specification.
+
+Modules `pages` and `interpreter`, re-exported at the root (T053b):
+`pages` holds `MAX_PAGE_EFFECTS` (32), `PageEffect::SetQuestState`,
+`PageContext` (`world`), `EffectHandler`, `CheckHandler`, `EffectBinding`,
+`CheckBinding`, `PageVocabulary` (`builtin`, `new`, `actions`, `checks`) and
+`VocabularyError`; `interpreter` holds the three `MAX_*` constants, `Limits`
+(`DEFAULT`, `lowered`, accessors), `PlacementFacts`, `SubjectIndex`,
+`DuplicatePlacement`, `ScriptEvent` (`from_sim`), `Interpreter` (`new`,
+`advance`), the report/slice/cause/outcome types, `Fault`, `BudgetLimit`,
+`PageProblem` and `ProblemCode`. Their exact shapes, orders and display
+strings are in T053; changing any of them needs a reviewed specification.
 
 ## Invariants
 
@@ -74,6 +87,49 @@ plus the root/POST-T018 common gates on both native targets.
 - Test handlers may count invocations through a thread-local; production
   handlers must be deterministic and side-effect free.
 
+## Event-page interpreter (T053b)
+
+Contract: [T053](../../tasks/T053.md); the T053b section is normative.
+
+### Invariants
+
+1. **No queue reads.** `advance` reacts only to the `&[ScriptEvent]` the host
+   passes and to `World::due_continuations()` at the start of the call. It
+   never reads or drains `world.events()`; `ScriptEvent::from_sim` is the one
+   bridge from `SimEvent`, and a check runs only when a running slice enters
+   its node. Nothing is polled.
+2. **Events before resumes.** The scheduling loop drains the event FIFO —
+   initial events then every committed quest change — before resuming due
+   holders (ascending `EntityId`). A holder created or made due during the
+   call is not resumed in it.
+3. **A faulted resume ends its holder.** A fault drops the staged world and
+   the held events, and a resumed slice that faults despawns its holder on
+   the live world, so it is not retried each tick. A due holder whose graph
+   is not a page here, or whose node is not a `wait`, is despawned as
+   `StaleContinuation`.
+4. **Pages are atomic since their last `wait`.** One staged `World` per
+   slice, assigned back at completion or `wait`, dropped on a fault.
+
+### Known traps
+
+- **`Limits` only lowers.** `Limits::lowered` returns `None` for `0` or any
+  value above its `DEFAULT`; never raise a budget or add a runtime knob
+  without a recorded policy (D17).
+- **`quest.set` and `quest.is` are reserved.** They are the built-ins
+  `PageVocabulary::new` always installs, so binding either again is
+  `DuplicateAction` at `/actions/<id>`, and `crpg-data`'s `validate` judges
+  their calls (`invalid_action_call`). Only those two ids are the engine's;
+  every other id is a trusted host extra.
+- **Legacy `World` only.** The interpreter runs on `World`, not
+  `HistoryWorld`; the journaled path is the follow-on server task (T053
+  Reading 15). Saving means saving the `World` between `advance` calls and
+  rebuilding an identical `Interpreter` at startup.
+- **Page/quest data is compiled once, not persisted.** The interpreter keeps
+  no state between calls and reads no clock, thread, environment or I/O; it
+  uses no `HashMap`/`HashSet` or float, and mints entities only via
+  `spawn_continuation` (B-11).
+
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T029b · Wrote the crate's first working contract with its first code: the pinned startup/dispatch order, the read-only context guarantee and the D21 dependency ceiling, so later Lua/interpreter work extends rather than reinterprets the synchronous slice.
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T053b · Recorded the interpreter's invariants (no queue reads, events before resumes, a faulted resume ends its holder, per-slice atomicity) and traps (`Limits` only lowers, `quest.set`/`quest.is` are reserved, legacy `World` only, compiled-once determinism), so later work on pages extends rather than reinterprets the slice.
