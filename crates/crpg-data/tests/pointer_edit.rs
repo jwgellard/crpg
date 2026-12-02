@@ -194,6 +194,7 @@ fn second_placement() -> Placement {
             scale: [Fx16_16::ONE; 3],
         },
         overrides: BTreeMap::new(),
+        tags: Vec::new(),
     }
 }
 fn text(value: &impl serde::Serialize) -> String {

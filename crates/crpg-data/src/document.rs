@@ -1,8 +1,8 @@
 //! Typed entity and explicit aggregate documents with versioned envelopes.
 
 use crate::{
-    ActionCall, Bounds, DataError, DataValue, EventGraph, PackageId, PackageRequirement, Transform,
-    VarDecl,
+    ActionCall, Bounds, DataError, EventGraph, OverrideValue, PackageId, PackageRequirement,
+    Transform, VarDecl,
 };
 use crpg_core::{Fx16_16, Ulid};
 use schemars::JsonSchema;
@@ -415,8 +415,21 @@ pub struct Placement {
     pub prefab: Ulid,
     /// Authored fixed-point transform.
     pub transform: Transform,
-    /// Named tagged overrides.
-    pub overrides: BTreeMap<String, DataValue>,
+    /// Overrides keyed by object-relative JSON Pointer into the prefab's shape.
+    pub overrides: BTreeMap<String, OverrideValue>,
+    /// Author-defined tags in authored order; absent means none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+}
+
+impl Placement {
+    /// R6 tags: this placement's own plus its prefab's, ascending, without duplicates.
+    pub fn effective_tags(&self, prefab_tags: &[String]) -> Vec<String> {
+        let mut tags: Vec<String> = self.tags.iter().chain(prefab_tags).cloned().collect();
+        tags.sort();
+        tags.dedup();
+        tags
+    }
 }
 
 /// Explicit area-owned placement aggregate.
@@ -536,7 +549,7 @@ pub enum Document {
     #[serde(rename = "crpg.effect/1")]
     Effect(crate::Effect),
     /// Area placement aggregate.
-    #[serde(rename = "crpg.placements/1")]
+    #[serde(rename = "crpg.placements/2")]
     Placements(PlacementsDocument),
     /// Area trigger aggregate.
     #[serde(rename = "crpg.triggers/1")]

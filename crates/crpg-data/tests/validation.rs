@@ -81,7 +81,7 @@ fn broken_fixture_loads_and_matches_checked_in_snapshot() {
     assert_eq!(files.len(), 13);
     let campaign = load_campaign(&files, &engine()).unwrap();
     let diagnostics = validate(&campaign);
-    assert_eq!(diagnostics.len(), 15);
+    assert_eq!(diagnostics.len(), 14);
     let expected = [
         (
             "areas/start/area.json",
@@ -97,11 +97,6 @@ fn broken_fixture_loads_and_matches_checked_in_snapshot() {
             "areas/start/placements.json",
             "/area",
             DiagnosticCode::AggregateOwnerMismatch,
-        ),
-        (
-            "areas/start/placements.json",
-            "/placements/0/overrides/broken/value",
-            DiagnosticCode::DanglingReference,
         ),
         (
             "areas/start/placements.json",
@@ -650,14 +645,11 @@ fn every_typed_reference_distinguishes_dangling_wrong_and_foreign() {
     };
     placements.placements[0]
         .overrides
-        .insert("a/b~c".into(), DataValue::ObjectRef(id(9000)));
+        .insert("/faction".into(), OverrideValue::Text(id(9000).to_string()));
     let diagnostics = validate(&campaign);
     assert_eq!(diagnostics.len(), 1);
     assert_eq!(diagnostics[0].code, DiagnosticCode::DanglingReference);
-    assert_eq!(
-        diagnostics[0].pointer,
-        "/placements/0/overrides/a~1b~0c/value"
-    );
+    assert_eq!(diagnostics[0].pointer, "/placements/0/overrides/~1faction");
 }
 
 #[test]
@@ -671,19 +663,9 @@ fn recursive_object_refs_are_checked_in_every_value_context() {
             )]))]),
         )]))
     }
-    // Placement overrides, world variables, branch cases, action args,
-    // script args, graph-call args, dialogue/quest actions, asset imports.
+    // World variables, branch cases, action args, script args, graph-call
+    // args, dialogue/quest actions, asset imports.
     let mut campaign = valid_loaded();
-    let Document::Placements(placements) = campaign
-        .documents
-        .get_mut(&path("areas/start/placements.json"))
-        .unwrap()
-    else {
-        panic!("placements doc")
-    };
-    placements.placements[0]
-        .overrides
-        .insert("deep".into(), nested());
     let Document::World(world) = campaign
         .documents
         .get_mut(&path("worlds/world.json"))
@@ -732,7 +714,7 @@ fn recursive_object_refs_are_checked_in_every_value_context() {
         },
     });
     // Chain every new node behind the start so reachability stays silent and
-    // only the six nested references fail. Node 7 now holds the branch body,
+    // only the five nested references fail. Node 7 now holds the branch body,
     // so its outbound edge uses a valid zero-based case port.
     triggers.graphs[0].edges.push(Edge {
         from: id(7),
@@ -747,7 +729,7 @@ fn recursive_object_refs_are_checked_in_every_value_context() {
         });
     }
     let diagnostics = validate(&campaign);
-    assert_eq!(diagnostics.len(), 6);
+    assert_eq!(diagnostics.len(), 5);
     assert!(
         diagnostics
             .iter()
@@ -755,7 +737,8 @@ fn recursive_object_refs_are_checked_in_every_value_context() {
         "{diagnostics:?}"
     );
     let pointers: Vec<&str> = diagnostics.iter().map(|d| d.pointer.as_str()).collect();
-    assert!(pointers.contains(&"/placements/0/overrides/deep/value/l0/value/0/value/l1/value"));
+    // The placement override context is gone: no finding sits under a placement.
+    assert!(pointers.iter().all(|p| !p.starts_with("/placements")));
     assert!(pointers.contains(&"/variables/0/default/value/l0/value/0/value/l1/value"));
     assert!(pointers.contains(&"/graphs/0/nodes/0/body/cases/0/value/l0/value/0/value/l1/value"));
     assert!(
@@ -799,14 +782,8 @@ fn nested_ref_pointers_resolve_against_source_json() {
         panic!("placements doc")
     };
     placements.placements[0].overrides.insert(
-        "deep".into(),
-        DataValue::Map(BTreeMap::from([(
-            "k/l~m".into(),
-            DataValue::List(vec![DataValue::Map(BTreeMap::from([(
-                "inner".into(),
-                DataValue::ObjectRef(id(9000)),
-            )]))]),
-        )])),
+        "/inventory".into(),
+        OverrideValue::List(vec![OverrideValue::Text(id(9000).to_string())]),
     );
     let files = serialize_campaign(&campaign).unwrap();
     let diagnostics = validate(&campaign);

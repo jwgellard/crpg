@@ -25,8 +25,14 @@ fn registry_schema_and_serde_agree_on_twenty_current_tags() {
     for version in versions {
         assert_eq!(
             version.current,
-            if ["crpg.item", "crpg.ruleset", "crpg.ability", "crpg.quest"]
-                .contains(&version.schema_type)
+            if [
+                "crpg.item",
+                "crpg.ruleset",
+                "crpg.ability",
+                "crpg.quest",
+                "crpg.placements",
+            ]
+            .contains(&version.schema_type)
             {
                 2
             } else {
@@ -57,6 +63,14 @@ fn manifest_covers_every_edge_with_checked_in_fixtures() {
                 to: 2,
                 root: "migration_v1/campaign".into(),
                 document: "items/item.json".into(),
+                golden: "migration_v1/expected.json".into(),
+            },
+            gate::Entry {
+                schema_type: "crpg.placements".into(),
+                from: 1,
+                to: 2,
+                root: "migration_v1/campaign".into(),
+                document: "areas/start/placements.json".into(),
                 golden: "migration_v1/expected.json".into(),
             },
             gate::Entry {

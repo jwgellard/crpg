@@ -64,7 +64,7 @@ vector. `campaign_document_path` is the data-owned classifier between a
 caller's directory walk and the loader layout predicates, which share one
 implementation. Diagnostics serialize as six-field snake_case objects with
 explicit nulls; `Display` is single-pathed and `Warning` stays non-fatal.
-The `broken_references` fixture with its 15-diagnostic canonical snapshot and
+The `broken_references` fixture with its 14-diagnostic canonical snapshot and
 the data-owned `expected.json` gate manifest pin the contract; T011b consumes
 both generically without a same-task CLI edit.
 
@@ -589,3 +589,43 @@ fixture root gains `quests/migrated.json` (ids 52 to 54), one manifest row and
 one `expected.json` entry.
 
 - 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167c · Documented `crpg.quest/2`, the condition-to-note migration and the single `Quest::allows_move` rule.
+
+## Typed overrides and placement tags (T167d)
+
+`crpg.placements` is at version 2 behind one `1 -> 2` edge
+(`migrations/placements.rs`). A `Placement`'s `overrides` are
+`BTreeMap<String, OverrideValue>`: the key is an object-relative RFC 6901
+pointer into the prefab's own shape (`/stats/health`, `/faction`,
+`/inventory`, `/model`) and the value is plain JSON in that field's shape, so
+"Revert" is removing the key (ADR-0038 D6, R5). `OverrideValue` is untagged;
+an integer decodes as `Integer` when it fits `i64` and as `Unsigned` only
+above that, so every number the old format held survives. The step rewrites
+each old tagged `DataValue` losslessly under key `"/" + escape(k)`; a value
+that is not a tagged `DataValue` fails the step, and a key or value that means
+nothing becomes a visible `unknown_override_field` or `override_type_mismatch`
+finding rather than a load failure.
+
+Reading 9 divides every prefab field into exactly two groups. The placement's
+own fields (`id`, `slug`, `name`, `_note`, `tags`) are changed on the placement
+itself; every other field is overridden. `inventory::override_field` is the one
+table of overridable pointers: creature `/stats/<key>` (any key, so a stat the
+prefab lacks may be added), `/faction`, `/inventory`, `/model`; item
+`/stats/<key>`, `/model`; prop `/model`. `override_table_covers_prefab_fields`
+fails when a prefab property is in neither group. Overrides are judged only
+when `inventory::prefab_document` resolves the prefab to a creature, item or
+prop. Reference-valued overrides are ordinary `Generic` occurrences ("placement
+override") at `/placements/<i>/overrides/<escape(k)>[/<j>]`, so `check_ref` and
+`explain_object` needed no change; `walk_overrides` reports the unknown pointer,
+the wrong value shape and the missing asset.
+
+`Placement.tags` is optional-missing (absent reads `[]`, `[]` is not written),
+so JSON-built placements elsewhere keep working. `Placement::effective_tags`
+is the one rule for R6's "own tags plus the prefab's".
+
+The `combat_basic` and `combat_srd` fixture campaigns stay at `placements/1`;
+their tests assert that serialization differs from the source only by the
+retagged schema (their overrides are `{}`). Only `placement.schema.json` and
+`placements.schema.json` change among the schemas: `OverrideValue` replaces
+`DataValue` there and `tags` is added.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167d · Documented typed overrides, placement tags, the single override field table and `crpg.placements/2`; also corrected the snapshot count to 14.

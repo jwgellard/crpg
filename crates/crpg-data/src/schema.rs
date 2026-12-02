@@ -125,7 +125,7 @@ pub fn generated_schemas() -> Result<BTreeMap<String, Vec<u8>>, DataError> {
     document_schema!(Effect, "crpg.effect/1", "effect.schema.json");
     document_schema!(
         PlacementsDocument,
-        "crpg.placements/1",
+        "crpg.placements/2",
         "placements.schema.json"
     );
     document_schema!(TriggersDocument, "crpg.triggers/1", "triggers.schema.json");

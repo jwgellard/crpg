@@ -130,7 +130,7 @@ fn v1_campaign_matches_golden_and_clean() {
     assert_eq!(validate(&campaign), Vec::new());
     assert_eq!(validate_files(&files, &engine()), Vec::new());
     assert_eq!(serialize_campaign(&campaign).unwrap(), golden_map());
-    // Eleven unaffected files equal their source bytes; the four migrated
+    // Ten unaffected files equal their source bytes; the five migrated
     // families differ exactly by their /1 → /2 edges with preserved meaning.
     let golden = golden_map();
     for (name, bytes) in &files {
@@ -159,6 +159,15 @@ fn v1_campaign_matches_golden_and_clean() {
             assert_eq!(migrated["extra_costs"], json!([]));
             assert_eq!(migrated["ends_turn"], json!(true));
             assert_eq!(migrated["defense"], json!({"type": "actor_attribute"}));
+        } else if name.as_str() == "areas/start/placements.json" {
+            let source: Value = serde_json::from_slice(bytes).unwrap();
+            let migrated: Value = serde_json::from_slice(output).unwrap();
+            assert_eq!(source["schema"], json!("crpg.placements/1"));
+            assert_eq!(migrated["schema"], json!("crpg.placements/2"));
+            assert_eq!(source["placements"][0]["overrides"], json!({}));
+            let mut source_tagged = source.clone();
+            source_tagged["schema"] = json!("crpg.placements/2");
+            assert_eq!(source_tagged, migrated);
         } else if name.as_str() == "quests/migrated.json" {
             let source: Value = serde_json::from_slice(bytes).unwrap();
             let migrated: Value = serde_json::from_slice(output).unwrap();

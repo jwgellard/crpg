@@ -127,10 +127,27 @@ fn combat_srd_loads_validates_clean_and_round_trips() {
     assert!(!loaded.index.contains_key(&id(49)));
     assert_eq!(crpg_data::validate(&loaded), Vec::new());
     let once = crpg_data::serialize_campaign(&loaded).expect("serializes");
-    assert_eq!(once, files);
+    // The fixture campaign keeps its placements file at /1 (T167 Reading 14):
+    // every file equals its serialized bytes except that one, whose overrides
+    // are empty so only the schema tag is retagged.
+    assert_eq!(once.len(), files.len());
+    for (path, bytes) in &files {
+        let source: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+        if source["schema"] == serde_json::json!("crpg.placements/1") {
+            for placement in source["placements"].as_array().unwrap() {
+                assert_eq!(placement["overrides"], serde_json::json!({}));
+            }
+            let migrated: serde_json::Value = serde_json::from_slice(&once[path]).unwrap();
+            let mut retagged = source.clone();
+            retagged["schema"] = serde_json::json!("crpg.placements/2");
+            assert_eq!(migrated, retagged, "{}", path.as_str());
+        } else {
+            assert_eq!(bytes, &once[path], "{}", path.as_str());
+        }
+    }
     let reloaded = crpg_data::load_campaign(&once, &engine()).expect("reloads");
     let twice = crpg_data::serialize_campaign(&reloaded).expect("reserializes");
-    assert_eq!(twice, files);
+    assert_eq!(twice, once);
 }
 
 #[test]

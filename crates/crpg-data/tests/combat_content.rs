@@ -140,6 +140,16 @@ fn combat_basic_loads_validates_clean_and_round_trips() {
                 migrated["defense"],
                 serde_json::json!({"type": "actor_attribute"})
             );
+        } else if source_tag == "crpg.placements/1" {
+            // The fixture campaign is exempt from the placements migration
+            // (T167 Reading 14): its overrides are empty, so serialization
+            // differs from the source only by the retagged schema.
+            for placement in source["placements"].as_array().unwrap() {
+                assert_eq!(placement["overrides"], serde_json::json!({}));
+            }
+            let mut retagged = source.clone();
+            retagged["schema"] = serde_json::json!("crpg.placements/2");
+            assert_eq!(migrated, retagged, "{}", path.as_str());
         } else {
             assert_eq!(bytes, &once[path], "{}", path.as_str());
         }

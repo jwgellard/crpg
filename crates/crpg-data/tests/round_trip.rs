@@ -419,7 +419,10 @@ fn documents(
             }
             Document::Placements(v) => {
                 v.note = Some(text.clone());
-                v.placements[0].overrides = args.clone();
+                v.placements[0].overrides = BTreeMap::from([(
+                    "/stats/health".to_string(),
+                    OverrideValue::Integer(1310720),
+                )]);
                 v.placements[0].note = Some(text.clone());
                 v.placements[0].transform.rotation = [Fx16_16::from_raw(raw); 3];
             }

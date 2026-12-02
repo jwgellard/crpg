@@ -27,9 +27,12 @@ prescribed accessors. Do not extend the surface casually.
 ## Wire and validation traps
 
 - One schema-tagged object per document; most families stay at version 1
-  while `crpg.item` is at version 2 behind the single `1 -> 2` tag-only edge
-  and `crpg.quest` is at version 2 (T167c: transition `condition` becomes a
-  `_note`; `Quest::allows_move` is the one move rule).
+  while `crpg.item` is at version 2 behind the single `1 -> 2` tag-only edge,
+  `crpg.quest` is at version 2 (T167c: transition `condition` becomes a
+  `_note`; `Quest::allows_move` is the one move rule) and `crpg.placements` is
+  at version 2 (T167d: `overrides` are plain values keyed by an
+  object-relative JSON Pointer; `Placement::effective_tags` is the one
+  tag rule).
   Placement and ActionSignature are embedded schema roots, not document kinds.
   Per-type steps are private `fn v1_to_v2` mutations; one sorted registry backs
   both dispatch and `schema_versions`, with no caller registration.
@@ -37,8 +40,8 @@ prescribed accessors. Do not extend the surface casually.
   `natural_die`, `round_ticks`, `recovery_ticks`, `repeats_in_real_time`,
   `derived`, `initiative`, `bonus_stats`, `range`, damage `dice`, `grants`,
   `creature_persistence`, `late_join`, `effects_on_exit`, `movement` and its
-  `measure`, encounter `respawns` and `engage`, and the prefab `model` of
-  creature, item and prop) may
+  `measure`, encounter `respawns` and `engage`, the prefab `model` of
+  creature, item and prop, and a placement's `tags`) may
   be missing; other nullable fields
   need a required-nullable serde helper and matching schema required annotation.
 - A field may join a family at its current version, with no tag change and no
@@ -96,7 +99,7 @@ prescribed accessors. Do not extend the surface casually.
   contribute no edge; never scan strings for ULIDs. No CLI semantics here:
   id-text parsing and `None` exit treatment belong to T013.
 - Fixture and snapshot bytes are read-only in tests: `one_area_one_creature`
-  validates to zero diagnostics, `broken_references` to exactly its 15
+  validates to zero diagnostics, `broken_references` to exactly its 14
   checked-in findings, and `expected.json` lists exactly three roots including
   clean `migration_v1/campaign` for T011b's generic gate. Author
   `migration_v1/expected.json` and `migrations.json` through production writers
@@ -522,3 +525,7 @@ meaning here.
 - 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167b · Added `model` to the optional-missing list and recorded the prop kind and the widened prefab set.
 
 - 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167c · Updated the version line for `crpg.quest/2` and named `Quest::allows_move` as the single move rule.
+
+- Placement `overrides` are `BTreeMap<String, OverrideValue>` keyed by an object-relative RFC 6901 pointer (T167d). The one table of overridable prefab fields is `inventory::override_field`; a field added to creature, item or prop must join it or be a field the placement has itself (`id`, `slug`, `name`, `_note`, `tags`), or `override_table_covers_prefab_fields` fails. Overrides are judged only when the prefab resolves to a creature, item or prop; the fixture campaigns `combat_basic` and `combat_srd` keep `placements/1` on purpose.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167d · Updated the version line, the optional-missing list and the snapshot count, and recorded where the override field table lives.

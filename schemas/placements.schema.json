@@ -1,190 +1,49 @@
 {
   "$defs": {
-    "DataValue": {
-      "description": "Explicitly tagged values; signed and unsigned integers remain distinct.",
-      "oneOf": [
+    "OverrideValue": {
+      "anyOf": [
         {
-          "additionalProperties": false,
-          "description": "Boolean value.",
-          "properties": {
-            "type": {
-              "const": "bool",
-              "type": "string"
-            },
-            "value": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "description": "JSON null.",
+          "type": "null"
         },
         {
-          "additionalProperties": false,
-          "description": "Signed integer.",
-          "properties": {
-            "type": {
-              "const": "integer",
-              "type": "string"
-            },
-            "value": {
-              "format": "int64",
-              "maximum": 9223372036854775807,
-              "minimum": -9223372036854775808,
-              "type": "integer"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "description": "JSON boolean.",
+          "type": "boolean"
         },
         {
-          "additionalProperties": false,
-          "description": "Unsigned integer.",
-          "properties": {
-            "type": {
-              "const": "unsigned",
-              "type": "string"
-            },
-            "value": {
-              "format": "uint64",
-              "maximum": 18446744073709551615,
-              "minimum": 0,
-              "type": "integer"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "description": "JSON integer that fits `i64`; decoding always picks this for such a value.",
+          "format": "int64",
+          "maximum": 9223372036854775807,
+          "minimum": -9223372036854775808,
+          "type": "integer"
         },
         {
-          "additionalProperties": false,
-          "description": "Raw fixed-point integer on the wire.",
-          "properties": {
-            "type": {
-              "const": "fixed",
-              "type": "string"
-            },
-            "value": {
-              "format": "int32",
-              "maximum": 2147483647,
-              "minimum": -2147483648,
-              "type": "integer",
-              "x-fixed-point": true
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "description": "JSON integer above `i64::MAX`; decoding picks this only for such a value.",
+          "format": "uint64",
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
         },
         {
-          "additionalProperties": false,
-          "description": "Literal text, including Unicode.",
-          "properties": {
-            "type": {
-              "const": "text",
-              "type": "string"
-            },
-            "value": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "description": "JSON string.",
+          "type": "string"
         },
         {
-          "additionalProperties": false,
-          "description": "Authored-object reference.",
-          "properties": {
-            "type": {
-              "const": "object_ref",
-              "type": "string"
-            },
-            "value": {
-              "$ref": "#/$defs/UlidText",
-              "x-ref-kinds": [
-                "campaign",
-                "world",
-                "area",
-                "creature",
-                "item",
-                "dialogue",
-                "quest",
-                "faction",
-                "placement",
-                "graph",
-                "node",
-                "dialogue_node",
-                "quest_state",
-                "ruleset",
-                "ability",
-                "outcome_table",
-                "encounter",
-                "effect",
-                "prop"
-              ]
-            }
+          "description": "JSON array.",
+          "items": {
+            "$ref": "#/$defs/OverrideValue"
           },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "type": "array"
         },
         {
-          "additionalProperties": false,
-          "description": "Ordered heterogeneous values.",
-          "properties": {
-            "type": {
-              "const": "list",
-              "type": "string"
-            },
-            "value": {
-              "items": {
-                "$ref": "#/$defs/DataValue"
-              },
-              "type": "array"
-            }
+          "additionalProperties": {
+            "$ref": "#/$defs/OverrideValue"
           },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "Lexically keyed heterogeneous values.",
-          "properties": {
-            "type": {
-              "const": "map",
-              "type": "string"
-            },
-            "value": {
-              "additionalProperties": {
-                "$ref": "#/$defs/DataValue"
-              },
-              "type": "object"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
+          "description": "JSON object.",
           "type": "object"
         }
-      ]
+      ],
+      "description": "One override value, written in the overridden field's own JSON shape."
     },
     "Placement": {
       "additionalProperties": false,
@@ -208,9 +67,9 @@
         },
         "overrides": {
           "additionalProperties": {
-            "$ref": "#/$defs/DataValue"
+            "$ref": "#/$defs/OverrideValue"
           },
-          "description": "Named tagged overrides.",
+          "description": "Overrides keyed by object-relative JSON Pointer into the prefab's shape.",
           "type": "object"
         },
         "prefab": {
@@ -225,6 +84,13 @@
         "slug": {
           "description": "Renameable human-facing slug.",
           "type": "string"
+        },
+        "tags": {
+          "description": "Author-defined tags in authored order; absent means none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "transform": {
           "$ref": "#/$defs/Transform",
@@ -326,7 +192,7 @@
           "type": "array"
         },
         "schema": {
-          "const": "crpg.placements/1",
+          "const": "crpg.placements/2",
           "type": "string"
         }
       },

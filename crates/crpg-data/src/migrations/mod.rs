@@ -11,6 +11,7 @@
 
 mod ability;
 mod item;
+mod placements;
 mod quest;
 mod ruleset;
 
@@ -90,7 +91,7 @@ define_registry! {
     "crpg.item" => 2, edges: &[Edge { from: 1, to: 2, step: item::v1_to_v2 }];
     "crpg.locale" => 1, edges: &[];
     "crpg.outcome-table" => 1, edges: &[];
-    "crpg.placements" => 1, edges: &[];
+    "crpg.placements" => 2, edges: &[Edge { from: 1, to: 2, step: placements::v1_to_v2 }];
     "crpg.prop" => 1, edges: &[];
     "crpg.quest" => 2, edges: &[Edge { from: 1, to: 2, step: quest::v1_to_v2 }];
     "crpg.ruleset" => 2, edges: &[Edge { from: 1, to: 2, step: ruleset::v1_to_v2 }];
@@ -359,7 +360,13 @@ mod tests {
             assert!(!entry.schema_type.contains('/'));
             assert!(entry.current >= 1);
         }
-        for family in ["crpg.item", "crpg.ruleset", "crpg.ability", "crpg.quest"] {
+        for family in [
+            "crpg.item",
+            "crpg.ruleset",
+            "crpg.ability",
+            "crpg.quest",
+            "crpg.placements",
+        ] {
             let entry = VERSIONS
                 .iter()
                 .find(|entry| entry.schema_type == family)
@@ -367,8 +374,14 @@ mod tests {
             assert_eq!(entry.current, 2, "{family}");
         }
         for entry in VERSIONS {
-            if !["crpg.item", "crpg.ruleset", "crpg.ability", "crpg.quest"]
-                .contains(&entry.schema_type)
+            if ![
+                "crpg.item",
+                "crpg.ruleset",
+                "crpg.ability",
+                "crpg.quest",
+                "crpg.placements",
+            ]
+            .contains(&entry.schema_type)
             {
                 assert_eq!(entry.current, 1);
             }
@@ -860,7 +873,7 @@ mod tests {
         rows = Value::Array(all);
         files.insert("migrations.json".into(), encode(&rows));
         let oracles = gate::check_oracle_inventory(&versions, &files).unwrap();
-        assert_eq!(oracles.len(), 5);
+        assert_eq!(oracles.len(), 6);
         let item_first = oracles
             .iter()
             .find(|oracle| oracle.edge == ("crpg.item".into(), 1, 2))

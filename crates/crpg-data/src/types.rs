@@ -185,6 +185,26 @@ pub enum DataValue {
     Map(BTreeMap<String, DataValue>),
 }
 
+/// One override value, written in the overridden field's own JSON shape.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum OverrideValue {
+    /// JSON null.
+    Null,
+    /// JSON boolean.
+    Bool(bool),
+    /// JSON integer that fits `i64`; decoding always picks this for such a value.
+    Integer(i64),
+    /// JSON integer above `i64::MAX`; decoding picks this only for such a value.
+    Unsigned(u64),
+    /// JSON string.
+    Text(String),
+    /// JSON array.
+    List(Vec<OverrideValue>),
+    /// JSON object.
+    Map(BTreeMap<String, OverrideValue>),
+}
+
 /// Declarative value category; containers hold tagged heterogeneous values.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
