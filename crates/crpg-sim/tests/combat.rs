@@ -417,6 +417,7 @@ fn init_too_many_participants_leaves_world_unchanged() {
             tags: Vec::new(),
             faction: None,
             inventory: Vec::new(),
+            model: None,
         };
         let placement_doc = crpg_data::Placement {
             id: placement,
@@ -430,6 +431,7 @@ fn init_too_many_participants_leaves_world_unchanged() {
                 scale: [Fx16_16::from_int(1); 3],
             },
             overrides: Default::default(),
+            tags: Vec::new(),
         };
         fixture.creatures.insert(prefab, creature);
         fixture
