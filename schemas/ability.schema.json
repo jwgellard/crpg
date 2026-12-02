@@ -13,7 +13,10 @@
         },
         "pool": {
           "$ref": "#/$defs/UlidText",
-          "description": "Pool-template identity drawn from the owning ruleset."
+          "description": "Pool-template identity drawn from the owning ruleset.",
+          "x-ref-kinds": [
+            "pool"
+          ]
         }
       },
       "required": [
@@ -320,7 +323,10 @@
               "type": "null"
             }
           ],
-          "description": "Optional effect applied on success; explicit absence omits the field."
+          "description": "Optional effect applied on success; explicit absence omits the field.",
+          "x-ref-kinds": [
+            "effect"
+          ]
         },
         "ends_turn": {
           "description": "Whether a successful use ends the actor's turn.",
@@ -339,7 +345,8 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "natural_die": {
           "description": "Optional zero-based raw-die index for natural-face rules; omitted when absent.",
@@ -353,7 +360,10 @@
         },
         "outcome_table": {
           "$ref": "#/$defs/UlidText",
-          "description": "Outcome-table identity."
+          "description": "Outcome-table identity.",
+          "x-ref-kinds": [
+            "outcome_table"
+          ]
         },
         "range": {
           "description": "Largest horizontal distance to the target, raw fixed-point metres; absent means unlimited.",
@@ -363,7 +373,8 @@
           "type": [
             "integer",
             "null"
-          ]
+          ],
+          "x-fixed-point": true
         },
         "recovery_ticks": {
           "description": "Real-time recovery ticks after use, nonzero; absent means round_ticks.",

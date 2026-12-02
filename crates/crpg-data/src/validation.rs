@@ -118,6 +118,10 @@ pub enum DiagnosticCode {
     FormatMismatch,
     /// An ability declares a range under a ruleset with no movement.
     RangeWithoutMovement,
+    /// A placement override names a pointer its prefab kind does not allow overriding.
+    UnknownOverrideField,
+    /// A placement override value does not fit the field it overrides.
+    OverrideTypeMismatch,
 }
 
 impl DiagnosticCode {
@@ -165,6 +169,8 @@ impl DiagnosticCode {
             Self::UnknownVariant => "unknown_variant",
             Self::FormatMismatch => "format_mismatch",
             Self::RangeWithoutMovement => "range_without_movement",
+            Self::UnknownOverrideField => "unknown_override_field",
+            Self::OverrideTypeMismatch => "override_type_mismatch",
         }
     }
 }
@@ -294,6 +300,7 @@ pub fn campaign_document_path(value: &str) -> Result<Option<SourcePath>, DataErr
         || family(value, "worlds/")
         || family(value, "creatures/")
         || family(value, "items/")
+        || family(value, "props/")
         || family(value, "dialogue/")
         || family(value, "quests/")
         || family(value, "factions/")
@@ -566,6 +573,91 @@ fn walk_var(out: &mut Vec<Diagnostic>, file: &SourcePath, base: String, decl: &V
             ),
             Some("change the default value or the declared type"),
         );
+    }
+}
+
+/// Validates placement overrides against their resolved prefab (O3, O4).
+///
+/// An override is judged only when its placement's prefab resolves to a
+/// creature, item or prop. First failure wins per override: an unknown
+/// pointer, then a value that does not fit the field, then an asset key
+/// missing from `assets.lock`. Reference values are inventoried as ordinary
+/// typed occurrences and checked by `check_ref`, never here.
+fn walk_overrides(docs: &BTreeMap<SourcePath, Document>, out: &mut Vec<Diagnostic>) {
+    for (path, document) in docs {
+        let Document::Placements(v) = document else {
+            continue;
+        };
+        for (i, placement) in v.placements.iter().enumerate() {
+            if placement.overrides.is_empty() {
+                continue;
+            }
+            let Some(prefab) = shared::prefab_document(docs, placement.prefab) else {
+                continue;
+            };
+            let (kind, fix) = match prefab {
+                Document::Creature(_) => (
+                    ObjectKind::Creature,
+                    "override one of /stats/<key>, /faction, /inventory, /model; change name, tags or identity on the placement itself",
+                ),
+                Document::Item(_) => (
+                    ObjectKind::Item,
+                    "override one of /stats/<key>, /model; change name, tags or identity on the placement itself",
+                ),
+                _ => (
+                    ObjectKind::Prop,
+                    "override /model; change name, tags or identity on the placement itself",
+                ),
+            };
+            for (key, value) in &placement.overrides {
+                let pointer = format!("/placements/{i}/overrides/{}", shared::escape_segment(key));
+                let Some(field) = shared::override_field(prefab, key) else {
+                    push(
+                        out,
+                        path,
+                        pointer,
+                        DiagnosticCode::UnknownOverrideField,
+                        format!(
+                            "unknown override field {key} for {} {}",
+                            kind_name(kind),
+                            placement.prefab
+                        ),
+                        Some(fix),
+                    );
+                    continue;
+                };
+                if let Err(found) = shared::override_fit(&field, value) {
+                    push(
+                        out,
+                        path,
+                        pointer,
+                        DiagnosticCode::OverrideTypeMismatch,
+                        format!(
+                            "override {key} for {} {} expects {}, found {found}",
+                            kind_name(kind),
+                            placement.prefab,
+                            shared::override_expected(&field)
+                        ),
+                        Some("write the value in the field's own shape"),
+                    );
+                    continue;
+                }
+                if let (shared::OverrideField::AssetKey, crate::OverrideValue::Text(asset)) =
+                    (&field, value)
+                {
+                    if !asset_known(docs, asset) {
+                        push(
+                            out,
+                            path,
+                            pointer,
+                            DiagnosticCode::MissingAsset,
+                            format!("asset key {asset:?} is not in assets.lock"),
+                            Some("add the asset to assets.lock or fix the key"),
+                        );
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1016,6 +1108,27 @@ fn asset_known(docs: &BTreeMap<SourcePath, Document>, key: &str) -> bool {
             _ => None,
         })
         .is_some_and(|lock| lock.assets.keys().any(|p| p.as_str() == key))
+}
+
+/// Reports a present prefab `model` that is not an `assets.lock` key (`/model`).
+fn check_model(
+    out: &mut Vec<Diagnostic>,
+    docs: &BTreeMap<SourcePath, Document>,
+    file: &SourcePath,
+    model: Option<&str>,
+) {
+    if let Some(key) = model {
+        if !asset_known(docs, key) {
+            push(
+                out,
+                file,
+                "/model".into(),
+                DiagnosticCode::MissingAsset,
+                format!("asset key {key:?} is not in assets.lock"),
+                Some("add the asset to assets.lock or fix the key"),
+            );
+        }
+    }
 }
 
 /// Word for a declared stat kind in UI messages.
@@ -1752,6 +1865,7 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                     "/slug".into(),
                 ));
                 locale_refs.push((path.clone(), "/name".into(), v.name.clone()));
+                check_model(&mut out, docs, path, v.model.as_deref());
             }
             Document::Item(v) => {
                 slugs.push((
@@ -1761,6 +1875,17 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                     "/slug".into(),
                 ));
                 locale_refs.push((path.clone(), "/name".into(), v.name.clone()));
+                check_model(&mut out, docs, path, v.model.as_deref());
+            }
+            Document::Prop(v) => {
+                slugs.push((
+                    ObjectKind::Prop,
+                    v.slug.clone(),
+                    path.clone(),
+                    "/slug".into(),
+                ));
+                locale_refs.push((path.clone(), "/name".into(), v.name.clone()));
+                check_model(&mut out, docs, path, v.model.as_deref());
             }
             Document::Dialogue(v) => {
                 slugs.push((
@@ -1981,6 +2106,7 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
         }
     }
 
+    walk_overrides(docs, &mut out);
     walk_combat(&tables, docs, &mut out);
     walk_ui(&tables, docs, &mut out);
 

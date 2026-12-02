@@ -17,6 +17,7 @@ pub struct EventGraph {
     /// Renameable human-facing slug.
     pub slug: String,
     /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
     pub name: String,
     /// Preserved author annotation.
     #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
@@ -25,6 +26,7 @@ pub struct EventGraph {
     pub entry: Trigger,
     /// First node identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_NODE)))]
     pub start: Ulid,
     /// Nodes in authored order.
     pub nodes: Vec<Node>,
@@ -111,6 +113,7 @@ pub enum NodeBody {
     Sequence {
         /// Child node identities, in execution order.
         #[schemars(with = "Vec<crate::schema::UlidText>")]
+        #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_NODE)))]
         nodes: Vec<Ulid>,
     },
     /// Wait a relative tick count; no absolute scheduling occurs here.
@@ -129,6 +132,7 @@ pub enum NodeBody {
     CallGraph {
         /// Authored graph identity.
         #[schemars(with = "crate::schema::UlidText")]
+        #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_GRAPH)))]
         graph_id: Ulid,
         /// Named tagged arguments.
         args: BTreeMap<String, DataValue>,
@@ -161,11 +165,13 @@ pub enum Port {
 pub struct Edge {
     /// Source node identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_NODE)))]
     pub from: Ulid,
     /// Source output port.
     pub port: Port,
     /// Destination node identity.
     #[schemars(with = "crate::schema::UlidText")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_NODE)))]
     pub to: Ulid,
 }
 

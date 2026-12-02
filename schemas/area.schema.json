@@ -14,7 +14,8 @@
           },
           "maxItems": 3,
           "minItems": 3,
-          "type": "array"
+          "type": "array",
+          "x-fixed-point": true
         },
         "min": {
           "description": "Minimum XYZ coordinates.",
@@ -26,7 +27,8 @@
           },
           "maxItems": 3,
           "minItems": 3,
-          "type": "array"
+          "type": "array",
+          "x-fixed-point": true
         }
       },
       "required": [
@@ -59,7 +61,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "x-asset": true
         },
         "bounds": {
           "$ref": "#/$defs/Bounds",
@@ -71,14 +74,18 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "neighbours": {
           "description": "Adjacent area identities in authored order.",
           "items": {
             "$ref": "#/$defs/UlidText"
           },
-          "type": "array"
+          "type": "array",
+          "x-ref-kinds": [
+            "area"
+          ]
         },
         "schema": {
           "const": "crpg.area/1",

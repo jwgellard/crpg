@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const NAMES: [&str; 23] = [
+const NAMES: [&str; 24] = [
     "ability",
     "action-signature",
     "area",
@@ -25,6 +25,7 @@ const NAMES: [&str; 23] = [
     "outcome-table",
     "placement",
     "placements",
+    "prop",
     "quest",
     "ruleset",
     "triggers",
@@ -185,6 +186,10 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
                 "crpg.ruleset/2".to_string()
             } else if name == "ability" {
                 "crpg.ability/2".to_string()
+            } else if name == "quest" {
+                "crpg.quest/2".to_string()
+            } else if name == "placements" {
+                "crpg.placements/2".to_string()
             } else if name == "effect" {
                 "crpg.effect/1".to_string()
             } else {
@@ -226,6 +231,8 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
                 "screens",
             ],
             "encounter" => &["_note", "respawns", "engage"],
+            "creature" | "item" | "prop" => &["_note", "model"],
+            "placement" => &["_note", "tags"],
             _ => &["_note"],
         };
         for key in shape["properties"]
@@ -248,6 +255,7 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
             "area" => "Area",
             "creature" => "Creature",
             "item" => "Item",
+            "prop" => "Prop",
             "dialogue" => "Dialogue",
             "quest" => "Quest",
             "faction" => "Faction",

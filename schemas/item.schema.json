@@ -23,9 +23,18 @@
           "$ref": "#/$defs/UlidText",
           "description": "Stable authored-object identity."
         },
+        "model": {
+          "description": "`assets.lock` key of the model; absent means none.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-asset": true
+        },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "schema": {
           "const": "crpg.item/2",
@@ -43,7 +52,8 @@
             "type": "integer"
           },
           "description": "Symbolic stat keys mapped to raw fixed-point values.",
-          "type": "object"
+          "type": "object",
+          "x-fixed-point": true
         },
         "tags": {
           "description": "Symbolic tags in authored order.",

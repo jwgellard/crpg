@@ -97,7 +97,8 @@
               "format": "int32",
               "maximum": 2147483647,
               "minimum": -2147483648,
-              "type": "integer"
+              "type": "integer",
+              "x-fixed-point": true
             }
           },
           "required": [
@@ -133,7 +134,28 @@
               "type": "string"
             },
             "value": {
-              "$ref": "#/$defs/UlidText"
+              "$ref": "#/$defs/UlidText",
+              "x-ref-kinds": [
+                "campaign",
+                "world",
+                "area",
+                "creature",
+                "item",
+                "dialogue",
+                "quest",
+                "faction",
+                "placement",
+                "graph",
+                "node",
+                "dialogue_node",
+                "quest_state",
+                "ruleset",
+                "ability",
+                "outcome_table",
+                "encounter",
+                "effect",
+                "prop"
+              ]
             }
           },
           "required": [
@@ -196,7 +218,8 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "on_enter": {
           "description": "Entry actions in authored order.",
@@ -228,19 +251,24 @@
     },
     "QuestTransition": {
       "additionalProperties": false,
-      "description": "Authored quest transition.",
+      "description": "Authored allowed move between quest states.",
       "properties": {
-        "condition": {
-          "description": "Opaque condition expression.",
-          "type": "string"
+        "_note": {
+          "description": "Preserved author annotation.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "target": {
           "$ref": "#/$defs/UlidText",
-          "description": "Destination state identity."
+          "description": "Destination state identity.",
+          "x-ref-kinds": [
+            "quest_state"
+          ]
         }
       },
       "required": [
-        "condition",
         "target"
       ],
       "type": "object"
@@ -266,7 +294,10 @@
         },
         "entry": {
           "$ref": "#/$defs/UlidText",
-          "description": "Initial state identity."
+          "description": "Initial state identity.",
+          "x-ref-kinds": [
+            "quest_state"
+          ]
         },
         "id": {
           "$ref": "#/$defs/UlidText",
@@ -274,10 +305,11 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "schema": {
-          "const": "crpg.quest/1",
+          "const": "crpg.quest/2",
           "type": "string"
         },
         "slug": {

@@ -64,7 +64,7 @@ vector. `campaign_document_path` is the data-owned classifier between a
 caller's directory walk and the loader layout predicates, which share one
 implementation. Diagnostics serialize as six-field snake_case objects with
 explicit nulls; `Display` is single-pathed and `Warning` stays non-fatal.
-The `broken_references` fixture with its 15-diagnostic canonical snapshot and
+The `broken_references` fixture with its 14-diagnostic canonical snapshot and
 the data-owned `expected.json` gate manifest pin the contract; T011b consumes
 both generically without a same-task CLI edit.
 
@@ -497,3 +497,135 @@ from an existing ruleset. This crate only decodes the policy; no rule reads it
 here. The sim maps it (T143c).
 
 - 2026-11-14 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T143a · Documented the optional ruleset `preview` policy, `MAX_PREVIEW_COST`, the read-time bound and why absence means `never` (D3).
+
+## Authoring annotations (T167a)
+
+The generated schemas carry four `x-` keywords that tell the M6 editor how to
+show a field (ADR-0038 D1). They are annotations only: no keyword changes
+decoding, validation or canonical document bytes, and `schemas/` changes by
+added `x-` members alone.
+
+| Keyword | Value | Meaning |
+|---|---|---|
+| `x-fixed-point` | `true` | An `int32` leaf is raw `Fx16_16` (65536 = 1.0). |
+| `x-locale-key` | `true` | A string leaf is a locale key. |
+| `x-asset` | `true` | A string leaf is an `assets.lock` key. |
+| `x-ref-kinds` | array of kind words | A `UlidText` leaf references one of these kinds; `["pool"]` alone means a pool-template id of the owning ruleset. |
+
+A keyword sits on the property's own schema node and describes the value
+there or, through one `items`, object `additionalProperties` or non-null
+`anyOf` step, each item, map value or the non-null branch. Kind words are
+`inventory::kind_word`, the spelling `explain_object` reports; `"pool"` is not
+an `ObjectKind` and is only the constant `POOL_REF_KINDS`. Each reference
+field takes its list from the same `inventory::ALLOWED_*` constant its
+`push_generic` call passes (`ref_kinds(ALLOWED_X)`), so no second reference
+list exists. The four aggregate-owner fields (`PlacementsDocument.area`,
+`TriggersDocument.area`, `LocaleDocument.campaign`, `VariablesDocument.campaign`)
+read `ALLOWED_AREA` and the annotation-only `ALLOWED_CAMPAIGN`; no validation
+path reads them.
+
+Emission is schemars' field `extend`, also on tuple-variant payloads
+(`DataValue::Fixed`, `UiPoolSelect::Ids`), so no schema transform exists.
+
+`tests/schema_annotations.rs` walks every `properties` member of every
+generated file and compares each candidate (an int32, string or id leaf not
+named `id`, `slug`, `_note` or `schema`) with its checked-in `EXPECTED` table,
+so a new field of those shapes fails until it is classified. `action-signature`
+and `campaign-lock` hold no keyword. A later part or task that adds a site adds
+its row; the table spells the kind words itself.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167a · Documented the four D1 schema keywords, their single reference list in the inventory and the closed walk test that classifies every candidate site.
+
+## Props and model assets (T167b)
+
+`Prop` is a placeable scenery prefab (`crpg.prop/1`, `Document::Prop`,
+`ObjectKind::Prop`) stored at `props/<stem>.json`, the same `family` predicate
+in `check_layout` and `campaign_document_path`. Its fields are `id`, `slug`,
+`name` (a locale key), `_note`, required `tags` and optional `model`; it has no
+stats. Slugs are unique per kind, so a prop and a creature may share one.
+
+`model` is an optional-missing `assets.lock` key on `Creature`, `Item` and
+`Prop`, added at their current tags with no migration edge (absence reads and
+writes exactly as before). A present key that is not in `assets.lock` is one
+`missing_asset` at `/model`, from the one `check_model` helper in `validation.rs`
+(the same message as `Area.ambience`). The schema carries `x-asset` on it.
+
+`Placement.prefab` accepts a creature, item or prop: `inventory::ALLOWED_PREFAB`
+(`ALLOWED_CREATURE_ITEM` renamed, now three kinds) drives validation, the
+`wrong_reference_kind` message ("expected creature or item or prop") and the
+`x-ref-kinds` of `Placement.prefab`. `ALL_KINDS` gains `Prop` last (19), so the
+`DataValue::ObjectRef` payload keyword lists 19 words. The encounter-prefab
+rule in `walk_combat` is unchanged: an encounter participant still needs a
+creature.
+
+The registry has 22 families and the generator writes 24 schemas, including
+`prop.schema.json`.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167b · Documented the prop kind, the optional `model` asset key on creature, item and prop, and the widened prefab kind set.
+
+## Quest moves (T167c)
+
+`crpg.quest` is at version 2 behind one `1 -> 2` edge (`migrations/quest.rs`).
+A `QuestTransition` is `{target, _note?}`: the old opaque `condition` string is
+gone (a `condition` member at `/2` is `Malformed`), because a quest's allowed
+moves carry no condition (ADR-0038 D5). The step removes each transition's
+`condition`; a non-empty text is kept as the new `_note`, prefixed
+`condition (removed in crpg.quest/2): `, an empty one adds nothing, and a
+non-string condition or an existing `_note` (never valid at `/1`) fails the
+step. A failed step reaches `migrate_document` and `read_document` only as
+`Malformed` "migration step failed" (`dispatch` hides step messages); the
+step's own messages are pinned by the unit test beside it. The loader still
+reads old quests through the edge, so no checked-in campaign changes.
+
+`Quest::allows_move(from, to)` is the one definition of an allowed move in the
+workspace: `None` is "not started" and moves only to `entry`; `Some(from)`
+moves to the target of one of that state's transitions; `to` must be one of the
+quest's states in both cases, and there are no implicit self-moves. Later
+checks (the T053 diagnostic, start-up problem and run-time refusal) call it and
+define no move rule of their own. `walk_quest_completion` is unchanged.
+
+The only golden schema that changes is `quest.schema.json`; the migration
+fixture root gains `quests/migrated.json` (ids 52 to 54), one manifest row and
+one `expected.json` entry.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167c · Documented `crpg.quest/2`, the condition-to-note migration and the single `Quest::allows_move` rule.
+
+## Typed overrides and placement tags (T167d)
+
+`crpg.placements` is at version 2 behind one `1 -> 2` edge
+(`migrations/placements.rs`). A `Placement`'s `overrides` are
+`BTreeMap<String, OverrideValue>`: the key is an object-relative RFC 6901
+pointer into the prefab's own shape (`/stats/health`, `/faction`,
+`/inventory`, `/model`) and the value is plain JSON in that field's shape, so
+"Revert" is removing the key (ADR-0038 D6, R5). `OverrideValue` is untagged;
+an integer decodes as `Integer` when it fits `i64` and as `Unsigned` only
+above that, so every number the old format held survives. The step rewrites
+each old tagged `DataValue` losslessly under key `"/" + escape(k)`; a value
+that is not a tagged `DataValue` fails the step, and a key or value that means
+nothing becomes a visible `unknown_override_field` or `override_type_mismatch`
+finding rather than a load failure.
+
+Reading 9 divides every prefab field into exactly two groups. The placement's
+own fields (`id`, `slug`, `name`, `_note`, `tags`) are changed on the placement
+itself; every other field is overridden. `inventory::override_field` is the one
+table of overridable pointers: creature `/stats/<key>` (any key, so a stat the
+prefab lacks may be added), `/faction`, `/inventory`, `/model`; item
+`/stats/<key>`, `/model`; prop `/model`. `override_table_covers_prefab_fields`
+fails when a prefab property is in neither group. Overrides are judged only
+when `inventory::prefab_document` resolves the prefab to a creature, item or
+prop. Reference-valued overrides are ordinary `Generic` occurrences ("placement
+override") at `/placements/<i>/overrides/<escape(k)>[/<j>]`, so `check_ref` and
+`explain_object` needed no change; `walk_overrides` reports the unknown pointer,
+the wrong value shape and the missing asset.
+
+`Placement.tags` is optional-missing (absent reads `[]`, `[]` is not written),
+so JSON-built placements elsewhere keep working. `Placement::effective_tags`
+is the one rule for R6's "own tags plus the prefab's".
+
+The `combat_basic` and `combat_srd` fixture campaigns stay at `placements/1`;
+their tests assert that serialization differs from the source only by the
+retagged schema (their overrides are `{}`). Only `placement.schema.json` and
+`placements.schema.json` change among the schemas: `OverrideValue` replaces
+`DataValue` there and `tags` is added.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167d · Documented typed overrides, placement tags, the single override field table and `crpg.placements/2`; also corrected the snapshot count to 14.

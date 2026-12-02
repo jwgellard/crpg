@@ -6,7 +6,10 @@
       "properties": {
         "ability": {
           "$ref": "#/$defs/UlidText",
-          "description": "An ability listed by the ruleset."
+          "description": "An ability listed by the ruleset.",
+          "x-ref-kinds": [
+            "ability"
+          ]
         },
         "category_tags": {
           "description": "Category tags; absent means none, nonempty when present.",
@@ -23,18 +26,21 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "x-locale-key": true
         },
         "icon": {
           "description": "`assets.lock` key of the icon; absent means none.",
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "x-asset": true
         },
         "label": {
           "description": "Locale key of the label.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "show_odds": {
           "description": "Whether odds are shown (T143 and T051 read it); absent means false.",
@@ -115,7 +121,10 @@
               "items": {
                 "$ref": "#/$defs/UlidText"
               },
-              "type": "array"
+              "type": "array",
+              "x-ref-kinds": [
+                "ability"
+              ]
             }
           },
           "required": [
@@ -150,18 +159,23 @@
       "properties": {
         "effect": {
           "$ref": "#/$defs/UlidText",
-          "description": "An effect applied by a listed ability."
+          "description": "An effect applied by a listed ability.",
+          "x-ref-kinds": [
+            "effect"
+          ]
         },
         "icon": {
           "description": "`assets.lock` key of the icon; absent means none.",
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "x-asset": true
         },
         "label": {
           "description": "Locale key of the label.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "show_duration": {
           "description": "Whether the remaining duration shows; absent means true.",
@@ -183,7 +197,8 @@
       "properties": {
         "label": {
           "description": "Locale key of the label.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "variant": {
           "description": "A variant of the stat's enum.",
@@ -391,7 +406,10 @@
               "type": "string"
             },
             "value": {
-              "$ref": "#/$defs/UlidText"
+              "$ref": "#/$defs/UlidText",
+              "x-ref-kinds": [
+                "pool"
+              ]
             }
           },
           "required": [
@@ -408,7 +426,8 @@
       "properties": {
         "label": {
           "description": "Locale key of the label.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "outcome": {
           "description": "Outcome spelling, for example `success` or `custom:3`.",
@@ -430,15 +449,20 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "x-asset": true
         },
         "label": {
           "description": "Locale key of the label.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "pool": {
           "$ref": "#/$defs/UlidText",
-          "description": "A pool-template id of the ruleset."
+          "description": "A pool-template id of the ruleset.",
+          "x-ref-kinds": [
+            "pool"
+          ]
         },
         "show_on_hud": {
           "description": "Whether the pool shows on the HUD; absent means true.",
@@ -494,7 +518,10 @@
               "items": {
                 "$ref": "#/$defs/UlidText"
               },
-              "type": "array"
+              "type": "array",
+              "x-ref-kinds": [
+                "pool"
+              ]
             }
           },
           "required": [
@@ -696,7 +723,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "x-locale-key": true
         },
         "format": {
           "anyOf": [
@@ -714,18 +742,21 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "x-locale-key": true
         },
         "label": {
           "description": "Locale key of the label.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "short_label": {
           "description": "Locale key of the short label; absent means use `label`.",
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "x-locale-key": true
         },
         "stat": {
           "description": "Declared stat name.",
@@ -866,7 +897,10 @@
         },
         "ruleset": {
           "$ref": "#/$defs/UlidText",
-          "description": "The ruleset this document describes."
+          "description": "The ruleset this document describes.",
+          "x-ref-kinds": [
+            "ruleset"
+          ]
         },
         "schema": {
           "const": "crpg.ui/1",

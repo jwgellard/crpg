@@ -13,7 +13,10 @@
         },
         "placement": {
           "$ref": "#/$defs/UlidText",
-          "description": "Placed-creature identity."
+          "description": "Placed-creature identity.",
+          "x-ref-kinds": [
+            "placement"
+          ]
         }
       },
       "required": [
@@ -39,7 +42,8 @@
                   "format": "int32",
                   "maximum": 2147483647,
                   "minimum": -2147483648,
-                  "type": "integer"
+                  "type": "integer",
+                  "x-fixed-point": true
                 }
               },
               "required": [
@@ -91,7 +95,8 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "participants": {
           "description": "Participants in authored order.",
@@ -109,7 +114,10 @@
         },
         "ruleset": {
           "$ref": "#/$defs/UlidText",
-          "description": "Ruleset identity governing this encounter."
+          "description": "Ruleset identity governing this encounter.",
+          "x-ref-kinds": [
+            "ruleset"
+          ]
         },
         "schema": {
           "const": "crpg.encounter/1",

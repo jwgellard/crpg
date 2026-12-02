@@ -113,7 +113,7 @@ const EXPECTED_DIALOGUE: &str = "{\n  \"entry\": \"00000000000000000000000014\",
 /// Independently specified expected canonical bytes for the quest scaffold:
 /// one terminal state carrying the entry id with empty on-enter and
 /// transitions.
-const EXPECTED_QUEST: &str = "{\n  \"entry\": \"00000000000000000000000016\",\n  \"id\": \"00000000000000000000000015\",\n  \"name\": \"quest.courier.name\",\n  \"schema\": \"crpg.quest/1\",\n  \"slug\": \"courier\",\n  \"states\": [\n    {\n      \"id\": \"00000000000000000000000016\",\n      \"name\": \"quest.courier.state.done\",\n      \"on_enter\": [],\n      \"terminal\": true,\n      \"transitions\": []\n    }\n  ]\n}\n";
+const EXPECTED_QUEST: &str = "{\n  \"entry\": \"00000000000000000000000016\",\n  \"id\": \"00000000000000000000000015\",\n  \"name\": \"quest.courier.name\",\n  \"schema\": \"crpg.quest/2\",\n  \"slug\": \"courier\",\n  \"states\": [\n    {\n      \"id\": \"00000000000000000000000016\",\n      \"name\": \"quest.courier.state.done\",\n      \"on_enter\": [],\n      \"terminal\": true,\n      \"transitions\": []\n    }\n  ]\n}\n";
 
 #[test]
 fn new_usage_matrix_reports_one_line_with_exit_2() {

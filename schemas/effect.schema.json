@@ -268,7 +268,8 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "policy": {
           "$ref": "#/$defs/PolicyWire",

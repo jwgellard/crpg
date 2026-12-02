@@ -6,15 +6,24 @@
       "properties": {
         "area": {
           "$ref": "#/$defs/UlidText",
-          "description": "Starting area identity."
+          "description": "Starting area identity.",
+          "x-ref-kinds": [
+            "area"
+          ]
         },
         "spawn": {
           "$ref": "#/$defs/UlidText",
-          "description": "Placement identity whose transform supplies the spawn point."
+          "description": "Placement identity whose transform supplies the spawn point.",
+          "x-ref-kinds": [
+            "placement"
+          ]
         },
         "world": {
           "$ref": "#/$defs/UlidText",
-          "description": "Starting world identity."
+          "description": "Starting world identity.",
+          "x-ref-kinds": [
+            "world"
+          ]
         }
       },
       "required": [
@@ -114,7 +123,8 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "package": {
           "$ref": "#/$defs/PackageId",

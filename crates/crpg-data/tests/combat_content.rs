@@ -140,6 +140,16 @@ fn combat_basic_loads_validates_clean_and_round_trips() {
                 migrated["defense"],
                 serde_json::json!({"type": "actor_attribute"})
             );
+        } else if source_tag == "crpg.placements/1" {
+            // The fixture campaign is exempt from the placements migration
+            // (T167 Reading 14): its overrides are empty, so serialization
+            // differs from the source only by the retagged schema.
+            for placement in source["placements"].as_array().unwrap() {
+                assert_eq!(placement["overrides"], serde_json::json!({}));
+            }
+            let mut retagged = source.clone();
+            retagged["schema"] = serde_json::json!("crpg.placements/2");
+            assert_eq!(migrated, retagged, "{}", path.as_str());
         } else {
             assert_eq!(bytes, &once[path], "{}", path.as_str());
         }
@@ -633,6 +643,7 @@ fn participant_creature_coverage_reports_codes() {
                 note: None,
                 stats: BTreeMap::new(),
                 tags: Vec::new(),
+                model: None,
             }),
         );
         for doc in docs.values_mut() {
@@ -740,7 +751,7 @@ fn combat_objects_explain_with_typed_edges() {
 #[test]
 fn new_families_register_version_one_without_edges() {
     let versions = crpg_data::schema_versions();
-    assert_eq!(versions.len(), 21);
+    assert_eq!(versions.len(), 22);
     for (family, current) in [
         ("crpg.ruleset", 2),
         ("crpg.ability", 2),

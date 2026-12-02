@@ -175,6 +175,7 @@ fn every_object_kind_has_its_report_spelling() {
         note: None,
         stats: BTreeMap::new(),
         tags: Vec::new(),
+        model: None,
     });
     campaign
         .documents
@@ -237,6 +238,17 @@ fn every_object_kind_has_its_report_spelling() {
     campaign
         .documents
         .insert(path("scripts/graphs/spell.json"), extra_graph);
+    let extra_prop = Document::Prop(Prop {
+        id: id(109),
+        slug: "spell-prop".into(),
+        name: "fixture.creature".into(),
+        note: None,
+        tags: Vec::new(),
+        model: None,
+    });
+    campaign
+        .documents
+        .insert(path("props/spell.json"), extra_prop);
     for (n, kind) in [
         (1, "campaign"),
         (2, "world"),
@@ -251,6 +263,7 @@ fn every_object_kind_has_its_report_spelling() {
         (5, "placement"),
         (107, "graph"),
         (108, "node"),
+        (109, "prop"),
     ] {
         let value = explain(&campaign, n).expect("present");
         assert_eq!(value["kind"], json!(kind), "id {n}");
@@ -363,8 +376,8 @@ fn every_reference_family_reports_source_and_target_locations() {
                     terminal: false,
                     on_enter: Vec::new(),
                     transitions: vec![QuestTransition {
-                        condition: "x".into(),
                         target: s1,
+                        note: None,
                     }],
                 },
                 QuestState {
@@ -477,9 +490,10 @@ fn every_reference_family_reports_source_and_target_locations() {
     else {
         panic!("placements")
     };
-    placements.placements[0]
-        .overrides
-        .insert("deep".into(), nested.clone());
+    placements.placements[0].overrides.insert(
+        "/inventory".into(),
+        OverrideValue::List(vec![OverrideValue::Text(target.to_string())]),
+    );
     let Document::World(world) = campaign2
         .documents
         .get_mut(&path("worlds/world.json"))
@@ -554,7 +568,7 @@ fn every_reference_family_reports_source_and_target_locations() {
         .unwrap()
         .iter()
         .any(|e| {
-            e["pointer"] == json!("/placements/0/overrides/deep/value/k/value/0/value")
+            e["pointer"] == json!("/placements/0/overrides/~1inventory/0")
                 && e["source"] == json!(id(5).to_string())
         }));
     let world_deep = explain(&campaign2, 2).expect("world deep");
@@ -733,6 +747,7 @@ fn duplicates_cycles_self_edges_nullable_aggregates_and_subtrees() {
             tags: Vec::new(),
             faction: None,
             inventory: Vec::new(),
+            model: None,
         }),
     );
     let parent = explain(&with_dialogue, 501).expect("parent");
@@ -789,10 +804,11 @@ fn escaping_sorting_insertion_independence_and_negative_controls() {
     };
     placements.placements[0]
         .overrides
-        .insert("a/b~c".into(), DataValue::ObjectRef(id(4)));
-    placements.placements[0]
-        .overrides
-        .insert("z".into(), DataValue::ObjectRef(id(2)));
+        .insert("/faction".into(), OverrideValue::Text(id(4).to_string()));
+    placements.placements[0].overrides.insert(
+        "/inventory".into(),
+        OverrideValue::List(vec![OverrideValue::Text(id(2).to_string())]),
+    );
     let value = explain(&campaign, 5).expect("escaped");
     let pointers: Vec<String> = value["outbound"]
         .as_array()
@@ -800,7 +816,8 @@ fn escaping_sorting_insertion_independence_and_negative_controls() {
         .iter()
         .map(|e| e["pointer"].as_str().unwrap().to_string())
         .collect();
-    assert!(pointers.contains(&"/placements/0/overrides/a~1b~0c/value".to_string()));
+    assert!(pointers.contains(&"/placements/0/overrides/~1faction".to_string()));
+    assert!(pointers.contains(&"/placements/0/overrides/~1inventory/0".to_string()));
     // Lexical pointer order, not numerical array-index order.
     let mut sorted = pointers.clone();
     sorted.sort();
@@ -816,12 +833,13 @@ fn escaping_sorting_insertion_independence_and_negative_controls() {
     else {
         panic!("placements")
     };
+    other.placements[0].overrides.insert(
+        "/inventory".into(),
+        OverrideValue::List(vec![OverrideValue::Text(id(2).to_string())]),
+    );
     other.placements[0]
         .overrides
-        .insert("z".into(), DataValue::ObjectRef(id(2)));
-    other.placements[0]
-        .overrides
-        .insert("a/b~c".into(), DataValue::ObjectRef(id(4)));
+        .insert("/faction".into(), OverrideValue::Text(id(4).to_string()));
     assert_eq!(
         explain_object(&campaign, id(5)).unwrap(),
         explain_object(&reversed, id(5)).unwrap()
@@ -846,7 +864,7 @@ fn escaping_sorting_insertion_independence_and_negative_controls() {
     };
     placements.placements[0]
         .overrides
-        .insert("hostile".into(), DataValue::Text(ulid_text.clone()));
+        .insert("/model".into(), OverrideValue::Text(ulid_text.clone()));
     let hostile_report = explain(&hostile, 5).expect("hostile");
     assert!(!hostile_report["outbound"]
         .as_array()
@@ -961,7 +979,7 @@ fn fixtures_are_read_only_and_semantics_do_not_block_introspection() {
     }
     let broken = load_campaign(&broken_files(), &engine()).unwrap();
     let diagnostics = validate(&broken);
-    assert_eq!(diagnostics.len(), 15);
+    assert_eq!(diagnostics.len(), 14);
     // Introspection succeeds despite semantic findings.
     let broken_campaign_id = broken.documents[&path("campaign.json")].clone();
     let Document::Campaign(manifest) = &broken_campaign_id else {

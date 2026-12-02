@@ -184,7 +184,7 @@ fn extra_entities(files: &mut Files) {
         ),
         (
             "quests/quest.json",
-            json!({"schema":"crpg.quest/1","id":id(14),"slug":"q","name":"q","entry":id(15),"states":[{"id":id(15),"name":"s","terminal":true,"on_enter":[],"transitions":[]}]}),
+            json!({"schema":"crpg.quest/2","id":id(14),"slug":"q","name":"q","entry":id(15),"states":[{"id":id(15),"name":"s","terminal":true,"on_enter":[],"transitions":[]}]}),
         ),
         (
             "scripts/graphs/nested/graph.json",

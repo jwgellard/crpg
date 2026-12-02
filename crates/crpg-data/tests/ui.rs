@@ -1545,7 +1545,7 @@ fn no_numbers_and_pinned_kinds() {
 fn schema_and_registry() {
     // U-21 (B34)
     let generated = generated_schemas().unwrap();
-    assert_eq!(generated.len(), 23);
+    assert_eq!(generated.len(), 24);
     let on_disk = std::fs::read(repo_root().join("schemas").join("ui.schema.json")).unwrap();
     assert_eq!(generated["ui.schema.json"], on_disk);
 
@@ -1557,7 +1557,7 @@ fn schema_and_registry() {
     assert_eq!(schema["title"], "UiDocument");
 
     let versions = schema_versions();
-    assert_eq!(versions.len(), 21);
+    assert_eq!(versions.len(), 22);
     assert!(versions.contains(&SchemaVersion {
         schema_type: "crpg.ui",
         current: 1
@@ -2334,6 +2334,7 @@ fn tags_and_groups() {
             note: None,
             stats: BTreeMap::new(),
             tags: vec!["other".into(), "potion".into()],
+            model: None,
         }),
     );
     let found = run_one(&base, &ui);
