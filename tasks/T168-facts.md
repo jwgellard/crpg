@@ -32,6 +32,57 @@ in its tick loop). Facts only: every entry cites `path:line` that exists today.
 
 ## The interpreter's public surface
 
+- `MAX_NODE_DISPATCHES` (`crates/crpg-script/src/interpreter.rs:29`) — `pub const u32 = 1024`, the per-slice node-dispatch bound (D17).
+- `MAX_EXECUTION_UNITS` (`crates/crpg-script/src/interpreter.rs:31`) — `pub const u32 = 100_000`, the per-slice execution-unit bound (D17).
+- `MAX_SLICES_PER_ADVANCE` (`crates/crpg-script/src/interpreter.rs:33`) — `pub const u32 = 256`, the per-`advance` slice cap (Reading 11).
+- `MAX_PAGE_EFFECTS` (`crates/crpg-script/src/pages.rs:28`) — `pub const usize = 32`, the most effects one action handler may return.
+- `Limits` (`crates/crpg-script/src/interpreter.rs:40`) — `pub struct` with three private `u32` budgets; `Limits::DEFAULT` (`:48`) is the three constants, `Limits::lowered(dispatches, units, slices) -> Option<Limits>` (`:56`) returns `None` for `0` or any value above the default, and `dispatches()`/`units()`/`slices()` (`:74`, `:79`, `:84`) are the accessors.
+- `PlacementFacts` (`crates/crpg-script/src/interpreter.rs:92`) — `pub struct { placement: Ulid, prefab: Ulid, tags: Vec<String> }`, "the host builds them from the campaign".
+- `SubjectIndex` (`crates/crpg-script/src/interpreter.rs:104`) — `pub struct` with a private `BTreeMap`; `SubjectIndex::new(Vec<PlacementFacts>) -> Result<Self, DuplicatePlacement>` (`:127`) sorts by placement, refuses a repeat, and sorts/distincts tags.
+- `DuplicatePlacement` (`crates/crpg-script/src/interpreter.rs:110`) — `pub struct { placement: Ulid }`; `Display` renders `DuplicatePlacement at script/subjects` (`:118`).
+- `ScriptEvent` (`crates/crpg-script/src/interpreter.rs:169`) — `pub enum` with `Died { entity: EntityId, placement: Ulid }` (`:171`) and `QuestEntered { quest: Ulid, state: Ulid }` (`:178`).
+- `ScriptEvent::from_sim` (`crates/crpg-script/src/interpreter.rs:190`) — `pub fn(&SimEvent, &World) -> Option<ScriptEvent>`: `Died` maps to `ScriptEvent::Died` with the placement read from `world.combatants()` then `world.creatures()` (`:193`–`:202`), and a death with no placement, `Spawned` and `Despawned` map to `None` (`:208`).
+- `Interpreter` (`crates/crpg-script/src/interpreter.rs:285`) — `pub struct` with private `pages`, `quests`, `subjects`, `vocabulary`; constructed only by `new`, no mutator (`:284`); its `Debug` shows page and quest ids only (`:292`).
+- `Interpreter::new` (`crates/crpg-script/src/interpreter.rs:675`) — `pub fn(pages: Vec<EventGraph>, quests: &[Quest], subjects: SubjectIndex, vocabulary: PageVocabulary) -> Result<Interpreter, Vec<PageProblem>>`; compiles and freezes the pages, returning every problem ascending by object then pointer.
+- `Interpreter::advance` (`crates/crpg-script/src/interpreter.rs:765`) — `pub fn(&self, world: &mut World, events: &[ScriptEvent], limits: Limits) -> AdvanceReport`; drains the event FIFO and then the due holders up to `limits.slices()`.
+- `Interpreter::tick` — none found; the only entry point is `advance`.
+- `AdvanceReport` (`crates/crpg-script/src/interpreter.rs:396`) — `pub struct { slices: Vec<SliceReport>, raised: Vec<ScriptEvent>, skipped_firings: usize, deferred_resumes: usize }`.
+- `SliceReport` (`crates/crpg-script/src/interpreter.rs:409`) — `pub struct { graph: Ulid, cause: SliceCause, outcome: SliceOutcome, dispatches: u32, units: u32 }`.
+- `SliceCause` (`crates/crpg-script/src/interpreter.rs:424`) — `pub enum { Event { index: usize }, Resume { holder: EntityId } }`.
+- `SliceOutcome` (`crates/crpg-script/src/interpreter.rs:439`) — `pub enum { Completed, Suspended { holder: EntityId, remaining: u64 }, Faulted(Fault) }`.
+- `Fault` (`crates/crpg-script/src/interpreter.rs:455`) — `pub enum { Budget { node, limit }, Handler { node, error: HandlerError }, EffectLimit { node }, QuestMoveRefused { node, quest, from, to }, StaleContinuation { holder } }`; `Display` renders `<VariantName> at script/page` (`:513`).
+- `BudgetLimit` (`crates/crpg-script/src/interpreter.rs:495`) — `pub enum { NodeDispatches, ExecutionUnits }`.
+- `PageProblem` (`crates/crpg-script/src/interpreter.rs:307`) — `pub struct { object: Ulid, pointer: String, code: ProblemCode }`; `Display` renders `<code> at <pointer>`, root as `/` (`:374`).
+- `ProblemCode` (`crates/crpg-script/src/interpreter.rs:318`) — `pub enum` with fifteen variants (`DuplicateGraph` … `DuplicatePort`), including `Call(SignatureError)` (`:340`) and `QuestMoveNeverAllowed` (`:342`).
+- `PageContext` (`crates/crpg-script/src/pages.rs:45`) — `pub struct` holding one private `&World`; `world()` (`:51`) is the read-only accessor and `PageContext::new` is `pub(crate)` (`:58`), so the interpreter is the only constructor.
+- `PageEffect` (`crates/crpg-script/src/pages.rs:32`) — `pub enum { SetQuestState { quest: Ulid, state: Ulid } }`, the one effect a handler may propose.
+- `EffectHandler` (`crates/crpg-script/src/pages.rs:65`) — `pub type = for<'a> fn(&PageContext<'a>, &ActionCall) -> Result<Vec<PageEffect>, HandlerError>`; `CheckHandler` (`:70`) is the same shape returning `Result<bool, HandlerError>`.
+- `EffectBinding`/`CheckBinding` (`crates/crpg-script/src/pages.rs:73`, `:90`) — `pub struct { signature: ActionSignature, handler: … }`.
+- `PageVocabulary` (`crates/crpg-script/src/pages.rs:111`) — immutable `pub struct`; `builtin()` (`:190`) installs `quest.set`/`quest.is` only, `new(actions, checks)` (`:203`) validates and freezes the built-ins followed by extras, `actions()`/`checks()` (`:237`, `:242`) read the stores.
+- `VocabularyError` (`crates/crpg-script/src/pages.rs:136`) — `pub enum { Actions(SignatureError), Checks(SignatureError) }`.
+- `Re-exports` (`crates/crpg-script/src/lib.rs:24`) — the root re-exports the interpreter types (`:24`–`:28`) and the pages types (`:29`–`:31`); the crate doc says both slices run "over the legacy `World`" (`crates/crpg-script/src/lib.rs:5`).
+
+What it reads from `World`:
+- `World::due_continuations` (`crates/crpg-script/src/interpreter.rs:785`; `crates/crpg-sim/src/world.rs:1310`) — the holders due at the start of the call.
+- `World::continuations` (`crates/crpg-script/src/interpreter.rs:900`; `crates/crpg-sim/src/world.rs:1279`) — the holder record's `graph`/`node`.
+- `World::quest_state` (`crates/crpg-script/src/interpreter.rs:1143`; `crates/crpg-sim/src/world.rs:1301`) — the `from` of a `quest.set` and the answer of `quest.is` (`crates/crpg-script/src/pages.rs:185`).
+- `World::combatants`/`World::creatures` (`crates/crpg-script/src/interpreter.rs:194`, `:199`) — only in `from_sim`, to find a dead entity's placement.
+- Staged reads — every check/action handler sees `PageContext::world()` on a clone of the live world (`crates/crpg-script/src/interpreter.rs:870`, `:1014`, `:1040`).
+
+What it writes to `World` (only through a staged clone that replaces the live world on success):
+- `World::set_quest_state` (`crates/crpg-script/src/interpreter.rs:1171`; `crates/crpg-sim/src/world.rs:1393`).
+- `World::spawn_continuation` (`crates/crpg-script/src/interpreter.rs:1112`; `crates/crpg-sim/src/world.rs:1323`) and `World::set_continuation` (`crates/crpg-script/src/interpreter.rs:1101`; `crates/crpg-sim/src/world.rs:1331`).
+- `World::despawn` (`crates/crpg-script/src/interpreter.rs:901`, `:916`, `:929`, `:938`, `:959`) — stale or finished holders.
+- `*world = staged` (`crates/crpg-script/src/interpreter.rs:875`, `:879`, `:930`, `:939`, `:946`) — the commit of a slice's staged clone.
+
+Which `SimEvent`s it consumes:
+- `SimEvent::Died` only, and only when the entity still has a placement (`crates/crpg-script/src/interpreter.rs:192`–`:206`); `SimEvent::Spawned`/`SimEvent::Despawned` map to `None` (`:208`). Nothing here reads `World::events()`.
+
+Continuation types:
+- `ScriptContinuation` (`crates/crpg-sim/src/continuation.rs:24`) — `pub struct { graph: Ulid, node: Ulid, remaining: u64 }`; `0` is due (`:29`).
+- `wait_system` (`crates/crpg-sim/src/continuation.rs:99`) — the one writer of `remaining`, decremented by one each tick in `run_systems` stage 2 (`crates/crpg-sim/src/tick.rs:68`); records at `0` stay `0` (`crates/crpg-sim/src/continuation.rs:97`).
+- `World::due_continuations` (`crates/crpg-sim/src/world.rs:1310`) — holders with `remaining == 0`, ascending `EntityId`.
+
 ## The host today
 
 ## History, replay and saves
