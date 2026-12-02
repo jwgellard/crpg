@@ -109,6 +109,67 @@ file it there, do not reach around.
   on a living opponent, else the first listed action. Every change goes
   through `perform_action`. Presentation is `demo`'s `Show`, reused, so both
   commands print the same header, action, turn, death, and summary blocks.
+- **`commit` — all-or-nothing apply commit (T059b).** `check`/`commit` over a
+  `CommitFs` seam: stage under `.crpgc-apply`, back up every replaced file,
+  install only by rename onto a path `check` proved absent, and undo the
+  journal in reverse on any failure. It owns no plan parsing and no command
+  surface; T059d's `apply` calls it with one sorted file list.
+
+## Apply commit (T059b)
+
+`commit.rs` is the write half of `crpgc apply` (ADR-0038 W5, U-T059-1). It
+owns no plan parsing and no command surface; T059d calls it with one
+lexically sorted `CommitFile` list. A `CommitFile` is a campaign-relative
+`SourcePath`, the bytes to write (`None` removes the file), and what the
+target must hold when the commit starts (`Some(bytes)`, or `None` for
+absent).
+
+`check(fs, root, files)` is read-only: `root/.crpgc-apply` must be absent (a
+second apply refuses instead of interleaving, so a crashed run's backups are
+never swept away, Reading 20); every existing ancestor of a target strictly
+below the root must be a directory and not a symlink; and the target must be
+absent when `expected` is `None` or hold exactly `expected` otherwise. A
+refusal is one `io` diagnostic (`cannot stage .crpgc-apply: already_exists`,
+`cannot check <path>: <kind>`), `Error` severity, with the file named when
+the logical path truthfully identifies one, and no mutation.
+
+`commit(fs, root, files)` runs `check`, then works entirely inside
+`.crpgc-apply` in the campaign root (same filesystem, so renames never cross
+devices):
+
+1. **stage** every `bytes: Some` file as `.crpgc-apply/stage/<path>`;
+2. **back up** every file whose `expected` is `Some` by renaming it to
+   `.crpgc-apply/backup/<path>` (a removed file stays there: that is its
+   deletion);
+3. **install** every `bytes: Some` file by renaming its staged copy onto the
+   target, creating and recording every missing parent under the root;
+4. **clean up** with one `remove_dir_all(.crpgc-apply)`.
+
+The install rename always targets a path `check` proved absent, so it never
+asks whether a rename may replace. A failure in 1–3 undoes every completed
+mutating call in reverse (remove an installed file, rename a backup back,
+remove a created parent), attempting every undo step even after one fails.
+If all undo steps succeed the stage directory is removed (its failure
+ignored: the campaign is already restored) and the original failure is
+returned; if one fails the stage directory stays, because its `backup/` is
+the only copy of what it replaced, and the result is `cannot roll back
+<path>: <kind>` for the first failed step. A clean-up failure after every
+install is not a failure of the commit: `commit` returns `Ok` with a
+`Warning`-severity `io` diagnostic (`cannot remove .crpgc-apply: <kind>`).
+
+That is the all-or-nothing promise: nothing is written before the first
+rename, and no `Err` other than "cannot roll back" changes the campaign's
+files or directories. A power loss is outside that promise; it leaves the
+stage directory, whose `backup/` holds every replaced file, and the system is
+refused until the author inspects and removes it.
+
+The production filesystem is `RealCommitFs` over `std::fs`
+(`symlink_metadata` plus `entry_kind` for kinds, `create_new` plus a sync for
+staged writes). Unit tests wrap it in `FailAt`, which fails exactly the nth
+`create_dir`/`write_new`/`rename` call, one named call, or the kth rollback
+rename, over a real temp directory — U-T059-1 is proven on a real
+filesystem, not through a test-only environment variable in the shipping
+command.
 
 ## CLI contract (T009b)
 
@@ -961,3 +1022,4 @@ network-dependent CI step.
 - 2026-10-16 (UTC) · claude-code/opus-5.5 + A0-8 review fix · Restored four facts the trim dropped (replay exit codes as a stable CI-facing contract; validate usage errors, its second fixed-text internal failure, and its three exit buckets), found by a Beam review and a keyword check.
 - 2026-11-01 (UTC) · opencode-go/deepseek-v4.1-flash + T145 · Documented the terminal demo contract (required `--campaign`, streamed blocks, replay-identical errors, locale-resolved names, faction-else-creature sides, one-based round display) and the additive `CombatAdapter::step` observation, so the viewer cannot drift into a second rules or replay path.
 - 2026-11-01 (UTC) · opencode-go/deepseek-v4.1-flash + T146 · Documented `play` as a chooser over `legal_actions`/`perform_action` that reuses `demo`'s `Show` and the adapter's `start`/`perform`, with its exit buckets and the document-order and unknown-side readings, so the first playable command cannot become a second rules path.
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059b · Documented the all-or-nothing apply commit (check, stage under `.crpgc-apply`, back up, install by rename, reverse-journal rollback, warning-only clean-up) and named the module, because T059d's `apply` must call this one writer rather than grow a second one.

@@ -12,6 +12,8 @@
 
 mod apply;
 mod combat_apply;
+#[allow(dead_code)]
+mod commit; // T059b: nothing calls the commit yet; T059d removes this.
 mod demo;
 mod play;
 
@@ -962,6 +964,7 @@ enum IoKind {
     IoError,
     SourceChanged,
     NotAFile,
+    AlreadyExists,
 }
 
 impl fmt::Display for IoKind {
@@ -976,6 +979,7 @@ impl fmt::Display for IoKind {
             Self::IoError => "io_error",
             Self::SourceChanged => "source_changed",
             Self::NotAFile => "not_a_file",
+            Self::AlreadyExists => "already_exists",
         };
         f.write_str(text)
     }

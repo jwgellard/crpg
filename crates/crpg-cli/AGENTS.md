@@ -63,6 +63,17 @@ not break.
    adapter's `start` (visibility moved, nothing copied), prints `Quit.` on
    `q` or end of stdin, and keeps the 0/1/2 buckets: a campaign failure or a
    campaign with no encounter is 1, an unknown `--side`/`--encounter` is 2.
+10. **The apply commit is all or nothing (T059b).** `commit.rs` is the one
+    writer a plan uses: it checks first without mutating, stages every new
+    byte under the fixed `.crpgc-apply` (refusing while that directory
+    exists), moves each replaced file into its `backup/`, installs only by
+    renaming onto a path `check` proved absent, and undoes the journal in
+    reverse on any failure, so an `Err` other than "cannot roll back" leaves
+    the campaign's files and directories byte-identical. A failed clean-up is
+    a `Warning` diagnostic on an otherwise successful commit. Do not add a
+    second writer, a per-run stage name, or an automatic sweep of a leftover
+    stage directory: its `backup/` may be the only copy of what it replaced
+    (Reading 20).
 
 Per-subcommand invariants (validate, migrate, T013, combat replay) moved to
 `docs/architecture/crpg-cli.md` (§Validate invariants, §Migrate invariants,
@@ -167,4 +178,5 @@ Command-specific traps (validate/migrate/T013/lock/LLM trials) moved to
 - 2026-10-21 (UTC) · opencode-go/muse-spark-1.3-contributor + S12-docs · Clarified invariant 4's byte-identical scope (apply semantics, not diagnostic wording) and pinned the CLI's own `unknown intent payload` wording per D29k; nothing else changed.
 - 2026-11-01 (UTC) · opencode-go/deepseek-v4.1-flash + T145 · Added invariant 8 so the terminal demo stays a viewer over testkit playback and the private adapter, and recorded that its name/side/round readings are contract choices rather than free-form presentation.
 - 2026-11-01 (UTC) · opencode-go/deepseek-v4.1-flash + T146 · Added invariant 9 so playable combat chooses only from `legal_actions`, performs only through `perform_action`, and shares demo's printer and the adapter's bind glue instead of growing a second rules or presentation path.
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059b · Added invariant 10 so a plan has exactly one writer: the check/stage/back-up/install commit whose reverse-journal rollback is the guarantee T059d's `apply` reports on, with no per-run stage name and no automatic sweep of a leftover `.crpgc-apply`.
 """
