@@ -428,6 +428,25 @@
             "args"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Run a declared check; takes the `true` or `false` port.",
+          "properties": {
+            "call": {
+              "$ref": "#/$defs/ActionCall",
+              "description": "Symbolic check and arguments."
+            },
+            "kind": {
+              "const": "check",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "call"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -500,6 +519,90 @@
         }
       ]
     },
+    "Subject": {
+      "description": "What a trigger is about (ADR-0038 R6): \"When Grak dies\".\n\nHand-written `Deserialize` with exact keys per variant, like [`Trigger`].",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "This one placement: \"When Grak dies\".",
+          "properties": {
+            "kind": {
+              "const": "placement",
+              "type": "string"
+            },
+            "target": {
+              "$ref": "#/$defs/UlidText",
+              "description": "The placement.",
+              "x-ref-kinds": [
+                "placement"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "target"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Any placement of this creature, item or prop: \"When any Goblin dies\".",
+          "properties": {
+            "kind": {
+              "const": "prefab",
+              "type": "string"
+            },
+            "target": {
+              "$ref": "#/$defs/UlidText",
+              "description": "The creature, item or prop.",
+              "x-ref-kinds": [
+                "creature",
+                "item",
+                "prop"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "target"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Anything carrying this tag: \"When anything tagged wolfpack dies\".",
+          "properties": {
+            "kind": {
+              "const": "tag",
+              "type": "string"
+            },
+            "tag": {
+              "description": "The tag, matched exactly.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "tag"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Every death of a placed creature, chosen on purpose: \"When anything\ndies\". It references nothing.",
+          "properties": {
+            "kind": {
+              "const": "any",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Trigger": {
       "description": "Declarative initiating event; symbolic custom ids are not object ids.\n\nDeserialization rejects unknown fields for every variant, including unit\nvariants where serde's derived `deny_unknown_fields` would otherwise ignore\ntrailing fields on internally tagged enums.",
       "oneOf": [
@@ -561,11 +664,39 @@
         },
         {
           "additionalProperties": false,
-          "description": "Changing quest state.",
+          "description": "Changing quest state; an absent field means \"any\".",
           "properties": {
             "kind": {
               "const": "quest_state_change",
               "type": "string"
+            },
+            "quest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UlidText"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The quest that changed, when the page is about one quest.",
+              "x-ref-kinds": [
+                "quest"
+              ]
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UlidText"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The state it entered, when the page is about one state.",
+              "x-ref-kinds": [
+                "quest_state"
+              ]
             }
           },
           "required": [
@@ -630,6 +761,17 @@
             "kind": {
               "const": "death",
               "type": "string"
+            },
+            "subject": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Subject"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What dies, when the page names it; absent is refused when pages run."
             }
           },
           "required": [

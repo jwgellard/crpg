@@ -36,6 +36,36 @@ pub struct EventGraph {
     pub locals: Vec<VarDecl>,
 }
 
+/// What a trigger is about (ADR-0038 R6): "When Grak dies".
+///
+/// Hand-written `Deserialize` with exact keys per variant, like [`Trigger`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Subject {
+    /// This one placement: "When Grak dies".
+    Placement {
+        /// The placement.
+        #[schemars(with = "crate::schema::UlidText")]
+        #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_PLACEMENT)))]
+        target: Ulid,
+    },
+    /// Any placement of this creature, item or prop: "When any Goblin dies".
+    Prefab {
+        /// The creature, item or prop.
+        #[schemars(with = "crate::schema::UlidText")]
+        #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_PREFAB)))]
+        target: Ulid,
+    },
+    /// Anything carrying this tag: "When anything tagged wolfpack dies".
+    Tag {
+        /// The tag, matched exactly.
+        tag: String,
+    },
+    /// Every death of a placed creature, chosen on purpose: "When anything
+    /// dies". It references nothing.
+    Any,
+}
+
 /// Declarative initiating event; symbolic custom ids are not object ids.
 ///
 /// Deserialization rejects unknown fields for every variant, including unit
@@ -52,8 +82,19 @@ pub enum Trigger {
     Interact,
     /// Entering a dialogue node.
     DialogueNode,
-    /// Changing quest state.
-    QuestStateChange,
+    /// Changing quest state; an absent field means "any".
+    QuestStateChange {
+        /// The quest that changed, when the page is about one quest.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "Option<crate::schema::UlidText>")]
+        #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_QUEST)))]
+        quest: Option<Ulid>,
+        /// The state it entered, when the page is about one state.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "Option<crate::schema::UlidText>")]
+        #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_QUEST_STATE)))]
+        state: Option<Ulid>,
+    },
     /// Relative tick timer.
     Timer {
         /// Relative ticks, including zero and the full unsigned range.
@@ -64,7 +105,11 @@ pub enum Trigger {
     /// Ending combat.
     CombatEnd,
     /// Death event.
-    Death,
+    Death {
+        /// What dies, when the page names it; absent is refused when pages run.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        subject: Option<Subject>,
+    },
     /// Acquiring an item.
     ItemAcquired,
     /// Extension vocabulary trigger.
@@ -137,6 +182,11 @@ pub enum NodeBody {
         /// Named tagged arguments.
         args: BTreeMap<String, DataValue>,
     },
+    /// Run a declared check; takes the `true` or `false` port.
+    Check {
+        /// Symbolic check and arguments.
+        call: ActionCall,
+    },
 }
 
 /// Output port of a graph node.
@@ -207,6 +257,35 @@ pub struct ActionParameter {
     pub required: bool,
 }
 
+/// The page action that moves a quest: parameters `quest` then `state`.
+pub const QUEST_SET: &str = "quest.set";
+/// The page check that reads a quest: parameters `quest` then `state`.
+pub const QUEST_IS: &str = "quest.is";
+
+fn quest_state_signature(action_id: &str) -> ActionSignature {
+    let parameter = |name: &str| ActionParameter {
+        name: name.into(),
+        value_type: ValueType::ObjectRef,
+        required: true,
+    };
+    ActionSignature {
+        action_id: action_id.into(),
+        parameters: vec![parameter("quest"), parameter("state")],
+    }
+}
+
+/// The engine's declared page actions: exactly `quest.set`, with parameters
+/// `quest` then `state`, both `ValueType::ObjectRef` and required.
+pub fn page_actions() -> Vec<ActionSignature> {
+    vec![quest_state_signature(QUEST_SET)]
+}
+
+/// The engine's declared page checks: exactly `quest.is`, with the same two
+/// parameters as [`page_actions`].
+pub fn page_checks() -> Vec<ActionSignature> {
+    vec![quest_state_signature(QUEST_IS)]
+}
+
 fn exact_keys<'de, D: serde::Deserializer<'de>>(
     map: &BTreeMap<String, Value>,
     allowed: &'static [&'static str],
@@ -227,6 +306,39 @@ fn exact_keys<'de, D: serde::Deserializer<'de>>(
         }
     }
     Ok(())
+}
+
+/// Like [`exact_keys`], but only `required` keys must be present; `allowed`
+/// lists every key the object may carry.
+fn keys_with_optional<'de, D: serde::Deserializer<'de>>(
+    map: &BTreeMap<String, Value>,
+    allowed: &'static [&'static str],
+    required: &'static [&'static str],
+) -> Result<(), D::Error> {
+    for key in map.keys() {
+        if !allowed.contains(&key.as_str()) {
+            return Err(de::Error::unknown_field(key, allowed));
+        }
+    }
+    for key in required {
+        if !map.contains_key(*key) {
+            return Err(de::Error::missing_field(key));
+        }
+    }
+    Ok(())
+}
+
+/// An optional field: absent or `null` is `None`.
+fn optional_field<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(
+    map: &BTreeMap<String, Value>,
+    name: &'static str,
+) -> Result<Option<T>, D::Error> {
+    match map.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => serde_json::from_value(value.clone())
+            .map(Some)
+            .map_err(de::Error::custom),
+    }
 }
 
 fn field<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(
@@ -264,8 +376,11 @@ impl<'de> Deserialize<'de> for Trigger {
                 Ok(Self::DialogueNode)
             }
             "quest_state_change" => {
-                exact_keys::<D>(&map, &["kind"])?;
-                Ok(Self::QuestStateChange)
+                keys_with_optional::<D>(&map, &["kind", "quest", "state"], &["kind"])?;
+                Ok(Self::QuestStateChange {
+                    quest: optional_field::<D, Ulid>(&map, "quest")?,
+                    state: optional_field::<D, Ulid>(&map, "state")?,
+                })
             }
             "timer" => {
                 exact_keys::<D>(&map, &["kind", "ticks"])?;
@@ -282,8 +397,10 @@ impl<'de> Deserialize<'de> for Trigger {
                 Ok(Self::CombatEnd)
             }
             "death" => {
-                exact_keys::<D>(&map, &["kind"])?;
-                Ok(Self::Death)
+                keys_with_optional::<D>(&map, &["kind", "subject"], &["kind"])?;
+                Ok(Self::Death {
+                    subject: optional_field::<D, Subject>(&map, "subject")?,
+                })
             }
             "item_acquired" => {
                 exact_keys::<D>(&map, &["kind"])?;
@@ -310,6 +427,44 @@ impl<'de> Deserialize<'de> for Trigger {
                     "item_acquired",
                     "custom",
                 ],
+            )),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Subject {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let map = BTreeMap::<String, Value>::deserialize(deserializer)?;
+        let kind = map
+            .get("kind")
+            .and_then(Value::as_str)
+            .ok_or_else(|| de::Error::missing_field("kind"))?;
+        match kind {
+            "placement" => {
+                exact_keys::<D>(&map, &["kind", "target"])?;
+                Ok(Self::Placement {
+                    target: field::<D, Ulid>(&map, "target")?,
+                })
+            }
+            "prefab" => {
+                exact_keys::<D>(&map, &["kind", "target"])?;
+                Ok(Self::Prefab {
+                    target: field::<D, Ulid>(&map, "target")?,
+                })
+            }
+            "tag" => {
+                exact_keys::<D>(&map, &["kind", "tag"])?;
+                Ok(Self::Tag {
+                    tag: field::<D, String>(&map, "tag")?,
+                })
+            }
+            "any" => {
+                exact_keys::<D>(&map, &["kind"])?;
+                Ok(Self::Any)
+            }
+            other => Err(de::Error::unknown_variant(
+                other,
+                &["placement", "prefab", "tag", "any"],
             )),
         }
     }
@@ -365,6 +520,12 @@ impl<'de> Deserialize<'de> for NodeBody {
                 let graph_id = field::<D, Ulid>(&map, "graph_id")?;
                 Ok(Self::CallGraph { graph_id, args })
             }
+            "check" => {
+                exact_keys::<D>(&map, &["kind", "call"])?;
+                Ok(Self::Check {
+                    call: field::<D, ActionCall>(&map, "call")?,
+                })
+            }
             other => Err(de::Error::unknown_variant(
                 other,
                 &[
@@ -375,6 +536,7 @@ impl<'de> Deserialize<'de> for NodeBody {
                     "wait",
                     "call_script",
                     "call_graph",
+                    "check",
                 ],
             )),
         }
