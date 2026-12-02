@@ -79,4 +79,13 @@ pub enum EditCommand {
         /// The placement's new transform.
         transform: crpg_data::Transform,
     },
+    /// Record (`Some`) or forget (`None`) one source asset: writes its
+    /// `assets/assets.lock` entry and the matching `campaign.lock`
+    /// `assets_lock` digest in one step. The only command that writes a lock.
+    RecordAsset {
+        /// Campaign-relative source path; the `assets.lock` key.
+        path: crpg_data::SourcePath,
+        /// The record to store, or `None` to remove the entry.
+        record: Option<crpg_data::AssetRecord>,
+    },
 }
