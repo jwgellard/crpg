@@ -184,6 +184,15 @@ How a client sees a change:
 
 ## Dependency and lint rules
 
+- `crpg-server` row of `ALLOWED` (`tools/lint/deps.py:69`) — `("crpg-server": (None, {"crpg-godot", "crpg-edit"}))`: any workspace crate but those two, so `crpg-script` is already permitted and no lint change is needed (also recorded at `tasks/T053.md:213`).
+- `crpg-script` row of `ALLOWED` (`tools/lint/deps.py:52`) — `( {"crpg-core", "crpg-data", "crpg-rules", "crpg-sim"}, set() )`; the as-built manifest uses three of the four (next entry).
+- `ALLOWED` table itself (`tools/lint/deps.py:46`) — the enforced edge list; a crate missing from it is itself a failure (root `AGENTS.md`).
+- `crpg-server` dependencies (`crates/crpg-server/Cargo.toml:16`) — normal edges `crpg-ai` (`:23`), `crpg-core` (`:24`), `crpg-nav` (`:27`), `crpg-net` (`:28`), `crpg-net-quic` (`:31`), `crpg-persist` (`:34`), `crpg-sim` (`:35`), workspace `serde` (`:36`), `serde_json` (`:37`), `blake3` (`:42`), `ctrlc` (`:48`), `rustls-pki-types` (`:52`); no `[dev-dependencies]` table and no `crpg-script` or `crpg-data` edge.
+- `crpg-script` dependencies (`crates/crpg-script/Cargo.toml:9`) — `crpg-core` (`:10`), `crpg-data` (`:11`), `crpg-sim` (`:12`); dev-only workspace `serde_json` (`:16`).
+- Crates the new edge `crpg-server → crpg-script` brings — one direct edge (`crpg-script`) and, through it, a named dependency on `crpg-data` (`crates/crpg-script/Cargo.toml:11`); `crpg-core` (`crates/crpg-server/Cargo.toml:24`) and `crpg-sim` (`:35`) are already direct server edges, and `crpg-data` is already in the server's dependency graph transitively through `crpg-net` and `crpg-persist` (`crates/crpg-server/Cargo.toml:28`, `:31`). No new workspace or third-party package.
+- `Cargo.lock` — `crpg-script` is already a locked package (`Cargo.lock:252`–`:260`), and the server's own package entry lists its dependencies (`Cargo.lock:262`–`:278`) with no `crpg-script` line; the edge adds one dependency line there, as `crpg-ai`'s edge appears (`Cargo.lock:267`).
+- Determinism lint — `crpg-server` and `crpg-script` are not in the scanned crate list (`tools/lint/determinism.py:67`), so neither enters the float/HashMap bans (`:69`).
+
 ## Tests that pin the host
 
 ## Agent log
