@@ -353,7 +353,8 @@
               "format": "int32",
               "maximum": 2147483647,
               "minimum": -2147483648,
-              "type": "integer"
+              "type": "integer",
+              "x-fixed-point": true
             }
           },
           "required": [
@@ -678,7 +679,8 @@
               "format": "int32",
               "maximum": 2147483647,
               "minimum": -2147483648,
-              "type": "integer"
+              "type": "integer",
+              "x-fixed-point": true
             }
           },
           "required": [
@@ -792,7 +794,10 @@
       "properties": {
         "pool": {
           "$ref": "#/$defs/UlidText",
-          "description": "Pool template paid from."
+          "description": "Pool template paid from.",
+          "x-ref-kinds": [
+            "pool"
+          ]
         },
         "step": {
           "$ref": "#/$defs/LengthWire",
@@ -841,7 +846,10 @@
           "items": {
             "$ref": "#/$defs/UlidText"
           },
-          "type": "array"
+          "type": "array",
+          "x-ref-kinds": [
+            "ability"
+          ]
         },
         "attributes": {
           "description": "Names of the declared attributes (never containing health).",
@@ -915,7 +923,8 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "package": {
           "$ref": "#/$defs/PackageId",

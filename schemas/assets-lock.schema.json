@@ -97,7 +97,8 @@
               "format": "int32",
               "maximum": 2147483647,
               "minimum": -2147483648,
-              "type": "integer"
+              "type": "integer",
+              "x-fixed-point": true
             }
           },
           "required": [
@@ -133,7 +134,27 @@
               "type": "string"
             },
             "value": {
-              "$ref": "#/$defs/UlidText"
+              "$ref": "#/$defs/UlidText",
+              "x-ref-kinds": [
+                "campaign",
+                "world",
+                "area",
+                "creature",
+                "item",
+                "dialogue",
+                "quest",
+                "faction",
+                "placement",
+                "graph",
+                "node",
+                "dialogue_node",
+                "quest_state",
+                "ruleset",
+                "ability",
+                "outcome_table",
+                "encounter",
+                "effect"
+              ]
             }
           },
           "required": [

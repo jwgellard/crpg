@@ -497,3 +497,41 @@ from an existing ruleset. This crate only decodes the policy; no rule reads it
 here. The sim maps it (T143c).
 
 - 2026-11-14 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T143a · Documented the optional ruleset `preview` policy, `MAX_PREVIEW_COST`, the read-time bound and why absence means `never` (D3).
+
+## Authoring annotations (T167a)
+
+The generated schemas carry four `x-` keywords that tell the M6 editor how to
+show a field (ADR-0038 D1). They are annotations only: no keyword changes
+decoding, validation or canonical document bytes, and `schemas/` changes by
+added `x-` members alone.
+
+| Keyword | Value | Meaning |
+|---|---|---|
+| `x-fixed-point` | `true` | An `int32` leaf is raw `Fx16_16` (65536 = 1.0). |
+| `x-locale-key` | `true` | A string leaf is a locale key. |
+| `x-asset` | `true` | A string leaf is an `assets.lock` key. |
+| `x-ref-kinds` | array of kind words | A `UlidText` leaf references one of these kinds; `["pool"]` alone means a pool-template id of the owning ruleset. |
+
+A keyword sits on the property's own schema node and describes the value
+there or, through one `items`, object `additionalProperties` or non-null
+`anyOf` step, each item, map value or the non-null branch. Kind words are
+`inventory::kind_word`, the spelling `explain_object` reports; `"pool"` is not
+an `ObjectKind` and is only the constant `POOL_REF_KINDS`. Each reference
+field takes its list from the same `inventory::ALLOWED_*` constant its
+`push_generic` call passes (`ref_kinds(ALLOWED_X)`), so no second reference
+list exists. The four aggregate-owner fields (`PlacementsDocument.area`,
+`TriggersDocument.area`, `LocaleDocument.campaign`, `VariablesDocument.campaign`)
+read `ALLOWED_AREA` and the annotation-only `ALLOWED_CAMPAIGN`; no validation
+path reads them.
+
+Emission is schemars' field `extend`, also on tuple-variant payloads
+(`DataValue::Fixed`, `UiPoolSelect::Ids`), so no schema transform exists.
+
+`tests/schema_annotations.rs` walks every `properties` member of every
+generated file and compares each candidate (an int32, string or id leaf not
+named `id`, `slug`, `_note` or `schema`) with its checked-in `EXPECTED` table,
+so a new field of those shapes fails until it is classified. `action-signature`
+and `campaign-lock` hold no keyword. A later part or task that adds a site adds
+its row; the table spells the kind words itself.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167a · Documented the four D1 schema keywords, their single reference list in the inventory and the closed walk test that classifies every candidate site.

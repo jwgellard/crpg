@@ -34,23 +34,58 @@ pub(crate) const ALL_KINDS: [ObjectKind; 18] = [
     ObjectKind::Effect,
 ];
 
-static ALLOWED_WORLD: &[ObjectKind] = &[ObjectKind::World];
-static ALLOWED_AREA: &[ObjectKind] = &[ObjectKind::Area];
-static ALLOWED_PLACEMENT: &[ObjectKind] = &[ObjectKind::Placement];
-static ALLOWED_FACTION: &[ObjectKind] = &[ObjectKind::Faction];
-static ALLOWED_ITEM: &[ObjectKind] = &[ObjectKind::Item];
-static ALLOWED_CREATURE_ITEM: &[ObjectKind] = &[ObjectKind::Creature, ObjectKind::Item];
-static ALLOWED_CREATURE_PLACEMENT: &[ObjectKind] = &[ObjectKind::Creature, ObjectKind::Placement];
-static ALLOWED_DIALOGUE_NODE: &[ObjectKind] = &[ObjectKind::DialogueNode];
-static ALLOWED_DIALOGUE: &[ObjectKind] = &[ObjectKind::Dialogue];
-static ALLOWED_QUEST_STATE: &[ObjectKind] = &[ObjectKind::QuestState];
-static ALLOWED_NODE: &[ObjectKind] = &[ObjectKind::Node];
-static ALLOWED_GRAPH: &[ObjectKind] = &[ObjectKind::Graph];
-static ALLOWED_ABILITY: &[ObjectKind] = &[ObjectKind::Ability];
-static ALLOWED_TABLE: &[ObjectKind] = &[ObjectKind::OutcomeTable];
-static ALLOWED_RULESET: &[ObjectKind] = &[ObjectKind::Ruleset];
-static ALLOWED_EFFECT: &[ObjectKind] = &[ObjectKind::Effect];
-static ALLOWED_OBJECT: &[ObjectKind] = &ALL_KINDS;
+pub(crate) static ALLOWED_WORLD: &[ObjectKind] = &[ObjectKind::World];
+pub(crate) static ALLOWED_AREA: &[ObjectKind] = &[ObjectKind::Area];
+/// Annotation-only: the four aggregate-owner sites carry no validation kind set.
+pub(crate) static ALLOWED_CAMPAIGN: &[ObjectKind] = &[ObjectKind::Campaign];
+pub(crate) static ALLOWED_PLACEMENT: &[ObjectKind] = &[ObjectKind::Placement];
+pub(crate) static ALLOWED_FACTION: &[ObjectKind] = &[ObjectKind::Faction];
+pub(crate) static ALLOWED_ITEM: &[ObjectKind] = &[ObjectKind::Item];
+pub(crate) static ALLOWED_CREATURE_ITEM: &[ObjectKind] = &[ObjectKind::Creature, ObjectKind::Item];
+pub(crate) static ALLOWED_CREATURE_PLACEMENT: &[ObjectKind] =
+    &[ObjectKind::Creature, ObjectKind::Placement];
+pub(crate) static ALLOWED_DIALOGUE_NODE: &[ObjectKind] = &[ObjectKind::DialogueNode];
+pub(crate) static ALLOWED_DIALOGUE: &[ObjectKind] = &[ObjectKind::Dialogue];
+pub(crate) static ALLOWED_QUEST_STATE: &[ObjectKind] = &[ObjectKind::QuestState];
+pub(crate) static ALLOWED_NODE: &[ObjectKind] = &[ObjectKind::Node];
+pub(crate) static ALLOWED_GRAPH: &[ObjectKind] = &[ObjectKind::Graph];
+pub(crate) static ALLOWED_ABILITY: &[ObjectKind] = &[ObjectKind::Ability];
+pub(crate) static ALLOWED_TABLE: &[ObjectKind] = &[ObjectKind::OutcomeTable];
+pub(crate) static ALLOWED_RULESET: &[ObjectKind] = &[ObjectKind::Ruleset];
+pub(crate) static ALLOWED_EFFECT: &[ObjectKind] = &[ObjectKind::Effect];
+pub(crate) static ALLOWED_OBJECT: &[ObjectKind] = &ALL_KINDS;
+
+/// Report spelling of an object kind, shared by `explain_object` and the schema keywords.
+pub(crate) fn kind_word(kind: ObjectKind) -> &'static str {
+    match kind {
+        ObjectKind::Campaign => "campaign",
+        ObjectKind::World => "world",
+        ObjectKind::Area => "area",
+        ObjectKind::Creature => "creature",
+        ObjectKind::Item => "item",
+        ObjectKind::Dialogue => "dialogue",
+        ObjectKind::Quest => "quest",
+        ObjectKind::Faction => "faction",
+        ObjectKind::Placement => "placement",
+        ObjectKind::Graph => "graph",
+        ObjectKind::Node => "node",
+        ObjectKind::DialogueNode => "dialogue_node",
+        ObjectKind::QuestState => "quest_state",
+        ObjectKind::Ruleset => "ruleset",
+        ObjectKind::Ability => "ability",
+        ObjectKind::OutcomeTable => "outcome_table",
+        ObjectKind::Encounter => "encounter",
+        ObjectKind::Effect => "effect",
+    }
+}
+
+/// `x-ref-kinds` value for an allowed kind set, in the set's order.
+pub(crate) fn ref_kinds(allowed: &[ObjectKind]) -> Vec<&'static str> {
+    allowed.iter().map(|kind| kind_word(*kind)).collect()
+}
+
+/// `x-ref-kinds` value of a pool-template id resolved in the owning ruleset (Reading 2).
+pub(crate) const POOL_REF_KINDS: [&str; 1] = ["pool"];
 
 /// Stable lowercase kind word used inside diagnostic messages.
 pub(crate) fn diagnostic_kind_name(kind: ObjectKind) -> &'static str {
@@ -1097,4 +1132,21 @@ pub(crate) fn reference_occurrences(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ref_kinds_follow_the_allowed_set_order() {
+        assert_eq!(ref_kinds(ALLOWED_CREATURE_ITEM), ["creature", "item"]);
+        assert_eq!(ref_kinds(ALLOWED_CAMPAIGN), ["campaign"]);
+        assert_eq!(ref_kinds(&[]), Vec::<&str>::new());
+        let all = ref_kinds(&ALL_KINDS);
+        assert_eq!(all.len(), ALL_KINDS.len());
+        assert_eq!(all.first(), Some(&"campaign"));
+        assert_eq!(all.last(), Some(&"effect"));
+        assert_eq!(POOL_REF_KINDS, ["pool"]);
+    }
 }

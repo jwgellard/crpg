@@ -97,7 +97,8 @@
               "format": "int32",
               "maximum": 2147483647,
               "minimum": -2147483648,
-              "type": "integer"
+              "type": "integer",
+              "x-fixed-point": true
             }
           },
           "required": [
@@ -133,7 +134,27 @@
               "type": "string"
             },
             "value": {
-              "$ref": "#/$defs/UlidText"
+              "$ref": "#/$defs/UlidText",
+              "x-ref-kinds": [
+                "campaign",
+                "world",
+                "area",
+                "creature",
+                "item",
+                "dialogue",
+                "quest",
+                "faction",
+                "placement",
+                "graph",
+                "node",
+                "dialogue_node",
+                "quest_state",
+                "ruleset",
+                "ability",
+                "outcome_table",
+                "encounter",
+                "effect"
+              ]
             }
           },
           "required": [
@@ -196,7 +217,8 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "on_enter": {
           "description": "Entry actions in authored order.",
@@ -236,7 +258,10 @@
         },
         "target": {
           "$ref": "#/$defs/UlidText",
-          "description": "Destination state identity."
+          "description": "Destination state identity.",
+          "x-ref-kinds": [
+            "quest_state"
+          ]
         }
       },
       "required": [
@@ -266,7 +291,10 @@
         },
         "entry": {
           "$ref": "#/$defs/UlidText",
-          "description": "Initial state identity."
+          "description": "Initial state identity.",
+          "x-ref-kinds": [
+            "quest_state"
+          ]
         },
         "id": {
           "$ref": "#/$defs/UlidText",
@@ -274,7 +302,8 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "schema": {
           "const": "crpg.quest/1",

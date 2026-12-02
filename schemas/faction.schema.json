@@ -13,7 +13,10 @@
         },
         "faction": {
           "$ref": "#/$defs/UlidText",
-          "description": "Target faction identity."
+          "description": "Target faction identity.",
+          "x-ref-kinds": [
+            "faction"
+          ]
         }
       },
       "required": [
@@ -47,7 +50,8 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "relations": {
           "description": "Relations in authored order.",

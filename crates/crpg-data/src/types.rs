@@ -168,11 +168,17 @@ pub enum DataValue {
     /// Unsigned integer.
     Unsigned(u64),
     /// Raw fixed-point integer on the wire.
-    Fixed(#[schemars(with = "i32")] Fx16_16),
+    Fixed(#[schemars(with = "i32", extend("x-fixed-point" = true))] Fx16_16),
     /// Literal text, including Unicode.
     Text(String),
     /// Authored-object reference.
-    ObjectRef(#[schemars(with = "crate::schema::UlidText")] Ulid),
+    ObjectRef(
+        #[schemars(
+            with = "crate::schema::UlidText",
+            extend("x-ref-kinds" = crate::inventory::ref_kinds(&crate::inventory::ALL_KINDS))
+        )]
+        Ulid,
+    ),
     /// Ordered heterogeneous values.
     List(Vec<DataValue>),
     /// Lexically keyed heterogeneous values.
@@ -235,12 +241,15 @@ pub struct VarDecl {
 pub struct Transform {
     /// XYZ position.
     #[schemars(with = "[i32; 3]")]
+    #[schemars(extend("x-fixed-point" = true))]
     pub position: [Fx16_16; 3],
     /// Euler XYZ rotation in degrees.
     #[schemars(with = "[i32; 3]")]
+    #[schemars(extend("x-fixed-point" = true))]
     pub rotation: [Fx16_16; 3],
     /// Dimensionless XYZ scale.
     #[schemars(with = "[i32; 3]")]
+    #[schemars(extend("x-fixed-point" = true))]
     pub scale: [Fx16_16; 3],
 }
 
@@ -250,8 +259,10 @@ pub struct Transform {
 pub struct Bounds {
     /// Minimum XYZ coordinates.
     #[schemars(with = "[i32; 3]")]
+    #[schemars(extend("x-fixed-point" = true))]
     pub min: [Fx16_16; 3],
     /// Maximum XYZ coordinates.
     #[schemars(with = "[i32; 3]")]
+    #[schemars(extend("x-fixed-point" = true))]
     pub max: [Fx16_16; 3],
 }

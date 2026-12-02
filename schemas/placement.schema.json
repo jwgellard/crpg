@@ -75,7 +75,8 @@
               "format": "int32",
               "maximum": 2147483647,
               "minimum": -2147483648,
-              "type": "integer"
+              "type": "integer",
+              "x-fixed-point": true
             }
           },
           "required": [
@@ -111,7 +112,27 @@
               "type": "string"
             },
             "value": {
-              "$ref": "#/$defs/UlidText"
+              "$ref": "#/$defs/UlidText",
+              "x-ref-kinds": [
+                "campaign",
+                "world",
+                "area",
+                "creature",
+                "item",
+                "dialogue",
+                "quest",
+                "faction",
+                "placement",
+                "graph",
+                "node",
+                "dialogue_node",
+                "quest_state",
+                "ruleset",
+                "ability",
+                "outcome_table",
+                "encounter",
+                "effect"
+              ]
             }
           },
           "required": [
@@ -178,7 +199,8 @@
           },
           "maxItems": 3,
           "minItems": 3,
-          "type": "array"
+          "type": "array",
+          "x-fixed-point": true
         },
         "rotation": {
           "description": "Euler XYZ rotation in degrees.",
@@ -190,7 +212,8 @@
           },
           "maxItems": 3,
           "minItems": 3,
-          "type": "array"
+          "type": "array",
+          "x-fixed-point": true
         },
         "scale": {
           "description": "Dimensionless XYZ scale.",
@@ -202,7 +225,8 @@
           },
           "maxItems": 3,
           "minItems": 3,
-          "type": "array"
+          "type": "array",
+          "x-fixed-point": true
         }
       },
       "required": [
@@ -235,7 +259,8 @@
     },
     "name": {
       "description": "Locale key for the display name.",
-      "type": "string"
+      "type": "string",
+      "x-locale-key": true
     },
     "overrides": {
       "additionalProperties": {
@@ -246,7 +271,11 @@
     },
     "prefab": {
       "$ref": "#/$defs/UlidText",
-      "description": "Prefab object identity."
+      "description": "Prefab object identity.",
+      "x-ref-kinds": [
+        "creature",
+        "item"
+      ]
     },
     "slug": {
       "description": "Renameable human-facing slug.",

@@ -12,26 +12,7 @@ use std::collections::BTreeMap;
 
 /// Stable report spelling for each object kind.
 fn kind_spelling(kind: ObjectKind) -> &'static str {
-    match kind {
-        ObjectKind::Campaign => "campaign",
-        ObjectKind::World => "world",
-        ObjectKind::Area => "area",
-        ObjectKind::Creature => "creature",
-        ObjectKind::Item => "item",
-        ObjectKind::Dialogue => "dialogue",
-        ObjectKind::Quest => "quest",
-        ObjectKind::Faction => "faction",
-        ObjectKind::Placement => "placement",
-        ObjectKind::Graph => "graph",
-        ObjectKind::Node => "node",
-        ObjectKind::DialogueNode => "dialogue_node",
-        ObjectKind::QuestState => "quest_state",
-        ObjectKind::Ruleset => "ruleset",
-        ObjectKind::Ability => "ability",
-        ObjectKind::OutcomeTable => "outcome_table",
-        ObjectKind::Encounter => "encounter",
-        ObjectKind::Effect => "effect",
-    }
+    crate::inventory::kind_word(kind)
 }
 
 /// Location of an existing target object inside the report.

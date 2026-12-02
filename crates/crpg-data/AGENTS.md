@@ -500,3 +500,16 @@ meaning here.
   T157c.
 
 - 2026-11-22 (UTC) · claude-code/sonnet-5.5 (implementer) + T157b · Added encounter `engage` to the optional-missing list and recorded the tagged trigger vocabulary (`proximity` only), its exact-key decoder and its two read-time limits.
+
+## Schema authoring keywords (T167a)
+
+- **Trap: a new reference, locale-key, asset or fixed-point field needs its
+  `x-` keyword and its row.** The generated schemas carry `x-fixed-point`,
+  `x-locale-key`, `x-asset` and `x-ref-kinds` (ADR-0038 D1). Put the keyword on
+  the field with `#[schemars(extend(...))]`, take reference kinds from
+  `inventory::ref_kinds(inventory::ALLOWED_X)` (or `POOL_REF_KINDS` for a pool
+  template), never a literal list, and add the row to `EXPECTED` in
+  `tests/schema_annotations.rs`; the closed walk fails for any new int32,
+  string or id field until it is classified. Never hand-edit a schema file.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167a · Recorded the keyword placement rule, the single reference list and the classification table a new field must join.

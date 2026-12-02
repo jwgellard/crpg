@@ -97,7 +97,8 @@
               "format": "int32",
               "maximum": 2147483647,
               "minimum": -2147483648,
-              "type": "integer"
+              "type": "integer",
+              "x-fixed-point": true
             }
           },
           "required": [
@@ -133,7 +134,27 @@
               "type": "string"
             },
             "value": {
-              "$ref": "#/$defs/UlidText"
+              "$ref": "#/$defs/UlidText",
+              "x-ref-kinds": [
+                "campaign",
+                "world",
+                "area",
+                "creature",
+                "item",
+                "dialogue",
+                "quest",
+                "faction",
+                "placement",
+                "graph",
+                "node",
+                "dialogue_node",
+                "quest_state",
+                "ruleset",
+                "ability",
+                "outcome_table",
+                "encounter",
+                "effect"
+              ]
             }
           },
           "required": [
@@ -192,7 +213,10 @@
       "properties": {
         "from": {
           "$ref": "#/$defs/UlidText",
-          "description": "Source node identity."
+          "description": "Source node identity.",
+          "x-ref-kinds": [
+            "node"
+          ]
         },
         "port": {
           "$ref": "#/$defs/Port",
@@ -200,7 +224,10 @@
         },
         "to": {
           "$ref": "#/$defs/UlidText",
-          "description": "Destination node identity."
+          "description": "Destination node identity.",
+          "x-ref-kinds": [
+            "node"
+          ]
         }
       },
       "required": [
@@ -310,7 +337,10 @@
               "items": {
                 "$ref": "#/$defs/UlidText"
               },
-              "type": "array"
+              "type": "array",
+              "x-ref-kinds": [
+                "node"
+              ]
             }
           },
           "required": [
@@ -381,7 +411,10 @@
             },
             "graph_id": {
               "$ref": "#/$defs/UlidText",
-              "description": "Authored graph identity."
+              "description": "Authored graph identity.",
+              "x-ref-kinds": [
+                "graph"
+              ]
             },
             "kind": {
               "const": "call_graph",
@@ -780,7 +813,8 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "nodes": {
           "description": "Nodes in authored order.",
@@ -799,7 +833,10 @@
         },
         "start": {
           "$ref": "#/$defs/UlidText",
-          "description": "First node identity."
+          "description": "First node identity.",
+          "x-ref-kinds": [
+            "node"
+          ]
         }
       },
       "required": [

@@ -97,7 +97,8 @@
               "format": "int32",
               "maximum": 2147483647,
               "minimum": -2147483648,
-              "type": "integer"
+              "type": "integer",
+              "x-fixed-point": true
             }
           },
           "required": [
@@ -133,7 +134,27 @@
               "type": "string"
             },
             "value": {
-              "$ref": "#/$defs/UlidText"
+              "$ref": "#/$defs/UlidText",
+              "x-ref-kinds": [
+                "campaign",
+                "world",
+                "area",
+                "creature",
+                "item",
+                "dialogue",
+                "quest",
+                "faction",
+                "placement",
+                "graph",
+                "node",
+                "dialogue_node",
+                "quest_state",
+                "ruleset",
+                "ability",
+                "outcome_table",
+                "encounter",
+                "effect"
+              ]
             }
           },
           "required": [
@@ -213,7 +234,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional continuation; explicit null is required when absent."
+              "description": "Optional continuation; explicit null is required when absent.",
+              "x-ref-kinds": [
+                "dialogue_node"
+              ]
             },
             "on_enter": {
               "description": "Entry actions in authored order.",
@@ -224,11 +248,16 @@
             },
             "speaker": {
               "$ref": "#/$defs/UlidText",
-              "description": "Speaker object identity."
+              "description": "Speaker object identity.",
+              "x-ref-kinds": [
+                "creature",
+                "placement"
+              ]
             },
             "text_key": {
               "description": "Locale key for speech text.",
-              "type": "string"
+              "type": "string",
+              "x-locale-key": true
             }
           },
           "required": [
@@ -258,7 +287,10 @@
             },
             "next": {
               "$ref": "#/$defs/UlidText",
-              "description": "Continuation identity."
+              "description": "Continuation identity.",
+              "x-ref-kinds": [
+                "dialogue_node"
+              ]
             },
             "on_select": {
               "description": "Selection actions in authored order.",
@@ -269,7 +301,8 @@
             },
             "text_key": {
               "description": "Locale key for choice text.",
-              "type": "string"
+              "type": "string",
+              "x-locale-key": true
             }
           },
           "required": [
@@ -291,7 +324,10 @@
             },
             "target": {
               "$ref": "#/$defs/UlidText",
-              "description": "Target identity."
+              "description": "Target identity.",
+              "x-ref-kinds": [
+                "dialogue_node"
+              ]
             }
           },
           "required": [
@@ -310,7 +346,10 @@
             },
             "target": {
               "$ref": "#/$defs/UlidText",
-              "description": "Target identity."
+              "description": "Target identity.",
+              "x-ref-kinds": [
+                "dialogue"
+              ]
             }
           },
           "required": [
@@ -375,7 +414,10 @@
         },
         "entry": {
           "$ref": "#/$defs/UlidText",
-          "description": "Initial dialogue node identity."
+          "description": "Initial dialogue node identity.",
+          "x-ref-kinds": [
+            "dialogue_node"
+          ]
         },
         "id": {
           "$ref": "#/$defs/UlidText",
@@ -383,7 +425,8 @@
         },
         "name": {
           "description": "Locale key for the display name.",
-          "type": "string"
+          "type": "string",
+          "x-locale-key": true
         },
         "nodes": {
           "description": "Identified nodes in authored order.",
