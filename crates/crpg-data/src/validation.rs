@@ -294,6 +294,7 @@ pub fn campaign_document_path(value: &str) -> Result<Option<SourcePath>, DataErr
         || family(value, "worlds/")
         || family(value, "creatures/")
         || family(value, "items/")
+        || family(value, "props/")
         || family(value, "dialogue/")
         || family(value, "quests/")
         || family(value, "factions/")
@@ -1016,6 +1017,27 @@ fn asset_known(docs: &BTreeMap<SourcePath, Document>, key: &str) -> bool {
             _ => None,
         })
         .is_some_and(|lock| lock.assets.keys().any(|p| p.as_str() == key))
+}
+
+/// Reports a present prefab `model` that is not an `assets.lock` key (`/model`).
+fn check_model(
+    out: &mut Vec<Diagnostic>,
+    docs: &BTreeMap<SourcePath, Document>,
+    file: &SourcePath,
+    model: Option<&str>,
+) {
+    if let Some(key) = model {
+        if !asset_known(docs, key) {
+            push(
+                out,
+                file,
+                "/model".into(),
+                DiagnosticCode::MissingAsset,
+                format!("asset key {key:?} is not in assets.lock"),
+                Some("add the asset to assets.lock or fix the key"),
+            );
+        }
+    }
 }
 
 /// Word for a declared stat kind in UI messages.
@@ -1752,6 +1774,7 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                     "/slug".into(),
                 ));
                 locale_refs.push((path.clone(), "/name".into(), v.name.clone()));
+                check_model(&mut out, docs, path, v.model.as_deref());
             }
             Document::Item(v) => {
                 slugs.push((
@@ -1761,6 +1784,17 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                     "/slug".into(),
                 ));
                 locale_refs.push((path.clone(), "/name".into(), v.name.clone()));
+                check_model(&mut out, docs, path, v.model.as_deref());
+            }
+            Document::Prop(v) => {
+                slugs.push((
+                    ObjectKind::Prop,
+                    v.slug.clone(),
+                    path.clone(),
+                    "/slug".into(),
+                ));
+                locale_refs.push((path.clone(), "/name".into(), v.name.clone()));
+                check_model(&mut out, docs, path, v.model.as_deref());
             }
             Document::Dialogue(v) => {
                 slugs.push((

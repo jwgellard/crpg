@@ -338,6 +338,7 @@ fn duplicate_slugs_fail_for_every_slug_bearing_kind() {
             note: None,
             stats: BTreeMap::new(),
             tags: Vec::new(),
+            model: None,
         })
     };
     let mut campaign = valid_loaded();

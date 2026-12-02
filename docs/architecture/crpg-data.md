@@ -535,3 +535,30 @@ and `campaign-lock` hold no keyword. A later part or task that adds a site adds
 its row; the table spells the kind words itself.
 
 - 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167a · Documented the four D1 schema keywords, their single reference list in the inventory and the closed walk test that classifies every candidate site.
+
+## Props and model assets (T167b)
+
+`Prop` is a placeable scenery prefab (`crpg.prop/1`, `Document::Prop`,
+`ObjectKind::Prop`) stored at `props/<stem>.json`, the same `family` predicate
+in `check_layout` and `campaign_document_path`. Its fields are `id`, `slug`,
+`name` (a locale key), `_note`, required `tags` and optional `model`; it has no
+stats. Slugs are unique per kind, so a prop and a creature may share one.
+
+`model` is an optional-missing `assets.lock` key on `Creature`, `Item` and
+`Prop`, added at their current tags with no migration edge (absence reads and
+writes exactly as before). A present key that is not in `assets.lock` is one
+`missing_asset` at `/model`, from the one `check_model` helper in `validation.rs`
+(the same message as `Area.ambience`). The schema carries `x-asset` on it.
+
+`Placement.prefab` accepts a creature, item or prop: `inventory::ALLOWED_PREFAB`
+(`ALLOWED_CREATURE_ITEM` renamed, now three kinds) drives validation, the
+`wrong_reference_kind` message ("expected creature or item or prop") and the
+`x-ref-kinds` of `Placement.prefab`. `ALL_KINDS` gains `Prop` last (19), so the
+`DataValue::ObjectRef` payload keyword lists 19 words. The encounter-prefab
+rule in `walk_combat` is unchanged: an encounter participant still needs a
+creature.
+
+The registry has 22 families and the generator writes 24 schemas, including
+`prop.schema.json`.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167b · Documented the prop kind, the optional `model` asset key on creature, item and prop, and the widened prefab kind set.

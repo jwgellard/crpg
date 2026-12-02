@@ -175,6 +175,7 @@ fn every_object_kind_has_its_report_spelling() {
         note: None,
         stats: BTreeMap::new(),
         tags: Vec::new(),
+        model: None,
     });
     campaign
         .documents
@@ -237,6 +238,17 @@ fn every_object_kind_has_its_report_spelling() {
     campaign
         .documents
         .insert(path("scripts/graphs/spell.json"), extra_graph);
+    let extra_prop = Document::Prop(Prop {
+        id: id(109),
+        slug: "spell-prop".into(),
+        name: "fixture.creature".into(),
+        note: None,
+        tags: Vec::new(),
+        model: None,
+    });
+    campaign
+        .documents
+        .insert(path("props/spell.json"), extra_prop);
     for (n, kind) in [
         (1, "campaign"),
         (2, "world"),
@@ -251,6 +263,7 @@ fn every_object_kind_has_its_report_spelling() {
         (5, "placement"),
         (107, "graph"),
         (108, "node"),
+        (109, "prop"),
     ] {
         let value = explain(&campaign, n).expect("present");
         assert_eq!(value["kind"], json!(kind), "id {n}");
@@ -733,6 +746,7 @@ fn duplicates_cycles_self_edges_nullable_aggregates_and_subtrees() {
             tags: Vec::new(),
             faction: None,
             inventory: Vec::new(),
+            model: None,
         }),
     );
     let parent = explain(&with_dialogue, 501).expect("parent");

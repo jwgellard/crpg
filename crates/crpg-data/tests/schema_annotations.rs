@@ -14,7 +14,7 @@ type Table = BTreeMap<(String, String), Map<String, Value>>;
 type Schemas = BTreeMap<String, Value>;
 
 /// Every kind word, in `ALL_KINDS` order (the `object_ref` payload's list).
-const ALL_WORDS: [&str; 18] = [
+const ALL_WORDS: [&str; 19] = [
     "campaign",
     "world",
     "area",
@@ -33,6 +33,7 @@ const ALL_WORDS: [&str; 18] = [
     "outcome_table",
     "encounter",
     "effect",
+    "prop",
 ];
 
 /// Shorthand per row: "" (plain), "fixed", "locale", "asset", "ref:a,b" or "ref:ALL".
@@ -68,6 +69,7 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("campaign.schema.json", "/oneOf/0/properties/name", "locale"),
     ("creature.schema.json", "/oneOf/0/properties/faction", "ref:faction"),
     ("creature.schema.json", "/oneOf/0/properties/inventory", "ref:item"),
+    ("creature.schema.json", "/oneOf/0/properties/model", "asset"),
     ("creature.schema.json", "/oneOf/0/properties/name", "locale"),
     ("creature.schema.json", "/oneOf/0/properties/stats", "fixed"),
     ("creature.schema.json", "/oneOf/0/properties/tags", ""),
@@ -114,6 +116,7 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("graph.schema.json", "/$defs/VarDecl/properties/name", ""),
     ("graph.schema.json", "/oneOf/0/properties/name", "locale"),
     ("graph.schema.json", "/oneOf/0/properties/start", "ref:node"),
+    ("item.schema.json", "/oneOf/0/properties/model", "asset"),
     ("item.schema.json", "/oneOf/0/properties/name", "locale"),
     ("item.schema.json", "/oneOf/0/properties/stats", "fixed"),
     ("item.schema.json", "/oneOf/0/properties/tags", ""),
@@ -128,16 +131,19 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("placement.schema.json", "/$defs/Transform/properties/rotation", "fixed"),
     ("placement.schema.json", "/$defs/Transform/properties/scale", "fixed"),
     ("placement.schema.json", "/properties/name", "locale"),
-    ("placement.schema.json", "/properties/prefab", "ref:creature,item"),
+    ("placement.schema.json", "/properties/prefab", "ref:creature,item,prop"),
     ("placements.schema.json", "/$defs/DataValue/oneOf/3/properties/value", "fixed"),
     ("placements.schema.json", "/$defs/DataValue/oneOf/4/properties/value", ""),
     ("placements.schema.json", "/$defs/DataValue/oneOf/5/properties/value", "ref:ALL"),
     ("placements.schema.json", "/$defs/Placement/properties/name", "locale"),
-    ("placements.schema.json", "/$defs/Placement/properties/prefab", "ref:creature,item"),
+    ("placements.schema.json", "/$defs/Placement/properties/prefab", "ref:creature,item,prop"),
     ("placements.schema.json", "/$defs/Transform/properties/position", "fixed"),
     ("placements.schema.json", "/$defs/Transform/properties/rotation", "fixed"),
     ("placements.schema.json", "/$defs/Transform/properties/scale", "fixed"),
     ("placements.schema.json", "/oneOf/0/properties/area", "ref:area"),
+    ("prop.schema.json", "/oneOf/0/properties/model", "asset"),
+    ("prop.schema.json", "/oneOf/0/properties/name", "locale"),
+    ("prop.schema.json", "/oneOf/0/properties/tags", ""),
     ("quest.schema.json", "/$defs/ActionCall/properties/action_id", ""),
     ("quest.schema.json", "/$defs/DataValue/oneOf/3/properties/value", "fixed"),
     ("quest.schema.json", "/$defs/DataValue/oneOf/4/properties/value", ""),
@@ -556,7 +562,7 @@ fn pinned_sites() {
     pin(
         "placement.schema.json",
         "/properties/prefab",
-        json!({"x-ref-kinds": ["creature", "item"]}),
+        json!({"x-ref-kinds": ["creature", "item", "prop"]}),
     );
     pin(
         "area.schema.json",
@@ -582,7 +588,7 @@ fn pinned_sites() {
         &object_ref,
         json!({"x-ref-kinds": ALL_WORDS}),
     );
-    assert_eq!(ALL_WORDS.len(), 18);
+    assert_eq!(ALL_WORDS.len(), 19);
     pin(
         "ability.schema.json",
         "/$defs/AbilityCost/properties/pool",
@@ -701,7 +707,7 @@ fn unannotated_files_have_no_keywords() {
     }
     // Control: the same walk finds keywords where they belong.
     assert!(!nodes_in("creature.schema.json").is_empty());
-    assert_eq!(s.len(), 23);
+    assert_eq!(s.len(), 24);
 }
 
 #[test]

@@ -35,7 +35,8 @@ prescribed accessors. Do not extend the surface casually.
   `natural_die`, `round_ticks`, `recovery_ticks`, `repeats_in_real_time`,
   `derived`, `initiative`, `bonus_stats`, `range`, damage `dice`, `grants`,
   `creature_persistence`, `late_join`, `effects_on_exit`, `movement` and its
-  `measure`, encounter `respawns` and `engage`) may
+  `measure`, encounter `respawns` and `engage`, and the prefab `model` of
+  creature, item and prop) may
   be missing; other nullable fields
   need a required-nullable serde helper and matching schema required annotation.
 - A field may join a family at its current version, with no tag change and no
@@ -513,3 +514,7 @@ meaning here.
   string or id field until it is classified. Never hand-edit a schema file.
 
 - 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167a · Recorded the keyword placement rule, the single reference list and the classification table a new field must join.
+
+- `model` (creature, item, prop; T167b) is an optional `assets.lock` key joining its family at the current tag. `crpg.prop/1` is the only prop tag; a placement's `prefab` is a creature, item or prop (`ALLOWED_PREFAB`).
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167b · Added `model` to the optional-missing list and recorded the prop kind and the widened prefab set.

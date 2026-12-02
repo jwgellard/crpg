@@ -633,6 +633,7 @@ fn participant_creature_coverage_reports_codes() {
                 note: None,
                 stats: BTreeMap::new(),
                 tags: Vec::new(),
+                model: None,
             }),
         );
         for doc in docs.values_mut() {
@@ -740,7 +741,7 @@ fn combat_objects_explain_with_typed_edges() {
 #[test]
 fn new_families_register_version_one_without_edges() {
     let versions = crpg_data::schema_versions();
-    assert_eq!(versions.len(), 21);
+    assert_eq!(versions.len(), 22);
     for (family, current) in [
         ("crpg.ruleset", 2),
         ("crpg.ability", 2),

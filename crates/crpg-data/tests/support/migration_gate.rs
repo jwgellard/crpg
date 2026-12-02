@@ -341,6 +341,15 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             note: None,
             stats: BTreeMap::new(),
             tags: Vec::new(),
+            model: None,
+        }),
+        Document::Prop(Prop {
+            id: id(27),
+            slug: "p".into(),
+            name: "p".into(),
+            note: None,
+            tags: Vec::new(),
+            model: None,
         }),
         Document::Faction(Faction {
             id: id(11),

@@ -47,6 +47,14 @@
             "item"
           ]
         },
+        "model": {
+          "description": "`assets.lock` key of the model; absent means none.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-asset": true
+        },
         "name": {
           "description": "Locale key for the display name.",
           "type": "string",

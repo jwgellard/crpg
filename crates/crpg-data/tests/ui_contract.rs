@@ -2938,7 +2938,7 @@ fn u20_no_numbers_and_pinned_kinds() {
 #[test]
 fn u21_schema_and_registry() {
     let versions = schema_versions();
-    assert_eq!(versions.len(), 21);
+    assert_eq!(versions.len(), 22);
     let ui = versions
         .iter()
         .find(|version| version.schema_type == "crpg.ui")
@@ -2946,7 +2946,7 @@ fn u21_schema_and_registry() {
     assert_eq!(ui.current, 1);
 
     let schemas = generated_schemas().unwrap();
-    assert_eq!(schemas.len(), 23);
+    assert_eq!(schemas.len(), 24);
     let checked = std::fs::read(repo_root().join("schemas").join("ui.schema.json")).unwrap();
     assert_eq!(schemas["ui.schema.json"], checked);
 

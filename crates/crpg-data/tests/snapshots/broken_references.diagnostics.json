@@ -34,7 +34,7 @@
   {
     "code": "wrong_reference_kind",
     "file": "areas/start/placements.json",
-    "message": "wrong kind for placement prefab reference to 00000000000000000000000002: found world, expected creature or item",
+    "message": "wrong kind for placement prefab reference to 00000000000000000000000002: found world, expected creature or item or prop",
     "pointer": "/placements/0/prefab",
     "severity": "error",
     "suggested_fix": "point at an object of the expected kind"

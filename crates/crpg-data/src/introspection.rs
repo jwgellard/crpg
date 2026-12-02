@@ -206,6 +206,7 @@ mod tests {
             (ObjectKind::OutcomeTable, "outcome_table"),
             (ObjectKind::Encounter, "encounter"),
             (ObjectKind::Effect, "effect"),
+            (ObjectKind::Prop, "prop"),
         ] {
             assert_eq!(kind_spelling(kind), text);
         }

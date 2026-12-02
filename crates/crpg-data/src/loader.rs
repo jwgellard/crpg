@@ -44,6 +44,8 @@ pub enum ObjectKind {
     Encounter,
     /// Authored lifetime-bearing effect.
     Effect,
+    /// Placeable scenery prefab.
+    Prop,
 }
 
 /// Derived location of an identified containing object.
@@ -119,6 +121,7 @@ fn check_layout(documents: &BTreeMap<SourcePath, Document>) -> Result<(), DataEr
             Document::World(_) => family(p, "worlds/"),
             Document::Creature(_) => family(p, "creatures/"),
             Document::Item(_) => family(p, "items/"),
+            Document::Prop(_) => family(p, "props/"),
             Document::Dialogue(_) => family(p, "dialogue/"),
             Document::Quest(_) => family(p, "quests/"),
             Document::Faction(_) => family(p, "factions/"),

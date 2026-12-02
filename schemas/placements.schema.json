@@ -131,7 +131,8 @@
                 "ability",
                 "outcome_table",
                 "encounter",
-                "effect"
+                "effect",
+                "prop"
               ]
             }
           },
@@ -217,7 +218,8 @@
           "description": "Prefab object identity.",
           "x-ref-kinds": [
             "creature",
-            "item"
+            "item",
+            "prop"
           ]
         },
         "slug": {

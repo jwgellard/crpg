@@ -13,7 +13,7 @@ use crpg_core::Ulid;
 use std::collections::BTreeMap;
 
 /// Every indexed object kind; untyped object references accept any of them.
-pub(crate) const ALL_KINDS: [ObjectKind; 18] = [
+pub(crate) const ALL_KINDS: [ObjectKind; 19] = [
     ObjectKind::Campaign,
     ObjectKind::World,
     ObjectKind::Area,
@@ -32,6 +32,7 @@ pub(crate) const ALL_KINDS: [ObjectKind; 18] = [
     ObjectKind::OutcomeTable,
     ObjectKind::Encounter,
     ObjectKind::Effect,
+    ObjectKind::Prop,
 ];
 
 pub(crate) static ALLOWED_WORLD: &[ObjectKind] = &[ObjectKind::World];
@@ -41,7 +42,8 @@ pub(crate) static ALLOWED_CAMPAIGN: &[ObjectKind] = &[ObjectKind::Campaign];
 pub(crate) static ALLOWED_PLACEMENT: &[ObjectKind] = &[ObjectKind::Placement];
 pub(crate) static ALLOWED_FACTION: &[ObjectKind] = &[ObjectKind::Faction];
 pub(crate) static ALLOWED_ITEM: &[ObjectKind] = &[ObjectKind::Item];
-pub(crate) static ALLOWED_CREATURE_ITEM: &[ObjectKind] = &[ObjectKind::Creature, ObjectKind::Item];
+pub(crate) static ALLOWED_PREFAB: &[ObjectKind] =
+    &[ObjectKind::Creature, ObjectKind::Item, ObjectKind::Prop];
 pub(crate) static ALLOWED_CREATURE_PLACEMENT: &[ObjectKind] =
     &[ObjectKind::Creature, ObjectKind::Placement];
 pub(crate) static ALLOWED_DIALOGUE_NODE: &[ObjectKind] = &[ObjectKind::DialogueNode];
@@ -76,6 +78,7 @@ pub(crate) fn kind_word(kind: ObjectKind) -> &'static str {
         ObjectKind::OutcomeTable => "outcome_table",
         ObjectKind::Encounter => "encounter",
         ObjectKind::Effect => "effect",
+        ObjectKind::Prop => "prop",
     }
 }
 
@@ -108,6 +111,7 @@ pub(crate) fn diagnostic_kind_name(kind: ObjectKind) -> &'static str {
         ObjectKind::OutcomeTable => "outcome table",
         ObjectKind::Encounter => "encounter",
         ObjectKind::Effect => "effect",
+        ObjectKind::Prop => "prop",
     }
 }
 
@@ -152,6 +156,7 @@ pub(crate) fn object_occurrences(
             Document::Area(v) => Some((v.id, ObjectKind::Area)),
             Document::Creature(v) => Some((v.id, ObjectKind::Creature)),
             Document::Item(v) => Some((v.id, ObjectKind::Item)),
+            Document::Prop(v) => Some((v.id, ObjectKind::Prop)),
             Document::Dialogue(v) => Some((v.id, ObjectKind::Dialogue)),
             Document::Quest(v) => Some((v.id, ObjectKind::Quest)),
             Document::Faction(v) => Some((v.id, ObjectKind::Faction)),
@@ -810,7 +815,7 @@ pub(crate) fn reference_occurrences(
                     );
                 }
             }
-            Document::Item(_) => {}
+            Document::Item(_) | Document::Prop(_) => {}
             Document::Ruleset(v) => {
                 for (i, ability) in v.abilities.iter().enumerate() {
                     push_generic(
@@ -1074,7 +1079,7 @@ pub(crate) fn reference_occurrences(
                         format!("{pbase}/prefab"),
                         Some(placement.id),
                         placement.prefab,
-                        ALLOWED_CREATURE_ITEM,
+                        ALLOWED_PREFAB,
                         None,
                         "placement prefab",
                     );
@@ -1140,13 +1145,13 @@ mod tests {
 
     #[test]
     fn ref_kinds_follow_the_allowed_set_order() {
-        assert_eq!(ref_kinds(ALLOWED_CREATURE_ITEM), ["creature", "item"]);
+        assert_eq!(ref_kinds(ALLOWED_PREFAB), ["creature", "item", "prop"]);
         assert_eq!(ref_kinds(ALLOWED_CAMPAIGN), ["campaign"]);
         assert_eq!(ref_kinds(&[]), Vec::<&str>::new());
         let all = ref_kinds(&ALL_KINDS);
         assert_eq!(all.len(), ALL_KINDS.len());
         assert_eq!(all.first(), Some(&"campaign"));
-        assert_eq!(all.last(), Some(&"effect"));
+        assert_eq!(all.last(), Some(&"prop"));
         assert_eq!(POOL_REF_KINDS, ["pool"]);
     }
 }

@@ -139,6 +139,10 @@ pub struct Creature {
     #[schemars(with = "Vec<crate::schema::UlidText>")]
     #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_ITEM)))]
     pub inventory: Vec<Ulid>,
+    /// `assets.lock` key of the model; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-asset" = true))]
+    pub model: Option<String>,
 }
 
 /// Authored item prefab.
@@ -162,6 +166,33 @@ pub struct Item {
     pub stats: BTreeMap<String, Fx16_16>,
     /// Symbolic tags in authored order.
     pub tags: Vec<String>,
+    /// `assets.lock` key of the model; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-asset" = true))]
+    pub model: Option<String>,
+}
+
+/// Authored placeable scenery prefab with tags and an optional model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Prop {
+    /// Stable authored-object identity.
+    #[schemars(with = "crate::schema::UlidText")]
+    pub id: Ulid,
+    /// Renameable human-facing slug.
+    pub slug: String,
+    /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
+    pub name: String,
+    /// Preserved author annotation.
+    #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Symbolic tags in authored order.
+    pub tags: Vec<String>,
+    /// `assets.lock` key of the model; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-asset" = true))]
+    pub model: Option<String>,
 }
 
 /// Authored dialogue and identified nodes.
@@ -358,7 +389,7 @@ pub struct Placement {
     pub note: Option<String>,
     /// Prefab object identity.
     #[schemars(with = "crate::schema::UlidText")]
-    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_CREATURE_ITEM)))]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_PREFAB)))]
     pub prefab: Ulid,
     /// Authored fixed-point transform.
     pub transform: Transform,
@@ -452,6 +483,9 @@ pub enum Document {
     /// Item prefab.
     #[serde(rename = "crpg.item/2")]
     Item(Item),
+    /// Prop prefab.
+    #[serde(rename = "crpg.prop/1")]
+    Prop(Prop),
     /// Dialogue entity.
     #[serde(rename = "crpg.dialogue/1")]
     Dialogue(Dialogue),
