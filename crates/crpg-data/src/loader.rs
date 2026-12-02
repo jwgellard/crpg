@@ -48,6 +48,21 @@ pub enum ObjectKind {
     Prop,
 }
 
+impl ObjectKind {
+    /// Report spelling shared with `explain_object` and `x-ref-kinds`
+    /// (`"outcome_table"`, `"dialogue_node"`, `"prop"`).
+    pub fn word(self) -> &'static str {
+        crate::inventory::kind_word(self)
+    }
+
+    /// The kind whose [`ObjectKind::word`] is `word`; `None` for any other text.
+    pub fn from_word(word: &str) -> Option<ObjectKind> {
+        crate::inventory::ALL_KINDS
+            .into_iter()
+            .find(|kind| crate::inventory::kind_word(*kind) == word)
+    }
+}
+
 /// Derived location of an identified containing object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexEntry {

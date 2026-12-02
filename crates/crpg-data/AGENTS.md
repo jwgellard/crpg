@@ -22,7 +22,10 @@ Operations are `read_document`, `write_document`, `canonical_json`,
 canonical report bytes, plus T058a's `PointerEdit`, `PointerEditError`,
 `MAX_EDIT_POINTER_BYTES`, `pointer_tokens`, `edit_document` and
 `campaign_index`, plus T053a's `Subject`, `NodeBody::Check`, `QUEST_SET`,
-`QUEST_IS`, `page_actions` and `page_checks`. Primitive newtypes expose validated parsing plus their
+`QUEST_IS`, `page_actions` and `page_checks`, plus T103a's `JsonValue`,
+`parse_json` (the public strict scanner that keeps a fraction literal as
+`JsonValue::Decimal`) and `ObjectKind::word`/`from_word` over the private
+inventory's one kind table. Primitive newtypes expose validated parsing plus their
 prescribed accessors. Do not extend the surface casually.
 
 ## Wire and validation traps
@@ -535,3 +538,5 @@ meaning here.
 - Event pages (T053a): `quest_move_not_allowed` (a `quest.set` the quest can never make, or cannot make from a source the page proved inside one atomic run; the trigger never fixes a source) and `invalid_action_call` (a malformed `quest.set` or `quest.is` call) sit beside the other `DiagnosticCode`s, both in `walk_graph`. Only those two action ids are judged here; any other is the host's. `Subject::Any` is "When anything dies", chosen on purpose, and has no reference. A subject's id is `target`, not `id`, or the schema walk skips it.
 
 - 2026-12-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T053a · Added the event-page surface, the `Subject` hand-written-`Deserialize` trap, the new optional-missing fields and the two page diagnostics.
+
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T103a · Added `JsonValue`, `parse_json` and `ObjectKind::word`/`from_word` to the surface list, so the one public plan reader and the one kind table are named where agents look for them.
