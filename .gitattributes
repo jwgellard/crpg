@@ -9,3 +9,4 @@ crates/crpg-net-quic/tests/fixtures/*.der binary
 # OS (VENDOR.md hashes must hold on Windows checkouts); patch context lines may
 # be whitespace-only.
 third_party/** -text -whitespace
+crates/crpg-cli/schemas/*.json text eol=lf

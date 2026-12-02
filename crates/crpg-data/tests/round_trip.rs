@@ -52,11 +52,14 @@ fn triggers(ticks: u64, text: &str) -> Vec<Trigger> {
         Trigger::AreaExit,
         Trigger::Interact,
         Trigger::DialogueNode,
-        Trigger::QuestStateChange,
+        Trigger::QuestStateChange {
+            quest: None,
+            state: None,
+        },
         Trigger::Timer { ticks },
         Trigger::CombatStart,
         Trigger::CombatEnd,
-        Trigger::Death,
+        Trigger::Death { subject: None },
         Trigger::ItemAcquired,
         Trigger::Custom { id: text.into() },
     ]

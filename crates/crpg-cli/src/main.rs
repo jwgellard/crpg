@@ -12,6 +12,8 @@
 
 mod apply;
 mod combat_apply;
+#[allow(dead_code)]
+mod commit; // T059b: nothing calls the commit yet; T059d removes this.
 mod demo;
 mod play;
 
@@ -159,13 +161,14 @@ enum Command {
     },
 }
 
-/// Scaffold document type for `crpgc new`. Only the four Stage-2 authoring
-/// templates exist; placement and action-signature are embedded schema roots,
-/// never scaffold types.
+/// Scaffold document type for `crpgc new`. Only the five Stage-2 authoring
+/// templates exist (`prop` joined them in T167b); placement and
+/// action-signature are embedded schema roots, never scaffold types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NewKind {
     Creature,
     Item,
+    Prop,
     Dialogue,
     Quest,
 }
@@ -177,6 +180,7 @@ impl NewKind {
         match text {
             "creature" => Some(Self::Creature),
             "item" => Some(Self::Item),
+            "prop" => Some(Self::Prop),
             "dialogue" => Some(Self::Dialogue),
             "quest" => Some(Self::Quest),
             _ => None,
@@ -536,7 +540,9 @@ fn parse_new(args: &[OsString]) -> Result<Command, CliError> {
     };
     match (kind, entry_id) {
         (NewKind::Dialogue | NewKind::Quest, None) => return Err(new_usage(NEW_USAGE)),
-        (NewKind::Creature | NewKind::Item, Some(_)) => return Err(new_usage(NEW_USAGE)),
+        (NewKind::Creature | NewKind::Item | NewKind::Prop, Some(_)) => {
+            return Err(new_usage(NEW_USAGE));
+        }
         _ => {}
     }
     if let Some(entry) = entry_id {
@@ -552,9 +558,11 @@ fn parse_new(args: &[OsString]) -> Result<Command, CliError> {
     })
 }
 
-/// The seventeen current schema stems for `crpgc schema`. They map to
-/// `<stem>.schema.json` in `generated_schemas()`; the last two are embedded
-/// schema roots, not scaffold types.
+/// The seventeen T013 schema stems plus T167b's and T059c's later additions
+/// for `crpgc schema`. Every generated one maps to `<stem>.schema.json` in
+/// `generated_schemas()`; `placement` and `action-signature` are embedded
+/// schema roots, not scaffold types. `plan` is hand-written source data and
+/// is handled after `generated_schemas()` in `run_schema`.
 fn is_schema_stem(text: &str) -> bool {
     matches!(
         text,
@@ -575,6 +583,14 @@ fn is_schema_stem(text: &str) -> bool {
             | "assets-lock"
             | "placement"
             | "action-signature"
+            | "ability"
+            | "effect"
+            | "encounter"
+            | "outcome-table"
+            | "prop"
+            | "ruleset"
+            | "ui"
+            | "plan"
     )
 }
 
@@ -962,6 +978,7 @@ enum IoKind {
     IoError,
     SourceChanged,
     NotAFile,
+    AlreadyExists,
 }
 
 impl fmt::Display for IoKind {
@@ -976,6 +993,7 @@ impl fmt::Display for IoKind {
             Self::IoError => "io_error",
             Self::SourceChanged => "source_changed",
             Self::NotAFile => "not_a_file",
+            Self::AlreadyExists => "already_exists",
         };
         f.write_str(text)
     }
@@ -1794,6 +1812,14 @@ fn run_new(kind: NewKind, slug: &str, id: Ulid, entry_id: Option<Ulid>) -> Outco
             tags: Vec::new(),
             model: None,
         }),
+        NewKind::Prop => crpg_data::Document::Prop(crpg_data::Prop {
+            id,
+            slug: slug.to_owned(),
+            name: format!("prop.{slug}.name"),
+            note: None,
+            tags: Vec::new(),
+            model: None,
+        }),
         NewKind::Dialogue => {
             // The parser requires an entry id for dialogue; this documents
             // the invariant at the single construction site.
@@ -1838,13 +1864,26 @@ fn run_new(kind: NewKind, slug: &str, id: Ulid, entry_id: Option<Ulid>) -> Outco
     }
 }
 
+/// The hand-written `crpg.plan/1` JSON Schema (T059c, Reading 11). It is
+/// source data reviewed as content, not generated from a Rust shape, and its
+/// LF bytes are pinned by the root `.gitattributes` (Reading 18).
+const PLAN_SCHEMA_JSON: &[u8] = include_bytes!("../schemas/plan.schema.json");
+
 /// Runs the parsed `schema` command: calls `generated_schemas`, selects the
 /// requested `<stem>.schema.json`, and writes the returned bytes unchanged.
+/// `plan` is the one hand-written schema and comes from `PLAN_SCHEMA_JSON`.
 /// Works outside the repository with no runtime `schemas/` directory. The
-/// `None` arm below is unreachable — the parser admits only the seventeen
-/// stems the data call always generates — and reports a data-owned line
-/// rather than panicking if the two ever disagree.
+/// `None` arm below is unreachable — the parser admits only stems the data
+/// call generates or `plan` — and reports a data-owned line rather than
+/// panicking if the two ever disagree.
 fn run_schema(stem: &str) -> Outcome {
+    if stem == "plan" {
+        return Outcome {
+            code: 0,
+            stdout: PLAN_SCHEMA_JSON.to_vec(),
+            stderr: Vec::new(),
+        };
+    }
     let filename = format!("{stem}.schema.json");
     let schemas = match crpg_data::generated_schemas() {
         Ok(schemas) => schemas,

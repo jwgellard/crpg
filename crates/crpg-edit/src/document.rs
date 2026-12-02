@@ -12,10 +12,10 @@ use crate::error::{EditError, EditLimit};
 use crate::history::{Entry, History, PathBytes};
 use crpg_core::Ulid;
 use crpg_data::{
-    campaign_index, canonical_json, diagnostic_for_data_error, edit_document, pointer_tokens,
-    read_document, write_document, DataError, Diagnostic, Document, IndexEntry, LoadedCampaign,
-    ObjectKind, Placement, PlacementsDocument, PointerEdit, PointerEditError, SourcePath,
-    Transform,
+    assets_lock_digest, campaign_index, canonical_json, diagnostic_for_data_error, edit_document,
+    pointer_tokens, read_document, write_document, AssetRecord, AssetsLock, DataError, Diagnostic,
+    Document, IndexEntry, LoadedCampaign, ObjectKind, Placement, PlacementsDocument, PointerEdit,
+    PointerEditError, SourcePath, Transform,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,6 +34,10 @@ pub const MAX_HISTORY_BYTES: usize = 33_554_432;
 
 /// Derived lock documents owned by `crpgc lock` and the assets pipeline.
 const LOCK_PATHS: [&str; 2] = ["campaign.lock", "assets/assets.lock"];
+/// The assets lock that `RecordAsset` writes.
+const ASSETS_LOCK_PATH: &str = "assets/assets.lock";
+/// The campaign lock that `RecordAsset` keeps in step with the assets lock.
+const CAMPAIGN_LOCK_PATH: &str = "campaign.lock";
 /// The manifest whose package members are read-only to commands.
 const MANIFEST_PATH: &str = "campaign.json";
 /// First reference tokens of the manifest that commands may not edit.
@@ -129,6 +133,15 @@ enum Mutation {
         pointer: String,
         transform: Transform,
     },
+    /// Record or forget one `assets.lock` entry, then refresh `campaign.lock`.
+    RecordAsset {
+        assets: SourcePath,
+        campaign: SourcePath,
+        path: SourcePath,
+        record: Option<AssetRecord>,
+    },
+    /// A resolved command that writes nothing (forgetting an absent entry).
+    NoOp,
 }
 
 impl Mutation {
@@ -141,6 +154,10 @@ impl Mutation {
             | Self::AppendPlacement { path, .. }
             | Self::SetTransform { path, .. } => vec![path.clone()],
             Self::Rename { from, to } => vec![from.clone(), to.clone()],
+            Self::RecordAsset {
+                assets, campaign, ..
+            } => vec![assets.clone(), campaign.clone()],
+            Self::NoOp => Vec::new(),
         }
     }
 }
@@ -179,6 +196,11 @@ fn invalid(error: &DataError) -> EditError {
     EditError::Invalid {
         diagnostic: diagnostic_for_data_error(error),
     }
+}
+
+/// RFC 6901 escaping of one reference token: `~` then `/`.
+fn escape_segment(token: &str) -> String {
+    token.replace('~', "~0").replace('/', "~1")
 }
 
 /// Paths whose bytes differ between two canonical maps, in lexical order.
@@ -481,6 +503,14 @@ fn check_caps(index: usize, command: &EditCommand) -> Result<(), EditError> {
                 return Err(too_large(EditLimit::Document));
             }
         }
+        EditCommand::RecordAsset { record, .. } => {
+            if let Some(record) = record {
+                let bytes = canonical_json(record).map_err(|e| rejected(index, &e))?;
+                if bytes.len() > MAX_VALUE_BYTES {
+                    return Err(too_large(EditLimit::Value));
+                }
+            }
+        }
         EditCommand::DeleteDocument { .. }
         | EditCommand::RenameDocument { .. }
         | EditCommand::DeleteObject { .. }
@@ -537,6 +567,21 @@ fn unused(work: &Working, index: usize, path: &SourcePath) -> Result<(), EditErr
         })
     } else {
         Ok(())
+    }
+}
+
+/// The assets lock document, required (`RecordAsset`'s first write).
+fn assets_lock<'a>(
+    work: &'a Working,
+    index: usize,
+    path: &SourcePath,
+) -> Result<&'a AssetsLock, EditError> {
+    match work.documents.get(path) {
+        Some(Document::AssetsLock(lock)) => Ok(lock),
+        _ => Err(EditError::MissingPath {
+            index,
+            path: path.clone(),
+        }),
     }
 }
 
@@ -706,6 +751,25 @@ fn resolve(work: &Working, index: usize, command: EditCommand) -> Result<Resolve
                 IdentityRule::Equal,
             ))
         }
+        EditCommand::RecordAsset { path, record } => {
+            let assets: SourcePath = ASSETS_LOCK_PATH.parse().map_err(|e| rejected(index, &e))?;
+            let campaign: SourcePath = CAMPAIGN_LOCK_PATH
+                .parse()
+                .map_err(|e| rejected(index, &e))?;
+            let lock = assets_lock(work, index, &assets)?;
+            if record.is_none() && !lock.assets.contains_key(&path) {
+                return Ok(plain(Mutation::NoOp, IdentityRule::Equal));
+            }
+            Ok(plain(
+                Mutation::RecordAsset {
+                    assets,
+                    campaign,
+                    path,
+                    record,
+                },
+                IdentityRule::Equal,
+            ))
+        }
     }
 }
 
@@ -716,8 +780,10 @@ fn check_protection(index: usize, resolved: &Resolved) -> Result<(), EditError> 
         path: path.clone(),
         pointer,
     };
+    // `RecordAsset` is the one command that writes the locks (B-R2).
+    let writes_locks = matches!(resolved.mutation, Mutation::RecordAsset { .. });
     for path in resolved.mutation.touched() {
-        if LOCK_PATHS.contains(&path.as_str()) {
+        if LOCK_PATHS.contains(&path.as_str()) && !writes_locks {
             return Err(protected(&path, String::new()));
         }
     }
@@ -802,6 +868,39 @@ fn mutate(work: &mut Working, index: usize, mutation: Mutation) -> Result<(), Ed
             let value = canonical_json(&transform).map_err(|e| rejected(index, &e))?;
             edit_in_place(work, index, path, &PointerEdit::Set { pointer, value })?;
         }
+        Mutation::RecordAsset {
+            assets,
+            campaign,
+            path,
+            record,
+        } => {
+            let pointer = format!("/assets/{}", escape_segment(path.as_str()));
+            let edit = match &record {
+                Some(record) => PointerEdit::Set {
+                    pointer,
+                    value: canonical_json(record).map_err(|e| rejected(index, &e))?,
+                },
+                None => PointerEdit::Remove { pointer },
+            };
+            edit_in_place(work, index, assets.clone(), &edit)?;
+            let lock = match work.documents.get(&assets) {
+                Some(Document::AssetsLock(lock)) => lock,
+                _ => {
+                    return Err(EditError::MissingPath {
+                        index,
+                        path: assets,
+                    })
+                }
+            };
+            let digest = assets_lock_digest(lock).map_err(|e| rejected(index, &e))?;
+            let value = canonical_json(&digest.to_string()).map_err(|e| rejected(index, &e))?;
+            let edit = PointerEdit::Set {
+                pointer: "/assets_lock".to_owned(),
+                value,
+            };
+            edit_in_place(work, index, campaign, &edit)?;
+        }
+        Mutation::NoOp => {}
     }
     Ok(())
 }

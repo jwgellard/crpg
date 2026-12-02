@@ -629,3 +629,51 @@ retagged schema (their overrides are `{}`). Only `placement.schema.json` and
 `DataValue` there and `tags` is added.
 
 - 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167d · Documented typed overrides, placement tags, the single override field table and `crpg.placements/2`; also corrected the snapshot count to 14.
+
+## Event pages (T053a)
+
+An event page is one `EventGraph`: a trigger that names its subject, zero or
+more `check` nodes, then `action` and `wait` nodes (ADR-0038 E1 to E4). T053a
+gives the IR what that needs; T053b (`crpg-script`) runs it.
+
+- **Subjects (B-1a).** `Subject` is `placement`, `prefab`, `tag` or `any`.
+  `Trigger::Death { subject }` and `Trigger::QuestStateChange { quest, state }`
+  carry optional fields, written only when present (absent and `null` both read
+  as `None`), so every earlier document decodes and re-encodes unchanged and
+  the fields join at the current tag. The id field of a subject is `target`,
+  never `id`, because the schema walk treats a property named `id` as an
+  identity. `any` ("When anything dies") is a deliberate choice and references
+  nothing; a missing subject is not the same value and is refused when pages
+  run, not by the schema. `Subject` has a hand-written `Deserialize` like
+  `Trigger`; `Trigger`'s two changed arms use a key check that allows the
+  optional keys.
+- **Checks (B-2a).** `NodeBody::Check { call }` takes the `true` and `false`
+  ports. The inventory records a `placement` or `prefab` subject at
+  `<g>/entry/subject/target` (`trigger subject`; prefab accepts creature, item
+  or prop), `quest` at `<g>/entry/quest` (`trigger quest`), `state` at
+  `<g>/entry/state` (`trigger quest state`), and a `check`'s arguments like an
+  `action`'s. So `validate` and `explain_object` see a page's references and
+  the generated schemas carry `x-ref-kinds` on them. A tag and `any` are not
+  references and record nothing.
+- **Vocabulary (B-3a).** `page_actions()` is exactly `quest.set` and
+  `page_checks()` exactly `quest.is`, each with required `ObjectRef`
+  parameters `quest` then `state`. They live here, not in `crpg-script`,
+  because the editor builds forms from signatures and `crpg-edit` cannot depend
+  on `crpg-script`. `SignatureErrorCode::as_str` is public so a host can
+  spell an error's code.
+- **`quest_move_not_allowed` (B-4a).** A `quest.set` whose quest resolves to a
+  root quest and whose state is not a state of it, or that no state ordering
+  could ever allow (`Quest::allows_move`, the one move rule), is a finding on
+  `<g>/nodes/<j>/body/call/args/state`. The walk from the graph's start tracks
+  only what the page itself proves in one atomic run: a passed `quest.is`, or
+  its own earlier `quest.set`. Any other action or a `wait` forgets, because
+  other pages run meanwhile. A `QuestStateChange` trigger never fixes a source:
+  another page on the same event may move the quest first, so a finding there
+  would be a false problem.
+- **`invalid_action_call` (B-5a).** A `quest.set` action or `quest.is` check
+  is judged against the engine's own signatures (an `action` node against
+  `page_actions()`, a `check` node against `page_checks()`, each in a store
+  built with `Ulid::NIL`). Any other action id is not judged here: trusted
+  extras exist only in the host's vocabulary, and `Interpreter::new` judges
+  every call with it at startup.
+- 2026-12-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T053a · Documented the event-page IR (subjects, optional trigger fields, `check`, page vocabulary) and the two page diagnostics, including why a trigger never fixes a quest source.

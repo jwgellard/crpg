@@ -48,6 +48,7 @@ pub(crate) static ALLOWED_CREATURE_PLACEMENT: &[ObjectKind] =
     &[ObjectKind::Creature, ObjectKind::Placement];
 pub(crate) static ALLOWED_DIALOGUE_NODE: &[ObjectKind] = &[ObjectKind::DialogueNode];
 pub(crate) static ALLOWED_DIALOGUE: &[ObjectKind] = &[ObjectKind::Dialogue];
+pub(crate) static ALLOWED_QUEST: &[ObjectKind] = &[ObjectKind::Quest];
 pub(crate) static ALLOWED_QUEST_STATE: &[ObjectKind] = &[ObjectKind::QuestState];
 pub(crate) static ALLOWED_NODE: &[ObjectKind] = &[ObjectKind::Node];
 pub(crate) static ALLOWED_GRAPH: &[ObjectKind] = &[ObjectKind::Graph];
@@ -657,6 +658,59 @@ fn inventory_graph(
         }),
         "graph start",
     );
+    match &graph.entry {
+        crate::Trigger::Death {
+            subject: Some(crate::Subject::Placement { target }),
+        } => push_generic(
+            out,
+            file,
+            format!("{gbase}/entry/subject/target"),
+            Some(graph.id),
+            *target,
+            ALLOWED_PLACEMENT,
+            None,
+            "trigger subject",
+        ),
+        crate::Trigger::Death {
+            subject: Some(crate::Subject::Prefab { target }),
+        } => push_generic(
+            out,
+            file,
+            format!("{gbase}/entry/subject/target"),
+            Some(graph.id),
+            *target,
+            ALLOWED_PREFAB,
+            None,
+            "trigger subject",
+        ),
+        crate::Trigger::QuestStateChange { quest, state } => {
+            if let Some(quest) = quest {
+                push_generic(
+                    out,
+                    file,
+                    format!("{gbase}/entry/quest"),
+                    Some(graph.id),
+                    *quest,
+                    ALLOWED_QUEST,
+                    None,
+                    "trigger quest",
+                );
+            }
+            if let Some(state) = state {
+                push_generic(
+                    out,
+                    file,
+                    format!("{gbase}/entry/state"),
+                    Some(graph.id),
+                    *state,
+                    ALLOWED_QUEST_STATE,
+                    None,
+                    "trigger quest state",
+                );
+            }
+        }
+        _ => {}
+    }
     for (i, decl) in graph.locals.iter().enumerate() {
         inventory_var(
             out,
@@ -670,7 +724,7 @@ fn inventory_graph(
         let nbase = format!("{gbase}/nodes/{j}");
         match &node.body {
             crate::NodeBody::Condition { .. } | crate::NodeBody::Wait { .. } => {}
-            crate::NodeBody::Action { call } => {
+            crate::NodeBody::Action { call } | crate::NodeBody::Check { call } => {
                 inventory_args(
                     out,
                     file,

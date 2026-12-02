@@ -122,6 +122,10 @@ pub enum DiagnosticCode {
     UnknownOverrideField,
     /// A placement override value does not fit the field it overrides.
     OverrideTypeMismatch,
+    /// A page's quest.set names a state its quest cannot move to.
+    QuestMoveNotAllowed,
+    /// A quest.set or quest.is call does not match its declared signature.
+    InvalidActionCall,
 }
 
 impl DiagnosticCode {
@@ -171,6 +175,8 @@ impl DiagnosticCode {
             Self::RangeWithoutMovement => "range_without_movement",
             Self::UnknownOverrideField => "unknown_override_field",
             Self::OverrideTypeMismatch => "override_type_mismatch",
+            Self::QuestMoveNotAllowed => "quest_move_not_allowed",
+            Self::InvalidActionCall => "invalid_action_call",
         }
     }
 }
@@ -395,20 +401,19 @@ fn body_name(body: &NodeBody) -> &'static str {
         NodeBody::Wait { .. } => "wait",
         NodeBody::CallScript { .. } => "call_script",
         NodeBody::CallGraph { .. } => "call_graph",
+        NodeBody::Check { .. } => "check",
     }
 }
 
 /// Whether an edge port is allowed by its resolved local source node body.
 ///
-/// Conditions take true/false, branches take in-range zero-based cases, and
+/// Conditions and checks take true/false, branches take in-range zero-based cases, and
 /// every other body takes next.
 fn port_allowed(body: &NodeBody, port: &Port) -> bool {
     match (body, port) {
-        (NodeBody::Condition { .. }, Port::True) | (NodeBody::Condition { .. }, Port::False) => {
-            true
-        }
+        (NodeBody::Condition { .. } | NodeBody::Check { .. }, Port::True | Port::False) => true,
         (NodeBody::Branch { cases, .. }, Port::Case { index }) => (*index as usize) < cases.len(),
-        (NodeBody::Condition { .. }, _) | (NodeBody::Branch { .. }, _) => false,
+        (NodeBody::Condition { .. } | NodeBody::Check { .. } | NodeBody::Branch { .. }, _) => false,
         (_, Port::Next) => true,
         (_, _) => false,
     }
@@ -2006,6 +2011,7 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             Document::Triggers(v) => {
                 for (i, graph) in v.graphs.iter().enumerate() {
                     walk_graph(
+                        docs,
                         &tables,
                         &mut out,
                         &mut slugs,
@@ -2018,6 +2024,7 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             }
             Document::Graph(v) => {
                 walk_graph(
+                    docs,
                     &tables,
                     &mut out,
                     &mut slugs,
@@ -2198,6 +2205,7 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
 /// standalone graph document, `/graphs/{i}` when embedded in triggers).
 #[allow(clippy::too_many_arguments)]
 fn walk_graph(
+    docs: &BTreeMap<SourcePath, Document>,
     tables: &Tables,
     out: &mut Vec<Diagnostic>,
     slugs: &mut Vec<(ObjectKind, String, SourcePath, String)>,
@@ -2265,6 +2273,8 @@ fn walk_graph(
             );
         }
     }
+    walk_page_calls(out, file, &gbase, graph);
+    walk_quest_moves(docs, tables, out, file, &gbase, graph, &nodes);
     // Reachability from a valid start across local edges and sequence
     // children; an invalid start already has its own positioned diagnostic.
     if local(tables, &graph.start).is_none() {
@@ -2299,6 +2309,200 @@ fn walk_graph(
                 format!("graph node {} is unreachable from the start", node.id),
                 Some("connect the node from the entry or remove it"),
             );
+        }
+    }
+}
+
+/// B-5a: judges every `quest.set` action and `quest.is` check call against
+/// the engine's own page signatures. Other action ids are not judged here.
+fn walk_page_calls(out: &mut Vec<Diagnostic>, file: &SourcePath, gbase: &str, graph: &EventGraph) {
+    for (j, node) in graph.nodes.iter().enumerate() {
+        let (call, signatures) = match &node.body {
+            NodeBody::Action { call } => (call, crate::page_actions()),
+            NodeBody::Check { call } => (call, crate::page_checks()),
+            _ => continue,
+        };
+        if call.action_id != crate::QUEST_SET && call.action_id != crate::QUEST_IS {
+            continue;
+        }
+        let Ok(store) = crate::ActionSignatureStore::new(Ulid::NIL, signatures) else {
+            continue;
+        };
+        if let Err(e) = store.validate_call(store.identity(), call) {
+            push(
+                out,
+                file,
+                format!("{gbase}/nodes/{j}/body/call{}", e.pointer),
+                DiagnosticCode::InvalidActionCall,
+                format!("call to {} is invalid: {e}", call.action_id),
+                Some("call quest.set and quest.is as declared: object ids for quest and state"),
+            );
+        }
+    }
+}
+
+/// A `quest.set` action whose quest and state are both object-id arguments.
+fn move_args(body: &NodeBody) -> Option<(Ulid, Ulid)> {
+    let NodeBody::Action { call } = body else {
+        return None;
+    };
+    if call.action_id != crate::QUEST_SET {
+        return None;
+    }
+    match (call.args.get("quest"), call.args.get("state")) {
+        (Some(DataValue::ObjectRef(q)), Some(DataValue::ObjectRef(s))) => Some((*q, *s)),
+        _ => None,
+    }
+}
+
+/// The root `crpg.quest` document with this id (first occurrence), if any.
+fn root_quest<'a>(
+    docs: &'a BTreeMap<SourcePath, Document>,
+    tables: &Tables,
+    id: Ulid,
+) -> Option<&'a crate::Quest> {
+    let entry = tables.first.get(&id)?;
+    if entry.kind != ObjectKind::Quest || !entry.pointer.is_empty() {
+        return None;
+    }
+    match docs.get(&entry.path)? {
+        Document::Quest(quest) if quest.id == id => Some(quest),
+        _ => None,
+    }
+}
+
+/// Message of a move that no quest state ordering could ever allow (B-4a item 1).
+fn move_finding(quest: &crate::Quest, q: Ulid, s: Ulid) -> Option<String> {
+    if !quest.states.iter().any(|state| state.id == s) {
+        return Some(format!("state {s} is not a state of quest {q}"));
+    }
+    if !quest.allows_move(None, s)
+        && !quest
+            .states
+            .iter()
+            .any(|state| quest.allows_move(Some(state.id), s))
+    {
+        return Some(format!("quest {q} can never move to state {s}"));
+    }
+    None
+}
+
+/// B-4a: `quest.set` moves a page can never make, or cannot make after a
+/// source the page itself proved inside one atomic run.
+fn walk_quest_moves(
+    docs: &BTreeMap<SourcePath, Document>,
+    tables: &Tables,
+    out: &mut Vec<Diagnostic>,
+    file: &SourcePath,
+    gbase: &str,
+    graph: &EventGraph,
+    nodes: &BTreeMap<Ulid, &NodeBody>,
+) {
+    const FIX: &str = "add the move to the quest or set a state the quest can move to";
+    let local = |id: &Ulid| -> Option<&NodeBody> {
+        if tables.node_owner.get(id) == Some(&graph.id) {
+            nodes.get(id).copied()
+        } else {
+            None
+        }
+    };
+    let mut index_of: BTreeMap<Ulid, usize> = BTreeMap::new();
+    for (j, node) in graph.nodes.iter().enumerate() {
+        index_of.entry(node.id).or_insert(j);
+    }
+    let state_at = |j: usize| format!("{gbase}/nodes/{j}/body/call/args/state");
+    // Item 1: every move node, judged by itself. `clean` holds the nodes
+    // whose move passed, which the walk below may judge further.
+    let mut clean: BTreeSet<Ulid> = BTreeSet::new();
+    for (j, node) in graph.nodes.iter().enumerate() {
+        if index_of.get(&node.id) != Some(&j) || local(&node.id).is_none() {
+            continue;
+        }
+        let Some((q, s)) = move_args(&node.body) else {
+            continue;
+        };
+        let Some(quest) = root_quest(docs, tables, q) else {
+            continue;
+        };
+        match move_finding(quest, q, s) {
+            Some(message) => push(
+                out,
+                file,
+                state_at(j),
+                DiagnosticCode::QuestMoveNotAllowed,
+                message,
+                Some(FIX),
+            ),
+            None => {
+                clean.insert(node.id);
+            }
+        }
+    }
+    // Item 2: walk from the start, tracking only what the page proved.
+    let follow = |from: Ulid, port: &Port| -> Option<Ulid> {
+        graph
+            .edges
+            .iter()
+            .find(|edge| edge.from == from && &edge.port == port)
+            .map(|edge| edge.to)
+    };
+    let mut known: BTreeMap<Ulid, Ulid> = BTreeMap::new();
+    let mut visited: BTreeSet<Ulid> = BTreeSet::new();
+    let mut at = Some(graph.start);
+    while let Some(id) = at {
+        let Some(body) = local(&id) else {
+            break;
+        };
+        if !visited.insert(id) {
+            break;
+        }
+        match body {
+            NodeBody::Check { call } => {
+                if call.action_id == crate::QUEST_IS {
+                    if let (Some(DataValue::ObjectRef(q)), Some(DataValue::ObjectRef(x))) =
+                        (call.args.get("quest"), call.args.get("state"))
+                    {
+                        if root_quest(docs, tables, *q)
+                            .is_some_and(|quest| quest.states.iter().any(|state| state.id == *x))
+                        {
+                            known.insert(*q, *x);
+                        }
+                    }
+                }
+                at = follow(id, &Port::True);
+            }
+            NodeBody::Action { .. } => {
+                match move_args(body).filter(|_| clean.contains(&id)) {
+                    Some((q, s)) => {
+                        if let (Some(f), Some(quest)) =
+                            (known.get(&q).copied(), root_quest(docs, tables, q))
+                        {
+                            if f != s && !quest.allows_move(Some(f), s) {
+                                if let Some(j) = index_of.get(&id) {
+                                    push(
+                                        out,
+                                        file,
+                                        state_at(*j),
+                                        DiagnosticCode::QuestMoveNotAllowed,
+                                        format!(
+                                            "quest {q} cannot move from state {f} to state {s}"
+                                        ),
+                                        Some(FIX),
+                                    );
+                                }
+                            }
+                        }
+                        known.insert(q, s);
+                    }
+                    None => known.clear(),
+                }
+                at = follow(id, &Port::Next);
+            }
+            NodeBody::Wait { .. } => {
+                known.clear();
+                at = follow(id, &Port::Next);
+            }
+            _ => break,
         }
     }
 }

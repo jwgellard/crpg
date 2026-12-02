@@ -17,7 +17,7 @@ filesystem function, ID generator, serde derive, command wire format or
 merge/coalesce API needs a new approved contract.
 
 - `command`: `EditTarget` (`Document(path)`, `Object(id)`) and the closed
-  nine-variant `EditCommand`.
+  ten-variant `EditCommand`.
 - `document`: `MAX_BATCH_COMMANDS` (1,024), `MAX_POINTER_BYTES` (4,096),
   `MAX_VALUE_BYTES` (1 MiB), `MAX_DOCUMENT_BYTES` (4 MiB), `MAX_UNDO_ENTRIES`
   (256), `MAX_HISTORY_BYTES` (32 MiB); `CampaignDocument` (`open`, `campaign`,
@@ -85,6 +85,10 @@ dev edge or a feature, needs its own approved record.
   conveniences (`PlaceInstance`, `MovePlacement`) build a pointer edit and go
   through the same call. A new typed command needs an editor that shows the
   generic form is not enough (T058 Decisions, answer 12).
+- **`RecordAsset` is the only lock writer.** It is exempt from the lock-path
+  protection for exactly `assets/assets.lock` and `campaign.lock`, writes the
+  entry and then the matching `assets_lock` digest, and both locks change in
+  one undo entry. Every other command keeps its `Protected` refusal on them.
 - **Never let semantic findings block** apply, undo, redo or save.
 - **Never generate ids** or read a clock, even for convenience in tests.
 - An object-relative pointer is decoded with `pointer_tokens` before the
@@ -131,3 +135,4 @@ Never weaken an existing test to make a build pass.
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T058 · Wrote the crate's first working contract with its first code: the exact surface, the atomicity, precedence, history and no-migration invariants, the approved dependency set and the traps, so T059 and the editor views extend the document rather than route around it.
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T103b · Recorded the tenth command, `RecordAsset`, as the one lock writer with its narrow protection exemption, so later commands cannot copy the exemption or split the two lock writes.
