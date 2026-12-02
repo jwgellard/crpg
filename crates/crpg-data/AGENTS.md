@@ -21,7 +21,8 @@ Operations are `read_document`, `write_document`, `canonical_json`,
 `schema_versions` and `migrate_document`, plus T013a's `explain_object` returning
 canonical report bytes, plus T058a's `PointerEdit`, `PointerEditError`,
 `MAX_EDIT_POINTER_BYTES`, `pointer_tokens`, `edit_document` and
-`campaign_index`. Primitive newtypes expose validated parsing plus their
+`campaign_index`, plus T053a's `Subject`, `NodeBody::Check`, `QUEST_SET`,
+`QUEST_IS`, `page_actions` and `page_checks`. Primitive newtypes expose validated parsing plus their
 prescribed accessors. Do not extend the surface casually.
 
 ## Wire and validation traps
@@ -41,7 +42,8 @@ prescribed accessors. Do not extend the surface casually.
   `derived`, `initiative`, `bonus_stats`, `range`, damage `dice`, `grants`,
   `creature_persistence`, `late_join`, `effects_on_exit`, `movement` and its
   `measure`, encounter `respawns` and `engage`, the prefab `model` of
-  creature, item and prop, and a placement's `tags`) may
+  creature, item and prop, a placement's `tags`, a `death` trigger's `subject`
+  and a `quest_state_change` trigger's `quest` and `state`) may
   be missing; other nullable fields
   need a required-nullable serde helper and matching schema required annotation.
 - A field may join a family at its current version, with no tag change and no
@@ -72,7 +74,7 @@ prescribed accessors. Do not extend the surface casually.
   Caller-mutable index entries must not influence output or bypass validation.
 - No filesystem access in the library; generation example owns I/O. No builds
   or tests may rewrite schema/fixture baselines. Drift compares exact bytes.
-- Internally `kind`-tagged enums (`Trigger`, `NodeBody`, `Port`, `DialogueBody`)
+- Internally `kind`-tagged enums (`Trigger`, `Subject`, `NodeBody`, `Port`, `DialogueBody`)
   use hand-written `Deserialize` impls enforcing exact key sets per variant.
   Derived `deny_unknown_fields` ignores extra fields on unit variants such as
   `{"kind":"end","extra":0}`; keep the manual impls and the unknown-field tests
@@ -529,3 +531,7 @@ meaning here.
 - Placement `overrides` are `BTreeMap<String, OverrideValue>` keyed by an object-relative RFC 6901 pointer (T167d). The one table of overridable prefab fields is `inventory::override_field`; a field added to creature, item or prop must join it or be a field the placement has itself (`id`, `slug`, `name`, `_note`, `tags`), or `override_table_covers_prefab_fields` fails. Overrides are judged only when the prefab resolves to a creature, item or prop; the fixture campaigns `combat_basic` and `combat_srd` keep `placements/1` on purpose.
 
 - 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167d · Updated the version line, the optional-missing list and the snapshot count, and recorded where the override field table lives.
+
+- Event pages (T053a): `quest_move_not_allowed` (a `quest.set` the quest can never make, or cannot make from a source the page proved inside one atomic run; the trigger never fixes a source) and `invalid_action_call` (a malformed `quest.set` or `quest.is` call) sit beside the other `DiagnosticCode`s, both in `walk_graph`. Only those two action ids are judged here; any other is the host's. `Subject::Any` is "When anything dies", chosen on purpose, and has no reference. A subject's id is `target`, not `id`, or the schema walk skips it.
+
+- 2026-12-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T053a · Added the event-page surface, the `Subject` hand-written-`Deserialize` trap, the new optional-missing fields and the two page diagnostics.

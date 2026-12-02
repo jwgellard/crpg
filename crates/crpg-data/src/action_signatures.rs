@@ -132,7 +132,7 @@ pub enum SignatureErrorCode {
 
 impl SignatureErrorCode {
     /// The stable snake-case spelling used by `Display`.
-    fn as_str(&self) -> &'static str {
+    pub fn as_str(&self) -> &'static str {
         match self {
             Self::Malformed => "malformed",
             Self::UnsupportedVersion => "unsupported_version",
