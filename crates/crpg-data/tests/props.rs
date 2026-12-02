@@ -284,3 +284,31 @@ fn counts_and_prop_schema() {
         );
     }
 }
+
+#[test]
+fn prop_name_is_a_checked_locale_key() {
+    // Control: the valid fixture key is clean.
+    let files = with_documents(&[("props/barrel.json", prop(20, "barrel", None))]);
+    assert_eq!(findings(&files), Vec::new());
+
+    // A name absent from the locale file is one `missing_locale_key` at `/name`.
+    let missing = write_document(&Document::Prop(Prop {
+        id: id(20),
+        slug: "barrel".into(),
+        name: "fixture.no-such-key".into(),
+        note: None,
+        tags: Vec::new(),
+        model: None,
+    }))
+    .unwrap();
+    let mut files = support::fixture_files();
+    files.insert(path("props/barrel.json"), missing);
+    let found = findings(&files);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, DiagnosticCode::MissingLocaleKey);
+    assert_eq!(
+        found[0].file.as_ref().map(SourcePath::as_str),
+        Some("props/barrel.json")
+    );
+    assert_eq!(found[0].pointer, "/name");
+}
