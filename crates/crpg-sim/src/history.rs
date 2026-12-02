@@ -310,6 +310,9 @@ pub enum HistoryError {
     Move(MoveError),
     /// A script-state operation was refused; nothing was committed (T052).
     Script(ContinuationError),
+    /// A script batch changed more than script state; nothing was
+    /// committed (T168).
+    NotScriptChange,
 }
 
 impl fmt::Display for HistoryError {
@@ -326,6 +329,7 @@ impl fmt::Display for HistoryError {
             Self::EventLimit => write!(f, "EventLimit at history"),
             Self::ByteLimit => write!(f, "ByteLimit at history"),
             Self::StringLimit => write!(f, "StringLimit at history"),
+            Self::NotScriptChange => write!(f, "NotScriptChange at history"),
         }
     }
 }
@@ -733,6 +737,53 @@ impl HistoryWorld {
         let old = world.remove_quest(quest);
         self.commit_script(world)?;
         Ok(old)
+    }
+
+    /// Runs `script` on a staged clone of the owned world and commits it as
+    /// one journaled operation when it changed script state only (T168):
+    /// quest progress, continuation records, and the spawn or despawn of
+    /// continuation holders, journaling their drained `Spawned`/`Despawned`
+    /// in drain order. Anything else is [`HistoryError::NotScriptChange`]
+    /// and commits nothing; a commit refusal commits nothing.
+    pub fn run_script<R>(&mut self, script: impl FnOnce(&mut World) -> R) -> Result<R, HistoryError> {
+        let mut staged = self.world.clone();
+        let result = script(&mut staged);
+        let drained = staged.events_mut().drain();
+        let mut spawned: Vec<EntityId> = Vec::new();
+        let mut despawned: Vec<EntityId> = Vec::new();
+        for envelope in &drained {
+            match &envelope.payload {
+                SimEvent::Spawned { entity } => spawned.push(*entity),
+                SimEvent::Despawned { entity } => despawned.push(*entity),
+                _ => return Err(HistoryError::NotScriptChange),
+            }
+        }
+        spawned.sort();
+        despawned.sort();
+        let mut live_staged_only: Vec<EntityId> = staged
+            .ids()
+            .filter(|id| !self.world.contains(*id))
+            .collect();
+        live_staged_only.sort();
+        let mut live_owned_only: Vec<EntityId> = self
+            .world
+            .ids()
+            .filter(|id| !staged.contains(*id))
+            .collect();
+        live_owned_only.sort();
+        if spawned != live_staged_only || despawned != live_owned_only {
+            return Err(HistoryError::NotScriptChange);
+        }
+        if !self.world.script_only_change(&staged) {
+            return Err(HistoryError::NotScriptChange);
+        }
+        let tick = staged.tick();
+        let events: Vec<HistoryEvent> = drained
+            .iter()
+            .map(|envelope| translate_legacy(&envelope.payload))
+            .collect();
+        self.commit(staged, events, tick)?;
+        Ok(result)
     }
 
     /// Commits a staged script-state world with no events (T052).
