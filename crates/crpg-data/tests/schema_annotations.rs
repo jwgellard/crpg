@@ -149,7 +149,6 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("quest.schema.json", "/$defs/DataValue/oneOf/4/properties/value", ""),
     ("quest.schema.json", "/$defs/DataValue/oneOf/5/properties/value", "ref:ALL"),
     ("quest.schema.json", "/$defs/QuestState/properties/name", "locale"),
-    ("quest.schema.json", "/$defs/QuestTransition/properties/condition", ""),
     ("quest.schema.json", "/$defs/QuestTransition/properties/target", "ref:quest_state"),
     ("quest.schema.json", "/oneOf/0/properties/entry", "ref:quest_state"),
     ("quest.schema.json", "/oneOf/0/properties/name", "locale"),

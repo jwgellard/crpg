@@ -251,11 +251,14 @@
     },
     "QuestTransition": {
       "additionalProperties": false,
-      "description": "Authored quest transition.",
+      "description": "Authored allowed move between quest states.",
       "properties": {
-        "condition": {
-          "description": "Opaque condition expression.",
-          "type": "string"
+        "_note": {
+          "description": "Preserved author annotation.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "target": {
           "$ref": "#/$defs/UlidText",
@@ -266,7 +269,6 @@
         }
       },
       "required": [
-        "condition",
         "target"
       ],
       "type": "object"
@@ -307,7 +309,7 @@
           "x-locale-key": true
         },
         "schema": {
-          "const": "crpg.quest/1",
+          "const": "crpg.quest/2",
           "type": "string"
         },
         "slug": {

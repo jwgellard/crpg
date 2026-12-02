@@ -111,7 +111,7 @@ pub fn generated_schemas() -> Result<BTreeMap<String, Vec<u8>>, DataError> {
     document_schema!(Item, "crpg.item/2", "item.schema.json");
     document_schema!(Prop, "crpg.prop/1", "prop.schema.json");
     document_schema!(Dialogue, "crpg.dialogue/1", "dialogue.schema.json");
-    document_schema!(Quest, "crpg.quest/1", "quest.schema.json");
+    document_schema!(Quest, "crpg.quest/2", "quest.schema.json");
     document_schema!(Faction, "crpg.faction/1", "faction.schema.json");
     document_schema!(EventGraph, "crpg.graph/1", "graph.schema.json");
     document_schema!(Ruleset, "crpg.ruleset/2", "ruleset.schema.json");

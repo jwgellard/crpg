@@ -329,16 +329,38 @@ pub struct QuestState {
     pub transitions: Vec<QuestTransition>,
 }
 
-/// Authored quest transition.
+/// Authored allowed move between quest states.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct QuestTransition {
-    /// Opaque condition expression.
-    pub condition: String,
     /// Destination state identity.
     #[schemars(with = "crate::schema::UlidText")]
     #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_QUEST_STATE)))]
     pub target: Ulid,
+    /// Preserved author annotation.
+    #[serde(rename = "_note", default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+impl Quest {
+    /// Whether R4's allowed moves include `from` → `to`; `None` is "not started".
+    ///
+    /// A move is allowed only when `to` is the id of one of this quest's
+    /// states and either `from` is `None` and `to` is the entry state, or
+    /// `from` is the id of one of the states and that state has a transition
+    /// targeting `to`. There are no implicit self-moves.
+    pub fn allows_move(&self, from: Option<Ulid>, to: Ulid) -> bool {
+        if !self.states.iter().any(|state| state.id == to) {
+            return false;
+        }
+        match from {
+            None => to == self.entry,
+            Some(from) => self
+                .states
+                .iter()
+                .any(|state| state.id == from && state.transitions.iter().any(|t| t.target == to)),
+        }
+    }
 }
 
 /// Authored faction relations.
@@ -490,7 +512,7 @@ pub enum Document {
     #[serde(rename = "crpg.dialogue/1")]
     Dialogue(Dialogue),
     /// Quest entity.
-    #[serde(rename = "crpg.quest/1")]
+    #[serde(rename = "crpg.quest/2")]
     Quest(Quest),
     /// Faction entity.
     #[serde(rename = "crpg.faction/1")]

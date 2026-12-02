@@ -1125,8 +1125,8 @@ fn quest_completion_terminal_cycles_and_invalid_entries() {
                     terminal: false,
                     on_enter: Vec::new(),
                     transitions: vec![QuestTransition {
-                        condition: "x".into(),
                         target: s1,
+                        note: None,
                     }],
                 },
                 QuestState {
@@ -1135,8 +1135,8 @@ fn quest_completion_terminal_cycles_and_invalid_entries() {
                     terminal: true,
                     on_enter: Vec::new(),
                     transitions: vec![QuestTransition {
-                        condition: "x".into(),
                         target: s0,
+                        note: None,
                     }],
                 },
             ],
@@ -1159,8 +1159,8 @@ fn quest_completion_terminal_cycles_and_invalid_entries() {
                 terminal: false,
                 on_enter: Vec::new(),
                 transitions: vec![QuestTransition {
-                    condition: "x".into(),
                     target: s0,
+                    note: None,
                 }],
             }],
         }),
@@ -1188,8 +1188,8 @@ fn quest_completion_terminal_cycles_and_invalid_entries() {
                 terminal: false,
                 on_enter: Vec::new(),
                 transitions: vec![QuestTransition {
-                    condition: "x".into(),
                     target: id(9000),
+                    note: None,
                 }],
             }],
         }),

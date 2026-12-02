@@ -376,8 +376,8 @@ fn every_reference_family_reports_source_and_target_locations() {
                     terminal: false,
                     on_enter: Vec::new(),
                     transitions: vec![QuestTransition {
-                        condition: "x".into(),
                         target: s1,
+                        note: None,
                     }],
                 },
                 QuestState {

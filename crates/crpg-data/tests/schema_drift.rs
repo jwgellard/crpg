@@ -186,6 +186,8 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
                 "crpg.ruleset/2".to_string()
             } else if name == "ability" {
                 "crpg.ability/2".to_string()
+            } else if name == "quest" {
+                "crpg.quest/2".to_string()
             } else if name == "effect" {
                 "crpg.effect/1".to_string()
             } else {

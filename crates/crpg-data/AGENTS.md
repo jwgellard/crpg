@@ -26,8 +26,10 @@ prescribed accessors. Do not extend the surface casually.
 
 ## Wire and validation traps
 
-- One schema-tagged object per document; fourteen families stay at version 1
-  while `crpg.item` is at version 2 behind the single `1 -> 2` tag-only edge.
+- One schema-tagged object per document; most families stay at version 1
+  while `crpg.item` is at version 2 behind the single `1 -> 2` tag-only edge
+  and `crpg.quest` is at version 2 (T167c: transition `condition` becomes a
+  `_note`; `Quest::allows_move` is the one move rule).
   Placement and ActionSignature are embedded schema roots, not document kinds.
   Per-type steps are private `fn v1_to_v2` mutations; one sorted registry backs
   both dispatch and `schema_versions`, with no caller registration.
@@ -518,3 +520,5 @@ meaning here.
 - `model` (creature, item, prop; T167b) is an optional `assets.lock` key joining its family at the current tag. `crpg.prop/1` is the only prop tag; a placement's `prefab` is a creature, item or prop (`ALLOWED_PREFAB`).
 
 - 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167b · Added `model` to the optional-missing list and recorded the prop kind and the widened prefab set.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167c · Updated the version line for `crpg.quest/2` and named `Quest::allows_move` as the single move rule.

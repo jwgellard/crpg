@@ -11,6 +11,7 @@
 
 mod ability;
 mod item;
+mod quest;
 mod ruleset;
 
 #[cfg(test)]
@@ -72,7 +73,7 @@ macro_rules! define_registry {
 }
 
 // Twenty-two families sorted by schema type, including both locks. Item,
-// ruleset and ability families have advanced past version 1; the effect
+// ruleset, ability and quest families have advanced past version 1; the effect
 // family and all others start at version 1 with no edges.
 define_registry! {
     "crpg.ability" => 2, edges: &[Edge { from: 1, to: 2, step: ability::v1_to_v2 }];
@@ -91,7 +92,7 @@ define_registry! {
     "crpg.outcome-table" => 1, edges: &[];
     "crpg.placements" => 1, edges: &[];
     "crpg.prop" => 1, edges: &[];
-    "crpg.quest" => 1, edges: &[];
+    "crpg.quest" => 2, edges: &[Edge { from: 1, to: 2, step: quest::v1_to_v2 }];
     "crpg.ruleset" => 2, edges: &[Edge { from: 1, to: 2, step: ruleset::v1_to_v2 }];
     "crpg.triggers" => 1, edges: &[];
     "crpg.ui" => 1, edges: &[];
@@ -358,7 +359,7 @@ mod tests {
             assert!(!entry.schema_type.contains('/'));
             assert!(entry.current >= 1);
         }
-        for family in ["crpg.item", "crpg.ruleset", "crpg.ability"] {
+        for family in ["crpg.item", "crpg.ruleset", "crpg.ability", "crpg.quest"] {
             let entry = VERSIONS
                 .iter()
                 .find(|entry| entry.schema_type == family)
@@ -366,7 +367,9 @@ mod tests {
             assert_eq!(entry.current, 2, "{family}");
         }
         for entry in VERSIONS {
-            if !["crpg.item", "crpg.ruleset", "crpg.ability"].contains(&entry.schema_type) {
+            if !["crpg.item", "crpg.ruleset", "crpg.ability", "crpg.quest"]
+                .contains(&entry.schema_type)
+            {
                 assert_eq!(entry.current, 1);
             }
         }
@@ -857,7 +860,7 @@ mod tests {
         rows = Value::Array(all);
         files.insert("migrations.json".into(), encode(&rows));
         let oracles = gate::check_oracle_inventory(&versions, &files).unwrap();
-        assert_eq!(oracles.len(), 4);
+        assert_eq!(oracles.len(), 5);
         let item_first = oracles
             .iter()
             .find(|oracle| oracle.edge == ("crpg.item".into(), 1, 2))

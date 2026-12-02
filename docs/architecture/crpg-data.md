@@ -562,3 +562,30 @@ The registry has 22 families and the generator writes 24 schemas, including
 `prop.schema.json`.
 
 - 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167b · Documented the prop kind, the optional `model` asset key on creature, item and prop, and the widened prefab kind set.
+
+## Quest moves (T167c)
+
+`crpg.quest` is at version 2 behind one `1 -> 2` edge (`migrations/quest.rs`).
+A `QuestTransition` is `{target, _note?}`: the old opaque `condition` string is
+gone (a `condition` member at `/2` is `Malformed`), because a quest's allowed
+moves carry no condition (ADR-0038 D5). The step removes each transition's
+`condition`; a non-empty text is kept as the new `_note`, prefixed
+`condition (removed in crpg.quest/2): `, an empty one adds nothing, and a
+non-string condition or an existing `_note` (never valid at `/1`) fails the
+step. A failed step reaches `migrate_document` and `read_document` only as
+`Malformed` "migration step failed" (`dispatch` hides step messages); the
+step's own messages are pinned by the unit test beside it. The loader still
+reads old quests through the edge, so no checked-in campaign changes.
+
+`Quest::allows_move(from, to)` is the one definition of an allowed move in the
+workspace: `None` is "not started" and moves only to `entry`; `Some(from)`
+moves to the target of one of that state's transitions; `to` must be one of the
+quest's states in both cases, and there are no implicit self-moves. Later
+checks (the T053 diagnostic, start-up problem and run-time refusal) call it and
+define no move rule of their own. `walk_quest_completion` is unchanged.
+
+The only golden schema that changes is `quest.schema.json`; the migration
+fixture root gains `quests/migrated.json` (ids 52 to 54), one manifest row and
+one `expected.json` entry.
+
+- 2026-12-02 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T167c · Documented `crpg.quest/2`, the condition-to-note migration and the single `Quest::allows_move` rule.

@@ -32,6 +32,7 @@ fn migration_files() -> Files {
         "rulesets/migrated.json",
         "abilities/migrated.json",
         "outcome_tables/migrated.json",
+        "quests/migrated.json",
         "variables/campaign_state.json",
         "assets/assets.lock",
         "locale/en.json",
@@ -61,9 +62,9 @@ fn golden_map() -> Files {
 }
 
 #[test]
-fn v1_campaign_matches_golden_with_eleven_ids_and_clean() {
+fn v1_campaign_matches_golden_and_clean() {
     let files = migration_files();
-    assert_eq!(files.len(), 14);
+    assert_eq!(files.len(), 15);
     let before = files.clone();
     let campaign = load_campaign(&files, &engine()).unwrap();
     // Caller bytes are borrowed and unchanged.
@@ -100,8 +101,21 @@ fn v1_campaign_matches_golden_with_eleven_ids_and_clean() {
             "outcome_tables/migrated.json",
             "",
         ),
+        (52, ObjectKind::Quest, "quests/migrated.json", ""),
+        (
+            53,
+            ObjectKind::QuestState,
+            "quests/migrated.json",
+            "/states/0",
+        ),
+        (
+            54,
+            ObjectKind::QuestState,
+            "quests/migrated.json",
+            "/states/1",
+        ),
     ];
-    assert_eq!(campaign.index.len(), 11);
+    assert_eq!(campaign.index.len(), 14);
     for (id, kind, file, pointer) in expected_entries {
         assert_eq!(
             campaign.index[&Ulid::from_u128(id)],
@@ -116,7 +130,7 @@ fn v1_campaign_matches_golden_with_eleven_ids_and_clean() {
     assert_eq!(validate(&campaign), Vec::new());
     assert_eq!(validate_files(&files, &engine()), Vec::new());
     assert_eq!(serialize_campaign(&campaign).unwrap(), golden_map());
-    // Eleven unaffected files equal their source bytes; the three migrated
+    // Eleven unaffected files equal their source bytes; the four migrated
     // families differ exactly by their /1 → /2 edges with preserved meaning.
     let golden = golden_map();
     for (name, bytes) in &files {
@@ -145,6 +159,19 @@ fn v1_campaign_matches_golden_with_eleven_ids_and_clean() {
             assert_eq!(migrated["extra_costs"], json!([]));
             assert_eq!(migrated["ends_turn"], json!(true));
             assert_eq!(migrated["defense"], json!({"type": "actor_attribute"}));
+        } else if name.as_str() == "quests/migrated.json" {
+            let source: Value = serde_json::from_slice(bytes).unwrap();
+            let migrated: Value = serde_json::from_slice(output).unwrap();
+            assert_eq!(source["schema"], json!("crpg.quest/1"));
+            assert_eq!(migrated["schema"], json!("crpg.quest/2"));
+            let mut source_tagged = source.clone();
+            source_tagged["schema"] = json!("crpg.quest/2");
+            source_tagged["states"][0]["transitions"][0] = json!({
+                "_note": "condition (removed in crpg.quest/2): player_has_key",
+                "target": Ulid::from_u128(54)
+            });
+            source_tagged["states"][1]["transitions"][0] = json!({"target": Ulid::from_u128(53)});
+            assert_eq!(source_tagged, migrated);
         } else {
             assert_eq!(bytes, output, "{}", name.as_str());
         }
@@ -155,7 +182,7 @@ fn v1_campaign_matches_golden_with_eleven_ids_and_clean() {
 fn current_reload_and_write_are_byte_stable() {
     let golden = golden_map();
     let campaign = load_campaign(&golden, &engine()).unwrap();
-    assert_eq!(campaign.index.len(), 11);
+    assert_eq!(campaign.index.len(), 14);
     assert_eq!(serialize_campaign(&campaign).unwrap(), golden);
     let again = load_campaign(&serialize_campaign(&campaign).unwrap(), &engine()).unwrap();
     assert_eq!(serialize_campaign(&again).unwrap(), golden);
@@ -176,7 +203,7 @@ fn mixed_version_inputs_migrate_together() {
     });
     files.insert(path("items/extra.json"), canonical_json(&extra).unwrap());
     let campaign = load_campaign(&files, &engine()).unwrap();
-    assert_eq!(campaign.index.len(), 12);
+    assert_eq!(campaign.index.len(), 15);
     assert_eq!(
         campaign.index[&Ulid::from_u128(10)],
         IndexEntry {
@@ -186,7 +213,7 @@ fn mixed_version_inputs_migrate_together() {
         }
     );
     let output = serialize_campaign(&campaign).unwrap();
-    assert_eq!(output.len(), 15);
+    assert_eq!(output.len(), 16);
     let migrated: Value = serde_json::from_slice(&output[&path("items/item.json")]).unwrap();
     assert_eq!(migrated["schema"], json!("crpg.item/2"));
     let stayed: Value = serde_json::from_slice(&output[&path("items/extra.json")]).unwrap();

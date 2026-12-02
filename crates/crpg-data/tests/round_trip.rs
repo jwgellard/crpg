@@ -201,8 +201,8 @@ fn documents(
                 terminal: false,
                 on_enter: vec![call],
                 transitions: vec![QuestTransition {
-                    condition: text.clone(),
                     target: id,
+                    note: Some(text.clone()),
                 }],
             },
             QuestState {
