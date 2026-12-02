@@ -315,7 +315,7 @@ fn pool_references() {
     // On combat_basic, the ability `strike` is id(19) after loading.
     let files = combat_basic_files();
     let loaded = load(&files);
-    let mut doc = crpg_edit::CampaignDocument::open(loaded).expect("combat_basic opens");
+    let doc = crpg_edit::CampaignDocument::open(loaded).expect("combat_basic opens");
     let ability = Ref::parse("ability:strike").expect("an ability reference");
 
     let value = JsonValue::Map(BTreeMap::from([
