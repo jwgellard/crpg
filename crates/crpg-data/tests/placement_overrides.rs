@@ -228,6 +228,7 @@ fn placements_migration() {
     let old = placements_v1(json!({
         "health": {"type": "fixed", "value": 1310720},
         "a/b~c": {"type": "object_ref", "value": id(9).to_string()},
+        "letter": {"type": "object_ref", "value": id(10).to_string()},
         "deep": {"type": "list", "value": [
             {"type": "text", "value": "x"},
             {"type": "map", "value": {"k": {"type": "bool", "value": true}}}
@@ -240,8 +241,14 @@ fn placements_migration() {
         json!({
             "/a~1b~0c": id(9).to_string(),
             "/deep": ["x", {"k": true}],
-            "/health": 1310720
+            "/health": 1310720,
+            "/letter": id(10).to_string()
         })
+    );
+    // The id keeps its uppercase letter (`...0A`, not `...0a`).
+    assert_eq!(
+        migrated["placements"][0]["overrides"]["/letter"],
+        json!("0000000000000000000000000A")
     );
     assert!(migrated["placements"][0].get("tags").is_none());
     // Everything but `schema` and `overrides` is untouched.
@@ -279,6 +286,18 @@ fn placements_migration() {
         ])
     );
     assert_eq!(write_document(&document).unwrap(), bytes);
+
+    // Every placement migrates, not only the first.
+    let mut two = placements_v1(json!({"health": {"type": "fixed", "value": 1}}));
+    let mut second = two["placements"][0].clone();
+    second["id"] = json!(id(6).to_string());
+    second["slug"] = json!("second");
+    second["overrides"] = json!({"a/b": {"type": "text", "value": "y"}});
+    two["placements"].as_array_mut().unwrap().push(second);
+    let two = migrate(two).unwrap();
+    assert_eq!(two["placements"][0]["overrides"], json!({"/health": 1}));
+    assert_eq!(two["placements"][1]["overrides"], json!({"/a~1b": "y"}));
+    assert_eq!(two["placements"][1]["slug"], json!("second"));
 
     // Control: `{}` is unchanged and gains no `tags`.
     let empty = migrate(placements_v1(json!({}))).unwrap();
@@ -375,6 +394,17 @@ fn unknown_fields_name_their_prefab_kind() {
             &format!("unknown override field /faction for {kind} {prefab}"),
         );
         assert_eq!(found[0].suggested_fix.as_deref(), Some(fix));
+
+        // `/inventory` belongs to creatures alone.
+        edit_json(&mut files, PLACEMENTS, |value| {
+            value["placements"][0]["overrides"] = json!({"/inventory": []});
+        });
+        only(
+            findings(&files),
+            DiagnosticCode::UnknownOverrideField,
+            "/placements/0/overrides/~1inventory",
+            &format!("unknown override field /inventory for {kind} {prefab}"),
+        );
 
         // Control: `/model` is accepted by every prefab kind (and judged as a
         // missing asset here, not an unknown field).
@@ -483,6 +513,24 @@ fn type_mismatches() {
     );
     mismatch("/inventory", json!(null), "list of object ids", "null");
     mismatch("/model", json!(5), "asset key", "integer");
+    // A null model is no asset key either.
+    mismatch("/model", json!(null), "asset key", "null");
+    // `Unsigned` (above i64::MAX) is worded `integer` on every non-Fixed field.
+    mismatch("/faction", json!(u64::MAX), "object id or null", "integer");
+    mismatch("/model", json!(u64::MAX), "asset key", "integer");
+    mismatch(
+        "/inventory",
+        json!([u64::MAX]),
+        "list of object ids",
+        "list with an item that is not an object id",
+    );
+
+    // The suggested fix is the contract's text (Errors table).
+    let found = one("/stats/health", json!("ten"));
+    assert_eq!(
+        found[0].suggested_fix.as_deref(),
+        Some("write the value in the field's own shape")
+    );
 
     // Controls: the extremes of `i32`, a null faction and an empty list fit.
     assert_eq!(one("/stats/health", json!(2147483647)), Vec::new());
@@ -519,6 +567,26 @@ fn override_references() {
     );
     // Control: a null faction is no reference.
     assert_eq!(one("/faction", json!(null)), Vec::new());
+
+    // Each list item is checked at its own index: a good item at 0, a bad one at 1.
+    let mut files = with_overrides(json!({"/inventory": [id(21).to_string(), id(4).to_string()]}));
+    files.insert(
+        path("items/item.json"),
+        write_document(&item_doc(21)).unwrap(),
+    );
+    edit_json(&mut files, PLACEMENTS, |value| {
+        // The creature prefab accepts `/inventory`; keep it as the prefab.
+        value["placements"][0]["prefab"] = json!(id(4).to_string());
+    });
+    only(
+        findings(&files),
+        DiagnosticCode::WrongReferenceKind,
+        "/placements/0/overrides/~1inventory/1",
+        &format!(
+            "wrong kind for placement override reference to {}: found creature, expected item",
+            id(4)
+        ),
+    );
 
     // A value that does not fit is one mismatch and contributes no reference.
     let found = one("/inventory", json!([id(9000).to_string(), 5]));

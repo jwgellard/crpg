@@ -134,6 +134,7 @@ mod tests {
             json!({
                 "health": {"type": "fixed", "value": 1310720},
                 "a/b~c": {"type": "object_ref", "value": "00000000000000000000000009"},
+                "letter": {"type": "object_ref", "value": "0000000000000000000000000A"},
                 "deep": {"type": "list", "value": [
                     {"type": "text", "value": "x"},
                     {"type": "map", "value": {"k": {"type": "bool", "value": true}}}
@@ -148,10 +149,26 @@ mod tests {
                 json!({
                     "/a~1b~0c": "00000000000000000000000009",
                     "/deep": ["x", {"k": true}],
-                    "/health": 1310720
+                    "/health": 1310720,
+                    "/letter": "0000000000000000000000000A"
                 })
             )
         );
+    }
+
+    /// Every placement is migrated, not only the first.
+    #[test]
+    fn every_placement_migrates() {
+        let mut value = placements(
+            "crpg.placements/1",
+            json!({"health": {"type": "fixed", "value": 1}}),
+        );
+        let mut second = value["placements"][0].clone();
+        second["overrides"] = json!({"a/b": {"type": "text", "value": "y"}});
+        value["placements"].as_array_mut().unwrap().push(second);
+        v1_to_v2(&mut value).unwrap();
+        assert_eq!(value["placements"][0]["overrides"], json!({"/health": 1}));
+        assert_eq!(value["placements"][1]["overrides"], json!({"/a~1b": "y"}));
     }
 
     /// The plain values the step writes decode as the intended `OverrideValue`s.
