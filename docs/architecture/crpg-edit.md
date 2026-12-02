@@ -14,12 +14,12 @@ What exists today is the first slice, specified by [T058](../../tasks/T058.md)
 
 - **`CampaignDocument`**: an open campaign that is always structurally valid,
   with its canonical bytes per path, a revision counter and a saved baseline.
-- **`EditCommand`**: a closed set of nine mutations. Six are generic
+- **`EditCommand`**: a closed set of ten mutations. Six are generic
   (`CreateDocument`, `DeleteDocument`, `RenameDocument`, `SetValue`,
   `InsertValue`, `RemoveValue`). Three are identity-level or typed
-  conveniences (`DeleteObject`, `PlaceInstance`, `MovePlacement`).
-  `EditTarget` addresses a pointer edit either by document path or by object
-  ULID.
+  conveniences (`DeleteObject`, `PlaceInstance`, `MovePlacement`). The tenth,
+  `RecordAsset`, writes the two lock documents (below). `EditTarget` addresses
+  a pointer edit either by document path or by object ULID.
 - **Atomic `apply` / `apply_batch`** returning a `CommandReceipt` (the new
   revision, the changed paths, and `crpg_data::validate` over the result).
   A batch is one undo entry.
@@ -105,6 +105,27 @@ in a save plan. Callers refuse to open a campaign that needs `crpgc fmt` or a
 migration first (T058 Decisions, answer 8). `crpg-edit` does not enforce
 that.
 
+## RecordAsset (T103b)
+
+`EditCommand::RecordAsset { path, record }` is the one command that writes a
+lock (ADR-0038 A3, A6; [T103](../../tasks/T103.md)). `Some(record)` sets the
+canonical text of the record at `/assets/<escaped path>` in
+`assets/assets.lock`, recomputes `assets_lock_digest` over the edited lock,
+and sets that digest text at `/assets_lock` in `campaign.lock`; `None`
+removes the entry and refreshes the digest the same way. The pointer token is
+RFC 6901-escaped, so `assets/models/goblin.glb` is the one member
+`assets~1models~1goblin.glb`. Forgetting an absent entry mutates nothing and
+returns the usual no-op receipt.
+
+The record's canonical text is capped at `MAX_VALUE_BYTES`, in step 1 like
+every other input. Because both writes happen in one command they also share
+one undo entry, which restores both locks byte for byte. The protection check
+exempts `RecordAsset` from the lock-path refusal for exactly those two paths;
+every other command keeps it. A key the assets lock itself refuses (not under
+`assets/`, or `assets/assets.lock`) is a `Pointer` failure at
+`assets/assets.lock`, raised by `edit_document`'s local invariants, not by
+`crpg-edit`.
+
 ## Spec §11.2 deviation: a pure save plan
 
 Spec §11.2 sketches `save(&self) -> Result<Vec<PathBuf>>`. T058 replaces it
@@ -130,3 +151,4 @@ unchanged.
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T058 · Wrote the crate's architecture doc with its first code: its position above `crpg-data`, what exists versus what is planned, the structural-blocks/semantic-reports split, the no-migration rule and the spec §11.2 save deviation, so T059 and T060 build on the document rather than reinterpret it.
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T103b · Added the `RecordAsset` section and moved the command count to ten, so the two-lock write, its single undo entry and its narrow protection exemption are described where the other command semantics live.
