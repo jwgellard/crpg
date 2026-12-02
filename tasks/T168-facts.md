@@ -123,6 +123,43 @@ Where host records / history entries are written:
 
 ## History, replay and saves
 
+`HistoryWorld` and the journaled path:
+- `HistoryWorld` (`crates/crpg-sim/src/history.rs:454`) — `pub struct { version, world, acknowledged, next_seq, pending }`: a privately owned `World` (`:458`), the ack watermark (`:460`), the next sequence (`:462`) and the retained suffix `(acknowledged, next_seq)` (`:464`).
+- `HistoryWorld::new` (`crates/crpg-sim/src/history.rs:470`) — tick 0, journal empty, `acknowledged = 0`, `next_seq = 1`.
+- `HistoryWorld::commit` (`crates/crpg-sim/src/history.rs:1160`) — the journal's only writer; it assigns `seq` (`:1192`–`:1198`), enforces `MAX_HISTORY_EVENTS`/`MAX_HISTORY_BYTES` and upgrades the wrapper version only for a v2 or v3 event (`:1211`).
+- `HISTORY_VERSION` (`crates/crpg-sim/src/history.rs:72`) — `3`; versions 1 and 2 are still read.
+- `read_after` (`crates/crpg-sim/src/history.rs:1095`), `acknowledge` (`:1135`), `last_sequence` (`:1069`), `pending_len` (`:1075`) — the page read, the monotonic ack, and the two counters the host uses.
+- The host's journaled path is exactly this wrapper: `Host` owns one `HistoryWorld` (`crates/crpg-server/src/host.rs:974`) and every mutation goes through a typed `HistoryWorld` call (`:4904`, `:4944`, `:4970`, `:2832`).
+
+What a history record holds:
+- `HistoryEnvelope` (`crates/crpg-sim/src/history.rs:200`) — `{ tick: Tick, seq: u64, payload: HistoryEvent }`; serialization order tick, seq, payload (`:194`).
+- `HistoryEvent` (`crates/crpg-sim/src/history.rs:90`) — thirteen variants: `Spawned`, `Despawned`, `Died`, `ActionResolved`, `TurnStarted`, `EncounterEnded`, `RoundStarted`, `ModeChanged`, `OrderEnded`, `Joined`, `Left`, `Moved` (`:92`–`:172`).
+- `CapturedRecord` (`crates/crpg-server/src/capture.rs:137`) — a peer command's evidence: capture seq, epoch, lane, seq, `(history_start, history_end]`, outcome, `processed_tick`, `events: Vec<HistoryEnvelope>` (`:157`), `views`.
+- `HostRecord` (`crates/crpg-server/src/capture.rs:178`) — a host operation's evidence: `capture_seq`, `op: HostOp`, the range, `processed_tick`, `events` (`:191`); `HostOp` is `Tick`/`Action`/`TurnTimer` (`:166`).
+
+How replay re-applies a tick:
+- A function that re-applies journaled envelopes to a `World` — none found in `crates/crpg-sim`, `crates/crpg-server` or `crates/crpg-cli`.
+- `play_replay` (`crates/crpg-testkit/src/replay.rs:371`) — the one replay: build `World::new(seed)` (`:373`), per tick apply that tick's inputs (`:384`), `tick(&mut world)` (`:393`), record `state_hash` (`:394`).
+- `play_and_verify` (`crates/crpg-testkit/src/replay.rs:442`) — the same playback compared against a per-tick hash golden; `crpgc replay` is its CLI consumer (`crates/crpg-cli/src/main.rs:35`).
+- The host's own replay is a trace replay: a `QuicPumpReport` records every host call (`docs/architecture/crpg-server.md:134`), and the tests re-issue them on a fresh in-memory host (`crates/crpg-server/tests/host_quic.rs:701`).
+- A restored host does not replay events: `load_checkpoint` (`crates/crpg-server/src/checkpoint.rs:176`) rebuilds the authority from the serialized `HistoryWorld`.
+
+What a save contains:
+- T039's save is a `crpg-persist` envelope of kind `HOSTCKPT` whose payload is a fixed header followed by the checkpoint verbatim (`crates/crpg-server/src/save.rs:3`–`:15`); `HOST_SAVE_VERSION` is `1` (`:43`), the header is at most 150 bytes (`:51`), and `encode_host_save` writes it (`:165`).
+- T022's checkpoint (T038's payload): `CheckpointOut` version 1 (`crates/crpg-server/src/checkpoint.rs:107`) and `CheckpointOutHostRecords` version 2 (`:119`), each holding `incarnation`, `protocol`, `server_tick`, the whole `history` (`:112`, `:124`), the retained `captured` records and `capture_acknowledged`; `CHECKPOINT_VERSION` is `1` (`:54`) and the host-records version `2` (`:56`).
+- T052's script state rides inside `history` because it is `World` state: `WorldRepr.continuations` (`crates/crpg-sim/src/world.rs:160`), `.dialogues` (`:162`) and `.quests` (`:164`), each defaulted when absent.
+- `ScriptContinuation` (`crates/crpg-sim/src/continuation.rs:24`) — `{ graph, node, remaining }`, persisted with the world; `crates/crpg-server/tests/host_script_state.rs:175` pins that a save/load mid-wait keeps it byte-for-byte and that a save at step 599 ends at the same hash (`:250`–`:259`).
+
+How it is hashed:
+- `state_hash` (`crates/crpg-sim/src/hash.rs:37`) — BLAKE3 over the canonical JSON of the whole `World` (`:46`–`:48`), so continuations, dialogues and quests are included; non-finite floats panic first (`:40`).
+- `history_hash` (`crates/crpg-sim/src/history.rs:1243`) — BLAKE3 over the canonical wrapper (world, version, acknowledged, next_seq, pending) with no exclusions (`:1236`).
+- `Host::authority_hash` (`crates/crpg-server/src/host.rs:1124`) — is `history_hash` of the owned wrapper (`:1125`).
+
+S-set per `docs/IMPLEMENTATION_PLAN.md` §1.4:
+- The `World` struct or tick order in `crpg-sim` (`docs/IMPLEMENTATION_PLAN.md:93`) — `HistoryWorld` wraps `World` (`crates/crpg-sim/src/history.rs:458`), and `run_systems` is the tick order (`crates/crpg-sim/src/tick.rs:64`).
+- Schema versions and migrations in `crpg-data` (`docs/IMPLEMENTATION_PLAN.md:94`).
+- T053b is recorded as **not** S-set ("no: no `World`, tick-order or schema change", `tasks/T053.md:53`); T168's plan row (`docs/IMPLEMENTATION_PLAN.md:292`) names no S-set.
+
 ## Quest state at run time
 
 ## Dependency and lint rules
