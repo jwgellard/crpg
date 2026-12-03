@@ -5,8 +5,8 @@ Read the root rules, [POST-T018-RULES](../../tasks/POST-T018-RULES.md), and
 section is the normative contract for the `bindings` module, and
 [T053](../../tasks/T053.md) is the contract for the `pages` and `interpreter`
 modules. Architecture: [crpg-script](../../docs/architecture/crpg-script.md).
-This file describes the T029b synchronous trusted-binding slice and the T053b
-event-page interpreter.
+This file describes the T029b synchronous trusted-binding slice, the T053b
+event-page interpreter and the T168c campaign page builder.
 
 ## Public surface
 
@@ -27,6 +27,13 @@ Modules `pages` and `interpreter`, re-exported at the root (T053b):
 `advance`), the report/slice/cause/outcome types, `Fault`, `BudgetLimit`,
 `PageProblem` and `ProblemCode`. Their exact shapes, orders and display
 strings are in T053; changing any of them needs a reviewed specification.
+
+Module `campaign`, re-exported at the root (T168c): `campaign_placement_facts`
+(`&LoadedCampaign -> Vec<PlacementFacts>`), `campaign_interpreter`
+(`&LoadedCampaign, PageVocabulary -> Result<Interpreter, CampaignPagesError>`)
+and `CampaignPagesError` (`DuplicatePlacement(DuplicatePlacement)`,
+`Pages(Vec<PageProblem>)`, `Display` and `source` per T168 C-3). Their exact
+shapes are in T168; changing any of them needs a reviewed specification.
 
 ## Invariants
 
@@ -123,13 +130,55 @@ Contract: [T053](../../tasks/T053.md); the T053b section is normative.
 - **Legacy `World` only.** The interpreter runs on `World`, not
   `HistoryWorld`; the journaled path is the follow-on server task (T053
   Reading 15). Saving means saving the `World` between `advance` calls and
-  rebuilding an identical `Interpreter` at startup.
+  rebuilding an identical `Interpreter` at startup. (2026-12-02: that
+  journaled path is T168b in `crpg-server`; `run_script` is its one door, and
+  this crate still never names `HistoryWorld`.)
 - **Page/quest data is compiled once, not persisted.** The interpreter keeps
   no state between calls and reads no clock, thread, environment or I/O; it
   uses no `HashMap`/`HashSet` or float, and mints entities only via
   `spawn_continuation` (B-11).
 
+## Campaign pages (T168c)
+
+Contract: [T168](../../tasks/T168.md); the T168c section is normative.
+
+### Invariants
+
+1. **Pages are the graphs of `crpg.triggers/1` documents only** (Reading 15).
+   `crpg.graph/1` contributes nothing: those graphs are call targets for the
+   later graph compiler, and including them would refuse a campaign over
+   graphs no trigger fires. Quests are every `crpg.quest/2` document. Both are
+   collected in `LoadedCampaign.documents` key order, then authored order;
+   `campaign.index` is never read.
+2. **Facts cover every placement in the campaign** (Reading 16), not just the
+   open encounter's, because a page may name any placement. Tags are
+   `Placement::effective_tags` of the prefab's own, the prefab being the first
+   `crpg.creature/1`, `crpg.item/2` or `crpg.prop/1` document in key order
+   with that id; no such document gives `[]`. Repeated placement ids are kept
+   here and refused by `SubjectIndex::new` as `DuplicatePlacement` before any
+   page is checked. The builder does not validate prefabs: `crpg_data::validate`
+   reports dangling ones and Play runs it first.
+3. **The builder takes the vocabulary; it fixes none** (Reading 17).
+   `crpg-godot` passes `PageVocabulary::builtin()` and `Limits::DEFAULT`; a
+   trusted extra needs the later host, never a second builder API.
+4. **Fail closed, never silently drop.** Every `Interpreter::new` problem is
+   returned unchanged and in its order as `Pages(v)`; a page `validate`
+   accepts but T053b refuses (an `area_enter` trigger, a `condition` node)
+   stops the build, and Play refuses the open. No I/O, no validation of its
+   own, no panic on any input.
+
+### Known traps
+
+- `CampaignPagesError::Pages`'s `source()` is `None`; only `DuplicatePlacement`
+  exposes its inner error. Do not wrap or re-sort the problem vector: its order
+  is `Interpreter::new`'s.
+- **The trigger-only rule is a decision, not a filter.** `crpg.graph/1`
+  documents hold perfectly valid page graphs on purpose; they stay out until
+  T073's graph compiler gives them a caller. Never widen the intake to
+  "everything the interpreter accepts".
+
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T029b · Wrote the crate's first working contract with its first code: the pinned startup/dispatch order, the read-only context guarantee and the D21 dependency ceiling, so later Lua/interpreter work extends rather than reinterprets the synchronous slice.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T053b · Recorded the interpreter's invariants (no queue reads, events before resumes, a faulted resume ends its holder, per-slice atomicity) and traps (`Limits` only lowers, `quest.set`/`quest.is` are reserved, legacy `World` only, compiled-once determinism), so later work on pages extends rather than reinterprets the slice.
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T168c · Recorded the campaign builder's surface and its four invariants (trigger-only pages, every-placement facts with prefab tags, caller-supplied vocabulary, fail-closed problems) and dated the `Legacy World only` trap with T168b as the journaled path.
