@@ -28,5 +28,12 @@ would notice.
 **What changes.** (a) adds one in-crate test module and a task row; (b) changes
 nothing.
 
+**Either way**, T168a2 also takes the two low findings from T168a's Claude
+review (session 124, verdict ready-for-pr): a public test that despawns two or
+more holders in one batch in descending index order (so the sort of drained
+`Despawned` ids is pinned), and one corrected sentence in ADR-0017's T168 note
+(B-2a also leaves out the arena's free list and generations).
+
 ## Agent log
 - 2026-12-03 (UTC) · claude-code/opus-5.5 (manager) + session 124 · Drafted the T168a follow-up question from the session-123 handover so it reaches the next decision batch.
+- 2026-12-03 (UTC) · claude-code/opus-5.5 (manager) + T168a review · Added the review's two low findings to T168a2's scope so they are fixed whichever way Q1 is answered.
