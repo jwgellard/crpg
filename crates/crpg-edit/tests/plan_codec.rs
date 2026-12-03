@@ -6,7 +6,8 @@ mod support;
 
 use crpg_data::JsonValue;
 use crpg_edit::{
-    apply_ops, compile, parse_plan, write_plan, AddOp, Op, OpCode, Ref, RemoveOp, SetOp, TextOp,
+    apply_ops, compile, parse_plan, write_plan, AddOp, DeleteOp, ImportOp, Op, OpCode, Ref,
+    RemoveOp, RenameOp, SetOp, TextOp,
 };
 use support::*;
 
@@ -355,4 +356,153 @@ fn round_trip() {
     // A value read from the bare `1.5` is written as `"1.5"` and reads back equal.
     let ops = parse_plan(&plan_with("1.5")).unwrap();
     assert_eq!(parse_plan(&write_plan(&ops).unwrap()).unwrap(), ops);
+}
+
+/// A plan holding exactly one op object.
+fn one_op(op: &str) -> Vec<u8> {
+    format!(r#"{{"schema":"crpg.plan/1","ops":[{op}]}}"#).into_bytes()
+}
+
+#[test]
+fn round_trip_object_operations() {
+    let digest = crpg_data::Digest::from_bytes([7; 32]);
+    let ops = vec![
+        Op::Rename(RenameOp {
+            what: c(),
+            slug: Some("goblin".to_owned()),
+            name: Some("Goblin".to_owned()),
+        }),
+        Op::Rename(RenameOp {
+            what: Ref::Handle("g".to_owned()),
+            slug: None,
+            name: Some("Goblin".to_owned()),
+        }),
+        Op::Delete(DeleteOp {
+            what: Some(Ref::Id(id(6))),
+            asset: None,
+            detach: false,
+        }),
+        Op::Delete(DeleteOp {
+            what: Some(c()),
+            asset: None,
+            detach: true,
+        }),
+        Op::Delete(DeleteOp {
+            what: None,
+            asset: Some("assets/models/goblin.glb".to_owned()),
+            detach: true,
+        }),
+        Op::Import(ImportOp {
+            file: "art/goblin.glb".to_owned(),
+            name: "goblin".to_owned(),
+            class: "model".to_owned(),
+            digest: Some(digest),
+        }),
+        Op::Import(ImportOp {
+            file: "art/goblin.glb".to_owned(),
+            name: "goblin".to_owned(),
+            class: "model".to_owned(),
+            digest: None,
+        }),
+    ];
+    let bytes = write_plan(&ops).unwrap();
+    assert_eq!(parse_plan(&bytes).unwrap(), ops);
+
+    // Only the present members are written: `detach: false` and a `None`
+    // digest are omitted, and the digest is 64 lowercase hex digits.
+    let text = String::from_utf8(bytes).unwrap();
+    assert_eq!(text.matches("\"detach\"").count(), 2);
+    assert_eq!(text.matches("\"digest\"").count(), 1);
+    assert!(text.contains(
+        "\"digest\": \"0707070707070707070707070707070707070707070707070707070707070707\""
+    ));
+}
+
+#[test]
+fn object_operation_members() {
+    // Missing required members: `<op> needs <member>` at the member.
+    for (plan, member, message) in [
+        (
+            r#"{"op":"rename","slug":"x"}"#,
+            "what",
+            Some("rename needs what"),
+        ),
+        (
+            r#"{"op":"import","as":"g","class":"model"}"#,
+            "file",
+            Some("import needs file"),
+        ),
+        (
+            r#"{"op":"import","file":"a.glb","class":"model"}"#,
+            "as",
+            Some("import needs as"),
+        ),
+        (
+            r#"{"op":"import","file":"a.glb","as":"g"}"#,
+            "class",
+            Some("import needs class"),
+        ),
+    ] {
+        let error = parse_err(&one_op(plan));
+        assert_eq!(error.code, OpCode::BadValue, "{plan}");
+        assert_eq!(error.pointer, format!("/ops/0/{member}"), "{plan}");
+        if let Some(message) = message {
+            assert_eq!(error.message, message, "{plan}");
+        }
+    }
+
+    // Unknown members are `unknown_field` at the member.
+    for (plan, member) in [
+        (
+            r#"{"op":"rename","what":"creature:creature","slugg":"x"}"#,
+            "slugg",
+        ),
+        (
+            r#"{"op":"delete","what":"creature:creature","force":true}"#,
+            "force",
+        ),
+        (
+            r#"{"op":"import","file":"a.glb","as":"g","class":"model","path":"x"}"#,
+            "path",
+        ),
+    ] {
+        let error = parse_err(&one_op(plan));
+        assert_eq!(error.code, OpCode::UnknownField, "{plan}");
+        assert_eq!(error.pointer, format!("/ops/0/{member}"), "{plan}");
+    }
+
+    // `delete` takes exactly one of `what` and `asset`; `detach` is a bool.
+    let error = parse_err(&one_op(r#"{"op":"delete"}"#));
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/what");
+    let error = parse_err(&one_op(
+        r#"{"op":"delete","what":"creature:creature","asset":"assets/x.glb"}"#,
+    ));
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/asset");
+    let error = parse_err(&one_op(
+        r#"{"op":"delete","what":"creature:creature","detach":1}"#,
+    ));
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/detach");
+
+    // `digest` is 64 lowercase hex digits.
+    for digest in [
+        r#""07""#,
+        r#""0707070707070707070707070707070707070707070707070707070707070707AB""#,
+        r#""0707070707070707070707070707070707070707070707070707070707070A07""#,
+        "7",
+    ] {
+        let plan = format!(
+            r#"{{"op":"import","file":"a.glb","as":"g","class":"model","digest":{digest}}}"#
+        );
+        let error = parse_err(&one_op(&plan));
+        assert_eq!(error.code, OpCode::BadValue, "{digest}");
+        assert_eq!(error.pointer, "/ops/0/digest", "{digest}");
+    }
+
+    // A `what` that is not a reference.
+    let error = parse_err(&one_op(r#"{"op":"delete","what":"nonsense"}"#));
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/what");
 }

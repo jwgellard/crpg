@@ -173,6 +173,20 @@ the strict reader keeps the literal's text as `JsonValue::Decimal`, the codec
 replaces every `Decimal(t)` with `Text(t)`, and `write_plan` always writes
 the quoted form (B-P2, B-P3).
 
+T103d adds `rename`, `delete` and `import` (`intent/objects.rs`). `rename`
+changes the short name in place (`SetValue` of `/slug`, then `RenameDocument`
+for a root document stored under its old slug, or an area's three files) and
+writes the display text through the same locale path as `text`, so the key
+never changes. `delete` computes the object's delete set (its index subtree,
+plus an area's `placements.json` and `triggers.json`) and its users from
+`explain_object`'s inbound references, so there is no second reference walker;
+an asset's users are the `missing_asset` findings that forgetting it would add,
+found by validating a private copy. Users block the delete unless `detach` is
+given, which removes list members, map entries and optional members and nulls
+required nullable ones (read from the schema walk); a required non-null use
+cannot be detached. `import` records one asset with the digest the host
+supplies, since the crate does no I/O.
+
 ## Spec §11.2 deviation: a pure save plan
 
 Spec §11.2 sketches `save(&self) -> Result<Vec<PathBuf>>`. T058 replaces it
@@ -200,3 +214,4 @@ unchanged.
 - 2026-10-04 (UTC) · claude-code + T058 · Wrote the crate's architecture doc with its first code: its position above `crpg-data`, what exists versus what is planned, the structural-blocks/semantic-reports split, the no-migration rule and the spec §11.2 save deviation, so T059 and T060 build on the document rather than reinterpret it.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T103b · Added the `RecordAsset` section and moved the command count to ten, so the two-lock write, its single undo entry and its narrow protection exemption are described where the other command semantics live.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T103c · Added the "Intent layer (T103)" section and counted the two new public modules, so the operation layer's single-batch compile, schema-derived typing, integer-only decimals and the `crpg.plan/1` codec are described next to the document model they extend.
+- 2026-12-03 (UTC) · claude-code/sonnet-5.5 + T103d · Added a paragraph on `rename`, `delete` and `import`, so the delete set, the users' source and the detach rule are described next to the rest of the intent layer.

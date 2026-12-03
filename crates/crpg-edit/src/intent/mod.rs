@@ -5,7 +5,8 @@
 //! T103c ships the core: the types, the compile/apply driver, reference
 //! resolution, schema-derived field typing, author-unit decimals, the closed
 //! error codes and both hint tables, and the `set`, `add`, `remove` and `text`
-//! operations plus their plan codec. The other operations join in later parts.
+//! operations plus their plan codec. T103d adds `rename`, `delete` and
+//! `import` (`objects.rs`). The other operations join in later parts.
 //!
 //! `OpError` carries an `EditError` unchanged (Reading 9), so its `Err` variant
 //! is necessarily large; that shape is the contract.
@@ -13,6 +14,7 @@
 
 mod fields;
 mod hints;
+mod objects;
 mod refs;
 pub(crate) mod schema;
 mod units;
@@ -571,7 +573,10 @@ pub fn compile(
             op: i,
             op_name: op.name(),
         };
-        let built = fields::compile_op(&ctx, op, fresh)?;
+        let built = match op {
+            Op::Rename(_) | Op::Delete(_) | Op::Import(_) => objects::compile_op(&ctx, op, fresh)?,
+            _ => fields::compile_op(&ctx, op, fresh)?,
+        };
         if commands.len() + built.len() > crate::MAX_BATCH_COMMANDS {
             return Err(OpError::new(
                 i,
