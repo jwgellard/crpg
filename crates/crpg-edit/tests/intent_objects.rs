@@ -661,3 +661,39 @@ fn objects_draw_no_ids_and_bind_no_handles() {
     let compiled = compile(&doc, &ops, &mut fresh).expect("needs no ids");
     assert!(compiled.handles.is_empty());
 }
+
+#[test]
+fn rename_slug_of_a_kind_with_no_slug() {
+    // A dialogue node has no `slug`: `unknown_field`, with the table's
+    // `<op> with field <names>` hint over the members of the node.
+    let mut doc = open();
+    doc.apply(EditCommand::CreateDocument {
+        path: sp("dialogue/talk.json"),
+        document: Document::Dialogue(crpg_data::Dialogue {
+            id: id(60),
+            slug: "talk".to_owned(),
+            name: "fixture.talk".to_owned(),
+            note: None,
+            entry: id(61),
+            nodes: vec![crpg_data::DialogueNode {
+                id: id(61),
+                body: crpg_data::DialogueBody::NpcLine {
+                    speaker: id(4),
+                    text_key: "fixture.talk".to_owned(),
+                    conditions: vec![],
+                    on_enter: vec![],
+                    next: None,
+                },
+            }],
+        }),
+    })
+    .expect("dialogue created");
+    let error = refused(&doc, &[rename(&id(61).to_string(), Some("x"), None)]);
+    assert_eq!(error.code, OpCode::UnknownField);
+    assert_eq!(error.pointer, "/ops/0/slug");
+    assert_eq!(error.message, "dialogue_node has no field /slug");
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("rename with field /nodes/0/body")
+    );
+}

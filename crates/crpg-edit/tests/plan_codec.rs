@@ -422,7 +422,11 @@ fn round_trip_object_operations() {
 fn object_operation_members() {
     // Missing required members: `<op> needs <member>` at the member.
     for (plan, member, message) in [
-        (r#"{"op":"rename","slug":"x"}"#, "what", None),
+        (
+            r#"{"op":"rename","slug":"x"}"#,
+            "what",
+            Some("rename needs what"),
+        ),
         (
             r#"{"op":"import","as":"g","class":"model"}"#,
             "file",

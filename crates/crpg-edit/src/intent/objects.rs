@@ -57,14 +57,6 @@ fn is_short_name(text: &str) -> bool {
         })
 }
 
-/// Whether an object kind has no `slug` member (B-F1's list).
-fn is_slugless(kind: ObjectKind) -> bool {
-    matches!(
-        kind,
-        ObjectKind::Node | ObjectKind::DialogueNode | ObjectKind::QuestState
-    )
-}
-
 /// A parsed logical path; every path built here is valid by construction.
 fn source_path(text: &str) -> Option<SourcePath> {
     text.parse().ok()
@@ -126,16 +118,29 @@ fn slug_commands(
     slug: &str,
 ) -> Result<Vec<EditCommand>, OpError> {
     let pointer = member(ctx, "slug");
-    if is_slugless(kind) {
+    // A kind with no `slug` member (a node, a dialogue node, a quest state)
+    // is `unknown_field`, found by the schema walk like any other field.
+    let entry = ctx
+        .stage
+        .campaign()
+        .index
+        .get(&id)
+        .expect("a resolved reference is indexed");
+    let document = &ctx.stage.campaign().documents[&entry.path];
+    let schema = ctx
+        .schemas
+        .get(schema::schema_file_for(document))
+        .expect("every document has a schema");
+    let tokens = pointer_tokens(&format!("{}/slug", entry.pointer))
+        .expect("an index pointer plus /slug is a pointer");
+    let root = read_value(ctx, &entry.path, "");
+    if let Err(no_field) = schema::walk_field(schema, &tokens, root.as_ref()) {
         return Err(OpError::new(
             ctx.op,
             OpCode::UnknownField,
             pointer,
             format!("{} has no field /slug", kind.word()),
-            format!(
-                "rename with a name instead, a {} has no short name",
-                kind.word()
-            ),
+            crate::intent::hints::field_hint(ctx.op_name, &no_field),
         ));
     }
     if !is_short_name(slug) {

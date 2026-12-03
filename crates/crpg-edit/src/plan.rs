@@ -325,6 +325,15 @@ fn parse_text(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpErro
 fn parse_rename(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
     const KNOWN: [&str; 4] = ["op", "what", "slug", "name"];
     check_members(op, map, &KNOWN, "rename")?;
+    if !map.contains_key("what") {
+        return Err(bad_member(
+            op,
+            "what",
+            "rename needs what",
+            "rename",
+            "what as a reference",
+        ));
+    }
     let what = ref_member(op, map, "what", "rename")?;
     let slug = string_member(op, map, "slug", false, "rename")?;
     let name = string_member(op, map, "name", false, "rename")?;
