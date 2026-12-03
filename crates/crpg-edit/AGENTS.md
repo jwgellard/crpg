@@ -127,6 +127,15 @@ dev edge or a feature, needs its own approved record.
   replaces every `JsonValue::Decimal(t)` with `Text(t)` (B-P2), and `write_plan`
   always writes the quoted form. `compile` still reads a typed `Decimal(t)` as
   `Text(t)` (B-S4), so a caller may hold either; the outcome is identical.
+- **`delete` users come from `explain_object`, never a second walker.** The
+  delete set is the object's index subtree plus an area's `placements.json` and
+  `triggers.json`; a user is an inbound reference whose pointer lies outside
+  it. `detach` reads each user's position from the schema walk (`schema.rs`):
+  list member, map entry or non-required member is removed, a required
+  nullable one is set to null, and a required non-null one blocks the delete.
+  Detach commands run per file, last index first, so removals in one list do
+  not shift each other. `rename` writes text through `fields::compile_op`'s
+  `text` path; `import` only records, the host supplies the digest.
 - **Never hand-write a field table.** The schema walk in
   `intent/schema.rs` is the single source of field types; add a keyword to a
   schema (in `crpg-data`), not a field list here.
@@ -166,3 +175,4 @@ Never weaken an existing test to make a build pass.
 - 2026-10-04 (UTC) · claude-code + T058 · Wrote the crate's first working contract with its first code: the exact surface, the atomicity, precedence, history and no-migration invariants, the approved dependency set and the traps, so T059 and the editor views extend the document rather than route around it.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T103b · Recorded the tenth command, `RecordAsset`, as the one lock writer with its narrow protection exemption, so later commands cannot copy the exemption or split the two lock writes.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T103c · Recorded the `intent` and `plan` modules on the surface, added the three operation-layer invariants and the intent traps, so the layer's single-batch apply, schema-derived typing and lock-writer rule are documented where the other invariants live.
+- 2026-12-03 (UTC) · claude-code/sonnet-5.5 + T103d · Added the `delete` users/detach trap and the `rename`/`import` notes, so later operations reuse the one inventory and the schema walk rather than adding a second reference walker.

@@ -1,12 +1,13 @@
 //! The `crpg.plan/1` codec (W1, W2): reads and writes plan documents through
 //! `crpg_data::parse_json`, for the operations T103c ships (`set`, `add`,
-//! `remove`, `text`). The later operations' arms join in later parts.
+//! `remove`, `text`) and T103d's (`rename`, `delete`, `import`). The later
+//! operations' arms join in later parts.
 #![allow(clippy::result_large_err)]
 
 use std::collections::BTreeMap;
 
 use crate::intent::{schema, OpCode, OpError};
-use crate::{AddOp, Op, Ref, RemoveOp, SetOp, TextOp};
+use crate::{AddOp, DeleteOp, ImportOp, Op, Ref, RemoveOp, RenameOp, SetOp, TextOp};
 use crpg_data::JsonValue;
 
 /// The plan document's schema tag (W1).
@@ -242,6 +243,9 @@ fn parse_op(op: usize, value: &JsonValue) -> Result<Op, OpError> {
         "add" => parse_add(op, map),
         "remove" => parse_remove(op, map),
         "text" => parse_text(op, map),
+        "rename" => parse_rename(op, map),
+        "delete" => parse_delete(op, map),
+        "import" => parse_import(op, map),
         other => Err(unknown_op(op, other)),
     }
 }
@@ -318,6 +322,99 @@ fn parse_text(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpErro
     }))
 }
 
+fn parse_rename(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 4] = ["op", "what", "slug", "name"];
+    check_members(op, map, &KNOWN, "rename")?;
+    let what = ref_member(op, map, "what", "rename")?;
+    let slug = string_member(op, map, "slug", false, "rename")?;
+    let name = string_member(op, map, "name", false, "rename")?;
+    Ok(Op::Rename(RenameOp { what, slug, name }))
+}
+
+fn parse_delete(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 4] = ["op", "what", "asset", "detach"];
+    check_members(op, map, &KNOWN, "delete")?;
+    let what = match map.get("what") {
+        None => None,
+        Some(_) => Some(ref_member(op, map, "what", "delete")?),
+    };
+    let asset = string_member(op, map, "asset", false, "delete")?;
+    match (&what, &asset) {
+        (None, None) => {
+            return Err(bad_member(
+                op,
+                "what",
+                "delete needs what or asset",
+                "delete",
+                "what or asset",
+            ))
+        }
+        (Some(_), Some(_)) => {
+            return Err(bad_member(
+                op,
+                "asset",
+                "delete takes what or asset, not both",
+                "delete",
+                "what or asset",
+            ))
+        }
+        _ => {}
+    }
+    let detach = match map.get("detach") {
+        None => false,
+        Some(JsonValue::Bool(flag)) => *flag,
+        Some(_) => {
+            return Err(bad_member(
+                op,
+                "detach",
+                "detach must be true or false",
+                "delete",
+                "detach as true or false",
+            ))
+        }
+    };
+    Ok(Op::Delete(DeleteOp {
+        what,
+        asset,
+        detach,
+    }))
+}
+
+fn parse_import(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 5] = ["op", "file", "as", "class", "digest"];
+    check_members(op, map, &KNOWN, "import")?;
+    let file = string_member(op, map, "file", true, "import")?.expect("required");
+    let name = string_member(op, map, "as", true, "import")?.expect("required");
+    let class = string_member(op, map, "class", true, "import")?.expect("required");
+    let digest = match map.get("digest") {
+        None => None,
+        Some(JsonValue::Text(text)) => Some(text.parse::<crpg_data::Digest>().map_err(|_| {
+            bad_member(
+                op,
+                "digest",
+                "digest must be 64 lowercase hex digits",
+                "import",
+                "digest as 64 lowercase hex digits",
+            )
+        })?),
+        Some(_) => {
+            return Err(bad_member(
+                op,
+                "digest",
+                "digest must be 64 lowercase hex digits",
+                "import",
+                "digest as 64 lowercase hex digits",
+            ))
+        }
+    };
+    Ok(Op::Import(ImportOp {
+        file,
+        name,
+        class,
+        digest,
+    }))
+}
+
 /// Canonical plan bytes for `ops` (B-P3); `parse_plan` of them gives `ops` back.
 pub fn write_plan(ops: &[Op]) -> Result<Vec<u8>, crpg_data::DataError> {
     let mut list = Vec::new();
@@ -374,6 +471,43 @@ fn write_op(op: &Op) -> Result<JsonValue, crpg_data::DataError> {
                 map.insert("locale".to_owned(), JsonValue::Text(locale.clone()));
             }
             map.insert("value".to_owned(), JsonValue::Text(text.value.clone()));
+            map
+        }
+        Op::Rename(rename) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), JsonValue::Text("rename".to_owned()));
+            map.insert("what".to_owned(), JsonValue::Text(rename.what.to_string()));
+            if let Some(slug) = &rename.slug {
+                map.insert("slug".to_owned(), JsonValue::Text(slug.clone()));
+            }
+            if let Some(name) = &rename.name {
+                map.insert("name".to_owned(), JsonValue::Text(name.clone()));
+            }
+            map
+        }
+        Op::Delete(delete) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), JsonValue::Text("delete".to_owned()));
+            if let Some(what) = &delete.what {
+                map.insert("what".to_owned(), JsonValue::Text(what.to_string()));
+            }
+            if let Some(asset) = &delete.asset {
+                map.insert("asset".to_owned(), JsonValue::Text(asset.clone()));
+            }
+            if delete.detach {
+                map.insert("detach".to_owned(), JsonValue::Bool(true));
+            }
+            map
+        }
+        Op::Import(import) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), JsonValue::Text("import".to_owned()));
+            map.insert("file".to_owned(), JsonValue::Text(import.file.clone()));
+            map.insert("as".to_owned(), JsonValue::Text(import.name.clone()));
+            map.insert("class".to_owned(), JsonValue::Text(import.class.clone()));
+            if let Some(digest) = import.digest {
+                map.insert("digest".to_owned(), JsonValue::Text(digest.to_string()));
+            }
             map
         }
         other => {

@@ -4,7 +4,9 @@
 mod support;
 
 use crpg_data::JsonValue;
-use crpg_edit::{apply_ops, parse_plan, AddOp, Op, Ref, RemoveOp, SetOp, TextOp};
+use crpg_edit::{
+    apply_ops, parse_plan, AddOp, DeleteOp, ImportOp, Op, Ref, RemoveOp, RenameOp, SetOp, TextOp,
+};
 use support::*;
 
 fn c() -> Ref {
@@ -96,5 +98,42 @@ fn text() {
             value: "Courtyard".to_owned(),
         })],
         r#"[{"op":"text","what":"area:start","value":"Courtyard"}]"#,
+    );
+}
+
+#[test]
+fn rename() {
+    parity(
+        vec![Op::Rename(RenameOp {
+            what: c(),
+            slug: Some("goblin".to_owned()),
+            name: Some("Goblin".to_owned()),
+        })],
+        r#"[{"op":"rename","what":"creature:creature","slug":"goblin","name":"Goblin"}]"#,
+    );
+}
+
+#[test]
+fn delete() {
+    parity(
+        vec![Op::Delete(DeleteOp {
+            what: Some(Ref::Id(id(6))),
+            asset: None,
+            detach: false,
+        })],
+        r#"[{"op":"delete","what":"00000000000000000000000006"}]"#,
+    );
+}
+
+#[test]
+fn import() {
+    parity(
+        vec![Op::Import(ImportOp {
+            file: "art/goblin.glb".to_owned(),
+            name: "goblin".to_owned(),
+            class: "model".to_owned(),
+            digest: Some(crpg_data::Digest::from_bytes([7; 32])),
+        })],
+        r#"[{"op":"import","file":"art/goblin.glb","as":"goblin","class":"model","digest":"0707070707070707070707070707070707070707070707070707070707070707"}]"#,
     );
 }
