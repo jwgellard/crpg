@@ -17,8 +17,11 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crpg_core::{EntityId, Ulid};
-use crpg_net::codec_v2;
-use crpg_net::protocol::{IntentBody, IntentFrame, NetId, ReceiptStatus, LANE_COMBAT};
+use crpg_net::codec_v3;
+use crpg_net::protocol::{NetId, ReceiptStatus, LANE_COMBAT};
+use crpg_net::protocol_transfer::{TransferId, TransferUp};
+use crpg_net::protocol_v3::{IntentBody, IntentFrame, PauseRights};
+use crpg_net::transfer_v3;
 use crpg_script::{
     AdvanceReport, Fault, Interpreter, Limits, PageVocabulary, PlacementFacts, ScriptEvent,
     SliceCause, SliceOutcome, SliceReport, SubjectIndex,
@@ -26,9 +29,9 @@ use crpg_script::{
 use crpg_server::capture::{CaptureEntry, HostOp, HostRecord, MAX_CAPTURE_PAGE};
 use crpg_server::checkpoint::load_checkpoint;
 use crpg_server::host::{
-    AdmissionResult, ControlGrant, DisclosureGrants, EntityDisclosure, Host, HostConfig, HostError,
-    HostSettings, IngestDisposition, PageRun, PageTrigger, PeerHandle, ProtocolSelection,
-    MAX_PAGE_RUNS,
+    AdmissionResult, ControlGrant, DisclosureGrants, EntityDisclosure, FactGrants, Host,
+    HostConfig, HostError, HostSettings, IngestDisposition, PageRun, PageTrigger, PeerHandle,
+    ProtocolSelection, TransferDisposition, MAX_PAGE_RUNS,
 };
 use crpg_server::save::{load_host_file, save_host_file, SaveIdentity};
 use crpg_sim::{CombatAction, HistoryEvent, HistoryWorld};
@@ -349,16 +352,39 @@ fn drain(host: &mut Host, peer: PeerHandle) -> Vec<Vec<u8>> {
     frames
 }
 
-/// `V`: controls A, B and C, every disclosure flag, first state drained.
+/// `V`: a v3 peer controlling A, B and C, every disclosure flag, its bind
+/// page drained and published so later pages are not throttled.
 fn bind_v(host: &mut Host, now: u64) -> PeerHandle {
     let peer = host
-        .bind_peer(control(&[a(), b(), c()]), full_grants(), now)
+        .bind_v3_peer(
+            control(&[a(), b(), c()]),
+            full_grants(),
+            FactGrants::default(),
+            PauseRights::default(),
+            now,
+        )
         .expect("binds");
+    drain(host, peer);
+    let transfer = host
+        .transfer_state(peer)
+        .expect("bound")
+        .expect("a snapshot session")
+        .in_flight
+        .expect("the bind staged a transfer");
+    let bytes = transfer_v3::encode_up(&TransferUp::Published {
+        epoch: host.epoch(peer).expect("bound"),
+        transfer: TransferId::new(transfer).expect("a staged transfer is nonzero"),
+    })
+    .expect("encodes");
+    assert_eq!(
+        host.ingest_transfer(peer, &bytes, now),
+        Ok(TransferDisposition::Published)
+    );
     drain(host, peer);
     peer
 }
 
-/// One intent through `ingest` then `pump` at `now`.
+/// One v3 intent through `ingest` then `pump` at `now`.
 fn send(
     host: &mut Host,
     peer: PeerHandle,
@@ -375,7 +401,7 @@ fn send(
         actor: net(actor),
         body,
     };
-    let bytes = codec_v2::encode_intent(&frame).expect("encodes");
+    let bytes = codec_v3::encode_intent(&frame).expect("encodes");
     assert_eq!(
         host.ingest(peer, &bytes, now),
         Ok(IngestDisposition::Staged)
