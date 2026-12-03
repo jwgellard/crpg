@@ -1549,6 +1549,93 @@ timeout, `tasks/T155.md` "Out of scope").
   campaign-wide breadth. T041 drives restarts through the same two
   functions.
 
+## Event pages (T168)
+
+A host can carry the compiled event pages of a campaign. `bind_event_pages`
+takes a built `crpg_script::Interpreter` and its `crpg_script::Limits` and
+stores the pair in the private `pages` field; `event_pages_bound` reports it
+and `take_page_runs` drains the reports. Binding a closed host is `Closed`
+and changes nothing; otherwise it replaces any binding and keeps the run
+queue. The binding, the limits and the queue are host state like the nav
+mesh: `Host::new`, `from_history` and `load_checkpoint` start unbound, and
+no save byte, `authority_hash` or checkpoint version moves. `quest_state(q)`
+is the world's own read (`history.world().quest_state`) on any host, open or
+closed, and is not a wire item.
+
+Every pass has one trigger and one report. `PageRun` carries
+`server_tick()`, a `PageTrigger` (`Tick`, `HostOperation`, `PeerCommand`)
+and the interpreter's `AdvanceReport` unchanged; at most `MAX_PAGE_RUNS`
+(64) are kept, oldest dropped first. A quiet pass is not run: no page
+event and, for a tick, no due continuation means no `advance` call, no
+commit and no report. A pass runs through
+`HistoryWorld::run_script`, so a page can make script state only: quest
+progress, continuation records, and the spawn or despawn of a holder,
+whose `Spawned`/`Despawned` envelopes the pass journals. A change outside
+that set is refused by the sim and commits nothing; the triggering call
+returns `HostError::Invariant("page pass refused by the history")` after
+its tail, with no run kept, unless the tail already failed.
+
+The host hands pages every death the authority commits. For an operation's
+range `(before, after]` it reads the journal with `read_events` before the
+range is acknowledged, in journal order, and turns each
+`HistoryEvent::Died { entity }` into
+`ScriptEvent::from_sim(&SimEvent::Died { entity }, world)`; a `None` is
+dropped and every other payload is ignored. This is why a death committed
+by a peer command or a host action reaches the page: the journal's range is
+forgotten at the end of the operation, so the pass must be part of it.
+
+There are two tails and every new commit path must reach one of them:
+
+- `complete_host_op` runs the pass first, over
+  `(before, history.last_sequence()]`, with `Tick` for `HostOp::Tick` and
+  `HostOperation` otherwise, then its normal tail over the whole range with
+  `after` read after the pass. One `HostRecord` of the operation's kind
+  holds the operation's envelopes then the pass's, with one publication and
+  one acknowledgement. A pass's own envelopes contain no `Died`, so no pass
+  starts another.
+- `commit_accepted` reads the page events before its acknowledgement, then
+  after its own tail runs the `PeerCommand` pass. Only a pass that
+  journaled at least one envelope gets a tail: the host-operation tail with
+  `HostOp::Action` over its range, and no second pass. A quiet pass adds no
+  record, publication or `after_commit`, so the command's record, receipt,
+  cache entry and deliveries are unchanged. The command's error wins over
+  the pass's.
+
+A tick's pass sees `run_systems`' wait countdown and then the tick's deaths
+and every holder due after it. A paused host runs no tick pass, but command
+and host-action passes still run. `wait n` (`n >= 1`) reached in any pass
+after tick `t` resumes in tick `t + n`'s pass; a `wait 0` holder, and one
+deferred at the cap, resumes in the next pass of any kind.
+
+Only a bound host reserves for the pass. `tick` reserves a host record when
+the host is real-time or bound, so a bound tick without room is
+`CaptureFull` with nothing changed. `accepted_room` requires room for two
+records and `MAX_CAPTURE_RECORD_BYTES + MAX_HOST_RECORD_BYTES`, so an
+accepted command can be followed by a journaling pass. An unbound host is
+unchanged.
+
+The 256-slice cap counts per pass, not per tick: each pass gets
+`limits.slices()`, so a save or load between a command and its tick cannot
+lose a counter. Slice faults, budget aborts, `skipped_firings` and
+`deferred_resumes` are reported only in that pass's `PageRun`; the
+operation still succeeds and the host never retries a faulted resume, which
+ends its holder.
+
+Saves gain nothing: quests and continuations are already `World` state.
+A restored host is unbound, so the embedding must rebind pages before its
+next operation, as it must rebind the nav mesh. An unbound host runs no
+pass, so deaths it commits are never handed to pages and due holders stay
+due. Two hosts from the same start, bound alike before their first
+operation and given the same calls, have equal `authority_hash`, capture
+entries and runs after every call. Replay is re-execution with an
+identically built interpreter at the same point; quest moves journal
+nothing and holders journal only their spawn and despawn.
+
+Clients see nothing new: no quest variant exists in `SimEvent`,
+`HistoryEvent`, `DeltaOp` or `FactView`, a holder is disclosed to no
+session, and a zero-event pass after a command has no tail to publish.
+Exact contract: [T168](../../tasks/T168.md) T168b B-1 to B-12.
+
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T022 · Opened the doc with the as-built host slice (modules, identity and delivery shape, edges, consumers) so later host, transport and persistence tasks extend one description rather than restating the T022 contract.
@@ -1589,3 +1676,4 @@ timeout, `tasks/T155.md` "Out of scope").
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b · Recorded "Walking into reach (T166b)" (the `approachable` twins, the real-time admission that commits as an approach, the `advance` step order and its end conditions, the lane-0/lane-1 cancellations, and the never-saved map), so the doc describes the host's walk-up strike instead of leaving it to the contract.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b fix A · Amended "What ends one" with B-4 (b)'s `moves_from` comparison, so the doc says an earlier floor click decided after the admission leaves the walk in place.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166e · Appended turn-based play to "Walking into reach (T166b)" (`approach_intents`, the one `turn_approach` predicate, the admission's rewrite to one `DeclareMove` with the follow-through host-action strike, and the unchanged refusals), so the doc records the turn-based walk-up path.
+- 2026-12-03 (UTC) · opencode/deepseek-v4.1-flash-free + T168b · Added "Event pages (T168)": the never-saved binding and run queue, the death bridge from the operation's journal range, the two tails, the per-pass cap, the bound-only reservations, save/load/replay, and the traps that a new commit path must reach a tail and a loaded host must rebind, so the doc describes the host's page passes as built.
