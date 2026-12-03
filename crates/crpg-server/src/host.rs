@@ -1170,7 +1170,10 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
-        self.pages = Some(pages::BoundPages { interpreter, limits });
+        self.pages = Some(pages::BoundPages {
+            interpreter,
+            limits,
+        });
         Ok(())
     }
 
@@ -3128,10 +3131,7 @@ impl Host {
         // A bound command may be followed by a journaling pass, which needs
         // its own record (T168 B-6); an unbound host reserves one.
         let (records, bytes) = if self.pages.is_some() {
-            (
-                2,
-                MAX_CAPTURE_RECORD_BYTES + MAX_HOST_RECORD_BYTES,
-            )
+            (2, MAX_CAPTURE_RECORD_BYTES + MAX_HOST_RECORD_BYTES)
         } else {
             (1, MAX_CAPTURE_RECORD_BYTES)
         };
@@ -8275,8 +8275,7 @@ mod tests {
             .expect("binds");
         bound.capture_bytes = MAX_CAPTURE_BYTES - MAX_CAPTURE_RECORD_BYTES;
         assert_eq!(bound.accepted_room(), Ok(false));
-        bound.capture_bytes =
-            MAX_CAPTURE_BYTES - MAX_CAPTURE_RECORD_BYTES - MAX_HOST_RECORD_BYTES;
+        bound.capture_bytes = MAX_CAPTURE_BYTES - MAX_CAPTURE_RECORD_BYTES - MAX_HOST_RECORD_BYTES;
         assert_eq!(bound.accepted_room(), Ok(true));
 
         // Entries: the same one-record versus two-record difference.
@@ -8326,7 +8325,10 @@ mod tests {
                 .expect("fits the journal");
         }
         assert_eq!(host.history.pending_len(), MAX_HISTORY_EVENTS);
-        assert_eq!(host.tick(), Err(HostError::Invariant("page pass refused by the history")));
+        assert_eq!(
+            host.tick(),
+            Err(HostError::Invariant("page pass refused by the history"))
+        );
         assert_eq!(host.server_tick(), 1);
         assert_eq!(
             host.history

@@ -19,18 +19,18 @@ use std::path::{Path, PathBuf};
 use crpg_core::{EntityId, Ulid};
 use crpg_net::codec_v2;
 use crpg_net::protocol::{IntentBody, IntentFrame, NetId, ReceiptStatus, LANE_COMBAT};
-use crpg_server::capture::{CaptureEntry, HostOp, HostRecord, MAX_CAPTURE_PAGE};
-use crpg_server::checkpoint::load_checkpoint;
-use crpg_server::host::{
-    AdmissionResult, ControlGrant, DisclosureGrants, EntityDisclosure, Host, HostConfig,
-    HostError, HostSettings, IngestDisposition, PageRun, PageTrigger, PeerHandle,
-    ProtocolSelection, MAX_PAGE_RUNS,
-};
-use crpg_server::save::{load_host_file, save_host_file, SaveIdentity};
 use crpg_script::{
     AdvanceReport, Fault, Interpreter, Limits, PageVocabulary, PlacementFacts, ScriptEvent,
     SliceCause, SliceOutcome, SliceReport, SubjectIndex,
 };
+use crpg_server::capture::{CaptureEntry, HostOp, HostRecord, MAX_CAPTURE_PAGE};
+use crpg_server::checkpoint::load_checkpoint;
+use crpg_server::host::{
+    AdmissionResult, ControlGrant, DisclosureGrants, EntityDisclosure, Host, HostConfig, HostError,
+    HostSettings, IngestDisposition, PageRun, PageTrigger, PeerHandle, ProtocolSelection,
+    MAX_PAGE_RUNS,
+};
+use crpg_server::save::{load_host_file, save_host_file, SaveIdentity};
 use crpg_sim::{CombatAction, HistoryEvent, HistoryWorld};
 use serde_json::{json, Value};
 
@@ -141,8 +141,7 @@ fn step(host: &mut Host, i: u64) {
 
 fn build(pages: Vec<Value>) -> Interpreter {
     let pages = serde_json::from_value(Value::Array(pages)).expect("pages parse");
-    let quests: Vec<_> =
-        serde_json::from_value(json!([quest_json()])).expect("quest parses");
+    let quests: Vec<_> = serde_json::from_value(json!([quest_json()])).expect("quest parses");
     let facts = vec![
         PlacementFacts {
             placement: ulid(631),
@@ -345,8 +344,7 @@ fn drain(host: &mut Host, peer: PeerHandle) -> Vec<Vec<u8>> {
     let entries = host.take_delivery_entries(peer).expect("bound");
     assert_eq!(frames.len(), entries.len());
     if let Some(last) = entries.last() {
-        host.acknowledge_delivery(peer, last.ordinal)
-            .expect("acks");
+        host.acknowledge_delivery(peer, last.ordinal).expect("acks");
     }
     frames
 }
@@ -486,19 +484,15 @@ fn mvp_page_completes_the_quest_when_the_enemy_dies() {
     assert_eq!(twin.take_page_runs(), vec![]);
     let mut wrong = host_of(&tb3_value(), true);
     wrong
-        .bind_event_pages(build(vec![page(1, death(632), vec![set_node(101, Q, D)], vec![])]), Limits::DEFAULT)
+        .bind_event_pages(
+            build(vec![page(1, death(632), vec![set_node(101, Q, D)], vec![])]),
+            Limits::DEFAULT,
+        )
         .expect("binds");
     kill(&mut wrong);
     assert_eq!(
         wrong.take_page_runs(),
-        vec![run(
-            0,
-            PageTrigger::HostOperation,
-            vec![],
-            vec![],
-            0,
-            0,
-        )]
+        vec![run(0, PageTrigger::HostOperation, vec![], vec![], 0, 0,)]
     );
     assert_eq!(wrong.quest_state(ulid(Q)), Some(ulid(S)));
 }
@@ -783,22 +777,8 @@ fn a_campaign_with_no_pages_behaves_exactly_as_today() {
     assert_eq!(
         bound.take_page_runs(),
         vec![
-            run(
-                0,
-                PageTrigger::HostOperation,
-                vec![],
-                vec![],
-                0,
-                0,
-            ),
-            run(
-                5,
-                PageTrigger::HostOperation,
-                vec![],
-                vec![],
-                0,
-                0,
-            ),
+            run(0, PageTrigger::HostOperation, vec![], vec![], 0, 0,),
+            run(5, PageTrigger::HostOperation, vec![], vec![], 0, 0,),
         ]
     );
 }
@@ -857,8 +837,11 @@ fn a_real_time_death_runs_in_the_tick_record() {
 fn faults_and_the_cap_are_reported_not_retried() {
     // (a) No quest setup: the move is refused, nothing commits.
     let mut host = host_of(&tb3_value(), false);
-    host.bind_event_pages(build(vec![page(1, death(633), vec![set_node(101, Q, D)], vec![])]), Limits::DEFAULT)
-        .expect("binds");
+    host.bind_event_pages(
+        build(vec![page(1, death(633), vec![set_node(101, Q, D)], vec![])]),
+        Limits::DEFAULT,
+    )
+    .expect("binds");
     kill(&mut host);
     assert_eq!(
         host.take_page_runs(),
@@ -1015,22 +998,15 @@ fn binding_rules_run_retention_and_the_quest_read() {
     let mut host = host_of(&tb3_value(), true);
     host.bind_event_pages(build(vec![g1.clone()]), Limits::DEFAULT)
         .expect("binds");
-    let loaded = load_checkpoint(&host.save_checkpoint().expect("saves"), 2, 0)
-        .expect("the save loads");
+    let loaded =
+        load_checkpoint(&host.save_checkpoint().expect("saves"), 2, 0).expect("the save loads");
     assert!(!loaded.event_pages_bound());
     host.bind_event_pages(build(vec![]), Limits::DEFAULT)
         .expect("rebinds");
     kill(&mut host);
     assert_eq!(
         host.take_page_runs(),
-        vec![run(
-            0,
-            PageTrigger::HostOperation,
-            vec![],
-            vec![],
-            0,
-            0,
-        )]
+        vec![run(0, PageTrigger::HostOperation, vec![], vec![], 0, 0,)]
     );
     assert_eq!(host.quest_state(ulid(Q)), Some(ulid(S)));
 
@@ -1245,14 +1221,7 @@ fn paused_hosts_run_command_and_action_passes_but_no_tick_pass() {
     ));
     assert_eq!(
         control.take_page_runs(),
-        vec![run(
-            0,
-            PageTrigger::HostOperation,
-            vec![],
-            vec![],
-            0,
-            0,
-        )]
+        vec![run(0, PageTrigger::HostOperation, vec![], vec![], 0, 0,)]
     );
     assert_eq!(control.quest_state(ulid(Q)), Some(ulid(S)));
 }
