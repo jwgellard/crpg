@@ -270,6 +270,7 @@ dependencies = [
  "crpg-net",
  "crpg-net-quic",
  "crpg-persist",
+ "crpg-script",
  "crpg-sim",
  "ctrlc",
  "rustls-pki-types",

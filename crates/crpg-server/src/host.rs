@@ -103,6 +103,7 @@ use crate::nav::{area_mesh, plan_route, HostNav, RouteRefusal};
 
 mod ai;
 pub use ai::{AiBudget, AiReport, AiStep, MVP_AI_BUDGET};
+mod pages;
 
 // ---------------------------------------------------------------------------
 // Constants (§2).
@@ -545,6 +546,31 @@ pub struct AdvanceReport {
     pub timer_ended_turn: Option<EntityId>,
     /// The pause state after the call.
     pub paused: Option<PauseReason>,
+}
+
+/// Most page runs the host keeps for [`Host::take_page_runs`] (T168).
+pub const MAX_PAGE_RUNS: usize = 64;
+
+/// What started a page pass (T168).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageTrigger {
+    /// [`Host::tick`], or [`Host::advance`]'s tick.
+    Tick,
+    /// Any other host operation (host action, turn timer).
+    HostOperation,
+    /// An accepted peer command.
+    PeerCommand,
+}
+
+/// One page pass's report (T168). Host state, never saved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageRun {
+    /// [`Host::server_tick`] when the pass ran.
+    pub tick: u64,
+    /// What started it.
+    pub trigger: PageTrigger,
+    /// The interpreter's report, unchanged.
+    pub report: crpg_script::AdvanceReport,
 }
 
 /// What [`Host::ingest_move`] did with one lane-1 frame (D-1, D-2).
@@ -1011,6 +1037,12 @@ pub struct Host {
     /// The host-wide lane-1 admission order (T037d Reading 13): the next slot
     /// to admit takes it and it never repeats.
     next_move_order: u64,
+    /// The bound campaign pages and their limits (T168 B-1); host state,
+    /// never saved, `None` after a restore.
+    pages: Option<pages::BoundPages>,
+    /// The kept page-pass reports (T168 B-3), oldest first; host state,
+    /// never saved.
+    page_runs: VecDeque<PageRun>,
 }
 
 impl Host {
@@ -1065,6 +1097,8 @@ impl Host {
             engaged: false,
             approaches: BTreeMap::new(),
             next_move_order: 0,
+            pages: None,
+            page_runs: VecDeque::new(),
         }
     }
 
@@ -1123,6 +1157,37 @@ impl Host {
     /// `history_hash` of the owned authority.
     pub fn authority_hash(&self) -> [u8; 32] {
         history_hash(&self.history)
+    }
+
+    /// Binds the campaign's compiled pages and their limits, replacing any
+    /// binding (T168 B-1). `Closed` on a shut-down host, with nothing changed.
+    /// The kept runs are untouched, and nothing is saved.
+    pub fn bind_event_pages(
+        &mut self,
+        interpreter: crpg_script::Interpreter,
+        limits: crpg_script::Limits,
+    ) -> Result<(), HostError> {
+        if self.closed {
+            return Err(HostError::Closed);
+        }
+        self.pages = Some(pages::BoundPages { interpreter, limits });
+        Ok(())
+    }
+
+    /// Whether pages are bound (T168 B-1).
+    pub fn event_pages_bound(&self) -> bool {
+        self.pages.is_some()
+    }
+
+    /// Drains the kept page runs, oldest first (T168 B-3).
+    pub fn take_page_runs(&mut self) -> Vec<PageRun> {
+        self.page_runs.drain(..).collect()
+    }
+
+    /// The authoritative state of `quest`; `None` when not started (T168
+    /// B-12). A host-side read on any host, bound or not, open or closed.
+    pub fn quest_state(&self, quest: Ulid) -> Option<Ulid> {
+        self.history.world().quest_state(quest)
     }
 
     /// The typed cause behind the last `IllegalAction`.
@@ -2798,11 +2863,35 @@ impl Host {
         // Step 1 of the tail (S-3, A-1): auto-pause, then the turn timer.
         self.after_commit(before, after);
         let result = self.capture_accepted(peer, frame, canonical, action, outcome, before, after);
+        // T168 B-2/B-5: the range's page events are read before the
+        // acknowledgement, which is where the sim journal forgets them.
+        let page_events = if self.pages.is_some() {
+            Some(self.page_events(before, after))
+        } else {
+            None
+        };
         let acknowledged = self
             .history
             .acknowledge(after)
             .map_err(|_| HostError::Invariant("sim acknowledgement failed"));
-        result.and(acknowledged)
+        let command = result.and(acknowledged);
+        // T168 B-5: the pass runs after the command's own tail. Only a pass
+        // that journaled gets a tail of its own (`HostOp::Action` over its
+        // range); a quiet one adds no record, publication or after_commit.
+        let pass = match page_events {
+            None => Ok(pages::PassResult::NotRun),
+            Some(Ok(events)) => self.run_page_pass(PageTrigger::PeerCommand, events),
+            Some(Err(error)) => Err(error),
+        };
+        let pass = match pass {
+            Ok(pages::PassResult::Ran { journaled: true }) => {
+                self.finish_host_operation(HostOp::Action, after)
+            }
+            Ok(_) => Ok(()),
+            Err(error) => Err(error),
+        };
+        // The command's error, if any, wins over the pass's.
+        command.and(pass)
     }
 
     /// The fallible capture steps of [`commit_accepted`](Self::commit_accepted).
@@ -3036,8 +3125,18 @@ impl Host {
         if self.last_capture >= u64::MAX - 1 {
             return Err(HostError::CounterExhausted);
         }
-        if self.captures.len() + 1 > MAX_CAPTURE_RECORDS
-            || self.capture_bytes + MAX_CAPTURE_RECORD_BYTES > MAX_CAPTURE_BYTES
+        // A bound command may be followed by a journaling pass, which needs
+        // its own record (T168 B-6); an unbound host reserves one.
+        let (records, bytes) = if self.pages.is_some() {
+            (
+                2,
+                MAX_CAPTURE_RECORD_BYTES + MAX_HOST_RECORD_BYTES,
+            )
+        } else {
+            (1, MAX_CAPTURE_RECORD_BYTES)
+        };
+        if self.captures.len() + records > MAX_CAPTURE_RECORDS
+            || self.capture_bytes + bytes > MAX_CAPTURE_BYTES
         {
             return Ok(false);
         }
@@ -4897,7 +4996,9 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
-        if self.is_real_time() {
+        // A bound tick's pass may journal a holder's `Despawned` (T168 B-6);
+        // an unbound turn-based tick still reserves nothing.
+        if self.is_real_time() || self.pages.is_some() {
             self.reserve_host_record()?;
         }
         let before = self.history.last_sequence();
@@ -5263,7 +5364,28 @@ impl Host {
     /// The tail of a host operation whose sim call committed at
     /// `history.last_sequence()`, with `before` the sequence before the call
     /// (S-3). A zero-event operation makes no record.
+    ///
+    /// A bound host first runs the operation's page pass over its own range
+    /// (T168 B-4), so the one record holds the operation's envelopes then the
+    /// pass's. A refused pass commits nothing; its invariant is returned
+    /// after the tail unless the tail failed first.
     fn complete_host_op(&mut self, op: HostOp, before: u64) -> Result<(), HostError> {
+        let trigger = match op {
+            HostOp::Tick => PageTrigger::Tick,
+            HostOp::Action | HostOp::TurnTimer => PageTrigger::HostOperation,
+        };
+        let pass = self.run_page_pass_range(trigger, before);
+        let tail = self.finish_host_operation(op, before);
+        match tail {
+            Err(error) => Err(error),
+            Ok(()) => pass.map(|_| ()),
+        }
+    }
+
+    /// [`complete_host_op`](Self::complete_host_op)'s tail, without a page
+    /// pass: auto-pause and the timer, then the record, publication and
+    /// acknowledgement.
+    fn finish_host_operation(&mut self, op: HostOp, before: u64) -> Result<(), HostError> {
         let after = self.history.last_sequence();
         // Step 1 of the tail (S-3): auto-pause, then the turn timer, for
         // every committed operation, recorded or not.
@@ -8051,6 +8173,180 @@ mod tests {
             .expect("fits the journal");
         assert_eq!(host.history.pending_len(), 4093);
         assert_eq!(host.accepted_room(), Ok(false));
+    }
+
+    // -- T168b event pages: reservations, a refused pass, `Send` ------------
+
+    /// The `Q` (entry `S`, move to `D`) the page tests run against.
+    fn pages_quest() -> serde_json::Value {
+        let u = |n: u128| crpg_core::Ulid::from_u128(n).to_string();
+        serde_json::json!([{
+            "id": u(70),
+            "slug": "main",
+            "name": "fixture.quest-main",
+            "entry": u(71),
+            "states": [
+                {
+                    "id": u(71),
+                    "name": "fixture.quest-main-started",
+                    "terminal": false,
+                    "on_enter": [],
+                    "transitions": [{"target": u(72)}],
+                },
+                {
+                    "id": u(72),
+                    "name": "fixture.quest-main-completed",
+                    "terminal": true,
+                    "on_enter": [],
+                    "transitions": [],
+                },
+            ],
+        }])
+    }
+
+    /// `G2` of H3: `Death{Placement u(633)}` → `wait 3` → `set(Q, D)`.
+    fn pages_g2() -> serde_json::Value {
+        let u = |n: u128| crpg_core::Ulid::from_u128(n).to_string();
+        serde_json::json!([{
+            "id": u(2),
+            "slug": "page-2",
+            "name": "fixture.page-2",
+            "entry": {"kind": "death", "subject": {"kind": "placement", "target": u(633)}},
+            "start": u(101),
+            "nodes": [
+                {"id": u(101), "body": {"kind": "wait", "ticks": 3}},
+                {"id": u(102), "body": {"kind": "action", "call": {
+                    "action_id": "quest.set",
+                    "args": {
+                        "quest": {"type": "object_ref", "value": u(70)},
+                        "state": {"type": "object_ref", "value": u(72)},
+                    },
+                }}},
+            ],
+            "edges": [{"from": u(101), "port": {"kind": "next"}, "to": u(102)}],
+            "locals": [],
+        }])
+    }
+
+    fn pages_interpreter(graphs: serde_json::Value) -> crpg_script::Interpreter {
+        let pages = serde_json::from_value(graphs).expect("pages parse");
+        let quests: Vec<_> = serde_json::from_value(pages_quest()).expect("quests parse");
+        let facts = vec![crpg_script::PlacementFacts {
+            placement: crpg_core::Ulid::from_u128(633),
+            prefab: crpg_core::Ulid::from_u128(641),
+            tags: Vec::new(),
+        }];
+        crpg_script::Interpreter::new(
+            pages,
+            &quests,
+            crpg_script::SubjectIndex::new(facts).expect("distinct placements"),
+            crpg_script::PageVocabulary::builtin(),
+        )
+        .expect("the pages compile")
+    }
+
+    /// B-6: a bound tick reserves a record, and a bound command reserves room
+    /// for two; an unbound host is unchanged.
+    #[test]
+    fn bound_ticks_and_commands_reserve_the_pass_record() {
+        // A bound turn-based tick needs room; an unbound one does not.
+        let mut unbound = v2_host(false);
+        unbound.capture_bytes = MAX_CAPTURE_BYTES;
+        assert_eq!(unbound.tick(), Ok(()));
+        assert_eq!(unbound.server_tick(), 1);
+
+        let mut bound = v2_host(false);
+        bound
+            .bind_event_pages(pages_interpreter(pages_g2()), crpg_script::Limits::DEFAULT)
+            .expect("binds");
+        bound.capture_bytes = MAX_CAPTURE_BYTES;
+        let hash = bound.authority_hash();
+        assert_eq!(bound.tick(), Err(HostError::CaptureFull));
+        assert_eq!(bound.server_tick(), 0);
+        assert_eq!(bound.authority_hash(), hash);
+
+        // Bytes: an unbound command needs one record, a bound one two.
+        let mut unbound = v2_host(false);
+        unbound.capture_bytes = MAX_CAPTURE_BYTES - MAX_CAPTURE_RECORD_BYTES;
+        assert_eq!(unbound.accepted_room(), Ok(true));
+        let mut bound = v2_host(false);
+        bound
+            .bind_event_pages(pages_interpreter(pages_g2()), crpg_script::Limits::DEFAULT)
+            .expect("binds");
+        bound.capture_bytes = MAX_CAPTURE_BYTES - MAX_CAPTURE_RECORD_BYTES;
+        assert_eq!(bound.accepted_room(), Ok(false));
+        bound.capture_bytes =
+            MAX_CAPTURE_BYTES - MAX_CAPTURE_RECORD_BYTES - MAX_HOST_RECORD_BYTES;
+        assert_eq!(bound.accepted_room(), Ok(true));
+
+        // Entries: the same one-record versus two-record difference.
+        let filler = CaptureEntry::Host(HostRecord {
+            capture_seq: 1,
+            op: HostOp::Tick,
+            history_start: 4,
+            history_end: 5,
+            processed_tick: 0,
+            events: vec![round_started(5)],
+        });
+        let mut unbound = v2_host(false);
+        for _ in 0..MAX_CAPTURE_RECORDS - 1 {
+            unbound.captures.push_back(filler.clone());
+        }
+        assert_eq!(unbound.accepted_room(), Ok(true));
+        let mut bound = v2_host(false);
+        bound
+            .bind_event_pages(pages_interpreter(pages_g2()), crpg_script::Limits::DEFAULT)
+            .expect("binds");
+        for _ in 0..MAX_CAPTURE_RECORDS - 1 {
+            bound.captures.push_back(filler.clone());
+        }
+        assert_eq!(bound.accepted_room(), Ok(false));
+        bound.captures.pop_back();
+        assert_eq!(bound.accepted_room(), Ok(true));
+    }
+
+    /// B-3: a pass the history refuses is an invariant after the tail, with
+    /// nothing committed and no run kept.
+    #[test]
+    fn a_refused_pass_is_an_invariant() {
+        let mut host = v2_host(false);
+        host.bind_event_pages(pages_interpreter(pages_g2()), crpg_script::Limits::DEFAULT)
+            .expect("binds");
+        let holder = host
+            .history
+            .spawn_continuation(crpg_sim::ScriptContinuation {
+                graph: crpg_core::Ulid::from_u128(2),
+                node: crpg_core::Ulid::from_u128(101),
+                remaining: 0,
+            })
+            .expect("fits the journal");
+        for _ in 1..MAX_HISTORY_EVENTS {
+            host.history
+                .spawn(crpg_sim::EntityMeta::default())
+                .expect("fits the journal");
+        }
+        assert_eq!(host.history.pending_len(), MAX_HISTORY_EVENTS);
+        assert_eq!(host.tick(), Err(HostError::Invariant("page pass refused by the history")));
+        assert_eq!(host.server_tick(), 1);
+        assert_eq!(
+            host.history
+                .world()
+                .continuations()
+                .get(holder)
+                .copied()
+                .map(|record| record.remaining),
+            Some(0),
+            "the due holder is unchanged"
+        );
+        assert_eq!(host.quest_state(crpg_core::Ulid::from_u128(70)), None);
+        assert_eq!(host.take_page_runs(), vec![]);
+    }
+
+    /// `Host` stays `Send` with its binding (T168 Interface).
+    #[test]
+    fn a_bound_host_is_send() {
+        fn is_send<T: Send>() {}
+        is_send::<Host>();
     }
 
     fn timer_settings(ms: Option<u32>) -> HostSettings {
