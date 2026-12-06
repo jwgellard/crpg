@@ -17,7 +17,7 @@ it did not check. A pass writes one report here and edits nothing else.
 | Pass | Question | Scope | Feeds | Status |
 |---|---|---|---|---|
 | R0 | Is the external report right? | the report vs code | ADR-0039 A1–A3 | done: [00](00-external-review-evaluation.md) |
-| R1 | Is single-player the same server as multiplayer? Does any server duty live in the client, and do both hosts build the same game? | `crpg-server`, `crpg-godot`, `apps/client`, `crpg-cli` play | A3 | running |
+| R1 | Is single-player the same server as multiplayer? Does any server duty live in the client, and do both hosts build the same game? | `crpg-server`, `crpg-godot`, `apps/client`, `crpg-cli` play | A3 | done: [R1](R1-host-parity.md) |
 | R2 | What engine code must change to add a new mechanic? Change-impact trace of four tier-1 mechanics | data → sim → script → net → server → client → editor | A1, A2 | running |
 | R3 | Does every `crpg-data` family pass ADR-0039 L1 (data, server run time, client, editor)? | all families | ADR-0039 RT | queued |
 | R4 | Are the trust boundaries bounded? Content ingestion, saves, admission, script limits, path handling | `crpg-data` loaders, `crpg-persist`, `crpg-net*`, `crpg-server`, `crpg-script` | hardening | queued |
