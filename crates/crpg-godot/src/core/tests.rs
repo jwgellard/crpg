@@ -1295,3 +1295,5 @@ fn public_open_uses_the_128_frame_link() {
     }
 }
 mod hostile;
+mod pages;
+mod pages_contract;

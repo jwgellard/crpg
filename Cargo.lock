@@ -195,6 +195,7 @@ dependencies = [
  "crpg-core",
  "crpg-data",
  "crpg-net",
+ "crpg-script",
  "crpg-server",
  "crpg-sim",
  "godot",
