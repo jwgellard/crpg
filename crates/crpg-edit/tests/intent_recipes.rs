@@ -1,0 +1,1092 @@
+//! T103e `tests/intent_recipes.rs`: the `create` operation, every C5 recipe
+//! (B-K1–B-K10, K3, R4(f), R10). The valid fixture with `fresh(100)` unless a
+//! case names `combat_basic`.
+
+mod support;
+
+use std::collections::BTreeMap;
+
+use crpg_core::{Fx16_16, Ulid};
+use crpg_data::{
+    canonical_json, parse_json, Area, Bounds, Creature, DataValue, Dialogue, DialogueBody,
+    DialogueNode, Document, DiagnosticCode, Effect, EffectAimWire, EffectModifierWire,
+    EffectOpWire, EffectTargetWire, Faction, Item, JsonValue, OutcomeBandWire, OutcomeTable,
+    OutcomeWire, PlacementsDocument, PolicyWire, Prop, Quest, QuestState, QuestTransition,
+    SourcePath, ValueType, VarDecl, VariableScope, World,
+};
+use crpg_edit::{
+    apply_ops, compile, CampaignDocument, CreateOp, DeleteOp, EditCommand, EditTarget, Op, OpCode,
+    OpError,
+    OpReceipt, PlaceOp, Ref,
+};
+use support::*;
+
+/// `fresh(100)`.
+fn fresh_ids() -> impl Iterator<Item = Ulid> {
+    (100_u128..).map(id)
+}
+
+fn r(text: &str) -> Ref {
+    Ref::parse(text).expect("a reference")
+}
+
+fn quoted(text: &str) -> Vec<u8> {
+    format!("\"{text}\"
+").into_bytes()
+}
+
+fn json_bytes(text: &str) -> Vec<u8> {
+    canonical_json(&parse_json(text.as_bytes()).expect("json")).expect("canonical")
+}
+
+fn create(kind: &str) -> CreateOp {
+    CreateOp {
+        kind: kind.to_owned(),
+        handle: None,
+        slug: None,
+        name: None,
+        parent: None,
+        set: BTreeMap::new(),
+        rules: None,
+        from: None,
+        with: Vec::new(),
+        speaker: None,
+        text: None,
+        after: None,
+        next: None,
+        style: None,
+        terminal: None,
+        value_type: None,
+        value: None,
+    }
+}
+
+/// `create <kind> [as handle] [slug slug]`.
+fn made(kind: &str, handle: Option<&str>, slug: Option<&str>) -> CreateOp {
+    let mut op = create(kind);
+    op.handle = handle.map(str::to_owned);
+    op.slug = slug.map(str::to_owned);
+    op
+}
+
+fn compiled(doc: &CampaignDocument, ops: &[Op]) -> crpg_edit::Compiled {
+    let before = snapshot(doc);
+    let mut fresh = fresh_ids();
+    let out = compile(doc, ops, &mut fresh).expect("compiles");
+    assert_unchanged(&before, doc);
+    out
+}
+
+fn commands(doc: &CampaignDocument, ops: &[Op]) -> Vec<EditCommand> {
+    compiled(doc, ops).commands
+}
+
+/// Applies `ops`; the document changes.
+fn applied(doc: &mut CampaignDocument, ops: &[Op]) -> OpReceipt {
+    let mut fresh = fresh_ids();
+    apply_ops(doc, ops, &mut fresh).expect("applies")
+}
+
+/// The `OpError` of an apply that must refuse; the document is unchanged.
+fn refused(doc: &CampaignDocument, ops: &[Op]) -> OpError {
+    let mut copy = doc.clone();
+    let before = snapshot(&copy);
+    let mut fresh = fresh_ids();
+    let error = apply_ops(&mut copy, ops, &mut fresh).expect_err("must refuse");
+    assert_unchanged(&before, &copy);
+    error
+}
+
+fn document(doc: &CampaignDocument, path: &str) -> Document {
+    doc.campaign().documents[&sp(path)].clone()
+}
+
+fn locale_set(key: &str, text: &str) -> EditCommand {
+    EditCommand::SetValue {
+        target: EditTarget::Document(sp("locale/en.json")),
+        pointer: format!("/strings/{key}"),
+        value: quoted(text),
+    }
+}
+
+fn fx(n: i32) -> Fx16_16 {
+    Fx16_16::from_raw(n)
+}
+
+/// The fourteen combat_basic documents, embedded read-only.
+fn combat_basic_files() -> BTreeMap<SourcePath, Vec<u8>> {
+    const FILES: [(&str, &[u8]); 14] = [
+        (
+            "abilities/strike.json",
+            include_bytes!("../../../campaigns/fixtures/combat_basic/abilities/strike.json"),
+        ),
+        (
+            "areas/start/area.json",
+            include_bytes!("../../../campaigns/fixtures/combat_basic/areas/start/area.json"),
+        ),
+        (
+            "areas/start/placements.json",
+            include_bytes!("../../../campaigns/fixtures/combat_basic/areas/start/placements.json"),
+        ),
+        (
+            "assets/assets.lock",
+            include_bytes!("../../../campaigns/fixtures/combat_basic/assets/assets.lock"),
+        ),
+        (
+            "campaign.json",
+            include_bytes!("../../../campaigns/fixtures/combat_basic/campaign.json"),
+        ),
+        (
+            "campaign.lock",
+            include_bytes!("../../../campaigns/fixtures/combat_basic/campaign.lock"),
+        ),
+        (
+            "creatures/goblin.json",
+            include_bytes!("../../../campaigns/fixtures/combat_basic/creatures/goblin.json"),
+        ),
+        (
+            "creatures/hero.json",
+            include_bytes!("../../../campaigns/fixtures/combat_basic/creatures/hero.json"),
+        ),
+        (
+            "encounters/first-blood.json",
+            include_bytes!("../../../campaigns/fixtures/combat_basic/encounters/first-blood.json"),
+        ),
+        (
+            "locale/en.json",
+            include_bytes!("../../../campaigns/fixtures/combat_basic/locale/en.json"),
+        ),
+        (
+            "outcome_tables/roll-under.json",
+            include_bytes!(
+                "../../../campaigns/fixtures/combat_basic/outcome_tables/roll-under.json"
+            ),
+        ),
+        (
+            "rulesets/minimal-d6.json",
+            include_bytes!("../../../campaigns/fixtures/combat_basic/rulesets/minimal-d6.json"),
+        ),
+        (
+            "variables/campaign_state.json",
+            include_bytes!(
+                "../../../campaigns/fixtures/combat_basic/variables/campaign_state.json"
+            ),
+        ),
+        (
+            "worlds/world.json",
+            include_bytes!("../../../campaigns/fixtures/combat_basic/worlds/world.json"),
+        ),
+    ];
+    FILES
+        .iter()
+        .map(|(path, bytes)| (sp(path), bytes.to_vec()))
+        .collect()
+}
+
+#[test]
+fn ids_and_handles() {
+    // U-T103-3: ids are drawn in operation order, then B-ID's order.
+    let doc = open();
+    let place = PlaceOp {
+        what: r("@goblin"),
+        area: r("area:start"),
+        at: ["1".to_owned(), "0".to_owned(), "0".to_owned()],
+        rotation: None,
+        scale: None,
+        handle: Some("spot".to_owned()),
+        slug: None,
+        name: None,
+        tags: Vec::new(),
+    };
+    let ops = vec![
+        Op::Create(made("creature", Some("goblin"), Some("goblin"))),
+        Op::Create(made("item", Some("sword"), Some("sword"))),
+        Op::Place(place),
+        Op::Create(made("quest", Some("main"), Some("main"))),
+    ];
+    let out = compiled(&doc, &ops);
+    let expected: BTreeMap<String, Ulid> = [
+        ("goblin", 100),
+        ("main", 103),
+        ("main.completed", 105),
+        ("main.started", 104),
+        ("spot", 102),
+        ("sword", 101),
+    ]
+    .iter()
+    .map(|(name, n)| ((*name).to_owned(), id(*n)))
+    .collect();
+    assert_eq!(out.handles, expected);
+    assert_eq!(
+        compiled(&doc, &ops),
+        out,
+        "compile is a function of its inputs"
+    );
+
+    // Five ids run out at the quest, the fourth operation.
+    let mut short = (100_u128..105).map(id);
+    let error = compile(&doc, &ops, &mut short).expect_err("ids run out");
+    assert_eq!(error.code, OpCode::IdsExhausted);
+    assert_eq!(error.op, 3);
+    assert_eq!(error.pointer, "/ops/3");
+    assert_eq!(error.message, "the caller supplied no more new ids");
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("pass more new ids: each created object takes one")
+    );
+    // No ids at all.
+    let mut none = std::iter::empty::<Ulid>();
+    let error = compile(&doc, &ops[..1], &mut none).expect_err("no ids");
+    assert_eq!((error.op, error.pointer.as_str()), (0, "/ops/0"));
+
+    // A handle is bound once per list.
+    let error = refused(
+        &doc,
+        &[
+            Op::Create(made("creature", Some("g"), None)),
+            Op::Create(made("item", Some("g"), None)),
+        ],
+    );
+    assert_eq!(error.code, OpCode::HandleReused);
+    assert_eq!(error.op, 1);
+    assert_eq!(error.pointer, "/ops/1/as");
+    assert_eq!(error.message, "@g is already bound in this list");
+    assert_eq!(error.hint.as_deref(), Some("create with another as name"));
+
+    // A handle is a short name.
+    let error = refused(
+        &doc,
+        &[Op::Create(made("creature", Some("Bad Name"), None))],
+    );
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/as");
+    assert_eq!(
+        error.message,
+        "as is not a short name: lowercase letters, digits and single hyphens"
+    );
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("create with an as name of lowercase letters, digits and single hyphens")
+    );
+
+    // The other B-ID orders.
+    let mut quest = made("quest", Some("o"), Some("o"));
+    quest.style = Some("offered".to_owned());
+    let out = compiled(&doc, &[Op::Create(quest)]);
+    let expected: BTreeMap<String, Ulid> = [
+        ("o", 100),
+        ("o.offered", 101),
+        ("o.accepted", 102),
+        ("o.ready", 103),
+        ("o.completed", 104),
+        ("o.declined", 105),
+    ]
+    .iter()
+    .map(|(name, n)| ((*name).to_owned(), id(*n)))
+    .collect();
+    assert_eq!(out.handles, expected);
+
+    let mut copy = open();
+    let receipt = applied(
+        &mut copy,
+        &[Op::Create(made("effect", Some("e"), Some("e")))],
+    );
+    assert_eq!(receipt.handles.get("e"), Some(&id(100)));
+    let Document::Effect(effect) = document(&copy, "effects/e.json") else {
+        panic!("an effect");
+    };
+    assert_eq!(effect.modifiers[0].id, id(101));
+}
+
+#[test]
+fn creature() {
+    let doc = open();
+    let mut op = made("creature", None, Some("goblin"));
+    op.name = Some("Goblin".to_owned());
+    op.set
+        .insert("/stats/health".to_owned(), JsonValue::Integer(6));
+    op.set
+        .insert("/stats/might".to_owned(), JsonValue::Integer(4));
+    let ops = [Op::Create(op)];
+    assert_eq!(
+        commands(&doc, &ops),
+        vec![
+            EditCommand::CreateDocument {
+                path: sp("creatures/goblin.json"),
+                document: Document::Creature(Creature {
+                    id: id(100),
+                    slug: "goblin".to_owned(),
+                    name: "creature.goblin".to_owned(),
+                    note: None,
+                    stats: BTreeMap::new(),
+                    tags: Vec::new(),
+                    faction: None,
+                    inventory: Vec::new(),
+                    model: None,
+                }),
+            },
+            locale_set("creature.goblin", "Goblin"),
+            EditCommand::SetValue {
+                target: EditTarget::Object(id(100)),
+                pointer: "/stats/health".to_owned(),
+                value: b"393216\n".to_vec(),
+            },
+            EditCommand::SetValue {
+                target: EditTarget::Object(id(100)),
+                pointer: "/stats/might".to_owned(),
+                value: b"262144\n".to_vec(),
+            },
+        ]
+    );
+    let mut copy = open();
+    assert_eq!(applied(&mut copy, &ops).receipt.diagnostics, vec![]);
+
+    // With a ruleset the placeholders are the required stats (Reading 15).
+    let rules = CampaignDocument::open(load(&combat_basic_files())).expect("combat_basic opens");
+    let mut copy = rules.clone();
+    applied(
+        &mut copy,
+        &[Op::Create(made("creature", None, Some("elder")))],
+    );
+    let Document::Creature(elder) = document(&copy, "creatures/elder.json") else {
+        panic!("a creature");
+    };
+    let expected: BTreeMap<String, Fx16_16> = ["guile", "health", "might", "resolve"]
+        .iter()
+        .map(|name| ((*name).to_owned(), fx(65_536)))
+        .collect();
+    assert_eq!(elder.stats, expected);
+
+    // An unknown kind.
+    let error = refused(&doc, &[Op::Create(create("dragon"))]);
+    assert_eq!(error.code, OpCode::UnknownKind);
+    assert_eq!(error.pointer, "/ops/0/kind");
+    assert_eq!(error.message, "unknown kind dragon");
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("create with kind one of: ability, area, creature, dialogue, dialogue-choice, dialogue-end, dialogue-line, effect, encounter, faction, item, outcome-table, prop, quest, quest-state, ruleset, variable, world")
+    );
+
+    // A failing `set` entry is reported at its own pointer (Reading 8).
+    let mut bad = made("creature", None, Some("goblin"));
+    bad.set.insert("/stat".to_owned(), JsonValue::Integer(1));
+    let error = refused(&doc, &[Op::Create(bad)]);
+    assert_eq!(error.code, OpCode::UnknownField);
+    assert_eq!(error.pointer, "/ops/0/set/~1stat");
+
+    let mut bad = made("creature", None, Some("goblin"));
+    bad.set.insert(
+        "/stats/health".to_owned(),
+        JsonValue::Text("0.1".to_owned()),
+    );
+    let error = refused(&doc, &[Op::Create(bad)]);
+    assert_eq!(error.code, OpCode::BadUnit);
+    assert_eq!(error.pointer, "/ops/0/set/~1stats~1health");
+
+    let mut bad = made("area", None, Some("cave"));
+    bad.set.insert(
+        "/bounds".to_owned(),
+        parse_json(br#"{"min":[0,0,0],"max":[1,1,1],"extra":1}"#).expect("json"),
+    );
+    let error = refused(&doc, &[Op::Create(bad)]);
+    assert_eq!(error.code, OpCode::UnknownField);
+    assert_eq!(error.pointer, "/ops/0/set/~1bounds/extra");
+
+    // A member the kind does not take.
+    let mut extra = made("creature", None, Some("goblin"));
+    extra.parent = Some(r("world:world"));
+    let error = refused(&doc, &[Op::Create(extra)]);
+    assert_eq!(error.code, OpCode::UnknownField);
+    assert_eq!(error.pointer, "/ops/0/parent");
+    assert_eq!(error.message, "create has no member parent");
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("create with one of its members: kind, as, slug, name, rules or set")
+    );
+
+    // An explicit slug is never a duplicate; an invalid one is refused.
+    let error = refused(
+        &doc,
+        &[Op::Create(made("creature", None, Some("creature")))],
+    );
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/slug");
+    let error = refused(&doc, &[Op::Create(made("creature", None, Some("Not Ok")))]);
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/slug");
+
+    // A name key already in a locale gets `-2`.
+    let mut taken = open();
+    taken
+        .apply(locale_set("creature.goblin", "Old"))
+        .expect("the key is taken");
+    let all = commands(
+        &taken,
+        &[Op::Create(made("creature", None, Some("goblin")))],
+    );
+    let EditCommand::CreateDocument {
+        document: Document::Creature(creature),
+        ..
+    } = &all[0]
+    else {
+        panic!("a creature");
+    };
+    assert_eq!(creature.name, "creature.goblin-2");
+    assert_eq!(all[1], locale_set("creature.goblin-2", "goblin"));
+}
+
+#[test]
+fn plain_kinds() {
+    // B-K1, B-K8: one document each, no new diagnostic.
+    let mut doc = open();
+    let ops = [
+        Op::Create(made("world", None, Some("w2"))),
+        Op::Create(made("item", None, Some("sword"))),
+        Op::Create(made("prop", None, Some("barrel"))),
+        Op::Create(made("faction", None, Some("goblins"))),
+        Op::Create(made("outcome-table", None, Some("coin"))),
+        Op::Create(made("effect", None, Some("focus2"))),
+    ];
+    let receipt = applied(&mut doc, &ops);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    assert_eq!(
+        document(&doc, "worlds/w2.json"),
+        Document::World(World {
+            id: id(100),
+            slug: "w2".to_owned(),
+            name: "world.w2".to_owned(),
+            note: None,
+            areas: Vec::new(),
+            variables: Vec::new(),
+        })
+    );
+    assert_eq!(
+        document(&doc, "items/sword.json"),
+        Document::Item(Item {
+            id: id(101),
+            slug: "sword".to_owned(),
+            name: "item.sword".to_owned(),
+            note: None,
+            stats: BTreeMap::new(),
+            tags: Vec::new(),
+            model: None,
+        })
+    );
+    assert_eq!(
+        document(&doc, "props/barrel.json"),
+        Document::Prop(Prop {
+            id: id(102),
+            slug: "barrel".to_owned(),
+            name: "prop.barrel".to_owned(),
+            note: None,
+            tags: Vec::new(),
+            model: None,
+        })
+    );
+    assert_eq!(
+        document(&doc, "factions/goblins.json"),
+        Document::Faction(Faction {
+            id: id(103),
+            slug: "goblins".to_owned(),
+            name: "faction.goblins".to_owned(),
+            note: None,
+            relations: Vec::new(),
+        })
+    );
+    assert_eq!(
+        document(&doc, "outcome_tables/coin.json"),
+        Document::OutcomeTable(OutcomeTable {
+            id: id(104),
+            slug: "coin".to_owned(),
+            name: "outcome_table.coin".to_owned(),
+            note: None,
+            bands: vec![
+                OutcomeBandWire {
+                    min_margin: i64::MIN,
+                    outcome: OutcomeWire::Success,
+                },
+                OutcomeBandWire {
+                    min_margin: 1,
+                    outcome: OutcomeWire::Failure,
+                },
+            ],
+            natural_rules: Vec::new(),
+        })
+    );
+    assert_eq!(
+        document(&doc, "effects/focus2.json"),
+        Document::Effect(Effect {
+            id: id(105),
+            slug: "focus2".to_owned(),
+            name: "effect.focus2".to_owned(),
+            note: None,
+            aim: EffectAimWire::Slf,
+            mod_type: "focus2".to_owned(),
+            policy: PolicyWire::StackAll,
+            modifiers: vec![EffectModifierWire {
+                id: id(106),
+                target: EffectTargetWire::Roll,
+                op: EffectOpWire::Add,
+                value: 0,
+                priority: 0,
+                name: None,
+            }],
+            duration_rounds: 1,
+            grants: None,
+        })
+    );
+    // The text is the slug when no name is given.
+    let Document::Locale(locale) = document(&doc, "locale/en.json") else {
+        panic!("a locale");
+    };
+    assert_eq!(locale.strings["item.sword"], "sword");
+}
+
+#[test]
+fn area() {
+    let doc = open();
+    let ops = [Op::Create(made("area", None, Some("cave")))];
+    assert_eq!(
+        commands(&doc, &ops),
+        vec![
+            EditCommand::CreateDocument {
+                path: sp("areas/cave/area.json"),
+                document: Document::Area(Area {
+                    id: id(100),
+                    slug: "cave".to_owned(),
+                    name: "area.cave".to_owned(),
+                    note: None,
+                    bounds: Bounds {
+                        min: [fx(0), fx(0), fx(0)],
+                        max: [fx(1_048_576), fx(262_144), fx(1_048_576)],
+                    },
+                    neighbours: Vec::new(),
+                    ambience: None,
+                }),
+            },
+            EditCommand::CreateDocument {
+                path: sp("areas/cave/placements.json"),
+                document: Document::Placements(PlacementsDocument {
+                    area: id(100),
+                    placements: Vec::new(),
+                    note: None,
+                }),
+            },
+            EditCommand::InsertValue {
+                target: EditTarget::Object(id(2)),
+                pointer: "/areas/-".to_owned(),
+                value: quoted(&id(100).to_string()),
+            },
+            locale_set("area.cave", "cave"),
+        ]
+    );
+    let mut copy = open();
+    assert_eq!(applied(&mut copy, &ops).receipt.diagnostics, vec![]);
+
+    // Explicit slug `start` is taken; an omitted slug is the kind word, then
+    // `area-2`.
+    let error = refused(&doc, &[Op::Create(made("area", None, Some("start")))]);
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/slug");
+    let mut copy = open();
+    applied(
+        &mut copy,
+        &[
+            Op::Create(made("area", None, None)),
+            Op::Create(made("area", None, None)),
+        ],
+    );
+    assert!(copy
+        .canonical_files()
+        .contains_key(&sp("areas/area/area.json")));
+    assert!(copy
+        .canonical_files()
+        .contains_key(&sp("areas/area-2/area.json")));
+
+    // A second world makes the parent ambiguous; an explicit parent fixes it.
+    let mut two = open();
+    applied(
+        &mut two,
+        &[Op::Create(made("world", Some("w2"), Some("w2")))],
+    );
+    let error = refused(&two, &[Op::Create(made("area", None, Some("cave")))]);
+    assert_eq!(error.code, OpCode::AmbiguousRef);
+    assert_eq!(error.pointer, "/ops/0/parent");
+    assert_eq!(error.message, "the campaign has 2 worlds");
+    let mut cave = made("area", None, Some("cave"));
+    cave.parent = Some(r("world:w2"));
+    let mut later = (200_u128..).map(id);
+    apply_ops(&mut two, &[Op::Create(cave)], &mut later).expect("applies");
+    let Document::World(world) = document(&two, "worlds/w2.json") else {
+        panic!("a world");
+    };
+    assert_eq!(world.areas.len(), 1);
+    // A parent of the wrong kind.
+    let mut wrong = made("area", None, Some("cave"));
+    wrong.parent = Some(r("creature:creature"));
+    let error = refused(&doc, &[Op::Create(wrong)]);
+    assert_eq!(error.code, OpCode::WrongRefKind);
+    assert_eq!(error.pointer, "/ops/0/parent");
+    assert_eq!(
+        error.message,
+        "creature:creature is of kind creature; expected world"
+    );
+}
+
+#[test]
+fn dialogue_and_quest() {
+    let doc = open();
+    let mut dialogue = made("dialogue", Some("d"), Some("d"));
+    dialogue.speaker = Some(r("placement:spawn"));
+    let first = [Op::Create(dialogue.clone())];
+    let all = commands(&doc, &first);
+    assert_eq!(
+        all[0],
+        EditCommand::CreateDocument {
+            path: sp("dialogue/d.json"),
+            document: Document::Dialogue(Dialogue {
+                id: id(100),
+                slug: "d".to_owned(),
+                name: "dialogue.d".to_owned(),
+                note: None,
+                entry: id(101),
+                nodes: vec![
+                    DialogueNode {
+                        id: id(101),
+                        body: DialogueBody::NpcLine {
+                            speaker: id(5),
+                            text_key: "dialogue_node.d.1".to_owned(),
+                            conditions: Vec::new(),
+                            on_enter: Vec::new(),
+                            next: Some(id(102)),
+                        },
+                    },
+                    DialogueNode {
+                        id: id(102),
+                        body: DialogueBody::End,
+                    },
+                ],
+            }),
+        }
+    );
+    assert_eq!(all[1], locale_set("dialogue.d", "d"));
+    assert_eq!(all[2], locale_set("dialogue_node.d.1", "..."));
+    let out = compiled(&doc, &first);
+    let names: Vec<&str> = out.handles.keys().map(String::as_str).collect();
+    assert_eq!(names, ["d", "d.end", "d.line"]);
+
+    // A choice wired in after the line.
+    let mut choice = made("dialogue-choice", Some("c"), None);
+    choice.parent = Some(r("@d"));
+    choice.after = Some(r("@d.line"));
+    let ops = [Op::Create(dialogue.clone()), Op::Create(choice)];
+    let all = commands(&doc, &ops);
+    let node = DialogueNode {
+        id: id(103),
+        body: DialogueBody::PlayerChoice {
+            text_key: "dialogue_node.d.2".to_owned(),
+            conditions: Vec::new(),
+            on_select: Vec::new(),
+            next: id(102),
+        },
+    };
+    assert_eq!(
+        all[3..],
+        [
+            EditCommand::InsertValue {
+                target: EditTarget::Object(id(100)),
+                pointer: "/nodes/-".to_owned(),
+                value: canonical_json(&node).expect("a node"),
+            },
+            EditCommand::SetValue {
+                target: EditTarget::Object(id(101)),
+                pointer: "/body/next".to_owned(),
+                value: quoted(&id(103).to_string()),
+            },
+            locale_set("dialogue_node.d.2", "..."),
+        ]
+    );
+    let mut copy = open();
+    assert_eq!(applied(&mut copy, &ops).receipt.diagnostics, vec![]);
+
+    // A line wired in after the line keeps the old continuation.
+    let mut line = made("dialogue-line", None, None);
+    line.parent = Some(r("@d"));
+    line.after = Some(r("@d.line"));
+    line.speaker = Some(r("placement:spawn"));
+    line.text = Some("Hello".to_owned());
+    let mut copy = open();
+    let receipt = applied(&mut copy, &[Op::Create(dialogue.clone()), Op::Create(line)]);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let Document::Dialogue(stored) = document(&copy, "dialogue/d.json") else {
+        panic!("a dialogue");
+    };
+    assert!(matches!(
+        &stored.nodes[2].body,
+        DialogueBody::NpcLine { next: Some(next), .. } if *next == id(102)
+    ));
+    assert!(matches!(
+        &stored.nodes[0].body,
+        DialogueBody::NpcLine { next: Some(next), .. } if *next == id(103)
+    ));
+    let Document::Locale(locale) = document(&copy, "locale/en.json") else {
+        panic!("a locale");
+    };
+    assert_eq!(locale.strings["dialogue_node.d.2"], "Hello");
+
+    // An end wired in after the line, once the old end is deleted.
+    let mut end = made("dialogue-end", None, None);
+    end.parent = Some(r("@d"));
+    end.after = Some(r("@d.line"));
+    let mut copy = open();
+    let receipt = applied(
+        &mut copy,
+        &[
+            Op::Create(dialogue.clone()),
+            Op::Delete(DeleteOp {
+                what: Some(r("@d.end")),
+                asset: None,
+                detach: true,
+            }),
+            Op::Create(end),
+        ],
+    );
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+
+    // Without `after` a line is a free box: exactly one `unreachable_node`.
+    let mut free = made("dialogue-line", None, None);
+    free.parent = Some(r("@d"));
+    free.speaker = Some(r("placement:spawn"));
+    let mut copy = open();
+    let receipt = applied(&mut copy, &[Op::Create(dialogue), Op::Create(free)]);
+    let codes: Vec<DiagnosticCode> = receipt.receipt.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, vec![DiagnosticCode::UnreachableNode]);
+
+    // Refusals.
+    let error = refused(&doc, &[Op::Create(made("dialogue", None, Some("d")))]);
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/speaker");
+    assert_eq!(error.message, "create needs speaker");
+    let mut wrong_speaker = made("dialogue", None, Some("d"));
+    wrong_speaker.speaker = Some(r("area:start"));
+    let error = refused(&doc, &[Op::Create(wrong_speaker)]);
+    assert_eq!(error.code, OpCode::WrongRefKind);
+    assert_eq!(error.pointer, "/ops/0/speaker");
+    assert_eq!(
+        error.message,
+        "area:start is of kind area; expected creature or placement"
+    );
+    let error = refused(&doc, &[Op::Create(made("dialogue-end", None, None))]);
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.message, "create needs parent or after");
+
+    // A quest of style `offered`.
+    let mut quest = made("quest", None, Some("o"));
+    quest.style = Some("offered".to_owned());
+    let mut copy = open();
+    let receipt = applied(&mut copy, &[Op::Create(quest)]);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let state = |n: u128, role: &str, terminal: bool, to: &[u128]| QuestState {
+        id: id(n),
+        name: format!("quest_state.o.{role}"),
+        terminal,
+        on_enter: Vec::new(),
+        transitions: to
+            .iter()
+            .map(|target| QuestTransition {
+                target: id(*target),
+                note: None,
+            })
+            .collect(),
+    };
+    assert_eq!(
+        document(&copy, "quests/o.json"),
+        Document::Quest(Quest {
+            id: id(100),
+            slug: "o".to_owned(),
+            name: "quest.o".to_owned(),
+            note: None,
+            entry: id(101),
+            states: vec![
+                state(101, "offered", false, &[102, 105]),
+                state(102, "accepted", false, &[103]),
+                state(103, "ready", false, &[104]),
+                state(104, "completed", true, &[]),
+                state(105, "declined", true, &[]),
+            ],
+        })
+    );
+    let Document::Locale(locale) = document(&copy, "locale/en.json") else {
+        panic!("a locale");
+    };
+    assert_eq!(locale.strings["quest_state.o.ready"], "Ready to hand in");
+    assert_eq!(locale.strings["quest_state.o.offered"], "Offered");
+
+    // A simple quest: Started -> Completed (terminal).
+    let mut copy = open();
+    let receipt = applied(&mut copy, &[Op::Create(made("quest", None, Some("main")))]);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let Document::Quest(simple) = document(&copy, "quests/main.json") else {
+        panic!("a quest");
+    };
+    assert_eq!(simple.entry, id(101));
+    assert_eq!(simple.states.len(), 2);
+    assert!(!simple.states[0].terminal && simple.states[1].terminal);
+    assert_eq!(simple.states[0].transitions[0].target, id(102));
+
+    // A quest state, with its default text, and a style that does not exist.
+    let mut state = made("quest-state", Some("s"), None);
+    state.parent = Some(r("@q"));
+    let mut copy = open();
+    let receipt = applied(
+        &mut copy,
+        &[
+            Op::Create(made("quest", Some("q"), Some("q"))),
+            Op::Create(state),
+        ],
+    );
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let Document::Locale(locale) = document(&copy, "locale/en.json") else {
+        panic!("a locale");
+    };
+    assert_eq!(locale.strings["quest_state.q.1"], "State 1");
+    let mut grand = made("quest", None, Some("g"));
+    grand.style = Some("grand".to_owned());
+    let error = refused(&doc, &[Op::Create(grand)]);
+    assert_eq!(error.code, OpCode::UnknownKind);
+    assert_eq!(error.pointer, "/ops/0/style");
+    assert_eq!(error.message, "unknown quest style grand");
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("create with style simple or offered")
+    );
+    let error = refused(&doc, &[Op::Create(made("quest-state", None, None))]);
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/parent");
+}
+
+#[test]
+fn rules_recipes() {
+    let rules = CampaignDocument::open(load(&combat_basic_files())).expect("combat_basic opens");
+
+    // B-K7: the encounter takes the campaign's one ruleset.
+    let mut encounter = made("encounter", None, Some("f"));
+    encounter.with = vec![r("placement:hero-spawn")];
+    let mut copy = rules.clone();
+    let receipt = applied(&mut copy, &[Op::Create(encounter)]);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let Document::Encounter(stored) = document(&copy, "encounters/f.json") else {
+        panic!("an encounter");
+    };
+    assert_eq!(stored.ruleset, id(18));
+    assert_eq!(stored.participants.len(), 1);
+    assert_eq!(stored.participants[0].placement, id(14));
+    assert_eq!(stored.participants[0].initiative, 0);
+    assert_eq!(stored.name, "encounter.f");
+
+    // The same placement twice is refused.
+    let mut dup = made("encounter", None, Some("f"));
+    dup.with = vec![r("placement:hero-spawn"), r("placement:hero-spawn")];
+    let error = refused(&rules, &[Op::Create(dup)]);
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/with/1");
+    // No participants.
+    let error = refused(&rules, &[Op::Create(made("encounter", None, Some("f")))]);
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/with");
+    // A participant of the wrong kind.
+    let mut wrong = made("encounter", None, Some("f"));
+    wrong.with = vec![r("creature:hero")];
+    let error = refused(&rules, &[Op::Create(wrong)]);
+    assert_eq!(error.code, OpCode::WrongRefKind);
+    assert_eq!(error.pointer, "/ops/0/with/0");
+
+    // B-K8: an ability is a copy of the first one, listed in the ruleset.
+    let mut copy = rules.clone();
+    let all = commands(&copy, &[Op::Create(made("ability", None, Some("jab")))]);
+    let Document::Ability(mut expected) = document(&copy, "abilities/strike.json") else {
+        panic!("an ability");
+    };
+    expected.id = id(100);
+    expected.slug = "jab".to_owned();
+    expected.name = "ability.jab".to_owned();
+    assert_eq!(
+        all[..2],
+        [
+            EditCommand::CreateDocument {
+                path: sp("abilities/jab.json"),
+                document: Document::Ability(expected),
+            },
+            EditCommand::InsertValue {
+                target: EditTarget::Object(id(18)),
+                pointer: "/abilities/-".to_owned(),
+                value: quoted(&id(100).to_string()),
+            },
+        ]
+    );
+    let receipt = applied(&mut copy, &[Op::Create(made("ability", None, Some("jab")))]);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+
+    // K3: a ruleset is a copy of one in the campaign (Reading 16).
+    let mut from = made("ruleset", Some("r"), Some("my-rules"));
+    from.from = Some(r("ruleset:minimal-d6"));
+    let mut copy = rules.clone();
+    let before_files: Vec<SourcePath> = copy.canonical_files().keys().cloned().collect();
+    let receipt = applied(&mut copy, &[Op::Create(from)]);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let created: Vec<String> = copy
+        .canonical_files()
+        .keys()
+        .filter(|path| !before_files.contains(path))
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        created,
+        [
+            "abilities/my-rules-strike.json",
+            "outcome_tables/my-rules-roll-under.json",
+            "rulesets/my-rules.json",
+        ]
+    );
+    // B-ID's copy order: ruleset, ability, then table.
+    assert_eq!(receipt.handles["r"], id(100));
+    let Document::Ruleset(copied) = document(&copy, "rulesets/my-rules.json") else {
+        panic!("a ruleset");
+    };
+    assert_eq!(copied.id, id(100));
+    assert_eq!(copied.package.as_str(), "my-rules");
+    assert_eq!(copied.abilities, vec![id(101)]);
+    let Document::Ability(ability) = document(&copy, "abilities/my-rules-strike.json") else {
+        panic!("an ability");
+    };
+    assert_eq!(ability.id, id(101));
+    assert_eq!(ability.outcome_table, id(102));
+    assert_eq!(ability.name, "ability.my-rules-strike");
+    let Document::OutcomeTable(table) = document(&copy, "outcome_tables/my-rules-roll-under.json")
+    else {
+        panic!("an outcome table");
+    };
+    assert_eq!(table.id, id(102));
+    // The text is copied from the default locale.
+    let Document::Locale(locale) = document(&copy, "locale/en.json") else {
+        panic!("a locale");
+    };
+    assert_eq!(locale.strings["ability.my-rules-strike"], "Strike");
+    assert_eq!(
+        locale.strings["outcome_table.my-rules-roll-under"],
+        "Roll Under"
+    );
+
+    // `from` is required and must be a ruleset.
+    let error = refused(&rules, &[Op::Create(made("ruleset", None, Some("x")))]);
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/from");
+    assert_eq!(error.message, "create needs from");
+    let mut wrong = made("ruleset", None, Some("x"));
+    wrong.from = Some(r("creature:hero"));
+    let error = refused(&rules, &[Op::Create(wrong)]);
+    assert_eq!(error.code, OpCode::WrongRefKind);
+    assert_eq!(error.pointer, "/ops/0/from");
+
+    // On the valid fixture there is no ruleset to use.
+    let doc = open();
+    let mut encounter = made("encounter", None, Some("f"));
+    encounter.with = vec![r("placement:spawn")];
+    let error = refused(&doc, &[Op::Create(encounter)]);
+    assert_eq!(error.code, OpCode::UnknownRef);
+    assert_eq!(error.pointer, "/ops/0/rules");
+    assert_eq!(error.message, "the campaign has no ruleset");
+    let error = refused(&doc, &[Op::Create(made("ability", None, Some("jab")))]);
+    assert_eq!(error.code, OpCode::UnknownRef);
+    assert_eq!(error.pointer, "/ops/0/rules");
+}
+
+#[test]
+fn variable() {
+    let doc = open();
+    let mut gold = made("variable", None, Some("gold"));
+    gold.value_type = Some("integer".to_owned());
+    gold.value = Some(JsonValue::Integer(0));
+    let ops = [Op::Create(gold.clone())];
+    assert_eq!(
+        commands(&doc, &ops),
+        vec![EditCommand::InsertValue {
+            target: EditTarget::Document(sp("variables/campaign_state.json")),
+            pointer: "/variables/-".to_owned(),
+            value: json_bytes(
+                r#"{"default":{"type":"integer","value":0},"name":"gold","scope":"campaign","value_type":"integer"}"#
+            ),
+        }]
+    );
+    let mut copy = open();
+    let receipt = applied(&mut copy, &ops);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    assert!(receipt.handles.is_empty(), "variables have no id");
+
+    // Again: a name is unique in the document.
+    let error = refused(&copy, &ops);
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/slug");
+
+    // A fixed value goes through C6; a bool is plain.
+    let mut fixed = made("variable", None, Some("speed"));
+    fixed.value_type = Some("fixed".to_owned());
+    fixed.value = Some(JsonValue::Text("1.5".to_owned()));
+    let mut flag = made("variable", None, Some("met"));
+    flag.value_type = Some("bool".to_owned());
+    flag.value = Some(JsonValue::Bool(true));
+    let mut copy = open();
+    let receipt = applied(&mut copy, &[Op::Create(fixed), Op::Create(flag)]);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let Document::Variables(variables) = document(&copy, "variables/campaign_state.json") else {
+        panic!("variables");
+    };
+    assert_eq!(
+        variables.variables,
+        vec![
+            VarDecl {
+                name: "speed".to_owned(),
+                value_type: ValueType::Fixed,
+                default: DataValue::Fixed(fx(98_304)),
+                scope: VariableScope::Campaign,
+            },
+            VarDecl {
+                name: "met".to_owned(),
+                value_type: ValueType::Bool,
+                default: DataValue::Bool(true),
+                scope: VariableScope::Campaign,
+            },
+        ]
+    );
+
+    // A type that does not exist, a missing value, an inexact fixed value.
+    let mut bad = made("variable", None, Some("x"));
+    bad.value_type = Some("list".to_owned());
+    bad.value = Some(JsonValue::Integer(1));
+    let error = refused(&doc, &[Op::Create(bad)]);
+    assert_eq!(error.code, OpCode::UnknownKind);
+    assert_eq!(error.pointer, "/ops/0/type");
+    assert_eq!(error.message, "unknown variable type list");
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("create with type one of: bool, fixed, integer, object_ref, text, unsigned")
+    );
+    let mut bad = made("variable", None, Some("x"));
+    bad.value_type = Some("integer".to_owned());
+    let error = refused(&doc, &[Op::Create(bad)]);
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/value");
+    assert_eq!(error.message, "create needs value");
+    let mut bad = made("variable", None, Some("x"));
+    bad.value_type = Some("fixed".to_owned());
+    bad.value = Some(JsonValue::Text("0.1".to_owned()));
+    let error = refused(&doc, &[Op::Create(bad)]);
+    assert_eq!(error.code, OpCode::BadUnit);
+    assert_eq!(error.pointer, "/ops/0/value");
+    // A variable has no handle.
+    let mut named = gold;
+    named.handle = Some("g".to_owned());
+    let error = refused(&doc, &[Op::Create(named)]);
+    assert_eq!(error.code, OpCode::UnknownField);
+    assert_eq!(error.pointer, "/ops/0/as");
+}
