@@ -1,7 +1,7 @@
 # Decision D85: an engine for any CRPG, edited end to end
 
-Status: **Q1, Q2 and the principle decided by the user (2026-12-06)**; Q3 open (draft, with a
-recommendation).
+Status: **all decided by the user (2026-12-06)**: Q1, Q2, the principle, and
+Q3 as recommended (a).
 
 ## Background
 
@@ -54,7 +54,7 @@ editable data; a small, well-defined extension route for anything else; and
 never a promise that the editor does everything without code. This is the
 guard against spec §3.1's universal-metamodel trap.
 
-## Q3 — What happens to M6 meanwhile? (open)
+## Q3 — What happens to M6 meanwhile? (decided: (a), the user, 2026-12-06)
 
 **Options.**
 - **(a) Recommended:** keep closing M4 and keep building the parts of
@@ -81,3 +81,4 @@ narrow data surface.
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 + user Q&A on engine range · Recorded the user's two scope decisions (any CRPG; the editor edits the whole game) with their words, the gap that prompted them, and the open M6 question with a recommendation, so the follow-on tasks have one source.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 + user principle · Added the user's "tools to build anything" principle and its three layers, so T170 has the test it is judged against.
+- 2026-12-06 (UTC) · claude-code/opus-5.5 + user answer · Marked Q3 decided as recommended (a): M4 and approved M6 parts continue, no new M6 contract until T170 is accepted.
