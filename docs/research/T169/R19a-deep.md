@@ -54,129 +54,129 @@
 | Disco Elysium | 2019 | ZA/UM | dialogue-led RPG | core | no combat turns (dialogue) | isometric | solo | urban hub | skill-check dialogue psyche ([Disco](https://en.wikipedia.org/wiki/Disco_Elysium) "no conventional combat") |
 | Baldur's Gate 3 | 2023 | Larian | cinematic tactical CRPG | core | turn-based | 3D isometric | party (up to 4) | acts/regions | 5e reactions/surfaces/coop ([BG3](https://en.wikipedia.org/wiki/Baldur%27s_Gate_3) "turn-based combat ... D&D 5th Edition") |
 
-*Part 1 note (per brief): catalogue rows may be from general knowledge, but every core/edge/outside reason in text below is quoted.* 
+*Part 1 note (per brief): catalogue rows may be from general knowledge, but every core/edge/outside reason in text below is quoted.*
 
 ## Part 2 — Range of designs by system (with 2-3 examples + 1 line)
-1. **Character creation**  
-- Point-buy/attributes+skills: Fallout uses SPECIAL/skills/traits at start ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "character's skills and traits ... SPECIAL").  
-- Rolled/assigned stats: Wizardry has players create parties and assign roles ([Wizardry](https://en.wikipedia.org/wiki/Wizardry_(video_game_series)) "create parties of up to six characters") [check: not-found].  
-- Classless/skill-based: Morrowind ties actions to skills and attributes ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "proficiency with a skill is increased through practice").  
-- Background/origin: DOS2 offers origin characters and custom ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "Six pre-made characters ... or ... create a custom character").  
-- Pre-made/limited protagonist: Disco Elysium centers a defined detective role ([Disco](https://en.wikipedia.org/wiki/Disco_Elysium) "plays a detective who wakes up").  
+1. **Character creation**
+- Point-buy/attributes+skills: Fallout uses SPECIAL/skills/traits at start ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "character's skills and traits ... SPECIAL").
+- Rolled/assigned stats: Wizardry has players create parties and assign roles ([Wizardry](https://en.wikipedia.org/wiki/Wizardry_(video_game_series)) "create parties of up to six characters") [check: not-found].
+- Classless/skill-based: Morrowind ties actions to skills and attributes ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "proficiency with a skill is increased through practice").
+- Background/origin: DOS2 offers origin characters and custom ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "Six pre-made characters ... or ... create a custom character").
+- Pre-made/limited protagonist: Disco Elysium centers a defined detective role ([Disco](https://en.wikipedia.org/wiki/Disco_Elysium) "plays a detective who wakes up").
 - Portrait/appearance: PoE/Morrowind allow appearance/identity setup ([PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "creating a character"; [Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "process of character creation"). Rare: virtue-question origin (Ultima IV) ([Hist WRPG](https://en.wikipedia.org/wiki/History_of_Western_role-playing_video_games) "based on moral questions") [check: not-found].
 
-2. **Progression**  
-- XP + levels: Wizardry/D&D lineage uses level advancement ([Wizardry](https://en.wikipedia.org/wiki/Wizardry_(video_game_series)) "gained levels of experience") [check: not-found].  
-- Skill-use improvement: Morrowind/Darklands improve by practice/use ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "increased through practice"; [Darklands](https://en.wikipedia.org/wiki/Darklands_(video_game)) "improve through repeated use") [check: not-found].  
-- Feats/perks/traits: Fallout gives traits/perks-like specialization ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "skills and traits").  
-- Classless talent/skill trees: DOS2/PoE offer selectable abilities ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "choose skills from as many as ten different families").  
-- Multiclass/dual identity rare in strict form; mode-flex in MM6 ([MM6](https://en.wikipedia.org/wiki/Might_and_Magic_VI:_The_Mandate_of_Heaven) "real-time and turn-based modes").  
+2. **Progression**
+- XP + levels: Wizardry/D&D lineage uses level advancement ([Wizardry](https://en.wikipedia.org/wiki/Wizardry_(video_game_series)) "gained levels of experience") [check: not-found].
+- Skill-use improvement: Morrowind/Darklands improve by practice/use ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "increased through practice"; [Darklands](https://en.wikipedia.org/wiki/Darklands_(video_game)) "improve through repeated use") [check: not-found].
+- Feats/perks/traits: Fallout gives traits/perks-like specialization ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "skills and traits").
+- Classless talent/skill trees: DOS2/PoE offer selectable abilities ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "choose skills from as many as ten different families").
+- Multiclass/dual identity rare in strict form; mode-flex in MM6 ([MM6](https://en.wikipedia.org/wiki/Might_and_Magic_VI:_The_Mandate_of_Heaven) "real-time and turn-based modes").
 - No conventional combat XP: Disco emphasizes dialogue/choices over combat grind ([Disco](https://en.wikipedia.org/wiki/Disco_Elysium) "no conventional combat").
 
-3. **Party**  
-- Solo: Arx Fatalis/Morrowind are solo protagonists ([Arx](https://en.wikipedia.org/wiki/Arx_Fatalis) "first-person role-playing game"; [Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "single-player").  
-- Created party: Wizardry/EOB allow full party composition ([Wizardry](https://en.wikipedia.org/wiki/Wizardry_(video_game_series)) "parties of up to six characters") [check: not-found].  
-- Recruitable companions: Fallout/PoE mix protagonist plus companions ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "recruit companions"; [PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "create a party of up to six characters").  
-- Fixed/limited squad: BG3/Grimrock cap at 4 ([BG3](https://en.wikipedia.org/wiki/Baldur%27s_Gate_3) "party of up to four characters" [check: not-found]; [Grimrock](https://en.wikipedia.org/wiki/Legend_of_Grimrock) "four-character party").  
-- Mercenary squad: JA2 centers hired mercenaries ([JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "command squads of mercenaries").  
+3. **Party**
+- Solo: Arx Fatalis/Morrowind are solo protagonists ([Arx](https://en.wikipedia.org/wiki/Arx_Fatalis) "first-person role-playing game"; [Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "single-player").
+- Created party: Wizardry/EOB allow full party composition ([Wizardry](https://en.wikipedia.org/wiki/Wizardry_(video_game_series)) "parties of up to six characters") [check: not-found].
+- Recruitable companions: Fallout/PoE mix protagonist plus companions ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "recruit companions"; [PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "create a party of up to six characters").
+- Fixed/limited squad: BG3/Grimrock cap at 4 ([BG3](https://en.wikipedia.org/wiki/Baldur%27s_Gate_3) "party of up to four characters" [check: not-found]; [Grimrock](https://en.wikipedia.org/wiki/Legend_of_Grimrock) "four-character party").
+- Mercenary squad: JA2 centers hired mercenaries ([JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "command squads of mercenaries").
 - NPC control models: DOS2 splits control in coop ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "group of two to four players dividing the playable characters"). Rare: large sandbox squads (Kenshi) ([Kenshi](https://en.wikipedia.org/wiki/Kenshi_(video_game)) "control multiple characters").
 
-4. **Time and combat mode**  
-- Turn-based: Wizardry/ToEE/Fallout ([ToEE](https://en.wikipedia.org/wiki/The_Temple_of_Elemental_Evil_(video_game)) "turn-based combat").  
-- Real-time with pause: PoE/BG1 tradition ([PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "real-time-with-pause tactical gameplay").  
-- Real-time: Morrowind/Arx ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "action role-playing game").  
-- Phase/simultaneous elements: Wizardry variants use phased turns ([Wizardry](https://en.wikipedia.org/wiki/Wizardry_(video_game_series)) "turn-based").  
+4. **Time and combat mode**
+- Turn-based: Wizardry/ToEE/Fallout ([ToEE](https://en.wikipedia.org/wiki/The_Temple_of_Elemental_Evil_(video_game)) "turn-based combat").
+- Real-time with pause: PoE/BG1 tradition ([PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "real-time-with-pause tactical gameplay").
+- Real-time: Morrowind/Arx ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "action role-playing game").
+- Phase/simultaneous elements: Wizardry variants use phased turns ([Wizardry](https://en.wikipedia.org/wiki/Wizardry_(video_game_series)) "turn-based").
 - Mode switching: MM6 allows RT or turn ([MM6](https://en.wikipedia.org/wiki/Might_and_Magic_VI:_The_Mandate_of_Heaven) "real-time and turn-based modes"). Rare: no conventional combat (Disco) ([Disco](https://en.wikipedia.org/wiki/Disco_Elysium) "no conventional combat").
 
-5. **Space**  
-- 1st-person step grid: EOB/Grimrock ([EOB](https://en.wikipedia.org/wiki/Eye_of_the_Beholder_(video_game)) "first-person perspective ... three-dimensional dungeon"; [Grimrock](https://en.wikipedia.org/wiki/Legend_of_Grimrock) "tile-based movement").  
-- Free movement 3D: Morrowind/Arx ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "open world").  
-- Isometric/2D map: Fallout/PoE ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "isometric").  
-- Tile overworld: Ultima VII/Wasteland ([Wasteland](https://en.wikipedia.org/wiki/Wasteland_(video_game)) "role-playing video game" with top-down maps).  
+5. **Space**
+- 1st-person step grid: EOB/Grimrock ([EOB](https://en.wikipedia.org/wiki/Eye_of_the_Beholder_(video_game)) "first-person perspective ... three-dimensional dungeon"; [Grimrock](https://en.wikipedia.org/wiki/Legend_of_Grimrock) "tile-based movement").
+- Free movement 3D: Morrowind/Arx ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "open world").
+- Isometric/2D map: Fallout/PoE ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "isometric").
+- Tile overworld: Ultima VII/Wasteland ([Wasteland](https://en.wikipedia.org/wiki/Wasteland_(video_game)) "role-playing video game" with top-down maps).
 - World map with travel: Fallout/JA2/Kenshi ([JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "strategic map"; [Kenshi](https://en.wikipedia.org/wiki/Kenshi_(video_game)) "open world"). Rare: abstract/zone-like acts (Disco urban zones) ([Disco](https://en.wikipedia.org/wiki/Disco_Elysium) "in the city of Revachol").
 
-6. **Resolution and action economy**  
-- Dice/TSR: ToEE uses D&D 3.5 rules ([ToEE](https://en.wikipedia.org/wiki/The_Temple_of_Elemental_Evil_(video_game)) "based on ... Dungeons & Dragons 3.5").  
-- Action points: Fallout/JA2 ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "action points"; [JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "turn-based combat").  
-- Cooldowns/ability economy: DOS2/BG3 ability-resource models ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "action-point system").  
-- Initiative/turn order: ToEE/DOS2 ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "turn-based").  
-- Reactions/interrupts/opportunity: BG3 (5e) includes modern reaction play ([BG3](https://en.wikipedia.org/wiki/Baldur%27s_Gate_3) "based on the Dungeons & Dragons 5th Edition").  
+6. **Resolution and action economy**
+- Dice/TSR: ToEE uses D&D 3.5 rules ([ToEE](https://en.wikipedia.org/wiki/The_Temple_of_Elemental_Evil_(video_game)) "based on ... Dungeons & Dragons 3.5").
+- Action points: Fallout/JA2 ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "action points"; [JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "turn-based combat").
+- Cooldowns/ability economy: DOS2/BG3 ability-resource models ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "action-point system").
+- Initiative/turn order: ToEE/DOS2 ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "turn-based").
+- Reactions/interrupts/opportunity: BG3 (5e) includes modern reaction play ([BG3](https://en.wikipedia.org/wiki/Baldur%27s_Gate_3) "based on the Dungeons & Dragons 5th Edition").
 - Skill checks in dialogue: Disco resolves via skills ([Disco](https://en.wikipedia.org/wiki/Disco_Elysium) "24 skills"). Rare: simultaneous resolution emphasis in some tactics (JA2 interrupts) ([JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "tactical turn-based combat").
 
-7. **Health, injury and death**  
-- HP: most (Morrowind/PoE) ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "health").  
-- Wounds/limbs/targeting: Fallout has aimed shots/crippling effects ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "aimed shots") [check: not-found].  
-- Lingering injuries/stress: Darkest Dungeon/JA2 style squad attrition (JA2 wounds) ([JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "mercenaries").  
-- Permadeath: Wizardry/ADOM ([ADOM](https://en.wikipedia.org/wiki/Ancient_Domains_of_Mystery) "Death of player characters is meant to be permanent").  
+7. **Health, injury and death**
+- HP: most (Morrowind/PoE) ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "health").
+- Wounds/limbs/targeting: Fallout has aimed shots/crippling effects ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "aimed shots") [check: not-found].
+- Lingering injuries/stress: Darkest Dungeon/JA2 style squad attrition (JA2 wounds) ([JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "mercenaries").
+- Permadeath: Wizardry/ADOM ([ADOM](https://en.wikipedia.org/wiki/Ancient_Domains_of_Mystery) "Death of player characters is meant to be permanent").
 - Resurrection/raise: D&D-style parties (ToEE/BG3 context) ([ToEE](https://en.wikipedia.org/wiki/The_Temple_of_Elemental_Evil_(video_game)) "Dungeons & Dragons 3.5"). Rare: corruption-as-doom clock (ADOM) ([ADOM](https://en.wikipedia.org/wiki/Ancient_Domains_of_Mystery) "forces of Chaos ... corrupt ... the player's character").
 
-8. **Inventory and equipment**  
-- Slots/paper doll: EOB/Morrowind ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "armor skills").  
-- Weight/encumbrance: Morrowind/Fallout tradition ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "inventory") [check: not-found].  
-- Grid/Tetris-like not universal; party stash common (PoE).  
-- Durability/condition: common in sims (Arx/Darklands).  
+8. **Inventory and equipment**
+- Slots/paper doll: EOB/Morrowind ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "armor skills").
+- Weight/encumbrance: Morrowind/Fallout tradition ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "inventory") [check: not-found].
+- Grid/Tetris-like not universal; party stash common (PoE).
+- Durability/condition: common in sims (Arx/Darklands).
 - Containers/stash/stronghold: PoE stronghold storage/base ([PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "take over a stronghold"). Rare: persistent-world dropped-item consequences (Wasteland persistence) ([Wasteland](https://en.wikipedia.org/wiki/Wasteland_(video_game)) "persistent world ... stored and kept").
 
-9. **Items, economy, crafting and trade**  
-- Fixed shops/barter: Fallout/Wasteland towns ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "trading").  
-- Dynamic/faction-influenced prices: PoE reputation affects traders ([PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "reputation ... how traders will treat them").  
-- Crafting/enchant: DOS2 crafting and Arx object interaction ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "skill crafting system").  
-- Item generation/loot: roguelikes/ARPG-adjacent but also Qud procedural ([Qud](https://en.wikipedia.org/wiki/Caves_of_Qud) "procedurally generated").  
+9. **Items, economy, crafting and trade**
+- Fixed shops/barter: Fallout/Wasteland towns ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "trading").
+- Dynamic/faction-influenced prices: PoE reputation affects traders ([PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "reputation ... how traders will treat them").
+- Crafting/enchant: DOS2 crafting and Arx object interaction ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "skill crafting system").
+- Item generation/loot: roguelikes/ARPG-adjacent but also Qud procedural ([Qud](https://en.wikipedia.org/wiki/Caves_of_Qud) "procedurally generated").
 - Economy with scarcity: JA2 merc/equipment economy ([JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "command squads of mercenaries"). Rare: no loot-combat economy focus (Disco) ([Disco](https://en.wikipedia.org/wiki/Disco_Elysium) "no conventional combat").
 
-10. **World structure**  
-- Linear/area-based: ToEE/dungeon modules ([ToEE](https://en.wikipedia.org/wiki/The_Temple_of_Elemental_Evil_(video_game)) "role-playing video game").  
-- Hub + spokes: PST/PoE/BG3 acts ([PST](https://en.wikipedia.org/wiki/Planescape:_Torment) "Sigil"; [PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "world of Eora").  
-- Overland map: Fallout/JA2 ([JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "strategic map").  
-- Open world: Morrowind/Ultima VII ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "open world").  
-- Procedural maps/dungeons: ADOM/Qud ([ADOM](https://en.wikipedia.org/wiki/Ancient_Domains_of_Mystery) "Most dungeons are procedurally generated").  
+10. **World structure**
+- Linear/area-based: ToEE/dungeon modules ([ToEE](https://en.wikipedia.org/wiki/The_Temple_of_Elemental_Evil_(video_game)) "role-playing video game").
+- Hub + spokes: PST/PoE/BG3 acts ([PST](https://en.wikipedia.org/wiki/Planescape:_Torment) "Sigil"; [PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "world of Eora").
+- Overland map: Fallout/JA2 ([JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "strategic map").
+- Open world: Morrowind/Ultima VII ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "open world").
+- Procedural maps/dungeons: ADOM/Qud ([ADOM](https://en.wikipedia.org/wiki/Ancient_Domains_of_Mystery) "Most dungeons are procedurally generated").
 - Time/day/weather: Darklands/U7 sim elements ([Darklands](https://en.wikipedia.org/wiki/Darklands_(video_game)) "set in ... Holy Roman Empire"; [U7](https://en.wikipedia.org/wiki/Ultima_VII:_The_Black_Gate) "open world").
 
-11. **Exploration and survival**  
-- Food/light/fatigue/encumbrance: classic crawlers/roguelikes (ADOM survival pressures) ([ADOM](https://en.wikipedia.org/wiki/Ancient_Domains_of_Mystery) "permanent death").  
-- Travel time/overland: Darklands/JA2 strategic movement ([Darklands](https://en.wikipedia.org/wiki/Darklands_(video_game)) "party of four characters") [check: not-found].  
-- Mapping/traps/secrets: EOB/Grimrock dungeons ([EOB](https://en.wikipedia.org/wiki/Eye_of_the_Beholder_(video_game)) "three-dimensional dungeon"; [Grimrock](https://en.wikipedia.org/wiki/Legend_of_Grimrock) "puzzles").  
+11. **Exploration and survival**
+- Food/light/fatigue/encumbrance: classic crawlers/roguelikes (ADOM survival pressures) ([ADOM](https://en.wikipedia.org/wiki/Ancient_Domains_of_Mystery) "permanent death").
+- Travel time/overland: Darklands/JA2 strategic movement ([Darklands](https://en.wikipedia.org/wiki/Darklands_(video_game)) "party of four characters") [check: not-found].
+- Mapping/traps/secrets: EOB/Grimrock dungeons ([EOB](https://en.wikipedia.org/wiki/Eye_of_the_Beholder_(video_game)) "three-dimensional dungeon"; [Grimrock](https://en.wikipedia.org/wiki/Legend_of_Grimrock) "puzzles").
 - Environmental interaction: DOS2 surfaces ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "environmental elements such as water, ice, oil and fire"). Rare: full survival simulation in CRPG edge (Kenshi hunger/limbs) ([Kenshi](https://en.wikipedia.org/wiki/Kenshi_(video_game)) "no level-scaling") [check: not-found].
 
-12. **Narrative**  
-- Branching dialogue: PST/Disco/BG3 ([PST](https://en.wikipedia.org/wiki/Planescape:_Torment) "emphasis on dialogue").  
-- Skill checks in dialogue: Disco/PoE-style checks ([Disco](https://en.wikipedia.org/wiki/Disco_Elysium) "24 skills").  
-- Reputation/factions: Fallout/Morrowind/PoE ([PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "reputation with various factions").  
-- Companion approval/quests: BG3/DOS2 ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "react to the player character's actions and choices").  
+12. **Narrative**
+- Branching dialogue: PST/Disco/BG3 ([PST](https://en.wikipedia.org/wiki/Planescape:_Torment) "emphasis on dialogue").
+- Skill checks in dialogue: Disco/PoE-style checks ([Disco](https://en.wikipedia.org/wiki/Disco_Elysium) "24 skills").
+- Reputation/factions: Fallout/Morrowind/PoE ([PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "reputation with various factions").
+- Companion approval/quests: BG3/DOS2 ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "react to the player character's actions and choices").
 - Journals/endings/consequences: Fallout/Wasteland/Caves of Qud world reactivity ([Wasteland](https://en.wikipedia.org/wiki/Wasteland_(video_game)) "persistent world"). Rare: amnesia/inner-voice narration (Disco) ([Disco](https://en.wikipedia.org/wiki/Disco_Elysium) "detective who wakes up ... amnesia").
 
-13. **Non-combat systems**  
-- Stealth/lockpicking/pickpocketing: Fallout/Thief-like RPG edges/Arx ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "skills").  
-- Magic-as-systemic tool: Arx gesture magic ([Arx](https://en.wikipedia.org/wiki/Arx_Fatalis) "mouse gesture-based magic system").  
-- Base/stronghold: PoE stronghold ([PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "take over a stronghold").  
-- Kingdom management: Pathfinder Kingmaker (edge in this list) ([RPG WP](https://en.wikipedia.org/wiki/Role-playing_video_game) "role-playing video game").  
-- Merc/squad management: JA2 ([JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "command squads of mercenaries").  
+13. **Non-combat systems**
+- Stealth/lockpicking/pickpocketing: Fallout/Thief-like RPG edges/Arx ([Fallout](https://en.wikipedia.org/wiki/Fallout_(video_game)) "skills").
+- Magic-as-systemic tool: Arx gesture magic ([Arx](https://en.wikipedia.org/wiki/Arx_Fatalis) "mouse gesture-based magic system").
+- Base/stronghold: PoE stronghold ([PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "take over a stronghold").
+- Kingdom management: Pathfinder Kingmaker (edge in this list) ([RPG WP](https://en.wikipedia.org/wiki/Role-playing_video_game) "role-playing video game").
+- Merc/squad management: JA2 ([JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "command squads of mercenaries").
 - Romance/mini-games rare; toolset/mod play as non-combat (NWN) ([NWN](https://en.wikipedia.org/wiki/Neverwinter_Nights_(2002_video_game)) "Aurora toolset").
 
-14. **Presentation and UI**  
-- 1st-person party UI: EOB/Grimrock ([Grimrock](https://en.wikipedia.org/wiki/Legend_of_Grimrock) "first-person view").  
-- Isometric party UI: PoE/BG3 ([PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "isometric viewpoint").  
-- Text/log heavy: ADOM/Wasteland paragraph book ([Wasteland](https://en.wikipedia.org/wiki/Wasteland_(video_game)) "printed collection of paragraphs").  
-- Character sheet/HUD/inventory drag-drop: Morrowind/NWN ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "character creation").  
+14. **Presentation and UI**
+- 1st-person party UI: EOB/Grimrock ([Grimrock](https://en.wikipedia.org/wiki/Legend_of_Grimrock) "first-person view").
+- Isometric party UI: PoE/BG3 ([PoE](https://en.wikipedia.org/wiki/Pillars_of_Eternity) "isometric viewpoint").
+- Text/log heavy: ADOM/Wasteland paragraph book ([Wasteland](https://en.wikipedia.org/wiki/Wasteland_(video_game)) "printed collection of paragraphs").
+- Character sheet/HUD/inventory drag-drop: Morrowind/NWN ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "character creation").
 - Illustrated choices/dialogue panels: Disco/PoE ([Disco](https://en.wikipedia.org/wiki/Disco_Elysium) "art director ... Aleksander Rostov"). Rare: ASCII/tiles dual mode (ADOM) ([ADOM](https://en.wikipedia.org/wiki/Ancient_Domains_of_Mystery) "ASCII graphics ... tile-based graphics").
 
-15. **Multiplayer and modding**  
-- Co-op campaign: DOS2/BG3 ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "single-player or cooperative multiplayer"; [BG3](https://en.wikipedia.org/wiki/Baldur%27s_Gate_3) "multiplayer").  
-- DM-run sessions/persistent worlds: NWN ([NWN](https://en.wikipedia.org/wiki/Neverwinter_Nights_(2002_video_game)) "Dungeon Master Client").  
-- Module toolsets: NWN Aurora; Morrowind Construction Set ([NWN](https://en.wikipedia.org/wiki/Neverwinter_Nights_(2002_video_game)) "Aurora toolset"; [Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "The Elder Scrolls Construction Set").  
+15. **Multiplayer and modding**
+- Co-op campaign: DOS2/BG3 ([DOS2](https://en.wikipedia.org/wiki/Divinity:_Original_Sin_II) "single-player or cooperative multiplayer"; [BG3](https://en.wikipedia.org/wiki/Baldur%27s_Gate_3) "multiplayer").
+- DM-run sessions/persistent worlds: NWN ([NWN](https://en.wikipedia.org/wiki/Neverwinter_Nights_(2002_video_game)) "Dungeon Master Client").
+- Module toolsets: NWN Aurora; Morrowind Construction Set ([NWN](https://en.wikipedia.org/wiki/Neverwinter_Nights_(2002_video_game)) "Aurora toolset"; [Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "The Elder Scrolls Construction Set").
 - Player mods: Morrowind/NWN communities ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "modifications"; [NWN](https://en.wikipedia.org/wiki/Neverwinter_Nights_(2002_video_game)) "custom content"). Rare: no-mod roguelike but community scoring (ADOM) ([ADOM](https://en.wikipedia.org/wiki/Ancient_Domains_of_Mystery) "single-player video game").
 
 ## Definitions of "CRPG" and where they disagree
-- Wikipedia disambiguation states "A role-playing video game, a genre of video games" and also notes "CRPG may also refer to..." tabletop context ([CRPG disambig](https://en.wikipedia.org/wiki/CRPG_(disambiguation)) "A role-playing video game").  
-- Barton (Game Developer) defines CRPGs by core RPG inheritance: "role-playing games ... character development" and later frames computer adaptations of tabletop RPG structures ([Barton1](https://www.gamedeveloper.com/design/the-history-of-computer-role-playing-games-part-1-the-early-years-1980-1983-) "computer role-playing games").  
-- History of WRPGs emphasizes Western computer RPG lineage and design splits (RTwP, action, open world) showing "CRPG" is often used for Western PC lineage ([Hist WRPG](https://en.wikipedia.org/wiki/History_of_Western_role-playing_video_games) "Western role-playing video games").  
-- RPG overview notes overlap: "action role-playing games" and "Japanese role-playing games" blur boundaries ([RPG WP](https://en.wikipedia.org/wiki/Role-playing_video_game) "action role-playing games").  
+- Wikipedia disambiguation states "A role-playing video game, a genre of video games" and also notes "CRPG may also refer to..." tabletop context ([CRPG disambig](https://en.wikipedia.org/wiki/CRPG_(disambiguation)) "A role-playing video game").
+- Barton (Game Developer) defines CRPGs by core RPG inheritance: "role-playing games ... character development" and later frames computer adaptations of tabletop RPG structures ([Barton1](https://www.gamedeveloper.com/design/the-history-of-computer-role-playing-games-part-1-the-early-years-1980-1983-) "computer role-playing games").
+- History of WRPGs emphasizes Western computer RPG lineage and design splits (RTwP, action, open world) showing "CRPG" is often used for Western PC lineage ([Hist WRPG](https://en.wikipedia.org/wiki/History_of_Western_role-playing_video_games) "Western role-playing video games").
+- RPG overview notes overlap: "action role-playing games" and "Japanese role-playing games" blur boundaries ([RPG WP](https://en.wikipedia.org/wiki/Role-playing_video_game) "action role-playing games").
 - CRPG Book Project treats CRPG as a historical computer RPG tradition and curation scope ([CRPG Book](https://crpgbook.wordpress.com/) "Computer Role-Playing Games"; [CRPG Book archive](https://archive.org/details/CRPGBOOK) "compile the history of Computer Role-Playing Games"). **Disagreement:** whether CRPG means any RPG on computer, only Western/stat-heavy PC lineage, or excludes action/JRPG/roguelike forms; edge cases here (JA2, Mount & Blade, ADOM, Deus Ex) show boundary disputes.
 
 ## Contradictions / boundary notes
-- **Roguelikes:** ADOM/Qud self-identify as roguelikes but share RPG stats/progression; RPG WP links roguelikes to RPG space ([ADOM](https://en.wikipedia.org/wiki/Ancient_Domains_of_Mystery) "roguelike video game"; [RPG WP](https://en.wikipedia.org/wiki/Role-playing_video_game) "roguelikes").  
-- **Action RPG vs CRPG:** Morrowind/Mount & Blade have strong RPG systems but real-time action; RPG WP classifies action RPGs as a related branch ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "action role-playing game"; [RPG WP](https://en.wikipedia.org/wiki/Role-playing_video_game) "action role-playing games").  
-- **Strategy/RPG hybrids:** JA2 has explicit RPG+tactics mix, making classification contested ([JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "mix of role-playing ... and tactical turn-based combat").  
+- **Roguelikes:** ADOM/Qud self-identify as roguelikes but share RPG stats/progression; RPG WP links roguelikes to RPG space ([ADOM](https://en.wikipedia.org/wiki/Ancient_Domains_of_Mystery) "roguelike video game"; [RPG WP](https://en.wikipedia.org/wiki/Role-playing_video_game) "roguelikes").
+- **Action RPG vs CRPG:** Morrowind/Mount & Blade have strong RPG systems but real-time action; RPG WP classifies action RPGs as a related branch ([Morrowind](https://en.wikipedia.org/wiki/The_Elder_Scrolls_III:_Morrowind) "action role-playing game"; [RPG WP](https://en.wikipedia.org/wiki/Role-playing_video_game) "action role-playing games").
+- **Strategy/RPG hybrids:** JA2 has explicit RPG+tactics mix, making classification contested ([JA2](https://en.wikipedia.org/wiki/Jagged_Alliance_2) "mix of role-playing ... and tactical turn-based combat").
 - **JRPGs:** Final Fantasy/Dragon Quest are RPGs but usually outside "CRPG" Western PC convention ([RPG WP](https://en.wikipedia.org/wiki/Role-playing_video_game) "Japanese role-playing games").
 
 ## Top recommendations for an engine that must support every design in Part 2 (optional, 10)
@@ -193,4 +193,4 @@
 
 ## Agent log
 
-- 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T169 fold · Folded the R19a (Big Pickle) copy, weak source: 19 citations V12 did not find are marked with inline `[check: ...]` markers and no other change to the report text, so T170 can see which claims were not confirmed.
+- 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T169 fold · Folded the R19a (Big Pickle) copy, weak source: 19 citations V12 did not find are marked with inline `[check: ...]` markers and no other change to the report text apart from stripped trailing spaces (markdown hard line breaks), so T170 can see which claims were not confirmed.
