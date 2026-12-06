@@ -32,6 +32,10 @@ crpg-net-quic = { path = "../crpg-net-quic" }
 # T039 (H-dep approval in tasks/T039.md): the save envelope and atomic file
 # store. Path edge only; zstd and its tree are already locked through T038.
 crpg-persist = { path = "../crpg-persist" }
+# T168b (approved by the user 2026-12-01, T053 Reading 15): the host hands
+# journaled deaths to a built page interpreter and runs its passes. Path edge
+# only; crpg-script's own edges (core, data, sim) are already dependencies.
+crpg-script = { path = "../crpg-script" }
 crpg-sim = { path = "../crpg-sim" }
 serde = { workspace = true }
 serde_json = { workspace = true }

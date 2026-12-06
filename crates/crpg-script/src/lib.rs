@@ -10,10 +10,12 @@
 //! hands it, executes the page's `check`/`action`/`wait` nodes inside D17's
 //! budgets, commits each slice atomically against a staged world, and
 //! suspends at `wait` into T052's world-owned continuations, resuming them
-//! when due. The Lua 5.4 sandbox and serialized script frames are still later
-//! tasks.
+//! when due. The T168c builder ([`campaign`]) turns a loaded campaign into
+//! that interpreter. The Lua 5.4 sandbox and serialized script frames are
+//! still later tasks.
 
 pub mod bindings;
+pub mod campaign;
 pub mod interpreter;
 pub mod pages;
 
@@ -21,6 +23,7 @@ pub use bindings::{
     ActionBinding, ActionBindings, ActionHandler, BindingError, HandlerError, InvocationContext,
     MAX_BINDING_PROPOSALS,
 };
+pub use campaign::{campaign_interpreter, campaign_placement_facts, CampaignPagesError};
 pub use interpreter::{
     AdvanceReport, BudgetLimit, DuplicatePlacement, Fault, Interpreter, Limits, PageProblem,
     PlacementFacts, ProblemCode, ScriptEvent, SliceCause, SliceOutcome, SliceReport, SubjectIndex,

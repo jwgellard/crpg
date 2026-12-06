@@ -1,0 +1,530 @@
+//! The `crpg.plan/1` codec (W1, W2): reads and writes plan documents through
+//! `crpg_data::parse_json`, for the operations T103c ships (`set`, `add`,
+//! `remove`, `text`) and T103d's (`rename`, `delete`, `import`). The later
+//! operations' arms join in later parts.
+#![allow(clippy::result_large_err)]
+
+use std::collections::BTreeMap;
+
+use crate::intent::{schema, OpCode, OpError};
+use crate::{AddOp, DeleteOp, ImportOp, Op, Ref, RemoveOp, RenameOp, SetOp, TextOp};
+use crpg_data::JsonValue;
+
+/// The plan document's schema tag (W1).
+pub const PLAN_SCHEMA: &str = "crpg.plan/1";
+
+/// The `bad_plan` hint (the one list-level hint that names a fix, not an op).
+const BAD_PLAN_HINT: &str = "write {\"schema\": \"crpg.plan/1\", \"ops\": [...]}, one object per operation; write a number as digits with an optional fraction such as 1.5 or \"1.5\", with no exponent and no negative zero";
+
+/// Builds a `bad_plan` error.
+fn bad_plan(op: usize, pointer: &str, message: &str) -> OpError {
+    OpError::new(op, OpCode::BadPlan, pointer, message, BAD_PLAN_HINT)
+}
+
+/// Builds an `unknown_op` error at `/ops/<op>/op`.
+fn unknown_op(op: usize, word: &str) -> OpError {
+    OpError::new(
+        op,
+        OpCode::UnknownOp,
+        format!("/ops/{op}/op"),
+        format!("unknown operation {word}"),
+        "create, delete, rename, set, add, remove, text, place, move, start, connect, on and import are the operations",
+    )
+}
+
+/// An `unknown_field` for an op member.
+fn unknown_member(op: usize, member: &str, op_name: &str, known: &[&str]) -> OpError {
+    OpError::new(
+        op,
+        OpCode::UnknownField,
+        format!("/ops/{op}/{}", schema::escape_token(member)),
+        format!("{op_name} has no member {member}"),
+        format!("{op_name} with one of its members: {}", join(known)),
+    )
+}
+
+/// A `bad_value` for a missing or ill-typed op member.
+fn bad_member(op: usize, member: &str, message: &str, op_name: &str, expected: &str) -> OpError {
+    OpError::new(
+        op,
+        OpCode::BadValue,
+        format!("/ops/{op}/{}", schema::escape_token(member)),
+        message,
+        format!("{op_name} with {expected}"),
+    )
+}
+
+/// Joins words `a`, `a or b`, `a, b or c`.
+fn join(words: &[&str]) -> String {
+    match words {
+        [] => String::new(),
+        [one] => (*one).to_owned(),
+        [first, second] => format!("{first} or {second}"),
+        _ => {
+            let (last, rest) = words.split_last().expect("non-empty");
+            let mut out = rest.join(", ");
+            out.push_str(" or ");
+            out.push_str(last);
+            out
+        }
+    }
+}
+
+/// Rejects any member not in `known`.
+fn check_members(
+    op: usize,
+    map: &BTreeMap<String, JsonValue>,
+    known: &[&str],
+    op_name: &str,
+) -> Result<(), OpError> {
+    for key in map.keys() {
+        if !known.contains(&key.as_str()) {
+            return Err(unknown_member(op, key, op_name, known));
+        }
+    }
+    Ok(())
+}
+
+/// The required `op` word of one op object.
+fn op_word(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<String, OpError> {
+    match map.get("op") {
+        Some(JsonValue::Text(text)) => Ok(text.clone()),
+        _ => Err(bad_plan(
+            op,
+            &format!("/ops/{op}/op"),
+            &format!("operation {op} has no op"),
+        )),
+    }
+}
+
+/// A required string member.
+fn string_member(
+    op: usize,
+    map: &BTreeMap<String, JsonValue>,
+    name: &str,
+    required: bool,
+    op_name: &str,
+) -> Result<Option<String>, OpError> {
+    match map.get(name) {
+        None => {
+            if required {
+                Err(bad_member(
+                    op,
+                    name,
+                    &format!("{op_name} needs {name}"),
+                    op_name,
+                    &format!("{name} as a string"),
+                ))
+            } else {
+                Ok(None)
+            }
+        }
+        Some(JsonValue::Text(text)) => Ok(Some(text.clone())),
+        Some(_) => Err(bad_member(
+            op,
+            name,
+            &format!("{name} must be a string"),
+            op_name,
+            &format!("{name} as a string"),
+        )),
+    }
+}
+
+/// A required `Ref` member (a string that `Ref::parse` accepts).
+fn ref_member(
+    op: usize,
+    map: &BTreeMap<String, JsonValue>,
+    name: &str,
+    op_name: &str,
+) -> Result<Ref, OpError> {
+    match map.get(name) {
+        Some(JsonValue::Text(text)) => Ref::parse(text).ok_or_else(|| {
+            bad_member(
+                op,
+                name,
+                "expected a reference: @name, <kind>:<slug> or an id",
+                op_name,
+                "a reference such as @name, <kind>:<slug> or an id",
+            )
+        }),
+        _ => Err(bad_member(
+            op,
+            name,
+            "expected a reference: @name, <kind>:<slug> or an id",
+            op_name,
+            "a reference such as @name, <kind>:<slug> or an id",
+        )),
+    }
+}
+
+/// A `JsonValue` member, every `Decimal` replaced by `Text` (B-P2).
+fn value_member(
+    op: usize,
+    map: &BTreeMap<String, JsonValue>,
+    name: &str,
+    required: bool,
+    op_name: &str,
+) -> Result<Option<JsonValue>, OpError> {
+    match map.get(name) {
+        None => {
+            if required {
+                Err(bad_member(
+                    op,
+                    name,
+                    &format!("{op_name} needs {name}"),
+                    op_name,
+                    &format!("{name} as a value"),
+                ))
+            } else {
+                Ok(None)
+            }
+        }
+        Some(value) => Ok(Some(decimals_as_text(value.clone()))),
+    }
+}
+
+/// Replaces every nested `Decimal(t)` with `Text(t)`.
+fn decimals_as_text(value: JsonValue) -> JsonValue {
+    match value {
+        JsonValue::Decimal(text) => JsonValue::Text(text),
+        JsonValue::List(items) => {
+            JsonValue::List(items.into_iter().map(decimals_as_text).collect())
+        }
+        JsonValue::Map(map) => JsonValue::Map(
+            map.into_iter()
+                .map(|(key, value)| (key, decimals_as_text(value)))
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
+/// Reads a `crpg.plan/1` document through `crpg_data::parse_json` (W2).
+pub fn parse_plan(bytes: &[u8]) -> Result<Vec<Op>, OpError> {
+    let root = crpg_data::parse_json(bytes)
+        .map_err(|error| bad_plan(0, "", &format!("invalid plan JSON: {error}")))?;
+    let JsonValue::Map(mut map) = root else {
+        return Err(bad_plan(0, "", "a plan is one JSON object"));
+    };
+    match map.remove("schema") {
+        Some(JsonValue::Text(text)) if text == PLAN_SCHEMA => {}
+        _ => return Err(bad_plan(0, "/schema", "expected schema crpg.plan/1")),
+    }
+    let ops = match map.remove("ops") {
+        Some(JsonValue::List(ops)) => ops,
+        _ => return Err(bad_plan(0, "/ops", "ops must be a list")),
+    };
+    if let Some((key, _)) = map.iter().next() {
+        return Err(bad_plan(
+            0,
+            &format!("/{}", schema::escape_token(key)),
+            &format!("a plan has no member {key}"),
+        ));
+    }
+
+    ops.iter()
+        .enumerate()
+        .map(|(index, op_value)| parse_op(index, op_value))
+        .collect()
+}
+
+/// Parses one op object.
+fn parse_op(op: usize, value: &JsonValue) -> Result<Op, OpError> {
+    let JsonValue::Map(map) = value else {
+        return Err(bad_plan(
+            op,
+            &format!("/ops/{op}"),
+            &format!("operation {op} is not an object"),
+        ));
+    };
+    let word = op_word(op, map)?;
+    match word.as_str() {
+        "set" => parse_set(op, map),
+        "add" => parse_add(op, map),
+        "remove" => parse_remove(op, map),
+        "text" => parse_text(op, map),
+        "rename" => parse_rename(op, map),
+        "delete" => parse_delete(op, map),
+        "import" => parse_import(op, map),
+        other => Err(unknown_op(op, other)),
+    }
+}
+
+fn parse_set(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 4] = ["op", "what", "field", "value"];
+    check_members(op, map, &KNOWN, "set")?;
+    let what = ref_member(op, map, "what", "set")?;
+    let field = string_member(op, map, "field", true, "set")?.expect("required");
+    let value = value_member(op, map, "value", true, "set")?.expect("required");
+    Ok(Op::Set(SetOp { what, field, value }))
+}
+
+fn parse_add(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 5] = ["op", "what", "field", "value", "index"];
+    check_members(op, map, &KNOWN, "add")?;
+    let what = ref_member(op, map, "what", "add")?;
+    let field = string_member(op, map, "field", true, "add")?.expect("required");
+    let value = value_member(op, map, "value", true, "add")?.expect("required");
+    let index = match map.get("index") {
+        None => None,
+        Some(JsonValue::Integer(v)) if *v >= 0 => Some(*v as u64),
+        Some(JsonValue::Unsigned(v)) => Some(*v),
+        Some(_) => {
+            return Err(bad_member(
+                op,
+                "index",
+                "index must be a non-negative integer",
+                "add",
+                "index as a non-negative integer",
+            ))
+        }
+    };
+    Ok(Op::Add(AddOp {
+        what,
+        field,
+        value,
+        index,
+    }))
+}
+
+fn parse_remove(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 4] = ["op", "what", "field", "value"];
+    check_members(op, map, &KNOWN, "remove")?;
+    let what = ref_member(op, map, "what", "remove")?;
+    let field = string_member(op, map, "field", true, "remove")?.expect("required");
+    let value = value_member(op, map, "value", false, "remove")?;
+    Ok(Op::Remove(RemoveOp { what, field, value }))
+}
+
+fn parse_text(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 5] = ["op", "what", "field", "locale", "value"];
+    check_members(op, map, &KNOWN, "text")?;
+    let what = ref_member(op, map, "what", "text")?;
+    let field = string_member(op, map, "field", false, "text")?;
+    let locale = string_member(op, map, "locale", false, "text")?;
+    let value = match map.get("value") {
+        Some(JsonValue::Text(text)) => text.clone(),
+        _ => {
+            return Err(bad_member(
+                op,
+                "value",
+                "text needs value",
+                "text",
+                "value as a string",
+            ))
+        }
+    };
+    Ok(Op::Text(TextOp {
+        what,
+        field,
+        locale,
+        value,
+    }))
+}
+
+fn parse_rename(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 4] = ["op", "what", "slug", "name"];
+    check_members(op, map, &KNOWN, "rename")?;
+    if !map.contains_key("what") {
+        return Err(bad_member(
+            op,
+            "what",
+            "rename needs what",
+            "rename",
+            "what as a reference",
+        ));
+    }
+    let what = ref_member(op, map, "what", "rename")?;
+    let slug = string_member(op, map, "slug", false, "rename")?;
+    let name = string_member(op, map, "name", false, "rename")?;
+    Ok(Op::Rename(RenameOp { what, slug, name }))
+}
+
+fn parse_delete(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 4] = ["op", "what", "asset", "detach"];
+    check_members(op, map, &KNOWN, "delete")?;
+    let what = match map.get("what") {
+        None => None,
+        Some(_) => Some(ref_member(op, map, "what", "delete")?),
+    };
+    let asset = string_member(op, map, "asset", false, "delete")?;
+    match (&what, &asset) {
+        (None, None) => {
+            return Err(bad_member(
+                op,
+                "what",
+                "delete needs what or asset",
+                "delete",
+                "what or asset",
+            ))
+        }
+        (Some(_), Some(_)) => {
+            return Err(bad_member(
+                op,
+                "asset",
+                "delete takes what or asset, not both",
+                "delete",
+                "what or asset",
+            ))
+        }
+        _ => {}
+    }
+    let detach = match map.get("detach") {
+        None => false,
+        Some(JsonValue::Bool(flag)) => *flag,
+        Some(_) => {
+            return Err(bad_member(
+                op,
+                "detach",
+                "detach must be true or false",
+                "delete",
+                "detach as true or false",
+            ))
+        }
+    };
+    Ok(Op::Delete(DeleteOp {
+        what,
+        asset,
+        detach,
+    }))
+}
+
+fn parse_import(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 5] = ["op", "file", "as", "class", "digest"];
+    check_members(op, map, &KNOWN, "import")?;
+    let file = string_member(op, map, "file", true, "import")?.expect("required");
+    let name = string_member(op, map, "as", true, "import")?.expect("required");
+    let class = string_member(op, map, "class", true, "import")?.expect("required");
+    let digest = match map.get("digest") {
+        None => None,
+        Some(JsonValue::Text(text)) => Some(text.parse::<crpg_data::Digest>().map_err(|_| {
+            bad_member(
+                op,
+                "digest",
+                "digest must be 64 lowercase hex digits",
+                "import",
+                "digest as 64 lowercase hex digits",
+            )
+        })?),
+        Some(_) => {
+            return Err(bad_member(
+                op,
+                "digest",
+                "digest must be 64 lowercase hex digits",
+                "import",
+                "digest as 64 lowercase hex digits",
+            ))
+        }
+    };
+    Ok(Op::Import(ImportOp {
+        file,
+        name,
+        class,
+        digest,
+    }))
+}
+
+/// Canonical plan bytes for `ops` (B-P3); `parse_plan` of them gives `ops` back.
+pub fn write_plan(ops: &[Op]) -> Result<Vec<u8>, crpg_data::DataError> {
+    let mut list = Vec::new();
+    for op in ops {
+        list.push(write_op(op)?);
+    }
+    let map = JsonValue::Map(BTreeMap::from([
+        ("ops".to_owned(), JsonValue::List(list)),
+        ("schema".to_owned(), JsonValue::Text(PLAN_SCHEMA.to_owned())),
+    ]));
+    crpg_data::canonical_json(&map)
+}
+
+/// Serializes one op as a plan object with only its present members.
+fn write_op(op: &Op) -> Result<JsonValue, crpg_data::DataError> {
+    let map = match op {
+        Op::Set(set) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), JsonValue::Text("set".to_owned()));
+            map.insert("what".to_owned(), JsonValue::Text(set.what.to_string()));
+            map.insert("field".to_owned(), JsonValue::Text(set.field.clone()));
+            map.insert("value".to_owned(), set.value.clone());
+            map
+        }
+        Op::Add(add) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), JsonValue::Text("add".to_owned()));
+            map.insert("what".to_owned(), JsonValue::Text(add.what.to_string()));
+            map.insert("field".to_owned(), JsonValue::Text(add.field.clone()));
+            map.insert("value".to_owned(), add.value.clone());
+            if let Some(index) = add.index {
+                map.insert("index".to_owned(), JsonValue::Unsigned(index));
+            }
+            map
+        }
+        Op::Remove(remove) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), JsonValue::Text("remove".to_owned()));
+            map.insert("what".to_owned(), JsonValue::Text(remove.what.to_string()));
+            map.insert("field".to_owned(), JsonValue::Text(remove.field.clone()));
+            if let Some(value) = &remove.value {
+                map.insert("value".to_owned(), value.clone());
+            }
+            map
+        }
+        Op::Text(text) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), JsonValue::Text("text".to_owned()));
+            map.insert("what".to_owned(), JsonValue::Text(text.what.to_string()));
+            if let Some(field) = &text.field {
+                map.insert("field".to_owned(), JsonValue::Text(field.clone()));
+            }
+            if let Some(locale) = &text.locale {
+                map.insert("locale".to_owned(), JsonValue::Text(locale.clone()));
+            }
+            map.insert("value".to_owned(), JsonValue::Text(text.value.clone()));
+            map
+        }
+        Op::Rename(rename) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), JsonValue::Text("rename".to_owned()));
+            map.insert("what".to_owned(), JsonValue::Text(rename.what.to_string()));
+            if let Some(slug) = &rename.slug {
+                map.insert("slug".to_owned(), JsonValue::Text(slug.clone()));
+            }
+            if let Some(name) = &rename.name {
+                map.insert("name".to_owned(), JsonValue::Text(name.clone()));
+            }
+            map
+        }
+        Op::Delete(delete) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), JsonValue::Text("delete".to_owned()));
+            if let Some(what) = &delete.what {
+                map.insert("what".to_owned(), JsonValue::Text(what.to_string()));
+            }
+            if let Some(asset) = &delete.asset {
+                map.insert("asset".to_owned(), JsonValue::Text(asset.clone()));
+            }
+            if delete.detach {
+                map.insert("detach".to_owned(), JsonValue::Bool(true));
+            }
+            map
+        }
+        Op::Import(import) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), JsonValue::Text("import".to_owned()));
+            map.insert("file".to_owned(), JsonValue::Text(import.file.clone()));
+            map.insert("as".to_owned(), JsonValue::Text(import.name.clone()));
+            map.insert("class".to_owned(), JsonValue::Text(import.class.clone()));
+            if let Some(digest) = import.digest {
+                map.insert("digest".to_owned(), JsonValue::Text(digest.to_string()));
+            }
+            map
+        }
+        other => {
+            return Err(crpg_data::DataError::Malformed {
+                path: None,
+                message: format!("operation {} is not implemented", other.name()),
+            })
+        }
+    };
+    Ok(JsonValue::Map(map))
+}

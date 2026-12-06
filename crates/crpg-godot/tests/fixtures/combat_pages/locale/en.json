@@ -1,0 +1,25 @@
+{
+  "campaign": "0000000000000000000000000B",
+  "locale": "en",
+  "schema": "crpg.locale/1",
+  "strings": {
+    "fixture.combat-basic": "Combat Basic",
+    "fixture.first-blood": "First Blood",
+    "fixture.goblin": "Goblin",
+    "fixture.goblin-spawn": "Goblin Spawn",
+    "fixture.hero": "Hero",
+    "fixture.hero-spawn": "Hero Spawn",
+    "fixture.minimal-d6": "Minimal D6",
+    "fixture.page-any": "Anything Dies",
+    "fixture.page-goblin": "Goblin Dies",
+    "fixture.quest-any": "Any Death",
+    "fixture.quest-any-seen": "Seen",
+    "fixture.quest-main": "Main Quest",
+    "fixture.quest-main-completed": "Completed",
+    "fixture.quest-main-started": "Started",
+    "fixture.roll-under": "Roll Under",
+    "fixture.start": "Start",
+    "fixture.strike": "Strike",
+    "fixture.world": "World"
+  }
+}

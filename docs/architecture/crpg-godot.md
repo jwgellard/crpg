@@ -690,6 +690,44 @@ unchanged (Readings 1, 4; ADR-0036 G1, U5, U7).
   including `Fenced`, where the view is the last revision before the fault. No
   shell or GDScript change: the walk scene already draws it every frame.
 
+## Event pages in Play (T168d)
+
+Every Play open builds the campaign's event pages and binds them to the host
+it starts, so a page such as "When the goblin dies, set the quest to
+Completed" runs in a hosted single-player session. The crate gains one
+dependency, `crpg-script` (the user's approval of 2026-12-02, T168 Decision 1);
+the server still reads no campaign, and `crpg-godot` is the one embedding that
+builds the pages.
+
+- **Build (D-1).** `open_prefix` calls `crpg_script::campaign_interpreter`
+  with `PageVocabulary::builtin()` right after `validate` and before the
+  encounter is chosen, and keeps the interpreter in `OpenPrefix.pages`. Both
+  protocols share `open_prefix`, so there is one build site. The builder
+  returns every `Interpreter::new` problem unchanged; a refusal is
+  `CAMPAIGN_INVALID` (21), `last_error` is `CAMPAIGN_INVALID: event pages
+  refused: <object> <problem>; ...`, and no session opens. This includes pages
+  `validate` accepts but the interpreter does not run (an `area_enter` trigger,
+  a `condition` node), and it is judged before an unknown encounter id.
+- **Bind (D-2).** `open_guarded` and `open_v4_guarded` call
+  `Host::bind_event_pages(prefix.pages, Limits::DEFAULT)` as the first thing
+  after `Host::from_history` returns, so no host operation runs unbound; every
+  V2 and v4 open reaches one of the two. A refused bind is `START_FAILED`,
+  unreachable on a new host.
+- **Nothing else (D-3).** No `BridgeCode`, class, `#[func]`, GDScript, view,
+  disclosure, link or runner change. `take_page_runs` is never called: the
+  host keeps the newest 64 runs.
+- **No pages (D-4).** A campaign with no trigger or quest document binds an
+  interpreter with no pages and plays as before.
+- **Fixture (F-1).** `tests/fixtures/combat_pages/` is `combat_basic` byte for
+  byte plus `quests/main.json`, `quests/any.json`, `areas/start/triggers.json`
+  and a locale table with seven more keys. It is in this crate, not under
+  `campaigns/fixtures/`, because `crpg-data`'s campaign-index test loads every
+  directory there and counts five roots. A twin open of `combat_basic` is every
+  test's control.
+- **No save or load here.** `crpg-godot` has no save or load path, so there is
+  no rebind site. A restored host is unbound; a future path must bind pages
+  before the host's first operation.
+
 ## Decisions and traps
 
 Governed by ADR-0033 and ADR-0012. The core holds no float,
@@ -769,3 +807,4 @@ Agent log:
 - 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166f · Appended the "walk-up twins (T166f)" paragraph to "Walk-then-fight sessions (T157e)", so the turn-based twin of T166c is stated where the walk open lives: `LiveV4.walk`, `read_walk`, the `read_orders` merge and the far-goblin click that walks the hero in and strikes.
 - 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166g · Added the "turn-based approach gate" bullet to the Client section: the AA1-AA5 checks that the fight's hero turn offers the walk-up strike, one click moves and strikes in that turn with the `Moved` first, and the walk spends movement, plus the missing-campaign control, so the gate is documented beside the scene it drives.
 - 2026-11-30 (UTC) · claude-code/sonnet-5.5 + T166i · Added the head-change withdrawal sentence to step 5 of the poll flow, because a stale options read made the view offer the previous head's End turn (a refused code 18) for one revision.
+- 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T168d · Added "Event pages in Play (T168d)": the one build site in `open_prefix`, the bind at both host starts, the fail-closed refusal, the `combat_pages` fixture and why it lives here, and the missing rebind site.

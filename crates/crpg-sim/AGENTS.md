@@ -264,7 +264,13 @@ operations on `HistoryWorld`, `HistoryError::Script` and
     decreasing or future ticks, and nonempty inner queues, decoding payloads
     directly with bounded visitors — retained-history bounds, not a claim
     about parser scratch, whose mandatory pre-parse byte cap belongs to
-    T022's host boundary.
+    T022's host boundary. T168a adds exactly one checked batch to the typed
+    methods: `run_script` runs the caller's closure on a staged clone and
+    commits it only when it changed script state (quest progress,
+    continuation records, holders spawned or despawned, journaling nothing
+    but their `Spawned`/`Despawned`); anything else is `NotScriptChange` and
+    commits nothing. It is still no into-inner escape: the closure sees only
+    a clone.
 14. **The journal's byte total is cached, and `commit` is its only writer
     before validation ends (T097, J1).** The retained journal is a private
     `Journal` holding the envelopes plus a derived canonical byte total. At
@@ -687,6 +693,19 @@ Design: [`docs/architecture/crpg-sim.md`](../../docs/architecture/crpg-sim.md), 
 - Trap: `ScriptContinuation` carries the resume point only. A later task that needs frames, locals or a subject adds them as last fields with absence defaults; no save version changes (D69a).
 - Tests: `tests/continuation.rs` (the implementer suite; `continuation_contract.rs` is the two-keys writer's). No golden is added.
 
+## Script batches (T168a)
+
+Design: [`docs/architecture/crpg-sim.md`](../../docs/architecture/crpg-sim.md), "Script batches (T168a)"; contract: [`tasks/T168.md`](../../tasks/T168.md) (B-1a to B-3a); ADR-0017's dated note of 2026-12-02.
+
+- Public additions: `HistoryWorld::run_script<R>(impl FnOnce(&mut World) -> R) -> Result<R, HistoryError>` and `HistoryError::NotScriptChange` (last variant; `NotScriptChange at history`, no source). `World::script_only_change` is `pub(crate)`; no `World` field, serde shape, `run_systems` or `tick` change, no history version change, no golden.
+- Invariant: the sim names no script type. The batch is accepted by what changed, never by who ran it: the drained legacy queue holds only `Spawned`/`Despawned`; the drained `Spawned` ids equal the ids live in the staged world and not the owned one, the drained `Despawned` ids the reverse (each holder change journaled exactly once, nothing forged); and `script_only_change` is true. A refusal drops the closure's value and leaves the wrapper unchanged.
+- Invariant: `script_only_change` compares `transforms`, `timeline`, `rng`, `tick`, `combatants`, `combat`, `interners`, `area`, `creatures`, `movers`, `nav` and `dialogues`, and requires every id live in exactly one of the two worlds to hold a continuation there. `quests`, the continuations of ids live in both, the arena's free list and generations, and `events` are not compared.
+- Trap: a new `World` field is invisible to the batch check until it is added to `script_only_change`'s list. Add it there in the same change, or a script batch can rewrite it unjournaled.
+- Trap: no `serde_json` in `run_script`: the T8 guard in `src/history/tests.rs` counts the encoding sites (`serde_json::to_`) of `history.rs` and fails on a fourth.
+- Trap: a holder spawned and despawned inside one batch is refused (its ids are in neither live difference). `crpg-script`'s `advance` never does that: a holder made in an `advance` is not resumed in it.
+- Trap: dialogue changes are refused today (`dialogues` is compared); T054 widens the check when it needs them.
+- Tests: `tests/script_batch.rs` (the implementer suite; `script_batch_contract.rs` is the two-keys writer's). No golden is added.
+
 ## Agent log
 
 - 2026-09-06 (UTC) · opencode/muse-spark + T007 · Wrote the crate contract for the skeleton: API list, eight invariants, and traps for liveness, iteration order, E006-A/E014/E015 boundaries and the tick getter.
@@ -728,3 +747,4 @@ Design: [`docs/architecture/crpg-sim.md`](../../docs/architecture/crpg-sim.md), 
 - 2026-11-20 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T052 · Added the script-state public additions, the stage order with the wait countdown, and the traps (the sim never resumes or removes a continuation, a dialogue is keyed by its participant, quests are not entities), so a later change to `World` or `tick` keeps them.
 - 2026-11-22 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T157a · Added the sides public additions and invariant 16 (every end-of-fight rule goes through `fight_is_live`), so no later change counts living combatants against 2 again.
 - 2026-11-22 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T157c · Added the engagement public additions and the trap that `engagement_due` is read-only and the host requests the mode, so a later change does not move the mode choice into the sim.
+- 2026-12-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T168a · Widened invariant 11 for the one checked script batch and added the Script batches section (surface, the compared fields, the serde_json and new-field traps), so a later change to `World` or the history commit path keeps the batch's refusals.

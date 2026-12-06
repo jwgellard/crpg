@@ -599,6 +599,14 @@ examples (R10, `R10-deep.md:57`). Pass: candidate valid and complete counts
 M5. A failed M3/M4 is a finding for T103, not a reason to relax the numbers;
 changing a threshold needs the user.
 
+M6. **Two models, five repeats (the user, 2026-12-03).** M1 runs the cut
+`models.txt` (DeepSeek V4.1 Flash and Muse Spark) with `--repeat 5`, so each
+brief still has ten runs and M3's counts apply as written. `compare` matches
+only cells present in both runs, so M3(a) and M4 compare these two models'
+baseline cells. M3(d)–(e) are unchanged; for these two models the (d) step
+limits sit below 70% of their own baseline means on some briefs. Spend (Q4):
+about $3 of Go quota on November prices, asked of the user before it starts.
+
 M6. Each later candidate (for example after T061 forms) re-runs M1 with its
 own design label against the same baseline.
 
@@ -959,3 +967,4 @@ completion record; H1 session notes per round.
 - 2026-12-01 (UTC) · claude-code/opus-5.5 + D83 H-proto walkthrough · Added §R from the user's walkthrough answers: a replaceable GUI, custom panels, a dialogue graph in M6, event-driven quests, typed overrides, hook subjects, editor sidecars and Play from here. The pointers on the amended items stop contract writers from missing the changes.
 - 2026-12-01 (UTC) · claude-code/opus-5.5 + D83 H-accept · Marked the ADR Accepted with §R and T101's Q1–Q5 as recommended, so M6 contracts may now be approved.
 - 2026-12-02 (UTC) · opencode-go/muse-spark-1.3-contributor + S120-books · Appended the T167/T053/T103 contract supersession bullets (F16 `set /model`, the R6 `any` subject, the T103 list, the templates-row change), editing no earlier item.
+- 2026-12-03 (UTC) · claude-code/opus-5.5 + user: cut benchmarking · Added M6: the T100 re-run uses two cheap Go models at five repeats, keeping M3's numbers as written, because the five-model baseline used half a month's Go quota.

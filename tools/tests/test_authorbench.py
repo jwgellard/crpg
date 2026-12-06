@@ -128,10 +128,7 @@ TOOLS_TEXT = (
 MODELS_TEXT = (
     "# Models the authoring benchmark runs by default (T100). Edit freely.\n"
     "opencode-go/deepseek-v4.1-flash\n"
-    "opencode-go/deepseek-v4-pro\n"
     "opencode-go/muse-spark-1.3-contributor\n"
-    "opencode-go/glm-5.3\n"
-    "opencode-go/claude-haiku-5-5\n"
 )
 
 _BANNED_RE = re.compile(r"[A-Za-z]:[\\/]|/home/|/Users/|@|http")

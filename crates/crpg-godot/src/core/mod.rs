@@ -172,6 +172,8 @@ struct OpenPrefix {
     disclosure: DisclosureGrants,
     player_actors: Vec<EntityId>,
     npc_actors: Vec<EntityId>,
+    /// The campaign's compiled event pages, bound to the host first thing (T168d).
+    pages: crpg_script::Interpreter,
 }
 
 impl BridgeCore {
@@ -634,6 +636,10 @@ impl BridgeCore {
             Ok(host) => host,
             Err(error) => return self.fail(BridgeCode::StartFailed, Some(&error.to_string())),
         };
+        // T168d D-2: bind the pages before any host operation runs.
+        if let Err(error) = host.bind_event_pages(prefix.pages, crpg_script::Limits::DEFAULT) {
+            return self.fail(BridgeCode::StartFailed, Some(&error.to_string()));
+        }
         let player = match host.bind_snapshot_peer(
             ControlGrant {
                 actors: prefix.player_actors,
@@ -742,6 +748,10 @@ impl BridgeCore {
             Ok(host) => host,
             Err(error) => return self.fail(BridgeCode::StartFailed, Some(&error.to_string())),
         };
+        // T168d D-2: bind the pages before any host operation runs.
+        if let Err(error) = host.bind_event_pages(prefix.pages, crpg_script::Limits::DEFAULT) {
+            return self.fail(BridgeCode::StartFailed, Some(&error.to_string()));
+        }
         if let Err(error) = host.bind_area_bounds(min, max) {
             return self.fail(BridgeCode::StartFailed, Some(&error.to_string()));
         }
@@ -917,6 +927,17 @@ impl BridgeCore {
         if let Some(finding) = findings.first() {
             return Err(self.fail(BridgeCode::CampaignInvalid, Some(&finding.message)));
         }
+        // T168d D-1: the campaign's pages are judged before the encounter, so a
+        // campaign whose pages cannot run never opens (fail closed).
+        let pages = match crpg_script::campaign_interpreter(
+            &loaded,
+            crpg_script::PageVocabulary::builtin(),
+        ) {
+            Ok(pages) => pages,
+            Err(error) => {
+                return Err(self.fail(BridgeCode::CampaignInvalid, Some(&error.to_string())))
+            }
+        };
 
         let encounter_id = if encounter_id.is_empty() {
             match first_encounter(&loaded) {
@@ -1017,6 +1038,7 @@ impl BridgeCore {
             disclosure,
             player_actors,
             npc_actors,
+            pages,
         })
     }
 

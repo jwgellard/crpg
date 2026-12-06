@@ -1437,6 +1437,48 @@ impl World {
     pub(crate) fn interners_mut(&mut self) -> &mut Interners {
         &mut self.interners
     }
+
+    /// Whether `staged` differs from `self` in script state only (T168a B-2a):
+    /// quest progress, the continuation records of ids live in both, and the
+    /// spawn or despawn of continuation holders.
+    ///
+    /// True iff every compared field — `transforms`, `timeline`, `rng`, `tick`,
+    /// `combatants`, `combat`, `interners`, `area`, `creatures`, `movers`,
+    /// `nav` and `dialogues` — is equal, and every id live in exactly one of
+    /// the two worlds holds a continuation there. `quests`, the continuations
+    /// of ids live in both, the arena's free list and generations, and `events`
+    /// are deliberately not compared: a script batch may only rewrite script
+    /// state and journal the holders it spawns or despawns.
+    pub(crate) fn script_only_change(&self, staged: &World) -> bool {
+        if self.transforms != staged.transforms
+            || self.timeline != staged.timeline
+            || self.rng != staged.rng
+            || self.tick != staged.tick
+            || self.combatants != staged.combatants
+            || self.combat != staged.combat
+            || self.interners != staged.interners
+            || self.area != staged.area
+            || self.creatures != staged.creatures
+            || self.movers != staged.movers
+            || self.nav != staged.nav
+            || self.dialogues != staged.dialogues
+        {
+            return false;
+        }
+        // Every id live in exactly one world must hold a continuation there:
+        // the only entities a script batch may mint or remove are holders.
+        for id in self.ids() {
+            if !staged.entities.contains(id) && !self.continuations.contains(id) {
+                return false;
+            }
+        }
+        for id in staged.ids() {
+            if !self.entities.contains(id) && !staged.continuations.contains(id) {
+                return false;
+            }
+        }
+        true
+    }
 }
 
 impl Default for World {

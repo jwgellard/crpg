@@ -94,6 +94,9 @@ integration tests; T047b landed `src/shell.rs` and `apps/client`.
 
 21. **`open_v4_walk*` and `open_v4_walk_rt*` are the only opens with pause rights and pool grants; `open_v4_walk*`'s AI plays turn-based turns only.** `open_v4_walk_with` and `open_v4_walk_rt_with` in `core/mod.rs` pass `WALK_RIGHTS` and one pools-only fact grant per player actor while every other open passes defaults, and their options read appends the player's `approach_intents` (`read_walk`); the walk opens reuse the `ServerAi` driver whose gate only fires on turn-based turns (the walk-rt open uses the any-mode driver below).
 22. **`open_v4_walk_rt*` is the only open with `ServerAiAnyMode`, a real-time `fight_mode` and merged orders; its hook gates on `Host::ai_due`.** `open_v4_walk_rt_with` sets `NpcDriver::ServerAiAnyMode`, calls `host.set_settings` with `fight_mode: RealTime` right after `bind_area_bounds`, builds `ServerAiHook::any_mode` and marks `LiveV4.orders`, so `poll` reads `read_orders` (`read_walk`'s reply: the turn-head options and the player's `approach_intents`; then its `legal_orders`; then its `approach_orders`) instead of `read_options`.
+23. **Event pages are built once in `open_prefix` and bound first thing at both host starts (T168d D-1, D-2).** `open_prefix` calls `crpg_script::campaign_interpreter(&loaded, PageVocabulary::builtin())` right after `validate`; an `Err` is `CAMPAIGN_INVALID` with the problems' text, before the encounter is chosen. `open_guarded` and `open_v4_guarded` call `host.bind_event_pages(prefix.pages, Limits::DEFAULT)` as the first call after `Host::from_history` returns `Ok`. A new open path must do both.
+24. **Pages add nothing to the bridge's surface (D-3, D-4).** No `BridgeCode`, class, `#[func]`, GDScript, view or link change; `take_page_runs` is not called (the host keeps the newest 64). A campaign without pages binds an interpreter with none and plays as before.
+25. **The `crpg-godot -> crpg-script` edge is approved (user, 2026-12-02, T168 Decision 1).** It is for `campaign_interpreter`, `PageVocabulary` and `Limits` only; the server keeps no campaign reading and no `crpg-data` edge.
 
 ## Definition of done for any change
 
@@ -255,6 +258,13 @@ The `client` CI job runs the whole block above (the engine build, import, every 
   `attack`, but routes the click itself; `Adventure._ready` calls
   `$Pick.set_process_unhandled_input(false)` (a child's `_ready` runs first, so the
   parent's call is the last word), or `Pick` would also attack on every walking click.
+- **A future save/load path must bind pages before the host's first
+  operation.** `crpg-godot` has no save or load today, and a restored host is
+  unbound (pages and runs are never saved); rebuild with
+  `campaign_interpreter` and call `bind_event_pages` first thing, or a death
+  the host commits first never reaches the pages. The fixture
+  `tests/fixtures/combat_pages` stays out of `campaigns/fixtures/`, where
+  `crpg-data`'s campaign-index test counts five roots.
 
 Agent log:
 
@@ -287,3 +297,4 @@ Agent log:
 - 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166f · Amended invariants 21 and 22 for the turn-based walk-up twins: both walk opens' options read appends the player's `approach_intents` through `read_walk`, and the walk-rt merged read starts from it, so the far-goblin click is documented as one move plus a strike.
 - 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + T166g · Added the `adventure_approach.gd` engine gate and its missing-campaign control to the gate block, so the turn-based far-goblin click — one move plus one strike in the hero's turn — has a local engine proof beside the real-time one.
 - 2026-11-30 (UTC) · claude-code/sonnet-5.5 + T166i · Logged that `poll_v4_guarded` steps the client with `ClientV4::step_on_head`, which withdraws options whose actor is not the replica head in the same rebuild (an async options read can predate a head change); plain `step` still shows whatever options it is handed.
+- 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T168d · Added invariants 23-25 (pages built once in `open_prefix`, bound first at both host starts, no bridge surface change, the approved `crpg-script` edge) and the trap that a future save/load path must bind pages before the first host operation.

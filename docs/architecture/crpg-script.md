@@ -36,6 +36,8 @@ consumes the table yet.
 ## Module flow
 
 Three modules, re-exported at the root: `bindings`, `pages`, `interpreter`.
+A fourth, `campaign` (T168c, below), builds the interpreter of a loaded
+campaign.
 
 - **Startup.** A trusted caller hands `ActionBindings::new` the declaration
   store, the identity it expects, and one `ActionBinding` (declaration plus
@@ -125,7 +127,52 @@ whose graph is not a page here or whose node is not a `wait` is despawned as
 clock or I/O, uses no hash map or float, and mints entities only via
 `spawn_continuation`, so equal worlds and inputs give equal reports and bytes.
 
+## Campaign pages (T168c)
+
+The `campaign` module turns one loaded campaign into the event-page
+interpreter the host runs. It exists because the builder needs campaign
+documents (a `crpg-data` edge this crate already has) and the interpreter
+(`campaign_interpreter`), and neither the host nor Play may read a campaign
+itself: the host takes a built interpreter (T168b), and Play builds it on
+campaign open (T168d).
+
+**Subject facts (C-1).** `campaign_placement_facts` walks every
+`crpg.placements/2` document in `LoadedCampaign.documents` key order, then each
+placement in authored order, and emits one `PlacementFacts` per placement: its
+id, its prefab, and `Placement::effective_tags` of the prefab's own tags. The
+prefab is the first `crpg.creature/1`, `crpg.item/2` or `crpg.prop/1` document
+in key order whose id matches; no such document means no prefab tags. Facts
+cover every placement in the campaign, not just the open encounter's, because a
+page may name any placement; repeated ids are kept, and `campaign.index` is
+never read.
+
+**Build (C-2).** `campaign_interpreter(campaign, vocabulary)` indexes the facts
+first — a repeated id is `CampaignPagesError::DuplicatePlacement` and nothing
+is compiled — then collects the pages and the quests in one pass over the
+documents in key order: the graphs of every `crpg.triggers/1` document, cloned
+in authored order, and every `crpg.quest/2` document, cloned in key order.
+`crpg.graph/1` documents contribute nothing: they are call targets for the
+graph compiler, and including them would refuse a campaign over graphs no
+trigger fires. `Interpreter::new` validates the result with the caller's
+vocabulary, and its whole problem list comes back unchanged and in its order as
+`CampaignPagesError::Pages`.
+
+**Caller-supplied vocabulary (Reading 17).** `campaign_interpreter` takes the
+`PageVocabulary` rather than fixing one: Play passes `PageVocabulary::builtin()`
+and `Limits::DEFAULT`, and a trusted extra belongs to the later host, not to a
+second builder that would only differ in its fixed vocabulary.
+
+**Fail closed at startup (C-3).** The builder performs no I/O and no validation
+of its own, so every problem `Interpreter::new` reports refuses the build; that
+includes pages `crpg_data::validate` accepts but the interpreter does not run
+(an `area_enter` trigger, a `condition` node). Play only takes an `Ok`
+interpreter, so a campaign with broken pages never runs with them silently
+dropped. `DuplicatePlacement` displays `DuplicatePlacement at
+script/subjects` and is its own source; `Pages` displays `event pages refused: `
+then `<object> <problem>` per problem joined by `; ` and has no source.
+
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T029b · Opened the crate's architecture doc with its first real code, describing only the synchronous trusted-binding slice and naming the Lua, interpreter, continuation and history-batch work as later owners so the doc does not read ahead of decisions.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T053b · Recorded the event-page interpreter: the three supported node kinds, the reserved built-in ids, the no-polling intake, B-5's events-before-resumes schedule with the 256-slice cap, the D17 budgets and the staged-world page atomicity, so the doc no longer claims there is no interpreter or continuation.
+- 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T168c · Recorded the campaign page builder: the every-placement subject facts and their prefab tag source, the trigger-only page set and key-order quest collection, and the fail-closed error text, so the doc names the one place a campaign becomes a runnable interpreter.
