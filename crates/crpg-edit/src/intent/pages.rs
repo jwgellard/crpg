@@ -724,4 +724,17 @@ mod tests {
         );
         assert_eq!(describe(&ValueType::Fixed), "a decimal number");
     }
+
+    #[test]
+    fn a_reference_is_never_a_scalar() {
+        // `compile_call` resolves object references itself; the scalar
+        // converter refuses one rather than guessing.
+        let error = refusal(ValueType::ObjectRef, JsonValue::Text("@q".to_owned()));
+        assert_eq!(error.code, OpCode::BadValue);
+        assert_eq!(error.message, "expected a reference");
+        assert_eq!(
+            error.hint.as_deref(),
+            Some("on with a reference such as @name, <kind>:<slug> or an id")
+        );
+    }
 }
