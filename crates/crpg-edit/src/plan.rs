@@ -1,13 +1,16 @@
 //! The `crpg.plan/1` codec (W1, W2): reads and writes plan documents through
 //! `crpg_data::parse_json`, for the operations T103c ships (`set`, `add`,
-//! `remove`, `text`) and T103d's (`rename`, `delete`, `import`). The later
-//! operations' arms join in later parts.
+//! `remove`, `text`), T103d's (`rename`, `delete`, `import`) and T103e's
+//! (`create`, `place`, `move`, `start`, `connect`). `on` joins in a later part.
 #![allow(clippy::result_large_err)]
 
 use std::collections::BTreeMap;
 
 use crate::intent::{schema, OpCode, OpError};
-use crate::{AddOp, DeleteOp, ImportOp, Op, Ref, RemoveOp, RenameOp, SetOp, TextOp};
+use crate::{
+    AddOp, ConnectOp, CreateOp, DeleteOp, ImportOp, MoveOp, Op, PlaceOp, Ref, RemoveOp, RenameOp,
+    SetOp, StartOp, TextOp,
+};
 use crpg_data::JsonValue;
 
 /// The plan document's schema tag (W1).
@@ -246,6 +249,11 @@ fn parse_op(op: usize, value: &JsonValue) -> Result<Op, OpError> {
         "rename" => parse_rename(op, map),
         "delete" => parse_delete(op, map),
         "import" => parse_import(op, map),
+        "create" => parse_create(op, map),
+        "place" => parse_place(op, map),
+        "move" => parse_move(op, map),
+        "start" => parse_start(op, map),
+        "connect" => parse_connect(op, map),
         other => Err(unknown_op(op, other)),
     }
 }
@@ -424,6 +432,281 @@ fn parse_import(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpEr
     }))
 }
 
+/// A required `Ref` member: absent is `<op> needs <member>`.
+fn required_ref(
+    op: usize,
+    map: &BTreeMap<String, JsonValue>,
+    name: &str,
+    op_name: &str,
+) -> Result<Ref, OpError> {
+    if !map.contains_key(name) {
+        return Err(bad_member(
+            op,
+            name,
+            &format!("{op_name} needs {name}"),
+            op_name,
+            &format!("{name} as a reference"),
+        ));
+    }
+    ref_member(op, map, name, op_name)
+}
+
+/// An optional `Ref` member.
+fn optional_ref(
+    op: usize,
+    map: &BTreeMap<String, JsonValue>,
+    name: &str,
+    op_name: &str,
+) -> Result<Option<Ref>, OpError> {
+    if map.contains_key(name) {
+        ref_member(op, map, name, op_name).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
+/// A boolean member, absent when not written.
+fn bool_member(
+    op: usize,
+    map: &BTreeMap<String, JsonValue>,
+    name: &str,
+    op_name: &str,
+) -> Result<Option<bool>, OpError> {
+    match map.get(name) {
+        None => Ok(None),
+        Some(JsonValue::Bool(flag)) => Ok(Some(*flag)),
+        Some(_) => Err(bad_member(
+            op,
+            name,
+            &format!("{name} must be true or false"),
+            op_name,
+            &format!("{name} as true or false"),
+        )),
+    }
+}
+
+/// One decimal of a triple: an integer, a bare fraction or a string.
+fn decimal_text(value: &JsonValue) -> Option<String> {
+    match value {
+        JsonValue::Integer(number) => Some(number.to_string()),
+        JsonValue::Unsigned(number) => Some(number.to_string()),
+        JsonValue::Decimal(text) | JsonValue::Text(text) => Some(text.clone()),
+        _ => None,
+    }
+}
+
+/// A decimal triple member: a 3-list of integers, bare fractions or strings.
+fn triple_member(
+    op: usize,
+    map: &BTreeMap<String, JsonValue>,
+    name: &str,
+    required: bool,
+    op_name: &str,
+) -> Result<Option<[String; 3]>, OpError> {
+    let Some(value) = map.get(name) else {
+        return if required {
+            Err(bad_member(
+                op,
+                name,
+                &format!("{op_name} needs {name}"),
+                op_name,
+                &format!("{name} as three numbers"),
+            ))
+        } else {
+            Ok(None)
+        };
+    };
+    let triple = match value {
+        JsonValue::List(items) if items.len() == 3 => items
+            .iter()
+            .map(decimal_text)
+            .collect::<Option<Vec<String>>>()
+            .and_then(|texts| <[String; 3]>::try_from(texts).ok()),
+        _ => None,
+    };
+    triple.map(Some).ok_or_else(|| {
+        bad_member(
+            op,
+            name,
+            &format!("{name} must be three numbers"),
+            op_name,
+            &format!("{name} as three numbers"),
+        )
+    })
+}
+
+/// A list-of-strings member (empty when absent).
+fn string_list_member(
+    op: usize,
+    map: &BTreeMap<String, JsonValue>,
+    name: &str,
+    op_name: &str,
+) -> Result<Vec<String>, OpError> {
+    let bad = || {
+        bad_member(
+            op,
+            name,
+            &format!("{name} must be a list of strings"),
+            op_name,
+            &format!("{name} as a list of strings"),
+        )
+    };
+    match map.get(name) {
+        None => Ok(Vec::new()),
+        Some(JsonValue::List(items)) => items
+            .iter()
+            .map(|item| match item {
+                JsonValue::Text(text) => Ok(text.clone()),
+                _ => Err(bad()),
+            })
+            .collect(),
+        Some(_) => Err(bad()),
+    }
+}
+
+fn parse_create(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 18] = [
+        "op", "kind", "as", "slug", "name", "parent", "set", "rules", "from", "with", "speaker",
+        "text", "after", "next", "style", "terminal", "type", "value",
+    ];
+    check_members(op, map, &KNOWN, "create")?;
+    let kind = string_member(op, map, "kind", true, "create")?.expect("required");
+    let handle = string_member(op, map, "as", false, "create")?;
+    let slug = string_member(op, map, "slug", false, "create")?;
+    let name = string_member(op, map, "name", false, "create")?;
+    let parent = optional_ref(op, map, "parent", "create")?;
+    let set = match map.get("set") {
+        None => BTreeMap::new(),
+        Some(JsonValue::Map(entries)) => entries
+            .iter()
+            .map(|(key, value)| (key.clone(), decimals_as_text(value.clone())))
+            .collect(),
+        Some(_) => {
+            return Err(bad_member(
+                op,
+                "set",
+                "set must be an object of pointers and values",
+                "create",
+                "set as an object of pointers and values",
+            ))
+        }
+    };
+    let rules = optional_ref(op, map, "rules", "create")?;
+    let from = optional_ref(op, map, "from", "create")?;
+    let with = match map.get("with") {
+        None => Vec::new(),
+        Some(JsonValue::List(items)) => items
+            .iter()
+            .map(|item| match item {
+                JsonValue::Text(text) => Ref::parse(text),
+                _ => None,
+            })
+            .collect::<Option<Vec<Ref>>>()
+            .ok_or_else(|| {
+                bad_member(
+                    op,
+                    "with",
+                    "expected a reference: @name, <kind>:<slug> or an id",
+                    "create",
+                    "a list of references such as @name, <kind>:<slug> or an id",
+                )
+            })?,
+        Some(_) => {
+            return Err(bad_member(
+                op,
+                "with",
+                "with must be a list of references",
+                "create",
+                "with as a list of references",
+            ))
+        }
+    };
+    let speaker = optional_ref(op, map, "speaker", "create")?;
+    let text = string_member(op, map, "text", false, "create")?;
+    let after = optional_ref(op, map, "after", "create")?;
+    let next = optional_ref(op, map, "next", "create")?;
+    let style = string_member(op, map, "style", false, "create")?;
+    let terminal = bool_member(op, map, "terminal", "create")?;
+    let value_type = string_member(op, map, "type", false, "create")?;
+    let value = value_member(op, map, "value", false, "create")?;
+    Ok(Op::Create(CreateOp {
+        kind,
+        handle,
+        slug,
+        name,
+        parent,
+        set,
+        rules,
+        from,
+        with,
+        speaker,
+        text,
+        after,
+        next,
+        style,
+        terminal,
+        value_type,
+        value,
+    }))
+}
+
+fn parse_place(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 10] = [
+        "op", "what", "area", "at", "rotation", "scale", "as", "slug", "name", "tags",
+    ];
+    check_members(op, map, &KNOWN, "place")?;
+    let what = required_ref(op, map, "what", "place")?;
+    let area = required_ref(op, map, "area", "place")?;
+    let at = triple_member(op, map, "at", true, "place")?.expect("required");
+    let rotation = triple_member(op, map, "rotation", false, "place")?;
+    let scale = triple_member(op, map, "scale", false, "place")?;
+    let handle = string_member(op, map, "as", false, "place")?;
+    let slug = string_member(op, map, "slug", false, "place")?;
+    let name = string_member(op, map, "name", false, "place")?;
+    let tags = string_list_member(op, map, "tags", "place")?;
+    Ok(Op::Place(PlaceOp {
+        what,
+        area,
+        at,
+        rotation,
+        scale,
+        handle,
+        slug,
+        name,
+        tags,
+    }))
+}
+
+fn parse_move(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 5] = ["op", "what", "at", "rotation", "scale"];
+    check_members(op, map, &KNOWN, "move")?;
+    let what = required_ref(op, map, "what", "move")?;
+    let at = triple_member(op, map, "at", false, "move")?;
+    let rotation = triple_member(op, map, "rotation", false, "move")?;
+    let scale = triple_member(op, map, "scale", false, "move")?;
+    Ok(Op::Move(MoveOp {
+        what,
+        at,
+        rotation,
+        scale,
+    }))
+}
+
+fn parse_start(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 2] = ["op", "what"];
+    check_members(op, map, &KNOWN, "start")?;
+    let what = required_ref(op, map, "what", "start")?;
+    Ok(Op::Start(StartOp { what }))
+}
+
+fn parse_connect(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 3] = ["op", "from", "to"];
+    check_members(op, map, &KNOWN, "connect")?;
+    let from = required_ref(op, map, "from", "connect")?;
+    let to = required_ref(op, map, "to", "connect")?;
+    Ok(Op::Connect(ConnectOp { from, to }))
+}
+
 /// Canonical plan bytes for `ops` (B-P3); `parse_plan` of them gives `ops` back.
 pub fn write_plan(ops: &[Op]) -> Result<Vec<u8>, crpg_data::DataError> {
     let mut list = Vec::new();
@@ -519,6 +802,76 @@ fn write_op(op: &Op) -> Result<JsonValue, crpg_data::DataError> {
             }
             map
         }
+        Op::Create(create) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), text("create"));
+            map.insert("kind".to_owned(), text(&create.kind));
+            put_text(&mut map, "as", &create.handle);
+            put_text(&mut map, "slug", &create.slug);
+            put_text(&mut map, "name", &create.name);
+            put_ref(&mut map, "parent", &create.parent);
+            if !create.set.is_empty() {
+                map.insert("set".to_owned(), JsonValue::Map(create.set.clone()));
+            }
+            put_ref(&mut map, "rules", &create.rules);
+            put_ref(&mut map, "from", &create.from);
+            if !create.with.is_empty() {
+                let refs = create.with.iter().map(|r| text(&r.to_string())).collect();
+                map.insert("with".to_owned(), JsonValue::List(refs));
+            }
+            put_ref(&mut map, "speaker", &create.speaker);
+            put_text(&mut map, "text", &create.text);
+            put_ref(&mut map, "after", &create.after);
+            put_ref(&mut map, "next", &create.next);
+            put_text(&mut map, "style", &create.style);
+            if let Some(terminal) = create.terminal {
+                map.insert("terminal".to_owned(), JsonValue::Bool(terminal));
+            }
+            put_text(&mut map, "type", &create.value_type);
+            if let Some(value) = &create.value {
+                map.insert("value".to_owned(), value.clone());
+            }
+            map
+        }
+        Op::Place(place) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), text("place"));
+            map.insert("what".to_owned(), text(&place.what.to_string()));
+            map.insert("area".to_owned(), text(&place.area.to_string()));
+            map.insert("at".to_owned(), triple_json(&place.at));
+            put_triple(&mut map, "rotation", &place.rotation);
+            put_triple(&mut map, "scale", &place.scale);
+            put_text(&mut map, "as", &place.handle);
+            put_text(&mut map, "slug", &place.slug);
+            put_text(&mut map, "name", &place.name);
+            if !place.tags.is_empty() {
+                let tags = place.tags.iter().map(|tag| text(tag)).collect();
+                map.insert("tags".to_owned(), JsonValue::List(tags));
+            }
+            map
+        }
+        Op::Move(move_op) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), text("move"));
+            map.insert("what".to_owned(), text(&move_op.what.to_string()));
+            put_triple(&mut map, "at", &move_op.at);
+            put_triple(&mut map, "rotation", &move_op.rotation);
+            put_triple(&mut map, "scale", &move_op.scale);
+            map
+        }
+        Op::Start(start) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), text("start"));
+            map.insert("what".to_owned(), text(&start.what.to_string()));
+            map
+        }
+        Op::Connect(connect) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), text("connect"));
+            map.insert("from".to_owned(), text(&connect.from.to_string()));
+            map.insert("to".to_owned(), text(&connect.to.to_string()));
+            map
+        }
         other => {
             return Err(crpg_data::DataError::Malformed {
                 path: None,
@@ -527,4 +880,44 @@ fn write_op(op: &Op) -> Result<JsonValue, crpg_data::DataError> {
         }
     };
     Ok(JsonValue::Map(map))
+}
+
+/// A JSON string.
+fn text(value: &str) -> JsonValue {
+    JsonValue::Text(value.to_owned())
+}
+
+/// Writes an optional string member when present.
+fn put_text(map: &mut BTreeMap<String, JsonValue>, name: &str, value: &Option<String>) {
+    if let Some(value) = value {
+        map.insert(name.to_owned(), text(value));
+    }
+}
+
+/// Writes an optional reference member when present.
+fn put_ref(map: &mut BTreeMap<String, JsonValue>, name: &str, value: &Option<Ref>) {
+    if let Some(value) = value {
+        map.insert(name.to_owned(), text(&value.to_string()));
+    }
+}
+
+/// A decimal triple: each member an integer when it is the canonical text of
+/// an `i64`, else the quoted string (B-P3).
+fn triple_json(values: &[String; 3]) -> JsonValue {
+    JsonValue::List(
+        values
+            .iter()
+            .map(|value| match value.parse::<i64>() {
+                Ok(number) if number.to_string() == *value => JsonValue::Integer(number),
+                _ => text(value),
+            })
+            .collect(),
+    )
+}
+
+/// Writes an optional decimal triple when present.
+fn put_triple(map: &mut BTreeMap<String, JsonValue>, name: &str, value: &Option<[String; 3]>) {
+    if let Some(values) = value {
+        map.insert(name.to_owned(), triple_json(values));
+    }
 }

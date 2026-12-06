@@ -187,6 +187,34 @@ required nullable ones (read from the schema walk); a required non-null use
 cannot be detached. `import` records one asset with the digest the host
 supplies, since the crate does no I/O.
 
+T103e adds `create` (`intent/recipes.rs`) and `place`, `move`, `start`,
+`connect` (`intent/world.rs`). `create` has one recipe per kind (every C5
+kind, K3's ruleset copy, R4(f)'s dialogue and quest children, R10's campaign
+variables): it draws its ids in B-ID's order, builds typed documents at their
+current tag, and stages the documents, parent edits, locale writes and `set`
+entries on a private copy so each later step reads the one before, then hands
+the commands and the handles it binds (`@main.started`, `@d.line`) to the
+driver, which binds them once the batch stages. Short names and locale keys
+are generated free (`-2`, `-3`), a creature's placeholder stats follow the
+encounter completeness rule, and a ruleset is only ever copied from one
+already in the campaign. `place` builds a placement and its text; `move`
+replaces only the parts given; `start` is one `SetValue` of `/entry`; `connect`
+sets a dialogue node's continuation or appends a quest transition.
+
+Contract readings T103e made that the contract does not spell out:
+- `create` takes a fixed set of members per kind: `variable` takes only
+  `slug`, `type` and `value`; `dialogue-line` takes no `name`; any other
+  member is `unknown_field` at `/ops/<i>/<member>`.
+- `move` with none of `at`, `rotation`, `scale` is `bad_value` at `/ops/<i>`,
+  message "move needs at, rotation or scale".
+- A `dialogue-choice` with no `text` writes the text `...`, as a line does.
+- `create ability` on a ruleset that lists no ability document is `bad_value`
+  at `/ops/<i>/rules`.
+- The copy-ruleset locale dedupe appends `-x` to a key that two copied
+  documents would share; the slug prefix makes this unreachable today.
+- `compile` builds `Built { commands, handles }` per operation and binds the
+  handles per B-C1: the first part to need a handle binds it.
+
 ## Spec §11.2 deviation: a pure save plan
 
 Spec §11.2 sketches `save(&self) -> Result<Vec<PathBuf>>`. T058 replaces it
@@ -215,3 +243,5 @@ unchanged.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T103b · Added the `RecordAsset` section and moved the command count to ten, so the two-lock write, its single undo entry and its narrow protection exemption are described where the other command semantics live.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T103c · Added the "Intent layer (T103)" section and counted the two new public modules, so the operation layer's single-batch compile, schema-derived typing, integer-only decimals and the `crpg.plan/1` codec are described next to the document model they extend.
 - 2026-12-03 (UTC) · claude-code/sonnet-5.5 + T103d · Added a paragraph on `rename`, `delete` and `import`, so the delete set, the users' source and the detach rule are described next to the rest of the intent layer.
+- 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103e · Added a paragraph on `create` and the world operations, so the recipe staging, the handle binding and the free short-name and key rule are described next to the rest of the intent layer.
+- 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103e fix A · Recorded the contract readings the first attempt made silently (create member table, move with no part, choice default text, ability with no ability, locale dedupe, handle binding), so a later reader finds them here and not in the code.

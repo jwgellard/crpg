@@ -28,11 +28,12 @@ format or merge/coalesce API needs a new approved contract.
   `Display` text (T058 §3.3) and no error source.
 - `intent`: the operation layer above `EditCommand` (ADR-0038 §C). The
   thirteen `Op` variants and their structs (T103c ships `Set`, `Add`, `Remove`,
-  `Text` and the shared types; the rest join in T103d–f), `Ref`, `compile` and
+  `Text`, T103d `Rename`, `Delete`, `Import`, T103e `Create`, `Place`, `Move`,
+  `Start`, `Connect`; `On` joins in T103f), `Ref`, `compile` and
   `apply_ops`, `Compiled`, `OpReceipt`, the closed `OpCode`/`OpError` set and
   `diagnostic_hint`.
 - `plan`: the `crpg.plan/1` codec — `PLAN_SCHEMA`, `parse_plan`, `write_plan`
-  (W1, W2; T103c arms only).
+  (W1, W2; every operation but `on`).
 
 ## Invariants
 
@@ -136,6 +137,16 @@ dev edge or a feature, needs its own approved record.
   Detach commands run per file, last index first, so removals in one list do
   not shift each other. `rename` writes text through `fields::compile_op`'s
   `text` path; `import` only records, the host supplies the digest.
+- **`create` recipes build typed documents and stage them as they go.**
+  `intent/recipes.rs` builds each document at its current tag with `_note`
+  absent, stages the object's documents and inserts, then parent edits, then
+  locale writes (key order, through `fields::compile_op`'s `text` path on the
+  staged copy), then the `set` entries, each as a synthetic `set` whose
+  failure pointer is rewritten to `/ops/<i>/set/<escape(key)>` plus the path
+  inside its value. Handles bind in the driver only after the operation's
+  commands stage (`Built.handles`), so a recipe never sees its own handle. A
+  new kind adds its member list to `takes`, its ids to B-ID's order and a
+  test; it never writes a second key or slug generator.
 - **Never hand-write a field table.** The schema walk in
   `intent/schema.rs` is the single source of field types; add a keyword to a
   schema (in `crpg-data`), not a field list here.
@@ -176,3 +187,4 @@ Never weaken an existing test to make a build pass.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T103b · Recorded the tenth command, `RecordAsset`, as the one lock writer with its narrow protection exemption, so later commands cannot copy the exemption or split the two lock writes.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T103c · Recorded the `intent` and `plan` modules on the surface, added the three operation-layer invariants and the intent traps, so the layer's single-batch apply, schema-derived typing and lock-writer rule are documented where the other invariants live.
 - 2026-12-03 (UTC) · claude-code/sonnet-5.5 + T103d · Added the `delete` users/detach trap and the `rename`/`import` notes, so later operations reuse the one inventory and the schema walk rather than adding a second reference walker.
+- 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103e · Added the `create` recipe trap (staged build order, `set` pointer rewrite, handles bound by the driver) and moved the surface to every operation but `on`, so the next recipe or world operation extends the same path.
