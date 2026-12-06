@@ -21,7 +21,7 @@ it did not check. A pass writes one report here and edits nothing else.
 | R2 | What engine code must change to add a new mechanic? Change-impact trace of four tier-1 mechanics | data → sim → script → net → server → client → editor | A1, A2 | done: [R2](R2-extension-trace.md) |
 | R3 | Does every `crpg-data` family pass ADR-0039 L1 (data, server run time, client, editor)? | all families | ADR-0039 RT | done: [R3](R3-data-family-coverage.md) |
 | R4 | Are the trust boundaries bounded? Content ingestion, saves, admission, script limits, path handling | `crpg-data` loaders, `crpg-persist`, `crpg-net*`, `crpg-server`, `crpg-script` | hardening | queued |
-| R5 | Is the code shaped for change? Module size, ownership, crate graph, test layout | workspace | 3.7 split tasks | queued |
+| R5 | Is the code shaped for change? Module size, ownership, crate graph, test layout | workspace | 3.7 split tasks | done: [R5](R5-code-structure.md) |
 | R6 | Do the docs agree with the code and with D85? Spec, ADRs, architecture docs, `AGENTS.md` files | `docs/`, crate `AGENTS.md` | doc fixes | queued |
 | R7 | Do the determinism and platform rules hold in practice? Lint coverage, replay goldens, float use | lints, `crpg-sim`, CI | invariants | queued |
 
