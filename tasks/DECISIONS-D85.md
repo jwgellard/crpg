@@ -77,8 +77,38 @@ narrow data surface.
 - **T171** (C): bring the missing data families forward, after T170.
 - **T172** (audit): check the approved M6 contracts against T170.
 
+## Q4 — The "any CRPG" boundary (decided: all as recommended, the user, 2026-12-06)
+
+From T169's two research passes (R19a Big Pickle, R19b free DeepSeek; in
+`crpg-slots/research/R19a`, `R19b`; citation check V12 by a Claude Sonnet
+agent, results in `research/V12/V12.jsonl`). Both passes agree on the core
+list (party/isometric RTwP and turn-based games, blobbers, Fallout-likes,
+Gold Box, Disco Elysium, BG3 and kin). The user set the disputed families:
+
+- **Roguelikes: in (core).** NetHack, ADOM, Caves of Qud, DCSS, ToME. T170
+  must show procedural maps, permadeath and runs, and item interactions as
+  data or a supported hook.
+- **First-person and real-time: stat-driven in, aim-driven edge.**
+  Morrowind, Arx Fatalis, Ultima Underworld and blobbers are in (dice and
+  stats decide hits). Deus Ex, System Shock 2, Vampire: Bloodlines, Gothic,
+  Skyrim, The Witcher and Kingdom Come are edge: buildable through hooks, no
+  engine promise.
+- **Sandbox and squad hybrids: turn-based in, real-time sandboxes edge.**
+  Jagged Alliance 2, Battle Brothers, Darkest Dungeon and Wildermyth are in
+  (strategic map, roster, base as data or hooks). Mount & Blade and Kenshi
+  are edge.
+- **Outliers: gamebooks in, the rest outside.** Sorcery!-style choice CRPGs
+  are in. Diablo-style action RPGs, Undertale, JRPGs (Final Fantasy VII,
+  Dragon Quest), Souls games and MMOs (World of Warcraft) are outside.
+
+"In" means T170 tests the engine against the family's systems; "edge" means
+T170 shows only that the extension route could carry it; "outside" is not a
+goal. T169's H gate is passed; T170 may start once the citation check is
+folded into `docs/research/T169/`.
+
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 + user Q&A on engine range · Recorded the user's two scope decisions (any CRPG; the editor edits the whole game) with their words, the gap that prompted them, and the open M6 question with a recommendation, so the follow-on tasks have one source.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 + user principle · Added the user's "tools to build anything" principle and its three layers, so T170 has the test it is judged against.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 + user answer · Marked Q3 decided as recommended (a): M4 and approved M6 parts continue, no new M6 contract until T170 is accepted.
+- 2026-12-06 (UTC) · claude-code/opus-5.5 (manager) + T169 H gate · Recorded the user's four boundary answers (roguelikes in; stat-driven first-person in, aim-driven edge; turn-based squad/sandbox in, real-time sandboxes edge; gamebooks in, action RPGs, JRPGs and MMOs outside), so T170 has its list.
