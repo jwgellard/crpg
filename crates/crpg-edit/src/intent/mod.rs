@@ -6,7 +6,8 @@
 //! resolution, schema-derived field typing, author-unit decimals, the closed
 //! error codes and both hint tables, and the `set`, `add`, `remove` and `text`
 //! operations plus their plan codec. T103d adds `rename`, `delete` and
-//! `import` (`objects.rs`). The other operations join in later parts.
+//! `import` (`objects.rs`). T103e adds `create` (`recipes.rs`) and `place`,
+//! `move`, `start` and `connect` (`world.rs`). `on` joins in a later part.
 //!
 //! `OpError` carries an `EditError` unchanged (Reading 9), so its `Err` variant
 //! is necessarily large; that shape is the contract.
@@ -15,9 +16,11 @@
 mod fields;
 mod hints;
 mod objects;
+mod recipes;
 mod refs;
 pub(crate) mod schema;
 mod units;
+mod world;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -522,6 +525,23 @@ pub(crate) struct CompileCtx<'a> {
     pub op_name: &'static str,
 }
 
+/// What one operation compiled to: its commands and the handles it binds.
+pub(crate) struct Built {
+    /// The commands, in the order the B-items give.
+    pub commands: Vec<EditCommand>,
+    /// Handles to bind once the commands are staged (name without `@`).
+    pub handles: Vec<(String, Ulid)>,
+}
+
+impl From<Vec<EditCommand>> for Built {
+    fn from(commands: Vec<EditCommand>) -> Self {
+        Built {
+            commands,
+            handles: Vec::new(),
+        }
+    }
+}
+
 /// Navigates a parsed `JsonValue` to the subtree at an RFC 6901 `pointer`.
 pub(crate) fn navigate<'a>(value: &'a JsonValue, pointer: &str) -> Option<&'a JsonValue> {
     if pointer.is_empty() {
@@ -562,7 +582,7 @@ pub fn compile(
 ) -> Result<Compiled, OpError> {
     let schemas = schema::Schemas::load();
     let mut stage = doc.clone();
-    let handles = BTreeMap::new();
+    let mut handles: BTreeMap<String, Ulid> = BTreeMap::new();
     let mut commands = Vec::new();
 
     for (i, op) in ops.iter().enumerate() {
@@ -573,9 +593,18 @@ pub fn compile(
             op: i,
             op_name: op.name(),
         };
-        let built = match op {
-            Op::Rename(_) | Op::Delete(_) | Op::Import(_) => objects::compile_op(&ctx, op, fresh)?,
-            _ => fields::compile_op(&ctx, op, fresh)?,
+        let Built {
+            commands: built,
+            handles: bound,
+        } = match op {
+            Op::Create(_) => recipes::compile_op(&ctx, op, fresh)?,
+            Op::Place(_) | Op::Move(_) | Op::Start(_) | Op::Connect(_) => {
+                world::compile_op(&ctx, op, fresh)?
+            }
+            Op::Rename(_) | Op::Delete(_) | Op::Import(_) => {
+                objects::compile_op(&ctx, op, fresh)?.into()
+            }
+            _ => fields::compile_op(&ctx, op, fresh)?.into(),
         };
         if commands.len() + built.len() > crate::MAX_BATCH_COMMANDS {
             return Err(OpError::new(
@@ -589,19 +618,14 @@ pub fn compile(
             ));
         }
         if let Err(error) = stage.apply_batch(built.clone()) {
-            return Err(OpError {
-                op: i,
-                code: OpCode::Edit,
-                pointer: format!("/ops/{i}"),
-                message: error.to_string(),
-                hint: Some(
-                    "set the field the message names to a value of its type, or remove it"
-                        .to_owned(),
-                ),
-                edit: Some(error),
-            });
+            return Err(recipes::edit_error(i, error));
         }
         commands.extend(built);
+        for (name, id) in bound {
+            if handles.insert(name.clone(), id).is_some() {
+                return Err(recipes::handle_reused(i, op.name(), &name));
+            }
+        }
     }
 
     Ok(Compiled { commands, handles })
