@@ -6,7 +6,7 @@ mod support;
 use std::collections::BTreeMap;
 
 use crpg_core::{Fx16_16, Ulid};
-use crpg_data::{canonical_json, Placement, Transform};
+use crpg_data::{canonical_json, DialogueBody, DialogueNode, Placement, Transform};
 use crpg_edit::{
     apply_ops, compile, CampaignDocument, ConnectOp, CreateOp, EditCommand, EditTarget, MoveOp, Op,
     OpCode, OpError, PlaceOp, Ref, StartOp,
@@ -511,4 +511,171 @@ fn connect_dialogue() {
     );
     assert_eq!(error.code, OpCode::WrongRefKind);
     assert_eq!(error.pointer, "/ops/0/from");
+}
+
+/// B-W2 "the given parts replaced", the rest kept: a placement with a
+/// non-default rotation and scale keeps them through a position-only move,
+/// and keeps its position and rotation through a scale-only move.
+#[test]
+fn move_keeps_the_parts_it_is_not_given() {
+    let doc = open();
+    let mut place = place_op(
+        "creature:creature",
+        "area:start",
+        Some("p"),
+        triple("1", "0", "0"),
+    );
+    place.rotation = Some(triple("0", "90", "0"));
+    place.scale = Some(triple("2", "2", "2"));
+    let at_only = Op::Move(MoveOp {
+        what: r("@p"),
+        at: Some(triple("3", "0", "0")),
+        rotation: None,
+        scale: None,
+    });
+    let scale_only = Op::Move(MoveOp {
+        what: r("@p"),
+        at: None,
+        rotation: None,
+        scale: Some(triple("3", "3", "3")),
+    });
+    let all = commands(&doc, &[Op::Place(place), at_only, scale_only]);
+    assert_eq!(
+        all[2],
+        EditCommand::MovePlacement {
+            placement: id(100),
+            transform: Transform {
+                position: [fx(196_608), fx(0), fx(0)],
+                rotation: [fx(0), fx(90 * 65_536), fx(0)],
+                scale: [fx(131_072), fx(131_072), fx(131_072)],
+            },
+        }
+    );
+    assert_eq!(
+        all[3],
+        EditCommand::MovePlacement {
+            placement: id(100),
+            transform: Transform {
+                position: [fx(196_608), fx(0), fx(0)],
+                rotation: [fx(0), fx(90 * 65_536), fx(0)],
+                scale: [fx(196_608), fx(196_608), fx(196_608)],
+            },
+        }
+    );
+}
+
+/// A dialogue `d` (100; line 101, end 102), a choice `c` (103, continuing to
+/// the end), a free line (104), a jump (200) and a link (201), built by the
+/// recipes and then by two direct inserts: no recipe makes a jump or a link.
+fn with_jump_and_link() -> CampaignDocument {
+    let mut dialogue = create("dialogue");
+    dialogue.handle = Some("d".to_owned());
+    dialogue.slug = Some("d".to_owned());
+    dialogue.speaker = Some(r("placement:spawn"));
+    let mut choice = create("dialogue-choice");
+    choice.parent = Some(r("@d"));
+    let mut line = create("dialogue-line");
+    line.parent = Some(r("@d"));
+    line.speaker = Some(r("placement:spawn"));
+    let mut doc = open();
+    let mut fresh = fresh_ids();
+    apply_ops(
+        &mut doc,
+        &[Op::Create(dialogue), Op::Create(choice), Op::Create(line)],
+        &mut fresh,
+    )
+    .expect("the recipes apply");
+    for (node, body) in [
+        (200, DialogueBody::Jump { target: id(102) }),
+        (201, DialogueBody::Link { target: id(100) }),
+    ] {
+        doc.apply(EditCommand::InsertValue {
+            target: EditTarget::Object(id(100)),
+            pointer: "/nodes/-".to_owned(),
+            value: canonical_json(&DialogueNode { id: id(node), body }).expect("a node"),
+        })
+        .expect("the node is inserted");
+    }
+    doc
+}
+
+fn connect_ids(from: u128, to: u128) -> [Op; 1] {
+    [Op::Connect(ConnectOp {
+        from: Ref::Id(id(from)),
+        to: Ref::Id(id(to)),
+    })]
+}
+
+/// B-W4: a jump writes `/body/target` of a node, a link writes
+/// `/body/target` of a dialogue, and a choice writes `/body/next`.
+#[test]
+fn connect_jump_link_and_choice() {
+    let doc = with_jump_and_link();
+
+    // Jump -> node.
+    assert_eq!(
+        commands(&doc, &connect_ids(200, 104)),
+        vec![EditCommand::SetValue {
+            target: EditTarget::Object(id(200)),
+            pointer: "/body/target".to_owned(),
+            value: quoted(&id(104).to_string()),
+        }]
+    );
+    // Link -> dialogue.
+    assert_eq!(
+        commands(&doc, &connect_ids(201, 100)),
+        vec![EditCommand::SetValue {
+            target: EditTarget::Object(id(201)),
+            pointer: "/body/target".to_owned(),
+            value: quoted(&id(100).to_string()),
+        }]
+    );
+    // Choice -> node.
+    assert_eq!(
+        commands(&doc, &connect_ids(103, 104)),
+        vec![EditCommand::SetValue {
+            target: EditTarget::Object(id(103)),
+            pointer: "/body/next".to_owned(),
+            value: quoted(&id(104).to_string()),
+        }]
+    );
+
+    // A jump continues to a node, never to a dialogue.
+    let error = refused(&doc, &connect_ids(200, 100));
+    assert_eq!(error.code, OpCode::WrongRefKind);
+    assert_eq!(error.pointer, "/ops/0/to");
+    // A link continues to a dialogue, never to a node.
+    let error = refused(&doc, &connect_ids(201, 104));
+    assert_eq!(error.code, OpCode::WrongRefKind);
+    assert_eq!(error.pointer, "/ops/0/to");
+    // A choice continues to a node, never to a dialogue.
+    let error = refused(&doc, &connect_ids(103, 100));
+    assert_eq!(error.code, OpCode::WrongRefKind);
+    assert_eq!(error.pointer, "/ops/0/to");
+
+    // The writes apply and leave the document as authored.
+    let mut applied = doc.clone();
+    let mut fresh = fresh_ids();
+    apply_ops(&mut applied, &connect_ids(200, 104), &mut fresh).expect("applies");
+    apply_ops(&mut applied, &connect_ids(103, 104), &mut fresh).expect("applies");
+    let Some(crpg_data::Document::Dialogue(stored)) = applied
+        .campaign()
+        .documents
+        .get(&sp("dialogue/d.json"))
+        .cloned()
+    else {
+        panic!("a dialogue");
+    };
+    let body = |node: u128| {
+        stored
+            .nodes
+            .iter()
+            .find(|n| n.id == id(node))
+            .map(|n| n.body.clone())
+    };
+    assert_eq!(body(200), Some(DialogueBody::Jump { target: id(104) }));
+    assert!(matches!(
+        body(103),
+        Some(DialogueBody::PlayerChoice { next, .. }) if next == id(104)
+    ));
 }
