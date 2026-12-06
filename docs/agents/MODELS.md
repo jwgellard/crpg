@@ -200,8 +200,8 @@ Notes for routing:
 - Haiku 5.5 costs a fortieth of Opus 5.5 per input token while the prompt
   stays under 100K; past that its price rises fivefold, so give it small,
   self-contained jobs.
-- Haiku 5.5 is also on OpenCode Go (`opencode-go/claude-haiku-5-5`), which
-  draws on the Go limits instead of the Claude plan.
+- Haiku 5.5 is also on OpenCode Go (`opencode-go/claude-haiku-5-5`), but no
+  route uses it (the user, 2026-12-03): Haiku work goes to a Claude Code agent.
 - The advisor tool accepts, for a Sonnet 5.5 main model, Fable or Opus 5 and
   later, or Sonnet 5.5; for an Opus 5.5 main model only Fable or Opus 5 and
   later (D28-g).
@@ -381,11 +381,15 @@ thirty reviews.
 
 **Free first (the user, 2026-11-16: "I want to use free quota up before real usage").** Every row that has a free Zen model starts there. Move a package to its paid Go ID only after a free-tier refusal (rate limit or quota), then stay on Go IDs until the next day (§1 item 10). A free-tier refusal is infrastructure, never an attempt. Free Zen caps: at most three free runs at once, at most one per model; when the free lane is full, the next package waits or takes paid Go, the manager's call.
 
+**Pro is an escalation, not a default (the user, 2026-12-03).** Go Plus's monthly quota is a dollar amount. In November 2026 a DeepSeek V4 Pro run cost about $0.50, a V4.1 Flash run about $0.08 and a Muse Spark run about $0.03; Pro took about $38 of the month's pipeline spend and the quota ran out on 2026-12-03, 12 days before reset. So paid implementation starts on Flash, and two-keys tests start on Muse Spark (another lab from DeepSeek); Pro takes a package only when its contract names Pro or after a failed run.
+
+**No Claude model through Go; benchmarks are small and asked for (the user, 2026-12-03).** Claude models, Haiku included, run only as Claude Code agents, never as `opencode-go/claude-*`, because Go quota is for the other labs. A benchmark or measurement batch (`tools/agents/authorbench`, a bake-off) runs only the models in `tools/agents/authorbench/models.txt` (DeepSeek V4.1 Flash and Muse Spark) unless the user approves more, and the manager asks the user, with a dollar estimate, before starting one: the November authorbench baseline (five models including GLM-5.3, DeepSeek V4 Pro and Go Haiku) took about $51 of Go quota, half the month, in three days.
+
 | Work | Free first (Zen) | Paid Go, first | Paid Go, second (another lab) | Then |
 |---|---|---|---|---|
 | I outside the S-set, routine | `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/muse-spark-1.3-contributor` | Claude `implementer` |
-| I outside the S-set, harder or after one failure | `opencode/deepseek-v4.1-flash-free` (not after a failed DeepSeek run: then paid Go, another lab) | `opencode-go/deepseek-v4-pro` | `opencode-go/mimo-v2.6-pro` | Claude `implementer` |
-| Tests from a contract ("two keys") | A lab other than the implementer's: `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4-pro` (T136b-tests, T138a-tests attempt 2) or `opencode-go/deepseek-v4.1-flash` | `opencode-go/muse-spark-1.3-contributor` | Claude `implementer` |
+| I outside the S-set, harder or after one failure | `opencode/deepseek-v4.1-flash-free` (not after a failed DeepSeek run: then paid Go, another lab) | `opencode-go/deepseek-v4.1-flash`; `opencode-go/deepseek-v4-pro` only when the contract names it or after a failed Flash run | `opencode-go/mimo-v2.6-pro` | Claude `implementer` |
+| Tests from a contract ("two keys") | A lab other than the implementer's: `opencode/deepseek-v4.1-flash-free` | `opencode-go/muse-spark-1.3-contributor` (when the implementer is not Muse Spark) | `opencode-go/deepseek-v4.1-flash`; `opencode-go/deepseek-v4-pro` only after a failed tests run | Claude `implementer` |
 | First-pass review | Up to three `opencode-go/beam-free` reviews, collated (§1 item 13; not evidence, D38), plus `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/deepseek-v4-pro` or `opencode-go/mimo-v2.6-pro` | — |
 | Scouting | `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/muse-spark-1.3-contributor` | Built-in `Explore` |
 | Bookkeeping, commit and PR text | — (start on paid Go) | `opencode-go/muse-spark-1.3-contributor` | `opencode-go/gpt-6-luna` | Claude `bookkeeper` |
@@ -406,7 +410,7 @@ Tier membership:
   ADR-0008/0009 decisions, the `f64` ban, status catch-ups through T019), it is
   the most-used model here by volume, and its Go variant has the largest request
   budget of any model.
-- **O2:** GPT-6 Luna, Claude Haiku 5.5 (Go), GLM-5.3-Flash, Qwen3.8 Flash,
+- **O2:** GPT-6 Luna, GLM-5.3-Flash, Qwen3.8 Flash,
   Kimi K2.7 Code, GLM-5.3 (review only until it passes an implementation
   retry), and Beam Free, formerly Cat Jam Free (fast, but a stealth model
   whose terms can change; §1 item 13).
@@ -588,3 +592,5 @@ whenever Zen or Go changes its model list:
 - 2026-11-01 (UTC) · opencode-go/muse-spark-1.3-contributor + S28-bookkeeping · Recorded the session 28 field record in §4.1: MiMo-V2.6-Pro demoted from implement (hang 3/3), and DeepSeek V4.1 Flash first-attempt passes on T025a2, T145 and T146.
 - 2026-11-16 (UTC) · claude-code/opus-5.5 (manager) + user: free quota first · Put the free Zen models in the routing table's first column, ahead of paid Go, because the table listed them only for when Go ran out and sessions had been routing every run to paid Go.
 - 2026-11-30 (UTC) · claude-code/opus-5.5 (manager) + M4 exit Q4 · Took free Muse Spark out of the free-first column, as the user chose, because it has refused with `model` at every session start since session 105; it returns once a scout run on it succeeds.
+- 2026-12-03 (UTC) · claude-code/opus-5.5 + user: cut Go spend · Made DeepSeek V4 Pro an escalation (contract names it, or after a failed run) and put two-keys tests on Muse Spark first, because Pro cost about six times a Flash run and Go's monthly quota ran out 12 days early.
+- 2026-12-03 (UTC) · claude-code/opus-5.5 + user: cut benchmarking, no Claude via Go · Took Go Haiku out of routing and limited benchmarks to the two cheap Go models with the user's OK on a dollar estimate first, because the November authorbench baseline used half the month's Go quota.
