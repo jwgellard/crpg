@@ -7,7 +7,7 @@
 //! error codes and both hint tables, and the `set`, `add`, `remove` and `text`
 //! operations plus their plan codec. T103d adds `rename`, `delete` and
 //! `import` (`objects.rs`). T103e adds `create` (`recipes.rs`) and `place`,
-//! `move`, `start` and `connect` (`world.rs`). `on` joins in a later part.
+//! `move`, `start` and `connect` (`world.rs`). T103f adds `on` (`pages.rs`).
 //!
 //! `OpError` carries an `EditError` unchanged (Reading 9), so its `Err` variant
 //! is necessarily large; that shape is the contract.
@@ -16,6 +16,7 @@
 mod fields;
 mod hints;
 mod objects;
+mod pages;
 mod recipes;
 mod refs;
 pub(crate) mod schema;
@@ -601,6 +602,7 @@ pub fn compile(
             Op::Place(_) | Op::Move(_) | Op::Start(_) | Op::Connect(_) => {
                 world::compile_op(&ctx, op, fresh)?
             }
+            Op::On(_) => pages::compile_op(&ctx, op, fresh)?,
             Op::Rename(_) | Op::Delete(_) | Op::Import(_) => {
                 objects::compile_op(&ctx, op, fresh)?.into()
             }

@@ -1,15 +1,15 @@
 //! The `crpg.plan/1` codec (W1, W2): reads and writes plan documents through
 //! `crpg_data::parse_json`, for the operations T103c ships (`set`, `add`,
-//! `remove`, `text`), T103d's (`rename`, `delete`, `import`) and T103e's
-//! (`create`, `place`, `move`, `start`, `connect`). `on` joins in a later part.
+//! `remove`, `text`), T103d's (`rename`, `delete`, `import`), T103e's
+//! (`create`, `place`, `move`, `start`, `connect`) and T103f's (`on`).
 #![allow(clippy::result_large_err)]
 
 use std::collections::BTreeMap;
 
 use crate::intent::{schema, OpCode, OpError};
 use crate::{
-    AddOp, ConnectOp, CreateOp, DeleteOp, ImportOp, MoveOp, Op, PlaceOp, Ref, RemoveOp, RenameOp,
-    SetOp, StartOp, TextOp,
+    AddOp, ConnectOp, CreateOp, DeleteOp, ImportOp, MoveOp, OnOp, Op, PageCall, PageStep,
+    PageTrigger, PlaceOp, Ref, RemoveOp, RenameOp, SetOp, StartOp, TextOp,
 };
 use crpg_data::JsonValue;
 
@@ -254,6 +254,7 @@ fn parse_op(op: usize, value: &JsonValue) -> Result<Op, OpError> {
         "move" => parse_move(op, map),
         "start" => parse_start(op, map),
         "connect" => parse_connect(op, map),
+        "on" => parse_on(op, map),
         other => Err(unknown_op(op, other)),
     }
 }
@@ -707,6 +708,299 @@ fn parse_connect(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpE
     Ok(Op::Connect(ConnectOp { from, to }))
 }
 
+/// The `on` members of the `when` object, in W1's order.
+const WHEN_MEMBERS: [&str; 6] = ["trigger", "subject", "tag", "any", "quest", "state"];
+
+/// A `bad_value` at an arbitrary plan pointer.
+fn bad_at(op: usize, pointer: String, message: &str, op_name: &str, expected: &str) -> OpError {
+    OpError::new(
+        op,
+        OpCode::BadValue,
+        pointer,
+        message,
+        format!("{op_name} with {expected}"),
+    )
+}
+
+/// An `unknown_field` at an arbitrary plan pointer.
+fn unknown_at(op: usize, pointer: String, key: &str, known: &[&str]) -> OpError {
+    OpError::new(
+        op,
+        OpCode::UnknownField,
+        pointer,
+        format!("on has no member {key}"),
+        format!("on with one of its members: {}", join(known)),
+    )
+}
+
+/// An optional `Ref` entry of a nested object, at `base/<name>`.
+fn ref_at(
+    op: usize,
+    base: &str,
+    map: &BTreeMap<String, JsonValue>,
+    name: &str,
+) -> Result<Option<Ref>, OpError> {
+    match map.get(name) {
+        None => Ok(None),
+        Some(JsonValue::Text(text)) => Ref::parse(text).map(Some).ok_or_else(|| {
+            bad_at(
+                op,
+                format!("{base}/{name}"),
+                "expected a reference: @name, <kind>:<slug> or an id",
+                "on",
+                "a reference such as @name, <kind>:<slug> or an id",
+            )
+        }),
+        Some(_) => Err(bad_at(
+            op,
+            format!("{base}/{name}"),
+            "expected a reference: @name, <kind>:<slug> or an id",
+            "on",
+            "a reference such as @name, <kind>:<slug> or an id",
+        )),
+    }
+}
+
+/// The `when` object of an `on` (W1).
+fn parse_when(op: usize, value: Option<&JsonValue>) -> Result<PageTrigger, OpError> {
+    let base = format!("/ops/{op}/when");
+    let Some(value) = value else {
+        return Err(bad_at(
+            op,
+            base,
+            "on needs when",
+            "on",
+            "when as an object with a trigger",
+        ));
+    };
+    let JsonValue::Map(map) = value else {
+        return Err(bad_at(
+            op,
+            base,
+            "when must be an object",
+            "on",
+            "when as an object with a trigger",
+        ));
+    };
+    for key in map.keys() {
+        if !WHEN_MEMBERS.contains(&key.as_str()) {
+            return Err(unknown_at(
+                op,
+                format!("{base}/{}", schema::escape_token(key)),
+                key,
+                &WHEN_MEMBERS,
+            ));
+        }
+    }
+    let trigger = match map.get("trigger") {
+        Some(JsonValue::Text(text)) => text.clone(),
+        None => {
+            return Err(bad_at(
+                op,
+                format!("{base}/trigger"),
+                "on needs trigger",
+                "on",
+                "trigger as a string",
+            ))
+        }
+        Some(_) => {
+            return Err(bad_at(
+                op,
+                format!("{base}/trigger"),
+                "trigger must be a string",
+                "on",
+                "trigger as a string",
+            ))
+        }
+    };
+    let subject = ref_at(op, &base, map, "subject")?;
+    let tag = match map.get("tag") {
+        None => None,
+        Some(JsonValue::Text(text)) => Some(text.clone()),
+        Some(_) => {
+            return Err(bad_at(
+                op,
+                format!("{base}/tag"),
+                "tag must be a string",
+                "on",
+                "tag as a string",
+            ))
+        }
+    };
+    let any = match map.get("any") {
+        None => false,
+        Some(JsonValue::Bool(flag)) => *flag,
+        Some(_) => {
+            return Err(bad_at(
+                op,
+                format!("{base}/any"),
+                "any must be true or false",
+                "on",
+                "any as true or false",
+            ))
+        }
+    };
+    let quest = ref_at(op, &base, map, "quest")?;
+    let state = ref_at(op, &base, map, "state")?;
+    Ok(PageTrigger {
+        trigger,
+        subject,
+        tag,
+        any,
+        quest,
+        state,
+    })
+}
+
+/// One call object of `if` or `do`: `{"call": <id>, <param>: <value>, …}`.
+fn parse_call(
+    op: usize,
+    base: &str,
+    map: &BTreeMap<String, JsonValue>,
+) -> Result<PageCall, OpError> {
+    let call = match map.get("call") {
+        Some(JsonValue::Text(text)) => text.clone(),
+        None => {
+            return Err(bad_at(
+                op,
+                format!("{base}/call"),
+                "on needs call",
+                "on",
+                "call as an action id",
+            ))
+        }
+        Some(_) => {
+            return Err(bad_at(
+                op,
+                format!("{base}/call"),
+                "call must be a string",
+                "on",
+                "call as an action id",
+            ))
+        }
+    };
+    let args = map
+        .iter()
+        .filter(|(key, _)| key.as_str() != "call")
+        .map(|(key, value)| (key.clone(), decimals_as_text(value.clone())))
+        .collect();
+    Ok(PageCall { call, args })
+}
+
+/// The `if` list: call objects.
+fn parse_checks(op: usize, value: Option<&JsonValue>) -> Result<Vec<PageCall>, OpError> {
+    let base = format!("/ops/{op}/if");
+    match value {
+        None => Ok(Vec::new()),
+        Some(JsonValue::List(items)) => items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| match item {
+                JsonValue::Map(map) => parse_call(op, &format!("{base}/{index}"), map),
+                _ => Err(bad_at(
+                    op,
+                    format!("{base}/{index}"),
+                    "a call is an object with a call member",
+                    "on",
+                    "each if entry as an object with a call member",
+                )),
+            })
+            .collect(),
+        Some(_) => Err(bad_at(
+            op,
+            base,
+            "if must be a list of calls",
+            "on",
+            "if as a list of calls",
+        )),
+    }
+}
+
+/// The `do` list: call objects and `{"wait": <n>}`.
+fn parse_steps(op: usize, value: Option<&JsonValue>) -> Result<Vec<PageStep>, OpError> {
+    let base = format!("/ops/{op}/do");
+    let items = match value {
+        Some(JsonValue::List(items)) => items,
+        None => {
+            return Err(bad_at(
+                op,
+                base,
+                "on needs do",
+                "on",
+                "do as a list of calls and waits",
+            ))
+        }
+        Some(_) => {
+            return Err(bad_at(
+                op,
+                base,
+                "do must be a list of calls and waits",
+                "on",
+                "do as a list of calls and waits",
+            ))
+        }
+    };
+    items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let at = format!("{base}/{index}");
+            let JsonValue::Map(map) = item else {
+                return Err(bad_at(
+                    op,
+                    at,
+                    "a step is an object with a call or wait member",
+                    "on",
+                    "each do entry as a call or a wait",
+                ));
+            };
+            if map.contains_key("call") || !map.contains_key("wait") {
+                return parse_call(op, &at, map).map(PageStep::Call);
+            }
+            if let Some(key) = map.keys().find(|key| key.as_str() != "wait") {
+                return Err(unknown_at(
+                    op,
+                    format!("{at}/{}", schema::escape_token(key)),
+                    key,
+                    &["wait"],
+                ));
+            }
+            match map.get("wait") {
+                Some(JsonValue::Integer(ticks)) if *ticks >= 0 => Ok(PageStep::Wait(*ticks as u64)),
+                Some(JsonValue::Unsigned(ticks)) => Ok(PageStep::Wait(*ticks)),
+                _ => Err(bad_at(
+                    op,
+                    format!("{at}/wait"),
+                    "wait must be a non-negative integer",
+                    "on",
+                    "wait as a non-negative integer",
+                )),
+            }
+        })
+        .collect()
+}
+
+fn parse_on(op: usize, map: &BTreeMap<String, JsonValue>) -> Result<Op, OpError> {
+    const KNOWN: [&str; 8] = ["op", "as", "slug", "name", "area", "when", "if", "do"];
+    check_members(op, map, &KNOWN, "on")?;
+    let handle = string_member(op, map, "as", false, "on")?;
+    let slug = string_member(op, map, "slug", false, "on")?;
+    let name = string_member(op, map, "name", false, "on")?;
+    let area = optional_ref(op, map, "area", "on")?;
+    let when = parse_when(op, map.get("when"))?;
+    let checks = parse_checks(op, map.get("if"))?;
+    let steps = parse_steps(op, map.get("do"))?;
+    Ok(Op::On(OnOp {
+        handle,
+        slug,
+        name,
+        area,
+        when,
+        checks,
+        steps,
+    }))
+}
+
 /// Canonical plan bytes for `ops` (B-P3); `parse_plan` of them gives `ops` back.
 pub fn write_plan(ops: &[Op]) -> Result<Vec<u8>, crpg_data::DataError> {
     let mut list = Vec::new();
@@ -872,13 +1166,60 @@ fn write_op(op: &Op) -> Result<JsonValue, crpg_data::DataError> {
             map.insert("to".to_owned(), text(&connect.to.to_string()));
             map
         }
-        other => {
-            return Err(crpg_data::DataError::Malformed {
-                path: None,
-                message: format!("operation {} is not implemented", other.name()),
-            })
+        Op::On(on) => {
+            let mut map = BTreeMap::new();
+            map.insert("op".to_owned(), text("on"));
+            put_text(&mut map, "as", &on.handle);
+            put_text(&mut map, "slug", &on.slug);
+            put_text(&mut map, "name", &on.name);
+            put_ref(&mut map, "area", &on.area);
+            let mut when = BTreeMap::new();
+            when.insert("trigger".to_owned(), text(&on.when.trigger));
+            put_ref(&mut when, "subject", &on.when.subject);
+            put_text(&mut when, "tag", &on.when.tag);
+            if on.when.any {
+                when.insert("any".to_owned(), JsonValue::Bool(true));
+            }
+            put_ref(&mut when, "quest", &on.when.quest);
+            put_ref(&mut when, "state", &on.when.state);
+            map.insert("when".to_owned(), JsonValue::Map(when));
+            if !on.checks.is_empty() {
+                let checks = on
+                    .checks
+                    .iter()
+                    .map(call_json)
+                    .collect::<Result<Vec<_>, _>>()?;
+                map.insert("if".to_owned(), JsonValue::List(checks));
+            }
+            let steps = on
+                .steps
+                .iter()
+                .map(|step| match step {
+                    PageStep::Call(call) => call_json(call),
+                    PageStep::Wait(ticks) => Ok(JsonValue::Map(BTreeMap::from([(
+                        "wait".to_owned(),
+                        JsonValue::Unsigned(*ticks),
+                    )]))),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            map.insert("do".to_owned(), JsonValue::List(steps));
+            map
         }
     };
+    Ok(JsonValue::Map(map))
+}
+
+/// One call object: `call` and the arguments by parameter name. An argument
+/// named `call` would overwrite the call id, so it cannot be written.
+fn call_json(call: &PageCall) -> Result<JsonValue, crpg_data::DataError> {
+    if call.args.contains_key("call") {
+        return Err(crpg_data::DataError::Malformed {
+            path: None,
+            message: "an argument named call cannot be written to a plan".to_owned(),
+        });
+    }
+    let mut map = call.args.clone();
+    map.insert("call".to_owned(), text(&call.call));
     Ok(JsonValue::Map(map))
 }
 
