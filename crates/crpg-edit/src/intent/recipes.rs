@@ -1716,7 +1716,7 @@ fn compile_variable(ctx: &CompileCtx<'_>, create: &CreateOp) -> Result<Built, Op
     };
     let Some(value_type) = VALUE_TYPES
         .contains(&word.as_str())
-        .then(|| match word.as_str() {
+        .then_some(match word.as_str() {
             "bool" => ValueType::Bool,
             "integer" => ValueType::Integer,
             "unsigned" => ValueType::Unsigned,
