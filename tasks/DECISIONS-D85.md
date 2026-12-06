@@ -1,6 +1,6 @@
 # Decision D85: an engine for any CRPG, edited end to end
 
-Status: **Q1 and Q2 decided by the user (2026-12-06)**; Q3 open (draft, with a
+Status: **Q1, Q2 and the principle decided by the user (2026-12-06)**; Q3 open (draft, with a
 recommendation).
 
 ## Background
@@ -44,6 +44,16 @@ So the editor's scope is the whole game: ruleset, campaign, player UI and
 presentation, and custom game components. This is wider than ADR-0038's
 personas and ADR-0029 U2/U4 (closed, data-only screen and section kinds).
 
+## Principle (decided)
+
+The user, 2026-12-06: "This project doesn't have to provide everything, but
+should provide the tools to build anything."
+
+T170 is judged against this, in three layers: common CRPG systems as
+editable data; a small, well-defined extension route for anything else; and
+never a promise that the editor does everything without code. This is the
+guard against spec §3.1's universal-metamodel trap.
+
 ## Q3 — What happens to M6 meanwhile? (open)
 
 **Options.**
@@ -70,3 +80,4 @@ narrow data surface.
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 + user Q&A on engine range · Recorded the user's two scope decisions (any CRPG; the editor edits the whole game) with their words, the gap that prompted them, and the open M6 question with a recommendation, so the follow-on tasks have one source.
+- 2026-12-06 (UTC) · claude-code/opus-5.5 + user principle · Added the user's "tools to build anything" principle and its three layers, so T170 has the test it is judged against.
