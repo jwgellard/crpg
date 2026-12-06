@@ -106,9 +106,29 @@ T170 shows only that the extension route could carry it; "outside" is not a
 goal. T169's H gate is passed; T170 may start once the citation check is
 folded into `docs/research/T169/`.
 
+## Q5 — What is the main target? (decided, the user, 2026-12-06)
+
+The user, 2026-12-06: "It really needs to be focused on the original core,
+like games like Neverwinter Nights, etc. Like that needs to be the main
+thing." Flexibility to any ruleset is the project's founding requirement,
+not a question.
+
+So "any CRPG" (Q1, Q4) is the ceiling, not the target. T170 works in tiers:
+
+1. **Primary target:** CRPGs in the Neverwinter Nights / Baldur's Gate
+   tradition, with any ruleset (NWN, Baldur's Gate 1–3, Pillars of
+   Eternity, Temple of Elemental Evil, Divinity: Original Sin 2,
+   Pathfinder, Fallout 1–2 and kin). Full support as editable data in the
+   editor, first; these set the order of the work.
+2. **Supported later:** the other Q4 "in" families (roguelikes, blobbers,
+   gamebooks, turn-based squad games). T170 checks only that no tier-1
+   design choice blocks them; their data or hooks come after tier 1.
+3. **Edge:** Q4's edge families, through the extension route only.
+
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 + user Q&A on engine range · Recorded the user's two scope decisions (any CRPG; the editor edits the whole game) with their words, the gap that prompted them, and the open M6 question with a recommendation, so the follow-on tasks have one source.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 + user principle · Added the user's "tools to build anything" principle and its three layers, so T170 has the test it is judged against.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 + user answer · Marked Q3 decided as recommended (a): M4 and approved M6 parts continue, no new M6 contract until T170 is accepted.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (manager) + T169 H gate · Recorded the user's four boundary answers (roguelikes in; stat-driven first-person in, aim-driven edge; turn-based squad/sandbox in, real-time sandboxes edge; gamebooks in, action RPGs, JRPGs and MMOs outside), so T170 has its list.
+- 2026-12-06 (UTC) · claude-code/opus-5.5 (manager) + user: NWN-style core first · Recorded Q5 with the user's words: the NWN/Baldur's Gate tradition with any ruleset is the primary target and "any CRPG" is the ceiling, so T170 tiers its range test instead of weighting every family equally.
