@@ -208,9 +208,9 @@ the editor itself stays postponed (spec §22 #25).
 
 GC1. **P3 becomes "Game creator (equal)".** A game creator builds a whole
 game: the rules, the campaign, the player UI and presentation, and custom
-components. They know CRPGs and may write some script. They do not know
-Rust, the crate layout, the protocol or the file layout. They work in the
-editor and through `crpgc`.
+components. They know CRPGs and may write some script. They need not know
+Rust (X3 serves those who do), the crate layout, the protocol or the file
+layout. They work in the editor and through `crpgc`.
 
 GC2. **Equality.** No decision favours P1 or P2 over P3, or the reverse.
 ADR-0038 P4 and R1 cover P3's capabilities: every capability is a C operation
@@ -421,7 +421,7 @@ RT4. **Short evidence keys** used in the table:
 | 2.1 | XP and levels | 1 | S | G | G | G | G | G | — | Fallout (S17), BG3 (S24). Spec §3.4's `(level, grants[])` table is absent; `level_up` reserved ([ui] U8); no award action [pages] |
 | 2.2 | Quest-only XP | 1 | — | G | G | G | — | G | — | Pillars (S10). XP sources are authored awards; kill XP is a ruleset option, not built in |
 | 2.3 | Skill-by-use | 2 | S | G | G | H | — | G | H | Morrowind (S22). `HookMutation::SetBaseStat` exists; needs AfterRoll dispatch [hooks]. Not blocked: GD3, F14 |
-| 2.4 | No XP and no levels | 2 | — | S | S | — | S | S | — | Dungeon Master (S28). Today's behaviour; progression stays optional (GD3) |
+| 2.4 | No XP and no levels | 2 | — | S | S | — | S | S | — | Dungeon Master (S28). Today's behaviour. Not blocked: GD3 keeps progression optional |
 | 2.5 | Perks and passive-skill trees | 1 | S | G | G | — | G | G | — | Fallout (S17), DOS2. Needs permanent effects [eff] and choices with prerequisites |
 | 2.6 | Multiclassing | 1 | S | G | G | — | G | G | — | BG3 (S24), Kingmaker (S11). Progression per option set, several at once |
 | 2.7 | Trainers and faction gates | 2 | — | G | G | G | G | G | — | Morrowind (S22). An action grants; the gate is a check. Not blocked |
@@ -431,7 +431,7 @@ RT4. **Short evidence keys** used in the table:
 
 | # | Design | Tier | K | D | Sim | Scr | Cli | Ed | X | Evidence and note |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 3.1 | Solo | 2 | — | S | S | — | S | S | — | Morrowind, Kingdom Come. A party of one; nothing assumes more |
+| 3.1 | Solo | 2 | — | S | S | — | S | S | — | Morrowind, Kingdom Come. A party of one. Not blocked: nothing assumes more |
 | 3.2 | Created fixed party (3 to 6) | 1 | — | G | G | — | G | G | — | ToEE, BG1–2, Pillars, both Pathfinders (table sizes). Several creations plus a roster with a size limit; party is host control lists today [mp] (A.7) |
 | 3.3 | Recruited companions | 1 | — | G | G | G | G | G | — | BG (S20), Pillars (S10). Recruit and dismiss actions; roster in the World (F10) |
 | 3.4 | AI-only companions | 1 | — | G | G | — | S | G | — | Fallout (S17). The host AI drives AI-controlled combatants (ADR-0029 T15); out of fights it is party AI ([plan T083]) and AI profiles ([plan T081]) |
@@ -467,7 +467,7 @@ RT4. **Short evidence keys** used in the table:
 | 5.5 | Abstract zones | 2 | — | S | S | — | G | S | — | Disco, Sorcery! Areas with bounds and neighbours (`document.rs:87–110`). Not blocked |
 | 5.6 | World map with travel | 1 | — | G | G | G | G | G | — | Fallout (S17). Areas link only as `neighbours` (`document.rs:104`); no map, travel time or travel event |
 | 5.7 | Elevation layers | 2 | — | G | G | — | — | G | — | Battle Brothers (S7). Positions and nav polygons are 3D (ADR-0036); not blocked: GD6 |
-| 5.8 | Hex, elevation, fog and zone of control together | 2 | — | G | G | — | G | G | — | Battle Brothers (S7). Composite of 5.2, 5.7, 11.4, 6.5 |
+| 5.8 | Hex, elevation, fog and zone of control together | 2 | — | G | G | — | G | G | — | Battle Brothers (S7). Composite of 5.2, 5.7, 11.4, 6.5. Not blocked: GD6 |
 
 #### FP 6. Resolution and action economy
 
@@ -533,7 +533,7 @@ RT4. **Short evidence keys** used in the table:
 | 10.4 | Open world | 2 | — | S | S | — | G | G | — | Morrowind (S22); New Vegas held; Kenshi edge. Many linked areas; seamless streaming stays §22 #13. Not blocked |
 | 10.5 | Procedural maps | 2 | — | G | G | H | G | G | H | Akalabeth (S2), Battle Brothers (S8), ADOM. A generator by X1/X3 writes area data at run time; the nav bake exists (`crpg-nav.md`). Not blocked: GD2 |
 | 10.6 | Procedural history | 2 | — | — | G | H | — | — | H | Caves of Qud (S30). Variables plus a generator hook. Not blocked |
-| 10.7 | Fixed dungeons | 2 | — | S | S | — | G | S | — | Wizardry (S19). Authored areas; the client draws areas from data later (A.9) |
+| 10.7 | Fixed dungeons | 2 | — | S | S | — | G | S | — | Wizardry (S19). Authored areas; the client draws areas from data later (A.9). Not blocked |
 | 10.8 | Time of day and schedules | 2 | — | G | G | — | G | G | — | Ultima VII (table only); Kingdom Come is tier 3. [plan T082]. Not blocked: GD10 |
 | 10.9 | World reacting to named deaths | 3 | — | — | — | H | — | — | H | Kenshi (S14). Death pages plus variables |
 | 10.10 | Persistent world state | 1? | — | S | S | — | — | — | — | Wasteland† (R19a, V12 confirmed), held. The whole host checkpoint is the save (`crpg-persist.md`) |
@@ -543,7 +543,7 @@ RT4. **Short evidence keys** used in the table:
 | # | Design | Tier | K | D | Sim | Scr | Cli | Ed | X | Evidence and note |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 11.1 | Food, water, sleep (opt-in) | 1? | S | S | G | H | G | S | H | New Vegas (S12), held; Akalabeth (S2) is tier 2. Pools or stats plus the clock (GD10) |
-| 11.2 | Fatigue | 2 | S | S | S | — | G | S | — | Battle Brothers (S9). A pool spent by actions; not displayed (A.8) |
+| 11.2 | Fatigue | 2 | S | S | S | — | G | S | — | Battle Brothers (S9). A pool spent by actions; not displayed (A.8). Not blocked |
 | 11.3 | Encumbrance | 1 | = | = | = | = | = | = | = | = 8.2 |
 | 11.4 | Vision, light, fog of war | 1† | — | G | G | — | G | G | — | Solasta† (table only); Battle Brothers (S7). The per-viewer filter is by area presence (T027b, T140c), not sight. GD6; open question 3 |
 | 11.5 | Traps and secrets | 1 | S | G | G | G | G | G | — | Pillars (S10). [plan T076]; detection and disarm are checks outside fights (A.3) |
