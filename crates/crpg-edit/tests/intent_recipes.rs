@@ -8,16 +8,15 @@ use std::collections::BTreeMap;
 
 use crpg_core::{Fx16_16, Ulid};
 use crpg_data::{
-    canonical_json, parse_json, Area, Bounds, Creature, DataValue, Dialogue, DialogueBody,
-    DialogueNode, Document, DiagnosticCode, Effect, EffectAimWire, EffectModifierWire,
-    EffectOpWire, EffectTargetWire, Faction, Item, JsonValue, OutcomeBandWire, OutcomeTable,
-    OutcomeWire, PlacementsDocument, PolicyWire, Prop, Quest, QuestState, QuestTransition,
-    SourcePath, ValueType, VarDecl, VariableScope, World,
+    canonical_json, parse_json, Area, Bounds, Creature, DataValue, DiagnosticCode, Dialogue,
+    DialogueBody, DialogueNode, Document, Effect, EffectAimWire, EffectModifierWire, EffectOpWire,
+    EffectTargetWire, Faction, Item, JsonValue, OutcomeBandWire, OutcomeTable, OutcomeWire,
+    PlacementsDocument, PolicyWire, Prop, Quest, QuestState, QuestTransition, SourcePath,
+    ValueType, VarDecl, VariableScope, World,
 };
 use crpg_edit::{
     apply_ops, compile, CampaignDocument, CreateOp, DeleteOp, EditCommand, EditTarget, Op, OpCode,
-    OpError,
-    OpReceipt, PlaceOp, Ref,
+    OpError, OpReceipt, PlaceOp, Ref,
 };
 use support::*;
 
@@ -31,8 +30,11 @@ fn r(text: &str) -> Ref {
 }
 
 fn quoted(text: &str) -> Vec<u8> {
-    format!("\"{text}\"
-").into_bytes()
+    format!(
+        "\"{text}\"
+"
+    )
+    .into_bytes()
 }
 
 fn json_bytes(text: &str) -> Vec<u8> {

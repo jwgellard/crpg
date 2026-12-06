@@ -187,10 +187,8 @@ fn create_creature() {
     op.handle = Some("goblin".to_owned());
     op.slug = Some("goblin".to_owned());
     op.name = Some("Goblin".to_owned());
-    op.set.insert(
-        "/stats/health".to_owned(),
-        JsonValue::Integer(6),
-    );
+    op.set
+        .insert("/stats/health".to_owned(), JsonValue::Integer(6));
     parity(
         vec![Op::Create(op)],
         r#"[{"op":"create","kind":"creature","as":"goblin","slug":"goblin","name":"Goblin","set":{"/stats/health":6}}]"#,

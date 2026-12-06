@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use crpg_core::{Fx16_16, Ulid};
 use crpg_data::{canonical_json, Placement, Transform};
 use crpg_edit::{
-    apply_ops, compile, CampaignDocument, ConnectOp, CreateOp, EditCommand, EditTarget, MoveOp,
-    Op, OpCode, OpError, PlaceOp, Ref, StartOp,
+    apply_ops, compile, CampaignDocument, ConnectOp, CreateOp, EditCommand, EditTarget, MoveOp, Op,
+    OpCode, OpError, PlaceOp, Ref, StartOp,
 };
 use support::*;
 
@@ -213,20 +213,27 @@ fn place_refusals() {
     );
     assert_eq!(error.code, OpCode::BadUnit);
     assert_eq!(error.pointer, "/ops/0/at/1");
-    assert_eq!(
-        error.message,
-        "0.1 is not exact in 16 fractional bits"
-    );
+    assert_eq!(error.message, "0.1 is not exact in 16 fractional bits");
 
     // An explicit slug already used by a placement is refused.
-    let mut place = place_op("creature:creature", "area:start", None, triple("1", "0", "0"));
+    let mut place = place_op(
+        "creature:creature",
+        "area:start",
+        None,
+        triple("1", "0", "0"),
+    );
     place.slug = Some("spawn".to_owned());
     let error = refused(&doc, &[Op::Place(place)]);
     assert_eq!(error.code, OpCode::BadValue);
     assert_eq!(error.pointer, "/ops/0/slug");
 
     // A handle bound twice.
-    let first = place_op("creature:creature", "area:start", Some("g"), triple("1", "0", "0"));
+    let first = place_op(
+        "creature:creature",
+        "area:start",
+        Some("g"),
+        triple("1", "0", "0"),
+    );
     let error = refused(&doc, &[Op::Place(first.clone()), Op::Place(first)]);
     assert_eq!(error.code, OpCode::HandleReused);
     assert_eq!(error.pointer, "/ops/1/as");
@@ -237,19 +244,32 @@ fn place_defaults() {
     // No `as` and no `slug`: the prefab's slug, made free; the name is the
     // prefab's display text, and a given name wins.
     let doc = open();
-    let mut named = place_op("creature:creature", "area:start", None, triple("1", "0", "0"));
+    let mut named = place_op(
+        "creature:creature",
+        "area:start",
+        None,
+        triple("1", "0", "0"),
+    );
     named.name = Some("Guard".to_owned());
     named.tags = vec!["guard".to_owned()];
     named.rotation = Some(triple("90", "0", "0"));
     named.scale = Some(triple("2", "2", "2"));
-    let plain = place_op("creature:creature", "area:start", None, triple("2", "0", "0"));
+    let plain = place_op(
+        "creature:creature",
+        "area:start",
+        None,
+        triple("2", "0", "0"),
+    );
     let all = commands(&doc, &[Op::Place(named), Op::Place(plain)]);
     let EditCommand::PlaceInstance { placement, .. } = &all[0] else {
         panic!("a placement");
     };
     assert_eq!(placement.slug, "creature");
     assert_eq!(placement.tags, vec!["guard".to_owned()]);
-    assert_eq!(placement.transform.rotation, [fx(90 * 65_536), fx(0), fx(0)]);
+    assert_eq!(
+        placement.transform.rotation,
+        [fx(90 * 65_536), fx(0), fx(0)]
+    );
     assert_eq!(placement.transform.scale, [fx(131_072); 3]);
     assert_eq!(all[1], locale_set("placement.creature", "Guard"));
     let EditCommand::PlaceInstance { placement, .. } = &all[2] else {
@@ -312,7 +332,12 @@ fn move_refusals() {
 #[test]
 fn start_refusals() {
     let doc = open();
-    let error = refused(&doc, &[Op::Start(StartOp { what: r("area:start") })]);
+    let error = refused(
+        &doc,
+        &[Op::Start(StartOp {
+            what: r("area:start"),
+        })],
+    );
     assert_eq!(error.code, OpCode::WrongRefKind);
     assert_eq!(error.pointer, "/ops/0/what");
 
@@ -324,7 +349,12 @@ fn start_refusals() {
             pointer: "/areas/0".to_owned(),
         })
         .expect("the world forgets its area");
-    let error = refused(&orphan, &[Op::Start(StartOp { what: r("placement:spawn") })]);
+    let error = refused(
+        &orphan,
+        &[Op::Start(StartOp {
+            what: r("placement:spawn"),
+        })],
+    );
     assert_eq!(error.code, OpCode::UnknownRef);
     assert_eq!(error.pointer, "/ops/0/what");
     assert_eq!(error.message, format!("area {} is in no world", id(3)));
@@ -344,7 +374,12 @@ fn start_refusals() {
             }),
         })
         .expect("a second world holds the area");
-    let error = refused(&twice, &[Op::Start(StartOp { what: r("placement:spawn") })]);
+    let error = refused(
+        &twice,
+        &[Op::Start(StartOp {
+            what: r("placement:spawn"),
+        })],
+    );
     assert_eq!(error.code, OpCode::AmbiguousRef);
     assert_eq!(error.pointer, "/ops/0/what");
     assert_eq!(error.message, format!("area {} is in 2 worlds", id(3)));
@@ -375,10 +410,10 @@ fn connect_quest_states() {
         Some(&EditCommand::InsertValue {
             target: EditTarget::Object(id(102)),
             pointer: "/transitions/-".to_owned(),
-            value: canonical_json(&crpg_data::parse_json(
-                format!("{{\"target\":\"{}\"}}", id(103)).as_bytes()
+            value: canonical_json(
+                &crpg_data::parse_json(format!("{{\"target\":\"{}\"}}", id(103)).as_bytes())
+                    .unwrap()
             )
-            .unwrap())
             .unwrap(),
         })
     );
@@ -447,7 +482,6 @@ fn connect_dialogue() {
     );
 
     // An end continues nowhere.
-    let mut ops = ops;
     ops.pop();
     ops.push(Op::Connect(ConnectOp {
         from: r("@d.end"),
@@ -458,7 +492,6 @@ fn connect_dialogue() {
     assert_eq!(error.pointer, "/ops/2/from");
 
     // A line connects to a node, not to a dialogue.
-    let mut ops = ops;
     ops.pop();
     ops.push(Op::Connect(ConnectOp {
         from: r("@d.line"),

@@ -541,10 +541,8 @@ fn round_trip_world_operations() {
     full.slug = Some("fight".to_owned());
     full.name = Some("Fight".to_owned());
     full.parent = Some(Ref::Handle("p".to_owned()));
-    full.set.insert(
-        "/stats/health".to_owned(),
-        JsonValue::Text("6".to_owned()),
-    );
+    full.set
+        .insert("/stats/health".to_owned(), JsonValue::Text("6".to_owned()));
     full.rules = Some(Ref::parse("ruleset:minimal-d6").unwrap());
     full.from = Some(Ref::parse("ruleset:minimal-d6").unwrap());
     full.with = vec![Ref::parse("placement:spawn").unwrap(), Ref::Id(id(5))];
@@ -629,10 +627,7 @@ fn round_trip_world_operations() {
     let Op::Create(read) = &read[0] else {
         panic!("a create");
     };
-    assert_eq!(
-        read.set["/stats/health"],
-        JsonValue::Text("1.5".to_owned())
-    );
+    assert_eq!(read.set["/stats/health"], JsonValue::Text("1.5".to_owned()));
     assert_eq!(
         read.value,
         Some(JsonValue::List(vec![JsonValue::Text("2.5".to_owned())]))
@@ -694,7 +689,11 @@ fn world_operation_members() {
         ),
         (r#"{"op":"move","at":[1,0,0]}"#, "what", "move needs what"),
         (r#"{"op":"start"}"#, "what", "start needs what"),
-        (r#"{"op":"connect","to":"@b"}"#, "from", "connect needs from"),
+        (
+            r#"{"op":"connect","to":"@b"}"#,
+            "from",
+            "connect needs from",
+        ),
         (r#"{"op":"connect","from":"@a"}"#, "to", "connect needs to"),
     ] {
         let error = parse_err(&one_op(plan));
@@ -712,7 +711,10 @@ fn world_operation_members() {
         ),
         (r#"{"op":"move","what":"@a","at":[1,0,0],"as":"x"}"#, "as"),
         (r#"{"op":"start","what":"@a","area":"area:start"}"#, "area"),
-        (r#"{"op":"connect","from":"@a","to":"@b","what":"@c"}"#, "what"),
+        (
+            r#"{"op":"connect","from":"@a","to":"@b","what":"@c"}"#,
+            "what",
+        ),
     ] {
         let error = parse_err(&one_op(plan));
         assert_eq!(error.code, OpCode::UnknownField, "{plan}");
@@ -726,8 +728,14 @@ fn world_operation_members() {
         (r#"{"op":"create","kind":"world","set":[1]}"#, "set"),
         (r#"{"op":"create","kind":"world","with":"x"}"#, "with"),
         (r#"{"op":"create","kind":"world","with":[4]}"#, "with"),
-        (r#"{"op":"create","kind":"world","parent":"nonsense"}"#, "parent"),
-        (r#"{"op":"create","kind":"quest-state","terminal":"yes"}"#, "terminal"),
+        (
+            r#"{"op":"create","kind":"world","parent":"nonsense"}"#,
+            "parent",
+        ),
+        (
+            r#"{"op":"create","kind":"quest-state","terminal":"yes"}"#,
+            "terminal",
+        ),
         (
             r#"{"op":"place","what":"creature:creature","area":"area:start","at":[1,0]}"#,
             "at",
