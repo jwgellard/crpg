@@ -319,6 +319,9 @@ pub(crate) fn read_orders(
 #[path = "v4/tests/ai.rs"]
 mod ai_tests;
 #[cfg(test)]
+#[path = "v4/tests/pages.rs"]
+mod pages_tests;
+#[cfg(test)]
 #[path = "v4/tests/rt.rs"]
 pub(crate) mod rt_tests;
 #[cfg(test)]
