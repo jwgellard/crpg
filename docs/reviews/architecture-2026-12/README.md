@@ -1,0 +1,32 @@
+# Architecture review programme, December 2026
+
+Purpose: check that the architecture meets the product goal, not only that
+each task meets its contract. The goal is D85 as ADR-0039 states it: an
+engine on which a game creator can build any CRPG in an "in" family, tier 1
+(Neverwinter Nights / Baldur's Gate tradition, any ruleset) first, through
+three layers: editable data, a small extension route, and no promise of
+everything without code. The standing rules are AGENTS.md (platform,
+authority, dependency direction, determinism) and the user's rule that
+single-player is the same server running in the background.
+
+Each pass answers goal questions with file-and-line evidence, gives every
+finding a severity (critical / high / medium / low) and a concrete
+recommendation (an ADR item, a task in one crate, or a test), and says what
+it did not check. A pass writes one report here and edits nothing else.
+
+| Pass | Question | Scope | Feeds | Status |
+|---|---|---|---|---|
+| R0 | Is the external report right? | the report vs code | ADR-0039 A1–A3 | done: [00](00-external-review-evaluation.md) |
+| R1 | Is single-player the same server as multiplayer? Does any server duty live in the client, and do both hosts build the same game? | `crpg-server`, `crpg-godot`, `apps/client`, `crpg-cli` play | A3 | running |
+| R2 | What engine code must change to add a new mechanic? Change-impact trace of four tier-1 mechanics | data → sim → script → net → server → client → editor | A1, A2 | running |
+| R3 | Does every `crpg-data` family pass ADR-0039 L1 (data, server run time, client, editor)? | all families | ADR-0039 RT | queued |
+| R4 | Are the trust boundaries bounded? Content ingestion, saves, admission, script limits, path handling | `crpg-data` loaders, `crpg-persist`, `crpg-net*`, `crpg-server`, `crpg-script` | hardening | queued |
+| R5 | Is the code shaped for change? Module size, ownership, crate graph, test layout | workspace | 3.7 split tasks | queued |
+| R6 | Do the docs agree with the code and with D85? Spec, ADRs, architecture docs, `AGENTS.md` files | `docs/`, crate `AGENTS.md` | doc fixes | queued |
+| R7 | Do the determinism and platform rules hold in practice? Lint coverage, replay goldens, float use | lints, `crpg-sim`, CI | invariants | queued |
+
+Order: R1 and R2 first, because the decisions A1–A3 depend on them and
+T171's contracts depend on those. R3 next, then R5, R4, R6, R7.
+
+## Agent log
+- 2026-12-06 (UTC) · claude-code (Opus 5.5) + user request (full architecture reviews against goals) · Set out the review passes and their order so each review answers a goal question and feeds a named decision.
