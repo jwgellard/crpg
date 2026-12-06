@@ -28,5 +28,16 @@ it did not check. A pass writes one report here and edits nothing else.
 Order: R1 and R2 first, because the decisions A1–A3 depend on them and
 T171's contracts depend on those. R3 next, then R5, R4, R6, R7.
 
+## User decisions (2026-12-06)
+- **Foundations first.** A1 (one operation path), A2 (state scopes) and A3
+  (one game bootstrap) go into ADR-0039 as normative items, and their
+  contracts come before any T171 contract.
+- **Where the bootstrap lives.** The user asked whether separation is the
+  best long-term answer. The manager recommends a new IO-free crate *below*
+  `crpg-server` (working name `crpg-game`). The architect drafts it in
+  ADR-0039 A3, and the user confirms at ADR acceptance.
+- **Reviews.** Run R3–R7 now on Claude, two workers at a time.
+
 ## Agent log
 - 2026-12-06 (UTC) · claude-code (Opus 5.5) + user request (full architecture reviews against goals) · Set out the review passes and their order so each review answers a goal question and feeds a named decision.
+- 2026-12-06 (UTC) · claude-code (Opus 5.5) + user decisions on R1/R2 · Recorded the user's foundations-first, bootstrap-placement and review-pacing answers next to the passes they steer.
