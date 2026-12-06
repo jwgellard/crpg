@@ -20,7 +20,7 @@ it did not check. A pass writes one report here and edits nothing else.
 | R1 | Is single-player the same server as multiplayer? Does any server duty live in the client, and do both hosts build the same game? | `crpg-server`, `crpg-godot`, `apps/client`, `crpg-cli` play | A3 | done: [R1](R1-host-parity.md) |
 | R2 | What engine code must change to add a new mechanic? Change-impact trace of four tier-1 mechanics | data → sim → script → net → server → client → editor | A1, A2 | done: [R2](R2-extension-trace.md) |
 | R3 | Does every `crpg-data` family pass ADR-0039 L1 (data, server run time, client, editor)? | all families | ADR-0039 RT | done: [R3](R3-data-family-coverage.md) |
-| R4 | Are the trust boundaries bounded? Content ingestion, saves, admission, script limits, path handling | `crpg-data` loaders, `crpg-persist`, `crpg-net*`, `crpg-server`, `crpg-script` | hardening | queued |
+| R4 | Are the trust boundaries bounded? Content ingestion, saves, admission, script limits, path handling | `crpg-data` loaders, `crpg-persist`, `crpg-net*`, `crpg-server`, `crpg-script` | hardening | done: [R4](R4-trust-boundaries.md) |
 | R5 | Is the code shaped for change? Module size, ownership, crate graph, test layout | workspace | 3.7 split tasks | done: [R5](R5-code-structure.md) |
 | R6 | Do the docs agree with the code and with D85? Spec, ADRs, architecture docs, `AGENTS.md` files | `docs/`, crate `AGENTS.md` | doc fixes | queued |
 | R7 | Do the determinism and platform rules hold in practice? Lint coverage, replay goldens, float use | lints, `crpg-sim`, CI | invariants | queued |
@@ -41,3 +41,4 @@ T171's contracts depend on those. R3 next, then R5, R4, R6, R7.
 ## Agent log
 - 2026-12-06 (UTC) · claude-code (Opus 5.5) + user request (full architecture reviews against goals) · Set out the review passes and their order so each review answers a goal question and feeds a named decision.
 - 2026-12-06 (UTC) · claude-code (Opus 5.5) + user decisions on R1/R2 · Recorded the user's foundations-first, bootstrap-placement and review-pacing answers next to the passes they steer.
+- 2026-12-06 (UTC) · claude-code (Opus 5.5, manager) + architecture review R4 · Marked R4 done and linked its report, so the table shows which passes remain.
