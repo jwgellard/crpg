@@ -161,6 +161,12 @@ are private in `src/host.rs`. `approach_intents` is a fourth read beside
 `legal_intents`, `legal_orders` and `approach_orders`, and its options confer
 no authorization.
 
+T168b's additive `host` items: `MAX_PAGE_RUNS`, `PageTrigger`, `PageRun` and
+`Host::{bind_event_pages, event_pages_bound, take_page_runs, quest_state}`.
+The bound interpreter and limits (`BoundPages`) and the `page_runs` queue are
+private in `src/host.rs` and `src/host/pages.rs`; `crpg_script` types are named
+by path and re-exported nowhere.
+
 ## Invariants
 
 1. **The host is the only mutator.** `HistoryWorld` stays private: no
@@ -232,7 +238,10 @@ queries and paths; the crate names no other navigation type. T153 adds the
 `crpg-sim`, `crpg-nav`) are already dependencies above. T040b adds two
 crates.io edges, both approved by the user on 2026-11-19 and used by
 `src/main.rs` alone: `ctrlc` (`=3.5.2`, feature `termination`; D70a (b)) and
-`rustls-pki-types` (`1.15.1`, caret; D70b). Anything else
+`rustls-pki-types` (`1.15.1`, caret; D70b). T168b adds the `crpg-script` path
+edge (approved by the user on 2026-12-01; T053 Reading 15 and T168 Reading
+14) for the built page interpreter and its report types; the crate still has
+no `crpg-data` edge and no dev-dependency. Anything else
 needs its own approval; never widen `deny.toml`.
 
 ## Definition of done for any change
@@ -677,6 +686,18 @@ git diff --check
   events form their own `HostRecord`. `turn_approach` is the one predicate for
   `approach_intents` and admission, so an offered twin is accepted and an
   unlisted one keeps today's `OutOfRange` refusal.
+- **Page passes ride in the two operation tails and nowhere else (T168b).**
+  `complete_host_op` runs the pass over the operation's own range before its
+  record, and `commit_accepted` reads the page events before its
+  acknowledgement and runs the `PeerCommand` pass after its tail; only a pass
+  that journaled gets its own `HostOp::Action` record. A new commit path must
+  reach one of those two tails (or the pages never see the deaths it commits)
+  and must not run a second pass. The binding, limits and run queue are never
+  saved: rebind after every load, and an unbound host runs no pass. The
+  256-slice cap is per pass, not per tick. Only a bound host needs the extra
+  reservations: `tick` reserves a record and `accepted_room` room for two. A
+  pass calls `HistoryWorld::run_script`, never hands the interpreter a
+  `&mut World` directly, and its faults are reports, never retried.
 
 ## Agent log
 
@@ -716,3 +737,4 @@ git diff --check
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b · Signed the surface and trap entries on the commit date and confirmed AR6's control fixture (`ar()` with A's pool at max 2), so the contract's docs carry the entry its own task owes.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b fix A · Narrowed the lane-1 trap with B-4 (b)'s `moves_from` comparison, so a later task does not un-admit an earlier floor click decided after the admission.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166e · Recorded the turn-based approach surface (`Host::approach_intents`) and the trap that it is one `DeclareMove` plus a host-action strike, never both in one command record, so the crate contract names the turn-based walk-up path without widening `legal_intents`.
+- 2026-12-03 (UTC) · opencode/deepseek-v4.1-flash-free + T168b · Recorded the event-page surface (`MAX_PAGE_RUNS`, `PageTrigger`, `PageRun`, the four `Host` calls), the approved `crpg-script` edge, and the trap that passes ride in the two operation tails, rebinding follows every load, and the cap is per pass, so later commit paths cannot strand a death or a due holder.
