@@ -5,7 +5,8 @@ mod support;
 
 use crpg_data::JsonValue;
 use crpg_edit::{
-    apply_ops, parse_plan, AddOp, DeleteOp, ImportOp, Op, Ref, RemoveOp, RenameOp, SetOp, TextOp,
+    apply_ops, parse_plan, AddOp, ConnectOp, CreateOp, DeleteOp, ImportOp, MoveOp, Op, PlaceOp,
+    Ref, RemoveOp, RenameOp, SetOp, StartOp, TextOp,
 };
 use support::*;
 
@@ -135,5 +136,124 @@ fn import() {
             digest: Some(crpg_data::Digest::from_bytes([7; 32])),
         })],
         r#"[{"op":"import","file":"art/goblin.glb","as":"goblin","class":"model","digest":"0707070707070707070707070707070707070707070707070707070707070707"}]"#,
+    );
+}
+
+fn triple(a: &str, b: &str, c: &str) -> [String; 3] {
+    [a.to_owned(), b.to_owned(), c.to_owned()]
+}
+
+/// A `create` of `kind` with every other member empty.
+fn create(kind: &str) -> CreateOp {
+    CreateOp {
+        kind: kind.to_owned(),
+        handle: None,
+        slug: None,
+        name: None,
+        parent: None,
+        set: std::collections::BTreeMap::new(),
+        rules: None,
+        from: None,
+        with: Vec::new(),
+        speaker: None,
+        text: None,
+        after: None,
+        next: None,
+        style: None,
+        terminal: None,
+        value_type: None,
+        value: None,
+    }
+}
+
+/// A `place` of creature:creature in area:start at `at`.
+fn place(handle: &str, at: [String; 3]) -> PlaceOp {
+    PlaceOp {
+        what: c(),
+        area: area(),
+        at,
+        rotation: None,
+        scale: None,
+        handle: Some(handle.to_owned()),
+        slug: None,
+        name: None,
+        tags: Vec::new(),
+    }
+}
+
+#[test]
+fn create_creature() {
+    let mut op = create("creature");
+    op.handle = Some("goblin".to_owned());
+    op.slug = Some("goblin".to_owned());
+    op.name = Some("Goblin".to_owned());
+    op.set.insert(
+        "/stats/health".to_owned(),
+        JsonValue::Integer(6),
+    );
+    parity(
+        vec![Op::Create(op)],
+        r#"[{"op":"create","kind":"creature","as":"goblin","slug":"goblin","name":"Goblin","set":{"/stats/health":6}}]"#,
+    );
+}
+
+#[test]
+fn place_quoted_and_bare_fraction() {
+    let typed = vec![Op::Place(place("spot", triple("1", "0", "2.5")))];
+    parity(
+        typed.clone(),
+        r#"[{"op":"place","what":"creature:creature","area":"area:start","as":"spot","at":[1,0,"2.5"]}]"#,
+    );
+    // Q1: the bare fraction gives an equal `Op`.
+    parity(
+        typed,
+        r#"[{"op":"place","what":"creature:creature","area":"area:start","as":"spot","at":[1,0,2.5]}]"#,
+    );
+}
+
+#[test]
+fn move_placement() {
+    parity(
+        vec![Op::Move(MoveOp {
+            what: Ref::parse("placement:spawn").expect("a reference"),
+            at: Some(triple("3", "0", "0")),
+            rotation: None,
+            scale: None,
+        })],
+        r#"[{"op":"move","what":"placement:spawn","at":[3,0,0]}]"#,
+    );
+}
+
+#[test]
+fn place_then_start() {
+    parity(
+        vec![
+            Op::Place(place("spot", triple("1", "0", "0"))),
+            Op::Start(StartOp {
+                what: Ref::parse("@spot").expect("a handle"),
+            }),
+        ],
+        r#"[{"op":"place","what":"creature:creature","area":"area:start","as":"spot","at":[1,0,0]},{"op":"start","what":"@spot"}]"#,
+    );
+}
+
+#[test]
+fn connect_quest_states() {
+    let mut quest = create("quest");
+    quest.handle = Some("q".to_owned());
+    quest.slug = Some("q".to_owned());
+    let mut state = create("quest-state");
+    state.parent = Ref::parse("@q");
+    state.handle = Some("s".to_owned());
+    parity(
+        vec![
+            Op::Create(quest),
+            Op::Create(state),
+            Op::Connect(ConnectOp {
+                from: Ref::parse("@q.completed").expect("a handle"),
+                to: Ref::parse("@s").expect("a handle"),
+            }),
+        ],
+        r#"[{"op":"create","kind":"quest","as":"q","slug":"q"},{"op":"create","kind":"quest-state","parent":"@q","as":"s"},{"op":"connect","from":"@q.completed","to":"@s"}]"#,
     );
 }
