@@ -12,7 +12,7 @@ use crpg_data::{
     DialogueBody, DialogueNode, Document, Effect, EffectAimWire, EffectModifierWire, EffectOpWire,
     EffectTargetWire, Faction, Item, JsonValue, OutcomeBandWire, OutcomeTable, OutcomeWire,
     PlacementsDocument, PolicyWire, Prop, Quest, QuestState, QuestTransition, SourcePath,
-    ValueType, VarDecl, VariableScope, World,
+    ValueType, VarDecl, VariableScope, VariablesDocument, World,
 };
 use crpg_edit::{
     apply_ops, compile, CampaignDocument, CreateOp, DeleteOp, EditCommand, EditTarget, Op, OpCode,
@@ -1091,4 +1091,487 @@ fn variable() {
     let error = refused(&doc, &[Op::Create(named)]);
     assert_eq!(error.code, OpCode::UnknownField);
     assert_eq!(error.pointer, "/ops/0/as");
+}
+
+/// The valid fixture without its variables document.
+fn without_variables() -> CampaignDocument {
+    let mut doc = open();
+    doc.apply(EditCommand::DeleteDocument {
+        path: sp("variables/campaign_state.json"),
+    })
+    .expect("the variables document is deleted");
+    doc
+}
+
+fn variable_of(value_type: &str, value: JsonValue) -> CreateOp {
+    let mut op = made("variable", None, Some("v"));
+    op.value_type = Some(value_type.to_owned());
+    op.value = Some(value);
+    op
+}
+
+fn declaration(value_type: ValueType, default: DataValue) -> VarDecl {
+    VarDecl {
+        name: "v".to_owned(),
+        value_type,
+        default,
+        scope: VariableScope::Campaign,
+    }
+}
+
+/// B-K10: with no variables document the recipe creates it (`CreateDocument`
+/// of the campaign's variables, one declaration); the `text`, `unsigned` and
+/// `object_ref` defaults convert as the contract says, and with the document
+/// present the same declaration is inserted.
+#[test]
+fn variable_creates_the_document_and_converts_each_type() {
+    let cases = [
+        (
+            "integer",
+            JsonValue::Integer(-3),
+            declaration(ValueType::Integer, DataValue::Integer(-3)),
+        ),
+        (
+            "text",
+            JsonValue::Text("hello".to_owned()),
+            declaration(ValueType::Text, DataValue::Text("hello".to_owned())),
+        ),
+        (
+            "unsigned",
+            JsonValue::Integer(7),
+            declaration(ValueType::Unsigned, DataValue::Unsigned(7)),
+        ),
+        (
+            "object_ref",
+            JsonValue::Text("placement:spawn".to_owned()),
+            declaration(ValueType::ObjectRef, DataValue::ObjectRef(id(5))),
+        ),
+    ];
+    for (word, value, expected) in cases {
+        let ops = [Op::Create(variable_of(word, value))];
+        assert_eq!(
+            commands(&without_variables(), &ops),
+            vec![EditCommand::CreateDocument {
+                path: sp("variables/campaign_state.json"),
+                document: Document::Variables(VariablesDocument {
+                    campaign: id(1),
+                    variables: vec![expected.clone()],
+                    note: None,
+                }),
+            }],
+            "{word} without the document"
+        );
+        // The document applies, and a second declaration is then inserted.
+        let mut bare = without_variables();
+        assert_eq!(applied(&mut bare, &ops).receipt.diagnostics, vec![]);
+        let mut more = made("variable", None, Some("w"));
+        more.value_type = Some("bool".to_owned());
+        more.value = Some(JsonValue::Bool(false));
+        let after = commands(&bare, &[Op::Create(more)]);
+        assert!(
+            matches!(
+                after.as_slice(),
+                [EditCommand::InsertValue { pointer, .. }] if pointer == "/variables/-"
+            ),
+            "{after:?}"
+        );
+        // With the document present: the same declaration, inserted.
+        let mut present = open();
+        applied(&mut present, &ops);
+        let Document::Variables(stored) = document(&present, "variables/campaign_state.json")
+        else {
+            panic!("variables");
+        };
+        assert_eq!(stored.variables, vec![expected], "{word} with the document");
+    }
+
+    // A negative `unsigned` is refused at the value.
+    let error = refused(
+        &open(),
+        &[Op::Create(variable_of("unsigned", JsonValue::Integer(-1)))],
+    );
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/value");
+    // An `object_ref` of the wrong text is refused as a reference (B-F1).
+    let error = refused(
+        &open(),
+        &[Op::Create(variable_of(
+            "object_ref",
+            JsonValue::Text("placement:nowhere".to_owned()),
+        ))],
+    );
+    assert_eq!(error.code, OpCode::UnknownRef);
+    assert_eq!(error.pointer, "/ops/0/value");
+}
+
+/// The preamble: "locale writes (key order)". A quest writes its name and its
+/// two state names in key order, not in creation order (started before
+/// completed).
+#[test]
+fn locale_writes_are_in_key_order() {
+    let all = commands(&open(), &[Op::Create(made("quest", None, Some("x")))]);
+    assert_eq!(all.len(), 4);
+    assert!(matches!(all[0], EditCommand::CreateDocument { .. }));
+    assert_eq!(
+        all[1..],
+        [
+            locale_set("quest.x", "x"),
+            locale_set("quest_state.x.completed", "Completed"),
+            locale_set("quest_state.x.started", "Started"),
+        ]
+    );
+}
+
+/// B-K9 and B-ID on a ruleset whose one ability has an effect: the effect is
+/// copied after the ability and the table, with a fresh id, and the copied
+/// ability's `outcome_table` and `effect` name the copies. The fixture is
+/// copied in the test; no committed fixture changes.
+#[test]
+fn ruleset_copy_carries_the_effect() {
+    let mut doc = CampaignDocument::open(load(&combat_basic_files())).expect("combat_basic opens");
+    applied(
+        &mut doc,
+        &[Op::Create(made("effect", Some("e"), Some("focus")))],
+    );
+    // The ability `strike` (id 19) uses the effect (id 100; its modifier 101).
+    doc.apply(EditCommand::SetValue {
+        target: EditTarget::Object(id(19)),
+        pointer: "/effect".to_owned(),
+        value: quoted(&id(100).to_string()),
+    })
+    .expect("the ability uses the effect");
+
+    let mut from = made("ruleset", Some("r"), Some("my-rules"));
+    from.from = Some(r("ruleset:minimal-d6"));
+    let ops = [Op::Create(from)];
+    let mut later = (200_u128..).map(id);
+    let out = compile(&doc, &ops, &mut later).expect("compiles");
+    // Ids: ruleset, ability, table, effect.
+    assert_eq!(out.handles["r"], id(200));
+
+    let Document::Ability(mut ability) = document(&doc, "abilities/strike.json") else {
+        panic!("an ability");
+    };
+    ability.id = id(201);
+    ability.slug = "my-rules-strike".to_owned();
+    ability.name = "ability.my-rules-strike".to_owned();
+    ability.outcome_table = id(202);
+    ability.effect = Some(id(203));
+    let created: Vec<(SourcePath, Ulid)> = out
+        .commands
+        .iter()
+        .filter_map(|command| match command {
+            EditCommand::CreateDocument { path, document } => Some((
+                path.clone(),
+                match document {
+                    Document::Ruleset(d) => d.id,
+                    Document::Ability(d) => d.id,
+                    Document::OutcomeTable(d) => d.id,
+                    Document::Effect(d) => d.id,
+                    _ => panic!("an unexpected document"),
+                },
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        created,
+        vec![
+            (sp("rulesets/my-rules.json"), id(200)),
+            (sp("abilities/my-rules-strike.json"), id(201)),
+            (sp("outcome_tables/my-rules-roll-under.json"), id(202)),
+            (sp("effects/my-rules-focus.json"), id(203)),
+        ]
+    );
+    assert!(out.commands.contains(&EditCommand::CreateDocument {
+        path: sp("abilities/my-rules-strike.json"),
+        document: Document::Ability(ability),
+    }));
+    // The effect is copied whole; its modifier id (scoped to its document)
+    // is kept.
+    assert!(out.commands.contains(&EditCommand::CreateDocument {
+        path: sp("effects/my-rules-focus.json"),
+        document: Document::Effect(Effect {
+            id: id(203),
+            slug: "my-rules-focus".to_owned(),
+            name: "effect.my-rules-focus".to_owned(),
+            note: None,
+            aim: EffectAimWire::Slf,
+            mod_type: "focus".to_owned(),
+            policy: PolicyWire::StackAll,
+            modifiers: vec![EffectModifierWire {
+                id: id(101),
+                target: EffectTargetWire::Roll,
+                op: EffectOpWire::Add,
+                value: 0,
+                priority: 0,
+                name: None,
+            }],
+            duration_rounds: 1,
+            grants: None,
+        }),
+    }));
+    // The copied ruleset lists the copied ability.
+    let Some(EditCommand::CreateDocument {
+        document: Document::Ruleset(ruleset),
+        ..
+    }) = out.commands.first()
+    else {
+        panic!("a ruleset first");
+    };
+    assert_eq!(ruleset.abilities, vec![id(201)]);
+    // Locale writes follow the documents, in key order, texts copied from the
+    // default locale (the effect's is its slug).
+    let texts: Vec<&EditCommand> = out.commands.iter().skip(4).collect();
+    assert_eq!(
+        texts,
+        vec![
+            &locale_set("ability.my-rules-strike", "Strike"),
+            &locale_set("effect.my-rules-focus", "focus"),
+            &locale_set("outcome_table.my-rules-roll-under", "Roll Under"),
+            &locale_set("ruleset.my-rules", "my-rules"),
+        ]
+    );
+    // The batch applies, with no new diagnostic.
+    let mut copy = doc.clone();
+    let mut later = (200_u128..).map(id);
+    let receipt = apply_ops(&mut copy, &ops, &mut later).expect("applies");
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+}
+
+/// A dialogue `d` (line 101, end 102) from `fresh(100)`.
+fn dialogue_d() -> CreateOp {
+    let mut dialogue = made("dialogue", Some("d"), Some("d"));
+    dialogue.speaker = Some(r("placement:spawn"));
+    dialogue
+}
+
+fn node_insert(node: &DialogueNode) -> EditCommand {
+    EditCommand::InsertValue {
+        target: EditTarget::Object(id(100)),
+        pointer: "/nodes/-".to_owned(),
+        value: canonical_json(node).expect("a node"),
+    }
+}
+
+/// B-K5: a choice's `next` is `next`, else the old continuation of `after`,
+/// else the dialogue's first end; none of them is `bad_value`.
+#[test]
+fn choice_next_fallbacks() {
+    let doc = open();
+    let choice_to = |next: u128, key: &str| DialogueNode {
+        id: id(103),
+        body: DialogueBody::PlayerChoice {
+            text_key: key.to_owned(),
+            conditions: Vec::new(),
+            on_select: Vec::new(),
+            next: id(next),
+        },
+    };
+
+    // No `next`, no `after`: the first end (102).
+    let mut bare = made("dialogue-choice", None, None);
+    bare.parent = Some(r("@d"));
+    let all = commands(&doc, &[Op::Create(dialogue_d()), Op::Create(bare)]);
+    assert_eq!(
+        all[3..],
+        [
+            node_insert(&choice_to(102, "dialogue_node.d.2")),
+            locale_set("dialogue_node.d.2", "..."),
+        ]
+    );
+
+    // An explicit `next` wins over the end and over `after`'s old
+    // continuation (102).
+    let mut explicit = made("dialogue-choice", None, None);
+    explicit.parent = Some(r("@d"));
+    explicit.after = Some(r("@d.line"));
+    explicit.next = Some(r("@d.line"));
+    let all = commands(&doc, &[Op::Create(dialogue_d()), Op::Create(explicit)]);
+    assert_eq!(
+        all[3..],
+        [
+            node_insert(&choice_to(101, "dialogue_node.d.2")),
+            EditCommand::SetValue {
+                target: EditTarget::Object(id(101)),
+                pointer: "/body/next".to_owned(),
+                value: quoted(&id(103).to_string()),
+            },
+            locale_set("dialogue_node.d.2", "..."),
+        ]
+    );
+
+    // `after`'s old continuation (a second line whose next is the first line)
+    // is used before the end.
+    let mut second = made("dialogue-line", Some("l2"), None);
+    second.parent = Some(r("@d"));
+    second.speaker = Some(r("placement:spawn"));
+    second.next = Some(r("@d.line"));
+    let mut chained = made("dialogue-choice", None, None);
+    chained.parent = Some(r("@d"));
+    chained.after = Some(r("@l2"));
+    let all = commands(
+        &doc,
+        &[
+            Op::Create(dialogue_d()),
+            Op::Create(second),
+            Op::Create(chained),
+        ],
+    );
+    let EditCommand::InsertValue { value, .. } = &all[all.len() - 3] else {
+        panic!("the choice is inserted");
+    };
+    let node = DialogueNode {
+        id: id(104),
+        body: DialogueBody::PlayerChoice {
+            text_key: "dialogue_node.d.3".to_owned(),
+            conditions: Vec::new(),
+            on_select: Vec::new(),
+            next: id(101),
+        },
+    };
+    assert_eq!(value, &canonical_json(&node).expect("a node"));
+
+    // No end in the dialogue and nothing else to continue to.
+    let mut orphan = made("dialogue-choice", None, None);
+    orphan.parent = Some(r("@d"));
+    let error = refused(
+        &doc,
+        &[
+            Op::Create(dialogue_d()),
+            Op::Delete(DeleteOp {
+                what: Some(r("@d.end")),
+                asset: None,
+                detach: true,
+            }),
+            Op::Create(orphan),
+        ],
+    );
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/2/next");
+    assert_eq!(
+        error.message,
+        "the dialogue has no end for the choice to continue to"
+    );
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("create with next, a reference to a dialogue node")
+    );
+}
+
+/// B-K5: `after` must be a line or a choice of the dialogue.
+#[test]
+fn after_must_be_a_line_or_choice_of_the_dialogue() {
+    let doc = open();
+    let mut other = made("dialogue", Some("e"), Some("e"));
+    other.speaker = Some(r("placement:spawn"));
+
+    // An end is not a line or a choice.
+    let mut end = made("dialogue-end", None, None);
+    end.parent = Some(r("@d"));
+    end.after = Some(r("@d.end"));
+    let error = refused(&doc, &[Op::Create(dialogue_d()), Op::Create(end)]);
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/1/after");
+    assert_eq!(
+        error.message,
+        "@d.end is not a line or a choice of that dialogue"
+    );
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("create with a line or a choice of the dialogue")
+    );
+
+    // A line of another dialogue is not of this one.
+    let mut stray = made("dialogue-end", None, None);
+    stray.parent = Some(r("@d"));
+    stray.after = Some(r("@e.line"));
+    let error = refused(
+        &doc,
+        &[
+            Op::Create(dialogue_d()),
+            Op::Create(other.clone()),
+            Op::Create(stray),
+        ],
+    );
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/2/after");
+    assert_eq!(
+        error.message,
+        "@e.line is not a line or a choice of that dialogue"
+    );
+
+    // A node that is not a node at all.
+    let mut wrong = made("dialogue-end", None, None);
+    wrong.parent = Some(r("@d"));
+    wrong.after = Some(r("creature:creature"));
+    let error = refused(&doc, &[Op::Create(dialogue_d()), Op::Create(wrong)]);
+    assert_eq!(error.code, OpCode::WrongRefKind);
+    assert_eq!(error.pointer, "/ops/1/after");
+
+    // Without `parent`, the dialogue is `after`'s.
+    let mut free = made("dialogue-end", None, None);
+    free.after = Some(r("@e.line"));
+    let all = commands(
+        &doc,
+        &[
+            Op::Create(dialogue_d()),
+            Op::Create(other),
+            Op::Create(free),
+        ],
+    );
+    // d = 100..102, e = 103..105, the end 106 goes into e.
+    let node = DialogueNode {
+        id: id(106),
+        body: DialogueBody::End,
+    };
+    assert_eq!(
+        all.last(),
+        Some(&EditCommand::SetValue {
+            target: EditTarget::Object(id(104)),
+            pointer: "/body/next".to_owned(),
+            value: quoted(&id(106).to_string()),
+        })
+    );
+    assert!(all.contains(&EditCommand::InsertValue {
+        target: EditTarget::Object(id(103)),
+        pointer: "/nodes/-".to_owned(),
+        value: canonical_json(&node).expect("a node"),
+    }));
+}
+
+/// B-K6: `quest-state` takes `terminal`, default false.
+#[test]
+fn quest_state_terminal() {
+    let state = |terminal: Option<bool>| {
+        let mut op = made("quest-state", None, None);
+        op.parent = Some(r("@q"));
+        op.terminal = terminal;
+        op
+    };
+    for (given, expected) in [(Some(true), true), (Some(false), false), (None, false)] {
+        let mut copy = open();
+        let receipt = applied(
+            &mut copy,
+            &[
+                Op::Create(made("quest", Some("q"), Some("q"))),
+                Op::Create(state(given)),
+            ],
+        );
+        assert_eq!(receipt.receipt.diagnostics, vec![]);
+        let Document::Quest(quest) = document(&copy, "quests/q.json") else {
+            panic!("a quest");
+        };
+        assert_eq!(
+            quest.states[2],
+            QuestState {
+                id: id(103),
+                name: "quest_state.q.1".to_owned(),
+                terminal: expected,
+                on_enter: Vec::new(),
+                transitions: Vec::new(),
+            },
+            "terminal {given:?}"
+        );
+    }
 }
