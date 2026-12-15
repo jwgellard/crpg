@@ -3,11 +3,13 @@
 Date: 2026-12-06 (UTC)
 Status: **Proposed** (H-accept pending). Filed by T170 (architect). Until
 the user accepts it, no new M6 contract is approved (`tasks/DECISIONS-D85.md`
-Q3 (a)). The open questions are at the end of this file. Amended before
-acceptance, on 2026-12-06, with section A (foundations first), and revised
-the same day (revision 2) for the section A review, R3 and R5; the
-"Revision 2" note under Supersession and corrections maps each review
-finding to the text that answers it.
+Q3 (a)). The open questions are answered (`tasks/DECISIONS-D86.md`,
+2026-12-15) and folded into the items below; only H-accept remains.
+Amended before acceptance, on 2026-12-06, with section A (foundations
+first); revised the same day (revision 2) for the section A review, R3 and
+R5; revised on 2026-12-15 (revision 3) for D86 and the revision-2
+re-review. The "Revision 2" and "Revision 3" notes under Supersession and
+corrections map each finding and answer to the text that carries it.
 
 Numbering: ADR-0030 is reserved for T024q and ADR-0037 for the lane-1 QUIC
 mapping (ADR-0038's numbering note); 0039 is the next free number.
@@ -42,7 +44,9 @@ the project's goal into a scope question:
 The evidence is the T169 fact pack, `docs/research/T169/README.md` (here
 **FP**; "FP 6" is its Part 2 system 6, and `S7` is source key S7 of
 `R19b-deep.md`). The fact pack places 29 games in tier 1, 18 of them by its
-own Reading R1 ("and kin"), 30 in tier 2 and 10 in tier 3.
+own Reading R1 ("and kin"), 30 in tier 2 and 10 in tier 3. D86 moves
+Fallout: New Vegas to tier 3 and Disco Elysium to tier 1, giving 29, 29 and
+11 (G2).
 
 ### What is true today (checked on `task/T170` at `53cf475`)
 
@@ -142,8 +146,8 @@ ADR as filed:
 The user decided on 2026-12-06 ("Foundations first",
 `docs/reviews/architecture-2026-12/README.md`, "User decisions") that the
 answers go into this ADR as section A, and that their contracts come before
-any T171 contract. The same decision asks the user to confirm the bootstrap
-crate's placement at acceptance (open question 11).
+any T171 contract. The user confirmed the bootstrap crate's placement on
+2026-12-15 (D86 Q11).
 
 Revision 2 answers three later passes in the same folder:
 [the section A review](../reviews/architecture-2026-12/ADR-0039-A-review.md)
@@ -152,6 +156,13 @@ Revision 2 answers three later passes in the same folder:
 `crpg-data` family pass L1? cited "R3 Fn", "R3 Cn", "R3 On") and
 [R5](../reviews/architecture-2026-12/R5-code-structure.md) (is the code shaped
 for change? its split rows S0a, S0b, S1 and F0d-1, F0d-2 are adopted).
+
+Revision 3 folds in the user's answers (`tasks/DECISIONS-D86.md`, cited
+"D86 Qn"), the
+[revision-2 re-review](../reviews/architecture-2026-12/ADR-0039-rev2-rereview.md)
+(cited "NEW-n") and the two trust-boundary findings it carries from
+[R4](../reviews/architecture-2026-12/R4-trust-boundaries.md) (cited
+"R4 F1", "R4 F6").
 
 ## Decision
 
@@ -166,22 +177,29 @@ range table.
 G1. **Goal.** The engine lets a game creator build any CRPG in a Q4 "in"
 family. The order of the work is set by tier 1 only.
 
-G2. **Tier membership** is the fact pack's game list, as amended by the
-answers to open questions 1 and 2. Until they are answered, the four games
-of open question 1 are **held**. A held game sets no tier-1 requirement and
-is checked as tier 2.
+G2. **Tier membership** is the fact pack's game list, as amended by D86:
+- Fallout: New Vegas is tier 3 (Q1 (a)). Its combat is real-time and aimed
+  in first person, which Q4 makes edge.
+- Wasteland, Geneforge and The Age of Decadence stay in tier 1 (Q1 (a)),
+  marked † as Reading R1 placed them.
+- Disco Elysium is tier 1 (Q2 (b)), marked † in the range table like
+  Reading R1's kin. G7 states which of its designs are tier-1 data.
+- Akalabeth, Ultima IV, Darklands, Ultima VII, Realms of Arkania and
+  Betrayal at Krondor stay in tier 2 (Q2).
+
+No game is held. Row 7.4 (crippled limbs), whose only game is New Vegas, is
+checked as tier 2, not 3, as Q1 (a)'s stated effect says: it is effects over
+6.8's hit locations, which tier 2 needs anyway.
 
 G3. **Tier-1 requirement.** A design is a tier-1 requirement when any one of
 these holds:
 - FP names a Q5-named tier-1 game for it (tier mark `1`);
-- FP names only a game placed in tier 1 by Reading R1 that is not held (`1†`);
+- FP names only tier-1 games that Q5 does not name: Reading R1's kin, or
+  Disco Elysium (`1†`);
 - an accepted ADR, the spec's MVP or Greenhollow scope (§17.2–17.4), or
   D85's T171 list names it for a tier-1 ruleset family or game (`1A`).
   FP Reading R7 says that a missing tier-1 flag is not evidence that no
   tier-1 game uses a design.
-
-A design whose only tier-1 source is a held game is marked `1?` and treated
-as tier 2 until open question 1 is answered.
 
 G4. **Tier 2** is checked only for blocking. Where a tier-1 contract could
 block a tier-2 design, this ADR names a guard (GD). The contract that owns
@@ -194,6 +212,49 @@ points X1–X5.
 
 G6. **Outside** families (FP game list, Q4) are not a goal. No item here
 may be justified by them.
+
+G7. **Disco Elysium's tier-1 part** (D86 Q2). Only what the fact pack
+documents sets a requirement. First-wave data, owned by F8 unless named:
+- (a) **Dialogue skills are ruleset stats.** Disco has "24 skills" (R19a,
+  V12 confirmed) and resolves dialogue through them. They need no new
+  family: a ruleset declares them as stats, read outside fights through the
+  rules view (A1.8, A.1). Its "three archetypes allocate skills differently"
+  (S6) are creation packages (1.3, 1.4; F2).
+- (b) **A dialogue option may carry a check**: a stat against a difficulty,
+  resolved on the server by `check.roll` (A1.8) inside the `dialogue.choose`
+  operation (A1). When the ruleset enables preview, the option's odds reach
+  the seat through A1.10's preview of `dialogue.choose`; the dialogue
+  screen ([plan T057]) shows them.
+- (c) **One-shot checks.** Disco's "red checks, which are these
+  non-repeatable checks" (S6). A check flagged `once` resolves at most once
+  per campaign. Its outcome is kept in campaign scope (A2.1), keyed by the
+  check's authored id, and every later choice of it yields the kept outcome
+  with no roll, across save, load and travel. A check without the flag rolls
+  each time it is chosen.
+- (d) **Build-dependent content.** "Radical asymmetry" and "narrative
+  ripples on an almost industrial scale" (S6) are dialogue conditions on
+  stats, tags and variables (F4, F8). No new family; the load is many
+  conditions under the D17 budgets.
+
+Disco's other tier-1 rows need nothing tier 1 does not already build: a
+party of one (3.1), play with no encounter (4.9; its seats, A3.5), scenes
+as areas (5.5), a hub (10.2) and a text-first dialogue screen (14.5;
+[plan T057]).
+
+Not in the fact pack, so no requirement: passive checks; any retry rule
+other than (c)'s; what "whirl", "river" and "detour" (S6) are, beyond names
+for dialogue structures (12.1 covers branching); inner-voice narration
+(an R19a claim the fact pack drops). A later amendment may add one with
+evidence. A threshold condition with no roll is already (d)'s shape.
+Hooks: none of Disco's documented designs needs one. A game-specific
+text layout is X4 (UA).
+
+Tests (F8): AT36: a `once` check resolves once; choosing it again yields the
+kept outcome and leaves the `check.roll` stream unchanged; the outcome
+survives save, load and `area.travel`; a check without the flag rolls again.
+AT37: the sim's preview of `dialogue.choose` on an option with a check
+equals the check's resolution odds for the same state and journals nothing,
+and a while-equipped effect that raises the skill raises the odds.
 
 ### L. The three-layer test (the Principle)
 
@@ -232,16 +293,34 @@ L5. **Common systems are families, not a metamodel.** Each new family is
 the smallest data shape two different rulesets need (spec §3.3's discipline).
 None adds a `crpg-rules` concept, except the kernel gaps named in
 ADR-0029 K3. Test: each T171 family is exercised by two rulesets of
-different shape (open question 8).
+different shape (D86 Q8): `srd-lite` extended with levels, classes, spell
+slots per rest and reactions ([plan T078] pulled forward), and T109 reshaped
+as a classless ruleset with percentile skills, action points, point-buy and
+perks (F6).
+
+L6. **Data or hook** (D86 Q3). Tier-1 designs carried by hooks (layer 2),
+each one named game's signature: crafting (9.3), environmental surfaces
+(11.7), stealth detection (13.1; hiding from other players stays engine
+work, F19), stronghold (13.4), kingdom management (13.5), hacking (13.7),
+spellcrafting (6.12) and per-feat special cases (6.10). Tier-1 designs that
+are data although one named game shows them: square grid (5.1), hex grid
+(5.2), world map (5.6), endurance and health (7.2), quest-only XP (2.2),
+vision and light (11.4). G7 adds Disco Elysium's part. Moving a design
+between the lists amends this item.
 
 ### X. The extension route (layer 2)
 
 X1. **Server script (portable, sandboxed).** Event pages (T053) are data,
-and they run now. Lua handlers come with T055: on kernel hooks, and as page
-actions and checks with declared signatures (`ActionSignatureStore`). They
-are T1 content (spec §12.1): they ship in the campaign or ruleset package,
-run only on the authoritative server under the D17 budgets, and run alike
-on Windows and Linux.
+and they run now. Lua handlers come with T055 (F15), right after T171's
+run-time parts (F3) and F14 (D86 Q6): on kernel hooks, and as page actions,
+checks and operations with declared signatures (X5). They are T1 content
+(spec §12.1): they ship in the campaign or ruleset package, run only on the
+authoritative server under the D17 budgets, and run alike on Windows and
+Linux. ADR-0005's sandbox is their bound: the stripped base library, the
+instruction-count hook and the per-sandbox memory limit. Test (AT35, F15):
+ADR-0005's ten escape attempts are each blocked, the infinite-loop script
+stops at its instruction budget, and the memory bomb stops at its limit,
+on both targets.
 
 X2. **Custom state lives in the World.** A custom system keeps its state only
 in ruleset-declared stats on creatures and items, tags, campaign variables
@@ -256,10 +335,14 @@ and hook handlers are bound by the host. Today this is a seam, not yet a
 route: the `PageVocabulary` extras (T029b, T168 Reading 17) can add checks
 and actions, but an extra can only return `PageEffect::SetQuestState`
 (R3 C7). It becomes a route when a page action can call an operation (A1.7,
-F0i) and a game creator can register operations (A1.2, F13). They are T0 code: compiled
-into the game creator's own server build, for both targets (ADR-0012).
-Dynamic loading stays deferred (E023, D07). How the game creator's crate
-relates to the workspace is open question 5.
+F0i) and a game creator can register operations (A1.2, F13). They are T0
+code: compiled into the game creator's own server build, for both targets
+(ADR-0012). The route is a documented host-builder API in `crpg-server`
+(F13; D86 Q5). The game creator's crate lives outside this workspace and
+depends on the engine crates it needs (`crpg-server`, `crpg-game`,
+`crpg-script`), so it adds no `deps.py` row; the game creator builds their
+own server and client binaries per target. X3 handlers are trusted and not
+time-bounded (A1.2). Dynamic loading stays deferred (E023, D07).
 
 X4. **Client presentation package.** The game's own client content (Godot
 scenes, GDScript, themes, widgets) registers custom screen and section kinds
@@ -267,8 +350,7 @@ and draws replicated facts and events. It is installed with the game. It is
 never received from a server, and it is never authority. It reads only
 replicated facts and sends only ordinary intents. Spec §12.1's rule ("never
 let clients download and run campaign scripts") is unchanged; X4 is
-installed code, like T0. This point exists only if open question 4 is
-answered (b) or (c).
+installed code, like T0. Adopted with UA1–UA5 (D86 Q4); F18 builds it.
 
 X5. **Declared surfaces.** Every X1, X3 and X4 component declares a data
 surface in its package: its action, check or operation signature, its custom
@@ -297,20 +379,36 @@ ADR-0038 P4 and R1 cover P3's capabilities: every capability is a C operation
 and a `crpgc` form first. That includes creating the new families and placing
 X5 components.
 
-GC3. **Success.** A game creator builds a tier-1 slice in the editor. The
-slice has:
-- a ruleset that is neither PF2e nor `minimal-d6`;
-- character creation and progression to level 3;
-- inventory and equipment, a rest, a reaction and a shop;
-- two areas with travel between them, and a companion.
+GC3. **Success.** A game creator builds the GC3 slice, which is D86's
+north-star slice ("one character, two areas, one quest"), on a ruleset that
+is neither PF2e nor `minimal-d6`:
+1. create a character with the ruleset's creation steps (ancestry or
+   background, a class or point-buy, starting equipment);
+2. talk to an NPC; the dialogue shows a skill check with its odds, and one
+   check is a one-shot (G7);
+3. fight an encounter whose enemies the server AI runs;
+4. gain XP and level up, choosing from data-defined options;
+5. equip a found item whose while-equipped effect changes a stat;
+6. rest and recover a resource;
+7. travel to a second area; quest state and a campaign variable survive the
+   move and a save and load;
+8. the same campaign and inputs give the same state hash in single player
+   and on the dedicated server;
+9. author it all through `crpgc` (the editor once M6 lands) with no engine
+   code; one small custom hook uses X3 or Lua.
 
-They write code only where the range table says H. They play the slice in
-single player and in two-player co-op. Measurement is open question 10.
+They write code only where the range table says H. Measurement is the
+**H-creator gate** (D86 Q10): the user or a volunteer builds the slice from
+a written brief, with an agent run of the same brief beside it (ADR-0038
+P5: agents screen, people accept). The gate follows F5 and F9 and every row
+a step needs (Follow-on contracts, row H-creator). Until then, each
+handover names the steps a session moved and `docs/PROJECT_STATE.md` keeps
+a works, partial or missing scorecard for steps 1–9 (D86, "How to apply").
 
 GC4. **Never required of a game creator:** editing an engine crate, forking
 the client or the server, or hand-writing JSON for anything layer 1 covers.
 
-### UA. Player UI (amends ADR-0029 U2, U4, U10; only if open question 4 is (b))
+### UA. Player UI (amends ADR-0029 U2, U4, U10; adopted, D86 Q4)
 
 UA1. `crpg.ui` gains one open kind, `custom`, for screens and for sections.
 It names a component id and gives parameters. The parameters are data,
@@ -408,8 +506,9 @@ is unchanged.
 
 SP2. **§22 #2** ("any second ruleset beyond the two throwaway test rulesets,
 before Phase 11"): amended. Before M11, T171's families need T109 reshaped
-into a data-only third ruleset and `srd-lite` levels (T078); see open
-question 8.
+into a data-only third ruleset and `srd-lite` levels (T078); D86 Q8, L5.
+A small dice-pool test ruleset joins them as T134's first consumer (D86 Q7,
+F20).
 
 SP3. **§22 #3**: a crafting system and an economy simulation stay postponed
 as engine systems. Shop prices modified by stats or variables are data
@@ -499,9 +598,18 @@ one typed error per fault:
 - a game registration in an engine namespace.
 
 Engine namespaces: `combat`, `rest`, `item`, `check`, `var`, `quest`,
-`party`, `area`, `create`, `level`. A game creator's ids use the package's
-own namespace. Test (AT19): each of the four faults refuses construction
-with its own error variant.
+`party`, `area`, `create`, `level`, `dialogue`. The list is one `crpg-data`
+constant (F0q), which the registry and `crpg_data::validate` (A3.8) both
+read. A game creator's ids use the package's own namespace, which its
+`crpg.actions/1` document declares (X5, F13). Test (AT19):
+each of the four faults refuses construction with its own error variant.
+
+**Trust** (R4 F6). Rust handlers, the engine's built-ins and X3's alike, are
+trusted code compiled into the server. They are bounded by A1.3's unit
+budget only through what they do via the operation context; a Rust loop
+that never calls the context is not stopped. They are not time-bounded,
+and the registry's contract and the review checklist say so. Lua handlers
+(X1) are bounded by ADR-0005's sandbox as well.
 
 A1.3 **One place.** The host validates and applies every operation in one
 function: a player intent, an AI decision, a page action (A1.7) and an X3
@@ -511,7 +619,7 @@ call alike. The checks run in this order:
 3. authority: the peer controls the actor, or the caller is the server's own
    page pass or AI;
 4. the handler's precondition;
-5. the handler runs on a staged clone;
+5. the handler runs on a staged clone, under a unit budget;
 6. the declared-change check (A1.4);
 7. commit, with the journal;
 8. publication.
@@ -528,6 +636,15 @@ unknown id with an uncontrolled actor reports step 1, a wrong argument
 category with an uncontrolled actor reports step 2, and an uncontrolled actor
 asking to rest in an encounter reports step 3.
 
+**The unit budget** (R4 F6). A handler reads and stages state only through
+its operation context, and every read, staged change and resolution through
+it costs units. One call's budget is D17's per-slice unit limit (100,000,
+`Limits::units()`); a contract may lower it, and raising it amends this
+item. A call past the budget is refused at step 5 (`Budget`), its staged
+clone is dropped, and the hash is unchanged. Test (AT33, F0b): a test
+handler that stages one change per unit past the budget is refused at step
+5 with `Budget` and commits nothing, and the state hash is unchanged.
+
 A1.4 **Declared changes.** Each handler declares, by scope (A2.1), the
 stores it may change. A staged change outside that set is refused
 (`NotAllowedChange`), and nothing commits. For operations this replaces the
@@ -542,7 +659,8 @@ A1.5 **Combat moves first, behaviour-preserving.**
   today's events.
 - `CombatAction` stays as the sim's combat value and as `crpg-ai`'s output,
   with an adapter into `Operation`. `crpg-ai` and `crpgc play` do not move
-  (R2 F12).
+  onto `Operation` (R2 F12). `crpg-ai`'s one change in section A is the
+  hostility predicate (A3.6, F0r).
 - v1–v4 sessions keep their tags, their refusal codes and their refusal
   precedence; the host maps them onto A1.3 only after their own checks, so a
   doubly-bad v4 intent gets today's code. A1.3's order binds v5 operations
@@ -667,7 +785,7 @@ one scope:
 
 | Scope | Owns | Saved | Hashed | Lifetime |
 |---|---|---|---|---|
-| Campaign | quest progress; campaign variables; faction standing; the party roster (GD4); the campaign clock (GD10) | yes | yes | the whole game, across every area |
+| Campaign | quest progress; campaign variables; faction standing; the party roster (GD4); the campaign clock (GD10); kept one-shot check outcomes (G7) | yes | yes | the whole game, across every area |
 | Area | one area's entities, transforms, creature records, movers, continuations, open dialogues; area variables | yes | yes | from the area's first load; kept while unloaded (A2.4) |
 | Encounter | `CombatState` and combatants | yes, with its area | yes | encounter start to end |
 | Session | page binding, kept page runs, approaches, turn timer, grants and seats, AI pacing (`host.rs:1021–1045`) | no | no | one host lifetime |
@@ -694,8 +812,9 @@ meaning beyond their declarations' own documentation. So:
 - a contract that gives `World` or `Graph` a store amends this item.
 
 The declared type is checked where the `VarDecl` table is (A3.1, and at run
-time by `var.set`'s handler, F4), not by the sim's store, which never
-resolves authored ids (`crpg-sim/src/continuation.rs:11–12`). Test (AT12b):
+time by `var.set`'s precondition, A1.3 step 4, F4), not by the sim's store,
+which never resolves authored ids (`crpg-sim/src/continuation.rs:11–12`),
+and not by the handler body at step 5 (NEW-5). Test (AT12b):
 `crpgc validate` refuses a page that sets a `Graph` or `World` variable, at
 its position, and accepts the bare declaration with a warning. Test (AT21):
 a `var.set` that writes an `Int` to a `Bool` variable is refused at step 4
@@ -813,8 +932,8 @@ A2.7 **No separate custom-state store for tier 1** (R2 S3).
 
 #### A3. One game bootstrap
 
-A3.1 **One game definition.** A new crate, working name `crpg-game`
-(placement confirmed at acceptance, open question 11), compiles an in-memory
+A3.1 **One game definition.** A new crate, `crpg-game` (name and placement
+confirmed, D86 Q11 (ii)), compiles an in-memory
 document set and the extensions' declared signatures (X5) into one immutable
 `GameDefinition`. It holds:
 - the identity: campaign id, version, and the **authoritative-content
@@ -847,9 +966,31 @@ kind except `crpg.locale/1`, `crpg.assets-lock/1`, `crpg.ui/1` and
 `crpg.campaign-lock/1`, which no server reads. It is computed over a
 canonical framing (sorted source path, length, bytes) with
 `crpg_data::asset_digest` (`crpg-data/src/package.rs:242`), giving a
-`crpg_data::Digest`; `crpg-game` needs no `blake3` edge of its own. A
-presentation field inside an authoritative document (a creature's `model`)
-still moves the digest; the split is by document kind, not by field.
+`crpg_data::Digest`; `crpg-game` needs no `blake3` edge of its own (D86
+Q11 (iii)). A presentation field inside an authoritative document (a
+creature's `model`) still moves the digest; the split is by document kind,
+not by field.
+
+**Content limits** (R4 F1). A campaign's document set is bounded, and the
+numbers are one `crpg-data` constant set, `CAMPAIGN_LIMITS` (F0s), that
+`crpg-game` re-exports:
+- a document of at most 16 MiB (16,777,216 bytes, as a save payload,
+  `crpg-persist/src/envelope.rs:24`);
+- at most 65,536 entries: documents in the set, or directory entries the
+  walker visits (A3.3);
+- at most 128 directories deep below the campaign root;
+- at most 256 MiB (268,435,456 bytes) in all, the documents' summed
+  lengths, every kind counted, not only those the digest covers.
+
+A contract may lower a number; raising one amends this item.
+`crpg_data::load_campaign` refuses a set past any limit with a typed error
+naming the path that crossed it, before it parses that document, so every
+caller is bounded and not only the walker. Test (AT34, F0s): a document of
+16 MiB + 1 byte, 65,537 documents, a path 129 directories deep and a set
+one byte over the total are each refused with their own error naming the
+path, and a set at every limit loads. The count and total cases may run
+through a limits parameter with small values, beside a test that pins
+`CAMPAIGN_LIMITS`' four numbers.
 
 `compile` is pure and deterministic: equal input gives an equal definition
 and digest. It does no I/O. Test (AT13): two compiles of one document set
@@ -869,6 +1010,9 @@ A3.2 **Where it lives: below `crpg-server`.**
   `crpg-edit`, `crpg-godot` or `crpg-testkit`.
 - `crpg-server`, `crpg-cli` and `crpg-godot` depend on it. Their rows
   already allow it; the manifest edges need H-dep (Compatibility).
+- D86 Q11 (ii) approves, in principle, F0j-1's lint and root `AGENTS.md`
+  changes below. The manifest edges still go to H-dep when F0j-1's contract
+  names them.
 - **Tests** (F-28). `crpg-testkit` depends on `crpg-server`, which will
   depend on `crpg-game`, so `crpg-game` may not dev-depend on testkit.
   `crpg-game`'s own tests use its own fixtures; its cross-layer tests live in
@@ -932,11 +1076,26 @@ edge.
   (`crpg-godot/src/core/authority/tests.rs:389`) move to `crpg-persist` with a
   test classifier; `crpg-testkit` runs the same cases with the real
   classifier. Both private walkers are deleted (F0m-1, F0n).
+- **Limits** (R4 F1). The walker takes a `WalkLimits` value (per-file
+  bytes, entries, depth, total bytes) with no unbounded form. Callers pass
+  A3.1's `CAMPAIGN_LIMITS` through `crpg-game`'s re-export, as they pass its
+  classifier. The walker counts every entry it visits, classified or not,
+  checks depth before it descends, and reads each file through `take(cap +
+  1)` as `read_capped` does (`crpg-persist/src/file.rs:148`), so a file's
+  size comes from what is read, never from metadata. A file past the
+  per-file cap, an entry past the count, a directory past the depth and a
+  file that takes the running total past the total cap are each one
+  `WalkError::Limit { limit, logical }`, naming the limit and the path, in
+  walk order like any other failure.
 - F0k is the contract that approves the new public items, as the crate's
   `AGENTS.md` requires, and extends `docs/architecture/crpg-persist.md`.
 
 Test (AT22): every case of the moved refusal test passes in `crpg-persist`
-and in `crpg-testkit`; no walker remains in `crpg-godot` or `crpg-cli`.
+and in `crpg-testkit`; no walker remains in `crpg-godot` or `crpg-cli`; and
+in `crpg-persist` a file of the per-file cap + 1 byte, a tree of the entry
+cap + 1 files and a 129-directory chain are each refused with
+`WalkError::Limit` naming the path, and the oversize file is read no
+further than cap + 1 bytes (a counting reader proves it).
 
 A3.4 **Start and attach.** `crpg-server` builds a host from a definition in
 two ways and no other:
@@ -974,7 +1133,7 @@ the digest is a header change: a new header form that carries the digest,
 with today's form still read. `attach` refuses a definition whose digest
 differs from the save's (R1 F2). A save with no digest (written before F0l)
 is accepted, reported once, and stamped with the attaching definition's
-digest on its next write.
+digest on its next write (confirmed, D86 "A defaults").
 
 Tests: AT15 (save, restore, attach and continue gives the same authority
 hash as an uninterrupted run; the same restore without `attach` refuses its
@@ -989,10 +1148,19 @@ A3.5 **Seats from content** (F-02). The seat plan has a data source:
   slug id and the placement ids it controls. `validate` checks that each id
   names a creature placement and that no placement is in two slots.
 - **Default when absent** (every campaign today): one slot controlling the
-  start encounter's participants on the side of its first participant in
+  seat encounter's participants on the side of its first participant in
   document order, which is the embedded host's default today
   (`crpg-godot/src/core/mod.rs:995–1030`) without its display-text side
-  choice. Validation warns `implicit_seat_plan`.
+  choice. Validation warns `implicit_seat_plan`. The seat encounter is the
+  entry area's start encounter (A3.4) or, when it has none because every
+  encounter there has `engage`, the first encounter in the entry area in
+  document order (NEW-3). So `campaigns/demo/adventure`, whose one
+  encounter has a proximity `engage`, keeps today's grants.
+- **No default** when the entry area has no encounter at all (a dialogue-led
+  campaign, 4.9): `players` is then required, and `crpg_data::validate`
+  refuses its absence as `missing_seat_plan` at `/players` of the campaign
+  document. Every shipped campaign has one area holding its encounter, so
+  none is refused; F0p's contract re-checks that list.
 - **Grants.** After `start`, the server derives the control, disclosure and
   fact grants from the seat plan. No host reads hand-typed runtime
   `EntityId` files (`crpg-server/src/main.rs:181–195`; R1 F3). The
@@ -1006,8 +1174,10 @@ A3.5 **Seats from content** (F-02). The seat plan has a data source:
   at `start` and at `attach` and is the party.
 
 Test (AT23): two seat plans over one campaign give two different grant
-sets; a campaign with no `players` gets today's grants; no host reads a
-runtime id file.
+sets; a campaign with no `players` gets today's grants, including one whose
+only entry-area encounter has `engage`; a campaign whose entry area has no
+encounter and no `players` is refused with `missing_seat_plan`; no host
+reads a runtime id file.
 
 A3.6 **Hostility from faction relations** (F-12). Sides and hostility come
 from the authored `Faction.relations` (`crpg-data/src/document.rs:382–395`)
@@ -1020,7 +1190,8 @@ makes standing change. They never come from display text
 - faction A regards faction B as hostile when A has no relation to B
   (**absent means hostile**, which is today's behaviour) or A's relation to B
   has `disposition < 0`. The threshold is an engine constant, 0; a ruleset
-  field for it would be an additive amendment;
+  field for it would be an additive amendment. Both rules are confirmed
+  (D86 "A defaults");
 - two combatants are opposed when either regards the other's side as
   hostile; the same side is never opposed. The relation is therefore
   symmetric even when the authored dispositions are not;
@@ -1029,10 +1200,14 @@ makes standing change. They never come from display text
   predicate, carried in by the encounter spec from the definition (F0r).
   The AI no longer needs a partition.
 
-Test (AT14): a campaign with no relations behaves byte-identically to today
-(every golden); setting one relation to `disposition >= 0` in both
-directions stops two factions opposing in the sim and in the AI; two
-factions with the same display name are two sides.
+Test (AT14, F0r): a campaign with no relations behaves byte-identically to
+today (every golden); setting one relation to `disposition >= 0` in both
+directions stops two factions opposing in the sim and in the AI; with
+`disposition >= 0` in one direction only (A to B, and B with no relation to
+A) the two still oppose in the sim and in the AI (NEW-2); two factions with
+the same display name are two sides. That the host reads relations from the
+definition is proven by A3.9's changed-relation control (AT16), so AT14 has
+no host half.
 
 A3.7 **One AI driver and one settings rule.**
 - One server-side AI driver (the decision call, the pacer and the gate;
@@ -1056,8 +1231,17 @@ and none is added.
   `page_actions` (`crpg-data/src/ir.rs:279`), which triggers and node kinds
   execute (today `Death`, `QuestStateChange`; `Action`, `Check`, `Wait`) and
   the declared action and check ids. A `crpg-script` test pins the set
-  against what the interpreter accepts, so it cannot drift. When F0i lets
-  pages call operations, F0i extends the set and the pin.
+  against what the interpreter accepts, so it cannot drift.
+- **Operation ids in pages are `compile`'s.** `crpg-data` cannot know the
+  built-in operations (they are `crpg-sim`'s). So `crpg_data::validate`
+  reports `unknown_action` only for an id that is neither a declared page
+  action or check, nor in an engine namespace (A1.2's `crpg-data`
+  constant), nor in a namespace a `crpg.actions/1` document declares (F13;
+  none before it). Ids in those namespaces are left to `compile`, which
+  (F0j-2) checks them against the operation table, and accepts a page call
+  to an operation only when the `crpg-script` constant
+  `PAGES_CALL_OPERATIONS` is `true`. It is `false` until F0i sets it in its
+  own crate, so no step edits two crates.
 - **`crpg_data::validate` reads it.** It reports `unsupported_trigger`,
   `unsupported_node`, `unknown_action`, `missing_subject` (a death page with
   no subject) and `mixed_area_encounter` (participants in two areas, which
@@ -1143,7 +1327,8 @@ that an X point carries the design, built or not; build order is in the
 follow-ons. A G in X would mean that no route point can carry the design,
 and there are none.
 
-RT3. **Tier marks.** `1`, `1†`, `1A`, `1?`, `2` and `3`, as in G3–G5.
+RT3. **Tier marks.** `1`, `1†`, `1A`, `2` and `3`, as in G3–G5; Disco
+Elysium is marked † (G2). No row is held (`1?` was revision 2's mark).
 Tier-2 rows note whether a tier-1 choice blocks them, and which guard keeps
 the seam open. Tier-3 rows fill only the layers the route uses.
 
@@ -1173,7 +1358,7 @@ RT4. **Short evidence keys** used in the table:
 | 1.1 | Rolled stats | 2 | S | G | G | — | G | G | — | Akalabeth (S2), Wizardry. Dice exist; no creation family ([ui] U8). Not blocked: GD1 |
 | 1.2 | Point-buy budget | 1 | S | G | G | — | G | G | — | Fallout (S17), BG3. The budget is an expression over allocated stats; server-validated (L4) |
 | 1.3 | Race, class, background packages | 1 | S | G | G | — | G | G | — | Pillars (S10), NWN (S15). Packages grant stats, tags, abilities, effects through existing primitives |
-| 1.4 | Origin / pre-made characters | 1 | — | G | G | — | G | G | — | DOS2 (S23), Dragon Age†. Pre-mades are authored creatures; offering them is creation data |
+| 1.4 | Origin / pre-made characters | 1 | — | G | G | — | G | G | — | DOS2 (S23), Dragon Age†; Disco†'s three archetypes allocate skills differently (S6). Pre-mades are authored creatures; offering them is creation data |
 | 1.5 | Lifepath questionnaire | 2 | S | G | G | — | G | G | — | Ultima IV (S27; R3 game), Mount & Blade (edge). Choice steps with grants. Not blocked: GD1 |
 | 1.6 | Classless start | 1† | S | G | G | — | G | G | — | Underrail† (S31). Class is an option set, never an engine concept; no class options must validate |
 | 1.7 | Aptitude as a second build axis | 1† | S | S | G | — | G | S | — | Arcanum† (S29). A derived `Int` stat [surf]; evaluated only inside fights [t137] (A.1) |
@@ -1197,14 +1382,14 @@ RT4. **Short evidence keys** used in the table:
 
 | # | Design | Tier | K | D | Sim | Scr | Cli | Ed | X | Evidence and note |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 3.1 | Solo | 2 | — | S | S | — | S | S | — | Morrowind, Kingdom Come. A party of one. Not blocked: nothing assumes more |
+| 3.1 | Solo | 1† | — | S | S | — | S | S | — | Disco† (table only, "solo + partner"); Morrowind, Kingdom Come. A party of one; nothing assumes more |
 | 3.2 | Created fixed party (3 to 6) | 1 | — | G | G | — | G | G | — | ToEE, BG1–2, Pillars, both Pathfinders (table sizes). Several creations plus a roster with a size limit; party is host control lists today [mp] (A.7) |
 | 3.3 | Recruited companions | 1 | — | G | G | G | G | G | — | BG (S20), Pillars (S10). Recruit and dismiss operations; the roster in campaign scope, keyed by placement id (A2.1, A3.5, F10) |
 | 3.4 | AI-only companions | 1 | — | G | G | — | S | G | — | Fallout (S17). The host AI drives AI-controlled combatants (ADR-0029 T15); out of fights it is party AI ([plan T083]) and AI profiles ([plan T081]) |
 | 3.5 | Mercenary squad | 2 | — | G | G | — | G | G | — | Battle Brothers (S9), JA2. Not blocked: GD4 |
 | 3.6 | Army command | 3 | — | — | H | — | H | — | H | Mount & Blade (S16). X1/X3 plus X4 |
 | 3.7 | Split control in co-op | 1 | — | — | S | — | S | — | — | DOS2 (R19a, V12 confirmed). Per-session control lists [mp]; client `controlled()` (T050a) |
-| 3.8 | Companions leave over faction standing | 1? | — | S | G | G | — | S | — | New Vegas (S12), held. Variables and pages |
+| 3.8 | Companions leave over faction standing | 3 | — | S | G | G | — | S | — | New Vegas (S12), tier 3. Carried by data (variables and pages, as 12.6); its G cells close with A.6, so nothing is built for it |
 | 3.9 | Party slots bought with gold | 1 | — | G | G | G | — | G | — | Pillars (S10). The active-party limit is campaign-scope state (A2.1) an operation can raise |
 | 3.10 | Legacy heroes between campaigns | 2 | — | — | — | — | — | — | H | Wildermyth (table only). Export and import of a character by hook. Not blocked |
 
@@ -1217,10 +1402,10 @@ RT4. **Short evidence keys** used in the table:
 | 4.3 | Pure real-time, aim-driven | 3 | — | S | S | — | H | — | H | Kingdom Come, Mount & Blade. The RT mode exists; aim-driven hits need X3 host and X4 client (Q4 edge) |
 | 4.4 | Mode switching, both modes in one game | 1 | — | S | S | — | S | S | — | Kingmaker (S11), Deadfire† (table). ADR-0029 T9–T10, S3; `Adventure.gd:100` `request_mode` |
 | 4.5 | Individual initiative | 1 | S | S | S | — | G | S | — | BG3; Battle Brothers (S7). Rolled initiative (T137b); timeline facts are on the wire (T140) but the GDScript surface has no timeline accessor (`shell.rs:132–409`; R3 C4, O12; F0o) |
-| 4.6 | Paused precision aiming (VATS) | 1? | S | G | G | — | G | G | — | New Vegas (S12), held. Hit locations (6.8) plus a targeting screen |
+| 4.6 | Paused precision aiming (VATS) | 3 | — | — | H | — | H | — | H | New Vegas (S12), tier 3. Hit locations (6.8, GD7) by X3 and a targeting screen by X4 |
 | 4.7 | Auto-pause rules | 1 | — | — | S | — | G | — | — | Pillars (S10). Host triggers (ADR-0029 P6, T141b); no client options screen |
 | 4.8 | Queued orders in real time | 1† | — | G | G | — | G | G | — | KOTOR† (table only). A standing order is one order (ADR-0029 T8); a queue is a gap |
-| 4.9 | Combat-less dialogue play | 2 | — | S | S | G | G | G | — | Disco Elysium (S6). Dialogue only (12.1). Not blocked |
+| 4.9 | Combat-less dialogue play | 1† | — | S | S | G | G | G | — | Disco† (table only). Dialogue only (12.1); an entry area with no encounter names its seats (A3.5) |
 
 #### FP 5. Space
 
@@ -1230,7 +1415,7 @@ RT4. **Short evidence keys** used in the table:
 | 5.2 | Hex grid | 1 | — | G | G | — | G | G | — | Fallout (S17). As 5.1; hex orientation is S5's |
 | 5.3 | Free movement | 1 | — | S | S | — | S | G | — | BG3, Pillars (S10). [move]; T036, T037, T050a; nav bake in the editor is [plan T064] |
 | 5.4 | First-person step grid | 2 | — | G | G | — | G | G | — | Wizardry (S19), Grimrock. Grid seam plus a client camera. Not blocked: S1–S4, GD11 |
-| 5.5 | Abstract zones | 2 | — | S | G | — | G | S | — | Disco, Sorcery! Areas with bounds and neighbours (`document.rs:87–110`); `neighbours` is read by nobody and `bounds` only by the embedded bridge (R3 C3; A3.1 moves bounds into the definition). Not blocked |
+| 5.5 | Abstract zones | 1† | — | S | G | — | G | S | — | Disco†'s scenes, Sorcery! (uncited). Areas with bounds and neighbours (`document.rs:87–110`); `neighbours` is read by nobody and `bounds` only by the embedded bridge (R3 C3; A3.1 moves bounds into the definition) |
 | 5.6 | World map with travel | 1 | — | G | G | G | G | G | — | Fallout (S17). Areas link only as `neighbours` (`document.rs:104`); no map, travel time or travel event |
 | 5.7 | Elevation layers | 2 | — | G | G | — | — | G | — | Battle Brothers (S7). Positions and nav polygons are 3D (ADR-0036); not blocked: GD6 |
 | 5.8 | Hex, elevation, fog and zone of control together | 2 | — | G | G | — | G | G | — | Battle Brothers (S7). Composite of 5.2, 5.7, 11.4, 6.5. Not blocked: GD6 |
@@ -1249,7 +1434,7 @@ RT4. **Short evidence keys** used in the table:
 | 6.8 | Hit locations | 2 | S | G | G | — | G | G | — | Battle Brothers (S7). Not blocked: GD7 |
 | 6.9 | Rune-sequence casting | 2 | — | — | — | — | H | — | H | Dungeon Master (S28). X4 input that ends in an ordinary ability choice. Not blocked |
 | 6.10 | Faithful d20 adaptation | 1 | S | G | G | H | G | G | H | ToEE, BG, BG3, KOTOR† (table only). Kernel covers d20 (ADR-0029 K2); T171 families; per-feat special cases by X1/X3 |
-| 6.11 | Dice-pool rulesets | 1A | G | G | G | — | — | G | — | Q5 "any ruleset"; ADR-0029 K6 dice-pool family (Shadowrun is the tabletop system of Shadowrun†, not stated in FP). K3(a), T134 deferred to M11 (open question 7) |
+| 6.11 | Dice-pool rulesets | 1A | G | G | G | — | — | G | — | Q5 "any ruleset"; ADR-0029 K6 dice-pool family (Shadowrun is the tabletop system of Shadowrun†, not stated in FP). K3(a); T134 with T171, first consumer a small dice-pool test ruleset (D86 Q7; F20) |
 | 6.12 | Spellcrafting | 1† | — | — | G | H | H | — | H | Tyranny† (table only). Composing an ability from parts by hook and a custom screen |
 
 #### FP 7. Health, injury and death
@@ -1259,7 +1444,7 @@ RT4. **Short evidence keys** used in the table:
 | 7.1 | Single HP pool | 1 | S | S | S | — | S | S | — | Fallout (S17), BG (S20). Health stat [surf]; HUD health [hud] |
 | 7.2 | Split endurance and health | 1 | S | G | G | — | G | G | — | Pillars (S10). Damage always lands on health; a knocked-out state is absent. GD7 |
 | 7.3 | Per-limb health | 3 | — | — | H | — | H | — | H | Kenshi (S14). Pools per limb by hook; GD7 keeps the seam |
-| 7.4 | Crippled limbs | 1? | — | G | G | — | G | G | — | New Vegas (S12), held. Effects plus hit locations |
+| 7.4 | Crippled limbs | 2 | — | G | G | — | G | G | — | New Vegas (S12), tier 3; checked as tier 2 (G2). Effects plus hit locations. Not blocked: GD7 |
 | 7.5 | Permadeath | 2 | — | G | G | — | — | G | — | Battle Brothers (S8), Wizardry (S19), ADOM. `crpg-persist` has no slot policy. Not blocked: GD8 |
 | 7.6 | Resurrection or respawn | 1† | — | G | G | G | — | G | — | Planescape† (S21). A revive action on a dead record [rec]; an immortal hero is a page on death |
 | 7.7 | Armour as a separate buffer | 2 | — | G | G | — | G | G | — | Battle Brothers (S7). Not blocked: GD7 |
@@ -1270,7 +1455,7 @@ RT4. **Short evidence keys** used in the table:
 | # | Design | Tier | K | D | Sim | Scr | Cli | Ed | X | Evidence and note |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 8.1 | Equipment slots | 1A | S | G | G | G | G | G | — | D85 T171 list; spec §17.3 "equipping one weapon"; ADR-0029 U4 `inventory`; Kingdom Come's 16 slots (S13) is tier 3. [inv] |
-| 8.2 | Weight and encumbrance | 1 | S | G | G | — | G | G | — | BG (S20); New Vegas ammo weight is held. A derived stat over carried items' stats: expressions cannot read items |
+| 8.2 | Weight and encumbrance | 1 | S | G | G | — | G | G | — | BG (S20); New Vegas' ammo weight is tier 3. A derived stat over carried items' stats: expressions cannot read items |
 | 8.3 | Durability and repair | 3 | — | — | H | H | H | — | H | Kingdom Come (S13). GD9 instance stats plus hooks |
 | 8.4 | Containers and shared stash | 1 | — | G | G | G | G | G | — | Pillars (S10). Containers are [plan T076] (M8); the stash is a roster-level container |
 | 8.5 | Per-zone armour, layered clothing | 2 | — | G | G | — | G | G | — | Battle Brothers (S7); Kingdom Come is tier 3. Not blocked: GD7, slots that take several items by layer |
@@ -1282,9 +1467,9 @@ RT4. **Short evidence keys** used in the table:
 
 | # | Design | Tier | K | D | Sim | Scr | Cli | Ed | X | Evidence and note |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 9.1 | Fixed shops | 1A | — | G | G | G | G | G | — | Spec §17.4 (shop with three items); [plan T077]. New Vegas' skill-gated discount is held; it is a check |
+| 9.1 | Fixed shops | 1A | — | G | G | G | G | G | — | Spec §17.4 (shop with three items); [plan T077]. New Vegas' skill-gated discount is tier 3; it is a check |
 | 9.2 | Reputation-driven prices | 1 | S | G | G | — | G | G | — | Pillars (S10). Price modifiers from a stat or variable through the modifier pipeline; SP3 |
-| 9.3 | Crafting | 1 | — | — | G | H | G | — | H | DOS2 (R19a, V12 confirmed); New Vegas held. Recipes by page or hook over inventory actions; open question 3 |
+| 9.3 | Crafting | 1 | — | — | G | H | G | — | H | DOS2 (R19a, V12 confirmed); New Vegas is tier 3. Recipes by page or hook over inventory actions; a hook (L6) |
 | 9.4 | Repair as an economy sink | 3 | — | — | H | H | — | — | H | Kingdom Come (S13) |
 | 9.5 | Generated items | 2 | — | G | G | H | — | G | H | Caves of Qud (table only); Diablo is outside. Not blocked: GD9 |
 | 9.6 | Contracts and payroll | 2 | — | — | G | H | G | — | H | JA2 (table only). Variables plus pages or hooks. Not blocked |
@@ -1294,53 +1479,53 @@ RT4. **Short evidence keys** used in the table:
 | # | Design | Tier | K | D | Sim | Scr | Cli | Ed | X | Evidence and note |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 10.1 | Linear chapters | 1 | — | S | G | G | G | S | — | BG (S20), Planescape† (S21). Quests run on the embedded host (T052, T053); chapter gates need variables [var] and a travel action [pages]; `Campaign.entry` is unread (R3 F2; A3.4); journal [plan T057] |
-| 10.2 | Hubs | 1† | — | S | S | G | G | S | — | Planescape† (S21). Areas and `transfer_entity` (T027a, `crpg-sim.md:344`); no travel action; the client has no area change [cli] |
+| 10.2 | Hubs | 1† | — | S | S | G | G | S | — | Planescape† (S21); Disco†'s Martinaise (S25). Areas and `transfer_entity` (T027a, `crpg-sim.md:344`); no travel action; the client has no area change [cli] |
 | 10.3 | Overland map | 1 | = | = | = | = | = | = | = | = 5.6 |
-| 10.4 | Open world | 2 | — | S | G | — | G | G | — | Morrowind (S22); New Vegas held; Kenshi edge. Many linked areas; `neighbours` unread (R3 C3); seamless streaming stays §22 #13. Not blocked |
+| 10.4 | Open world | 2 | — | S | G | — | G | G | — | Morrowind (S22); New Vegas and Kenshi are tier 3. Many linked areas; `neighbours` unread (R3 C3); seamless streaming stays §22 #13. Not blocked |
 | 10.5 | Procedural maps | 2 | — | G | G | H | G | G | H | Akalabeth (S2), Battle Brothers (S8), ADOM. A generator by X1/X3 writes area data at run time; the nav bake exists (`crpg-nav.md`). Not blocked: GD2 |
 | 10.6 | Procedural history | 2 | — | — | G | H | — | — | H | Caves of Qud (S30). Variables plus a generator hook. Not blocked |
 | 10.7 | Fixed dungeons | 2 | — | S | G | — | G | S | — | Wizardry (S19). Authored areas; bounds read only by the embedded bridge (R3 C3; A3.1); the client draws areas from data later (A.9). Not blocked |
 | 10.8 | Time of day and schedules | 2 | — | G | G | — | G | G | — | Ultima VII (table only); Kingdom Come is tier 3. [plan T082]. Not blocked: GD10 |
 | 10.9 | World reacting to named deaths | 3 | — | — | — | H | — | — | H | Kenshi (S14). Death pages plus variables |
-| 10.10 | Persistent world state | 1? | — | S | S | — | — | — | — | Wasteland† (R19a, V12 confirmed), held. The whole host checkpoint is the save (`crpg-persist.md`) |
+| 10.10 | Persistent world state | 1† | — | S | S | — | — | — | — | Wasteland† (R19a, V12 confirmed). The whole host checkpoint is the save (`crpg-persist.md`) |
 
 #### FP 11. Exploration and survival
 
 | # | Design | Tier | K | D | Sim | Scr | Cli | Ed | X | Evidence and note |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 11.1 | Food, water, sleep (opt-in) | 1? | S | S | G | H | G | S | H | New Vegas (S12), held; Akalabeth (S2) is tier 2. Pools or stats plus the clock (GD10) |
+| 11.1 | Food, water, sleep (opt-in) | 2 | S | S | G | H | G | S | H | Akalabeth (S2); New Vegas (S12) is tier 3. Pools or stats plus the clock. Not blocked: GD10 |
 | 11.2 | Fatigue | 2 | S | S | S | — | G | S | — | Battle Brothers (S9). A pool spent by actions; not displayed (A.8). Not blocked |
 | 11.3 | Encumbrance | 1 | = | = | = | = | = | = | = | = 8.2 |
-| 11.4 | Vision, light, fog of war | 1† | — | G | G | — | G | G | — | Solasta† (table only); Battle Brothers (S7). The per-viewer filter is by area presence (T027b, T140c), not sight. GD6; open question 3 |
+| 11.4 | Vision, light, fog of war | 1† | — | G | G | — | G | G | — | Solasta† (table only); Battle Brothers (S7). The per-viewer filter is by area presence (T027b, T140c), not sight. Data (L6); GD6 |
 | 11.5 | Traps and secrets | 1 | S | G | G | G | G | G | — | Pillars (S10). [plan T076]; detection and disarm are checks outside fights (A.3) |
 | 11.6 | Travel time | 2 | — | G | G | G | G | G | — | Mount & Blade (S16), Battle Brothers (S8). Part of 5.6's family. Not blocked: GD10 |
-| 11.7 | Environmental interaction | 1 | — | S | G | H | G | S | H | DOS2 (R19a, V12 confirmed). Props with tags exist (T167b, T167d); OnMove and effect triggers [hooks]; combination rules by hook (open question 3) |
+| 11.7 | Environmental interaction | 1 | — | S | G | H | G | S | H | DOS2 (R19a, V12 confirmed). Props with tags exist (T167b, T167d); OnMove and effect triggers [hooks]; combination rules by hook (L6) |
 
 #### FP 12. Narrative
 
 | # | Design | Tier | K | D | Sim | Scr | Cli | Ed | X | Evidence and note |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 12.1 | Branching dialogue | 1A | — | S | S | G | G | G | — | Spec §17.2 items 4, 8; Disco (S6) is tier 2. Documents and T052 state exist; engine [plan T054], UI [plan T057], editor [plan T066] (ADR-0038 R3) |
+| 12.1 | Branching dialogue | 1A | — | S | S | G | G | G | — | Spec §17.2 items 4, 8; Disco† (S6) names its structures "whirl", "river" and "detour", which FP does not define (G7). Documents and T052 state exist; engine [plan T054], UI [plan T057], editor [plan T066] (ADR-0038 R3) |
 | 12.2 | Quests as a data layer | 1A | — | S | S | S | G | G | — | Spec §17.2 item 5. T167c, T052, T053, T168; journal [plan T057]; editor [plan T067] |
-| 12.3 | Skill checks in dialogue | 1 | S | G | G | G | G | G | — | Pillars' background gates dialogue (S10); New Vegas held; Disco tier 2. [dlg]; ADR-0038 E3; stat reads outside fights (A.1) |
-| 12.4 | Reputation and factions | 1 | S | S | G | G | G | S | — | Pillars (S10); New Vegas held. Factions hold dispositions only (`document.rs:382`), unread (ADR-0029 S1); reputation is variables (F4) |
+| 12.3 | Skill checks in dialogue | 1 | S | G | G | G | G | G | — | Pillars' background gates dialogue (S10); Disco†'s "24 skills" (R19a, V12 confirmed); New Vegas is tier 3. [dlg]; ADR-0038 E3; stat reads outside fights (A.1); skills as stats, checks with odds (G7 (a), (b); F8) |
+| 12.4 | Reputation and factions | 1 | S | S | G | G | G | S | — | Pillars (S10); New Vegas is tier 3. Factions hold dispositions only (`document.rs:382`), unread (ADR-0029 S1); reputation is variables (F4) |
 | 12.5 | Reputation by region | 2 | — | S | G | G | G | S | — | Darklands (S26; R3 game). Variables per region. Not blocked |
-| 12.6 | Companion approval | 1 | — | S | G | G | G | S | — | DOS2 (R19a, V12 confirmed); New Vegas held. Variables plus a page trigger on dialogue choices (event coverage) |
-| 12.7 | Journals and quest logs | 1A | — | S | S | — | G | — | — | Spec §17.2 item 8; New Vegas held. [plan T057] |
+| 12.6 | Companion approval | 1 | — | S | G | G | G | S | — | DOS2 (R19a, V12 confirmed); New Vegas is tier 3. Variables plus a page trigger on dialogue choices (event coverage) |
+| 12.7 | Journals and quest logs | 1A | — | S | S | — | G | — | — | Spec §17.2 item 8; New Vegas is tier 3. [plan T057] |
 | 12.8 | Endings and epilogues | 1 | — | S | G | G | G | S | — | Pillars (S10). An end-game action and an epilogue sequence chosen by variables |
-| 12.9 | Micro-reactivity | 2 | — | S | G | G | G | S | — | Disco (S6). Variables and many checks under D17 budgets. Not blocked |
-| 12.10 | Non-repeatable checks, radical asymmetry | 2 | — | S | G | G | G | S | — | Disco (S6). A check's result kept in a variable. Not blocked |
+| 12.9 | Micro-reactivity | 1† | — | S | G | G | G | S | — | Disco† (S6). Variables and many conditions under D17 budgets (G7 (d)) |
+| 12.10 | Non-repeatable checks, radical asymmetry | 1† | — | G | G | G | G | G | — | Disco† (S6). A `once` check's outcome kept in campaign scope (G7 (c)); asymmetry is conditions on stats and tags (G7 (d)); F8 |
 | 12.11 | Karma and virtue tracking | 1 | — | S | G | G | G | S | — | Fallout 2 (table only); Ultima IV is tier 2. Variables |
-| 12.12 | Build-gated consequences | 1? | = | = | = | = | = | = | = | The Age of Decadence (table only), held. = 12.3 |
+| 12.12 | Build-gated consequences | 1† | = | = | = | = | = | = | = | The Age of Decadence† (table only). = 12.3 |
 
 #### FP 13. Non-combat systems
 
 | # | Design | Tier | K | D | Sim | Scr | Cli | Ed | X | Evidence and note |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 13.1 | Stealth | 1 | S | G | G | H | G | G | H | Pillars' scouting mode (S10). Detection by hook on OnMove [hooks]; hidden creatures must be filtered by the server (T140c), which is engine work. Open question 3 |
+| 13.1 | Stealth | 1 | S | G | G | H | G | G | H | Pillars' scouting mode (S10). Detection by hook on OnMove [hooks]; hidden creatures must be filtered by the server (T140c), which is engine work (F19). Detection is a hook (L6) |
 | 13.2 | Lockpicking and pickpocketing | 1 | S | G | G | G | G | G | — | Pillars' Mechanics opens containers (S10). [plan T076] locks with a check outside fights (A.3); Kingdom Come's minigames are tier 3 (X4) |
 | 13.3 | Crime and law | 3 | — | — | — | H | — | — | H | Kingdom Come (S13). Pages, variables, factions |
-| 13.4 | Stronghold | 1 | — | S | G | H | H | S | H | Pillars (S10). Variables plus pages or hooks plus an X4 screen. Open questions 3 and 4 |
+| 13.4 | Stronghold | 1 | — | S | G | H | H | S | H | Pillars (S10). Variables plus pages or hooks plus an X4 screen. A hook (L6); X4 by UA |
 | 13.5 | Kingdom management | 1 | — | S | G | H | H | S | H | Kingmaker (S11). As 13.4; "a full kingdom turn with advisors, projects, events" |
 | 13.6 | Alchemy and crafting minigames | 3 | — | — | — | — | H | — | H | Kingdom Come (S13). X4 |
 | 13.7 | Hacking | 1† | — | — | G | H | H | — | H | Shadowrun† (table only). A mini-encounter by hook and an X4 screen |
@@ -1352,10 +1537,10 @@ RT4. **Short evidence keys** used in the table:
 | 14.1 | Isometric party view | 1 | — | G | — | — | G | G | — | Pillars (S10), BG (S20). Camera control is [plan T050] (T050c, later); there are no camera presets in data |
 | 14.2 | First-person view | 2 | — | G | — | — | G | G | — | Morrowind (S22); Kingdom Come is tier 3. Not blocked: GD11 |
 | 14.3 | Portraits and character sheet | 1 | — | G | — | — | G | G | — | BG (S20). `character_sheet` exists (U4) but has no client consumer [ui]; the portrait reference waits for T057 (ADR-0038 D3) |
-| 14.4 | Journal, map and stats in one device | 1? | — | — | — | — | H | — | H | New Vegas' Pip-Boy (S12), held. An X4 screen |
-| 14.5 | Text-first presentation | 2 | — | S | S | G | G | G | — | Disco (S6), Sorcery! (table); Wasteland† (R19a) held. Dialogue (12.1). Not blocked |
+| 14.4 | Journal, map and stats in one device | 3 | — | — | — | — | H | — | H | New Vegas' Pip-Boy (S12), tier 3. An X4 screen |
+| 14.5 | Text-first presentation | 1† | — | S | S | G | G | G | — | Disco† (S6), Wasteland† (R19a, V12 confirmed); Sorcery! (table). The engine's dialogue screen ([plan T057], 12.1) |
 | 14.6 | Dual tile and ASCII display | 2 | — | — | — | — | H | — | H | ADOM (R19a, V12 confirmed). X4. Not blocked |
-| 14.7 | Accessibility and pacing options | 1 | — | — | S | — | G | — | — | Pillars (S10); New Vegas' toggle is held. Host auto-pause toggles (P6); no client options screen |
+| 14.7 | Accessibility and pacing options | 1 | — | — | S | — | G | — | — | Pillars (S10); New Vegas' toggle is tier 3. Host auto-pause toggles (P6); no client options screen |
 
 #### FP 15. Multiplayer and modding
 
@@ -1388,29 +1573,31 @@ from the rows that need them.
 | A.10 | Odds preview before an action | 1A | S | S | G | — | G | S | — | ADR-0029 U9. `Ruleset.preview`, `UiAbility.show_odds`; the sim function exists (`crpg-sim/src/preview/mod.rs:305`); no host handler, wire or HUD (R3 F12; A1.10, F0g, F0h, F9) |
 
 RT5. **Counts** (cells S, G, H by tier; `=` rows and `—` cells not counted;
-computed by script from the tables above; recomputed in revision 2 after
-the R3 row corrections and the new row A.10: tier 1 moves from 79 rows,
-108 S and 228 G, and tier 2 from 39 S and 104 G):
+computed by script from the tables above; recomputed in revision 3 after
+D86 Q1 and Q2. Revision 2 had tier 1 at 80 rows, 105 S, 236 G, 20 H; six
+held rows; tier 2 at 37, 36, 107, 19; tier 3 at 10, 2, 0, 26):
 
 | Tier | Rows | S | G | H |
 |---|---|---|---|---|
-| 1 (`1`, `1†`, `1A`) | 80 | 105 | 236 | 20 |
-| Held (`1?`) | 6 | 8 | 12 | 4 |
-| 2 | 37 | 36 | 107 | 19 |
-| 3 | 10 | 2 | 0 | 26 |
+| 1 (`1`, `1†`, `1A`) | 87 | 119 | 252 | 20 |
+| 2 | 33 | 25 | 99 | 21 |
+| 3 | 13 | 4 | 2 | 31 |
 
 RT6. **Findings.**
 (a) No tier-1 design needs a `crpg-rules` concept beyond ADR-0029 K3. The
-gaps are K3(a) dice pools (6.11, open question 7) and K3(c) hook
+gaps are K3(a) dice pools (6.11; F20 with T171, D86 Q7) and K3(c) hook
 vocabulary, which reactions (6.5) and the hook-route rows need.
 (b) The tier-1 gaps sit in the surface, the run time outside fights, the
 client and the editor. That is ADR-0029 K1's prediction carried to the whole
 stack.
 (c) No tier-2 design is blocked if GD1–GD12 hold.
-(d) Every tier-3 design has a carrier in X1–X5. Fourteen client cells (all
-tiers) are H and need X4, which does not exist until open question 4 is
-answered.
-(e) Seven rows rest only on held games (open question 1).
+(d) Every tier-3 design has a carrier in X1–X5. Fifteen client cells (all
+tiers) are H and need X4, which F18 builds (UA, D86 Q4).
+(e) No row rests on a held game (D86 Q1). Of revision 2's seven held rows,
+three are tier 3 (3.8, 4.6, 14.4), two tier 2 (7.4, 11.1) and two tier 1
+(10.10 and the `=` row 12.12). Disco Elysium adds six tier-1 rows (3.1,
+4.9, 5.5, 12.9, 12.10, 14.5; Wasteland also names 14.5) and evidence to
+1.4, 10.2, 12.1 and 12.3; G7 says which parts are new data.
 (f) R3 shows that several S cells were S for the embedded host and the
 operation layer only (RT2). Data that validates and is silently ignored
 (placement overrides, `Campaign.entry`, unexecutable triggers and nodes) is
@@ -1444,7 +1631,11 @@ the largest class of hidden gap; A3.1, A3.4 and A3.8 close or flag it.
   (A2.5, F0c-2d); a save identity header form that carries the content
   digest, with today's form still read (A3.4); and two additive
   `crpg-data` fields at the current tags, `Campaign.players` and the
-  replication flag on a variable declaration (F0p).
+  replication flag on a variable declaration (F0p). Revision 3 adds: the
+  kept one-shot outcomes, in the campaign save section and absent when
+  empty, and the `once` flag on a dialogue check (G7, F8); and the content
+  limits (A3.1, A3.3), which refuse no shipped campaign (the largest is
+  under 8 KB).
 - Replay, `state_hash`, goldens: unchanged by this ADR. New goldens come per
   target with their contracts (ADR-0012), reviewed (H-golden). A1.5 moves no
   golden, and A3.6 (absent relation means hostile) moves none. A2.5 allows
@@ -1470,12 +1661,15 @@ the largest class of hidden gap; A3.1, A3.4 and A3.8 close or flag it.
   walker payload-neutral); `crpg-server` -> `crpg-data` (A3.2); `crpg-game`
   -> `crpg-nav` (A3.2); a `blake3` edge in `crpg-game` (A3.1 reuses
   `crpg_data::asset_digest`). `crpg-ai` -> `crpg-sim` already exists, so
-  F0r adds no edge. Open question 5 names the only other possible new edges
-  (a game creator's crate against `crpg-server`, `crpg-script` and now
-  `crpg-game`). Open question 11 asks the user to confirm the crate, its
-  placement and this list. No external dependency is decided. T055 brings `mlua`,
-  approved for M8 by D27e (`tasks/DECISIONS-2026-10-04.md`, ADR-0005);
-  open question 6 (b) would use it before M8.
+  F0r adds no edge. A game creator's crate (X3, D86 Q5) lives outside the
+  workspace, so its edges to `crpg-server`, `crpg-game` and `crpg-script`
+  add no `ALLOWED` row. D86 Q11 confirmed the crate and its placement and
+  approved F0j-1's lint and root `AGENTS.md` changes in principle; the
+  edges above still go to H-dep when their contracts name them. No new
+  external dependency is decided. T055 (F15) brings `mlua`, which D27e
+  (`tasks/DECISIONS-2026-10-04.md`, ADR-0005) approved for M8; D86 Q6 allows
+  it from F15, after F3 and F14 and before M8. F15's contract names its
+  version and features.
 - Platform (ADR-0012): X1 and X3 run on Windows and Linux headless. An X3
   build is per target. X4 is the Windows GUI client only. Nothing here
   needs Godot on Linux.
@@ -1483,7 +1677,7 @@ the largest class of hidden gap; A3.1, A3.4 and A3.8 close or flag it.
 ## Alternatives considered
 
 - **Every design as data** (a universal model): rejected by the Principle's
-  third layer and spec §3.1; open question 3 keeps the line explicit.
+  third layer and spec §3.1; L6 keeps the line explicit (D86 Q3).
 - **All Q4 families weighted equally**: rejected by Q5.
 - **Let PF2e (M11) shape creation, progression and equipment**: rejected by
   spec §3.3; T171 brings them before M11 with two other rulesets.
@@ -1495,8 +1689,7 @@ the largest class of hidden gap; A3.1, A3.4 and A3.8 close or flag it.
   may use `unsafe`. X3's compiled-in bindings give a game creator native
   code without a loader.
 - **Lua as the only route**: kept as the portable route (X1), but not the
-  only one. Host-side performance and trusted rules need X3 (open
-  question 5).
+  only one. Host-side performance and trusted rules need X3 (D86 Q5).
 - **One ADR per system**: rejected. D85 asks for one scope decision, and the
   families share foundations (A.1–A.10).
 - **A separate foundations ADR**: rejected by the user's "Foundations first"
@@ -1510,7 +1703,7 @@ the largest class of hidden gap; A3.1, A3.4 and A3.8 close or flag it.
 - **A general subsystem lifecycle, or an untyped custom-state store** (R0
   2.1): narrowed to A2.7.
 - **The bootstrap in `crpg-server` (R1 P1) or in a crate above it (R1
-  P2)**: rejected by A3.2; the user confirms (open question 11).
+  P2)**: rejected by A3.2, confirmed by D86 Q11 (ii).
 - **A `crpg-persist -> crpg-data` edge so the walker returns `SourcePath`
   keys** (the section A review's first form of F-04): rejected by A3.3. It
   breaks `crpg-persist`'s first invariant; a classifier passed by the caller
@@ -1530,8 +1723,9 @@ the largest class of hidden gap; A3.1, A3.4 and A3.8 close or flag it.
 - Easier: every later contract can cite one tier, one row and one layer. T172
   has a checklist. "Any ruleset" gains a concrete test (GC3, L5).
 - Harder: T171 is large and mostly S-set. It queues behind serialized work
-  and delays the M6 GUI contracts it feeds (open question 9). X4 adds a
-  client API to keep stable.
+  and the M6 GUI contracts run beside it after T172 (D86 Q9), so T061's
+  forms must take each new shape as it lands. X4 adds a client API to keep
+  stable.
 - Harder (section A): T171's contracts wait for the F0 contracts (A0), and
   the `crpg-server` and `crpg-sim` shares of F0 each run in series, behind
   R5's move-only splits. In exchange, each later
@@ -1549,7 +1743,7 @@ the largest class of hidden gap; A3.1, A3.4 and A3.8 close or flag it.
 In order, tier 1 first. The "Depends on" column decides what can run in
 parallel. IDs other than T171, T172 and existing plan rows are the manager's
 to assign. "Kind" is the plan's (A architecture, C contract, G content,
-audit).
+audit), and "gate" for a human gate.
 
 The F0 rows are section A's; the S rows are R5's move-only splits that the F0
 rows need first. By A0 their contracts come before any T171 contract
@@ -1560,11 +1754,15 @@ task per crate, in the order named.
 - Rows on the same crate run in the order listed. The derived chains are:
   `crpg-server` S0a, F0x, F0d-1, F0d-2, F0d-3, F0e, F0l, F0f, F0h;
   `crpg-sim` S0b, S1, F0a, F0b, F0r, F0c-1, F0c-2a, F0c-2d; `crpg-script`
-  F0q, F0c-2b, F0i; `crpg-data` F0p, F0q; `crpg-godot` F0m-1, F0m-2, F0c-2c,
-  F0m-3, F0o.
-- Exception: S0a, S0b and F0x are small and touch files no neighbour in
-  their chain touches; each may run beside the next row of its crate when
-  the manager confirms no file overlap.
+  F0q, F0c-2b, F0i; `crpg-data` F0p, F0q, F0s; `crpg-godot` F0m-1, F0m-2,
+  F0c-2c, F0m-3, F0o.
+- Exception: S0a and F0x are small, touch files no neighbour in their chain
+  touches, and their next rows (F0x and F0d-1) do not depend on them; each
+  may run beside its next row when the manager confirms no file overlap.
+  S0b may not run beside S1, which depends on it (NEW-1).
+- The M6 GUI contracts (T060–T068) need only F1 (D86 Q9). They run in
+  parallel with the F0 rows and T171; F1 checks that T061's forms take the
+  new shapes.
 - The `crpg-server` splits (S0a, F0d-1, F0d-2, F0d-3) have no goal need of
   their own (F-26). They are first in the server chain because every later
   server row edits the same files (R5 F1, about 70 % fewer tokens per
@@ -1586,28 +1784,29 @@ task per crate, in the order named.
 |---|---|---|---|---|---|
 | S0a | **Server fence walks the source tree** (R5 F3): `tests/run_source_rules.rs` reads every file under `src/` by a directory walk, as `crpg-godot/tests/source_rules.rs` does, instead of its eleven named files, so `host/ai.rs` and every file a split adds are scanned; a control proves the walk finds more than the old list. Tests only | C | `crpg-server` (tests) | — (makes F0d-1/F0d-2 safe) | Acceptance |
 | S0b | **Sim content scans walk directories** (R5 F3): the ruleset-content scans in `tests/combat.rs:1544` and `tests/combat_multi.rs:1261` and the T8 guard in `src/history/tests.rs:1046` read directories, not single files, keeping their counts. Tests only | C | `crpg-sim` (tests) | — (makes S1 safe) | Acceptance |
-| F0x | **Interim dedicated-server guard** (R1.2; F-18): until F0l, the dedicated binary's start line reports `pages=unbound`, and it refuses to start, with a typed exit, from a save whose world holds any quest progress, unless the operator passes `--unbound-pages`. Removed by F0l. AT31 | C | `crpg-server` | 15.2 (no silent drop) | Acceptance |
+| F0x | **Interim dedicated-server guard** (R1.2; F-18): until F0l, the dedicated binary's start line reports `pages=unbound`, and it refuses to start, with a typed exit, from a save whose world holds any quest progress, unless the operator passes `--unbound-pages` (confirmed, D86 "A defaults"). Removed by F0l. AT31 | C | `crpg-server` | 15.2 (no silent drop) | Acceptance |
 | F0d-1 | **Host split, part 1** (R5 §1.2): move `host.rs`'s inline tests to `host/tests/` and move the free functions and `PeerView` out (about 6,900 lines moved) | C | `crpg-server` | — (eases every server row) | S0a |
 | F0d-2 | **Host split, part 2**: the `impl Host` sections into child files by area (admission, command handling, replication, capture, runner; R5 table 1.2), `pub(super)` never `pub(crate)`; a file map in `docs/architecture/crpg-server.md`; the nine stale "unit test in `src/host.rs`" doc comments listed and fixed | C | `crpg-server` | — | F0d-1 |
 | F0d-3 | **Shared server test support** (R5 F10, its row F0d-4): one `tests/support` module for `eid`, `full_grants`, the history builders and the tb3/rt3 value fixtures that 24–34 test files copy today, so F0e and later rows edit fixtures once. Tests only | C | `crpg-server` (tests) | — | F0d-1 |
 | S1 | **Sim combat split** (R5 F2, §1.3): `combat.rs` (5,612 lines) into `combat/` children (`definition`, `error`, `convert`, `start`, `entry`, `view`, `plan`, `resolve`, `rounds`, `tests`); types with private fields stay in `combat/mod.rs`; public paths unchanged through the `lib.rs` re-exports; the `#[path]` include and the `lib.rs:17` comment updated; a file map | C | `crpg-sim` | — (F0a, F0b and F0c-1 all edit this file) | S0b |
 | F0a | **Rules view of a record** (A1.8): the view function, extracted from the combat plan with no behaviour change; the check roll on a named stream. AT6 | C | `crpg-sim` | A.1, A.3 | S1 |
-| F0b | **Operation path in the sim** (A1.1–A1.6): `Operation` and its id grammar, the registry and its construction faults, staged apply with declared changes, `HistoryEvent::Operation` with its bounded payload, the combat built-ins and adapter, `rest.take`. AT1 (sim goldens), AT2a, AT4, AT7, AT18, AT19 | C, S | `crpg-sim` | A.2; every T171 verb | F0a |
-| F0r | **Hostility predicate** (A3.6): sim step: `opposed` reads a pairwise predicate carried by the encounter spec, default every pair of different sides hostile; then `crpg-ai` step: `Sides::hostile` reads the same predicate. AT14 (sim and AI halves) | C | `crpg-sim`, then `crpg-ai` | 12.4; A3.6 | F0b (crate order) |
+| F0b | **Operation path in the sim** (A1.1–A1.6): `Operation` and its id grammar, the registry and its construction faults, staged apply with declared changes, `HistoryEvent::Operation` with its bounded payload, the unit budget at step 5 (R4 F6), the combat built-ins and adapter, `rest.take`. AT1 (sim goldens), AT2a, AT4, AT7, AT18, AT19, AT33 | C, S | `crpg-sim` | A.2; every T171 verb | F0a; F0q (data step: the engine namespace constant) |
+| F0r | **Hostility predicate** (A3.6): sim step: `opposed` reads a pairwise predicate carried by the encounter spec, default every pair of different sides hostile; then `crpg-ai` step: `Sides::hostile` reads the same predicate. AT14 | C | `crpg-sim`, then `crpg-ai` | 12.4; A3.6 | F0b (crate order) |
 | F0c-1 | **The `Campaign` object, additive** (A2.1, A2.3, A2.4, A2.6): `Campaign` holding the area `HistoryWorld`s and campaign state (the campaign-variable store first; quests stay in `World`); staged campaign state committed with the area; `Campaign::restore`; the `area.travel` built-in returning the new `EntityId`; unloaded areas kept; scope exhaustiveness tests. AT9a (variable half), AT10 (sim), AT11, AT26 | C, S | `crpg-sim` | A.6, A.7, 10.1, 10.2 | F0b |
 | F0c-2a | **Quest move, step 1** (A2.5): the campaign-level quest API and the staged-state type a page slice uses; storage unchanged, no behaviour or byte change | C | `crpg-sim` | — | F0c-1 |
-| F0p | **Section A data fields** (A3.5, A1.10): `Campaign.players` (player slots and the placement ids each controls), and a replication flag on a variable declaration, both optional and additive at the current tags (D32c); `validate` checks the seat plan's ids; `implicit_seat_plan` warning. AT23 (data half) | C, S | `crpg-data` | 3.2, 15.1; A3.5 | Acceptance |
-| F0q | **Executable set and `not_executed`** (A3.8; R3 F3, F4, F6, F11, F15–F17): data step: the executable set beside `page_actions`; the five positioned errors; the `not_executed` table and warning class; `several_start_encounters`. Then `crpg-script` step: the pin test of the set against the interpreter. AT12a | C | `crpg-data`, then `crpg-script` | 15.4; every Ed cell's diagnostics | Acceptance (script step: the data step) |
+| F0p | **Section A data fields** (A3.5, A1.10): `Campaign.players` (player slots and the placement ids each controls), and a replication flag on a variable declaration, both optional and additive at the current tags (D32c); `validate` checks the seat plan's ids; the `implicit_seat_plan` warning; `missing_seat_plan` when the entry area has no encounter (NEW-3). AT23 (data half) | C, S | `crpg-data` | 3.2, 15.1; A3.5 | Acceptance |
+| F0q | **Executable set and `not_executed`** (A3.8; R3 F3, F4, F6, F11, F15–F17): data step: the executable set beside `page_actions`; the engine namespace constant (A1.2); the five positioned errors, with `unknown_action` limited as A3.8 says; the `not_executed` table and warning class; `several_start_encounters`. Then `crpg-script` step: the pin test of the set against the interpreter; `PAGES_CALL_OPERATIONS`, `false` (A3.8). AT12a | C | `crpg-data`, then `crpg-script` | 15.4; every Ed cell's diagnostics | Acceptance (script step: the data step) |
+| F0s | **Content limits in the loader** (A3.1; R4 F1): `CAMPAIGN_LIMITS` (per-document bytes, entries, depth, total bytes); `load_campaign` refuses a set past any limit with a typed error naming the path, before parsing that document. AT34 | C | `crpg-data` | — (bounds every caller; through F0j-1) | F0q (crate order) |
 | F0c-2b | **Quest move, step 2**: the interpreter and `PageContext` read and stage through the staged-state type | C | `crpg-script` | — | F0c-2a |
-| F0i | **Page bridge** (A1.7): `PageEffect::Operation`; a page's operations run steps 1–6 on the page's staged state and commit once; the extended page guard; the executable set and its pin extended. AT5b (script half) | C | `crpg-script` | 1.8, 2.2; X3 | F0b, F0c-2b |
-| F0k | **Campaign-directory walker** (A3.3): payload-neutral, generic over the caller's classifier, its own `WalkError`; the fake file system and the refusal test moved in; `docs/architecture/crpg-persist.md` and the crate's `AGENTS.md` list the new public items. AT22 (persist half) | C | `crpg-persist` | — (through F0l, F0m-1, F0n) | Acceptance |
-| F0j-1 | **The `crpg-game` crate** (A3.1, A3.2, A3.6's table, A3.8's compile without operations): `GameDefinition` and `compile` (identity and authoritative-content digest, compiled page set, entry, specs and records with overrides applied, relation table, seat plan, bounds, presentation tables); the `ALLOWED` row; `IO_FREE_CRATES` gains `crpg-game` and `crpg-script`; `determinism.py`'s `NO_F64_CRATES` tuple and self-test; the root `AGENTS.md` ban lines; `docs/architecture/crpg-game.md`, `crates/crpg-game/AGENTS.md`; cross-layer tests in `crpg-testkit` (no testkit edge from `crpg-game`). AT13, AT17, AT29 | A (H-dep), then C | `crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was) | — (through F0l, F0n) | F0p, F0q (data step) |
-| F0j-2 | **Operations in the definition** (A1.2, A3.8): the operation signature table (built-ins from F0b plus declared signatures); unknown operation ids and uses of `World`/`Graph` variables refused by `compile`; the per-host interpreter build (A3.4) | C | `crpg-game` | — | F0j-1, F0b |
+| F0i | **Page bridge** (A1.7): `PageEffect::Operation`; a page's operations run steps 1–6 on the page's staged state and commit once; the extended page guard; `PAGES_CALL_OPERATIONS` set to `true` (A3.8). AT5b (script half) | C | `crpg-script` | 1.8, 2.2; X3 | F0b, F0c-2b |
+| F0k | **Campaign-directory walker** (A3.3): payload-neutral, generic over the caller's classifier, its own `WalkError`; `WalkLimits` and `WalkError::Limit`, with reads bounded as `read_capped` does (R4 F1); the fake file system and the refusal test moved in; `docs/architecture/crpg-persist.md` and the crate's `AGENTS.md` list the new public items. AT22 (persist half) | C | `crpg-persist` | — (through F0l, F0m-1, F0n) | Acceptance |
+| F0j-1 | **The `crpg-game` crate** (A3.1, A3.2, A3.6's table, A3.8's compile without operations): `GameDefinition` and `compile` (identity and authoritative-content digest, compiled page set, entry, specs and records with overrides applied, relation table, seat plan, bounds, presentation tables); the `ALLOWED` row; `IO_FREE_CRATES` gains `crpg-game` and `crpg-script`; `determinism.py`'s `NO_F64_CRATES` tuple and self-test; the root `AGENTS.md` ban lines; `docs/architecture/crpg-game.md`, `crates/crpg-game/AGENTS.md`; cross-layer tests in `crpg-testkit` (no testkit edge from `crpg-game`); the re-exports callers pass the walker (the classifier and `CAMPAIGN_LIMITS`). AT13, AT17, AT29 | A (H-dep), then C | `crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was) | — (through F0l, F0n) | F0p, F0q (data step), F0s |
+| F0j-2 | **Operations in the definition** (A1.2, A3.8): the operation signature table (built-ins from F0b plus declared signatures); unknown operation ids and uses of `World`/`Graph` variables refused by `compile`; page calls to operations accepted only under `PAGES_CALL_OPERATIONS` (A3.8); the per-host interpreter build (A3.4) | C | `crpg-game` | — | F0j-1, F0b, F0q (script step) |
 | F0e | **Host: one operation entry** (A1.3, A1.5, A1.9): v1–v4 intents mapped onto it after their own checks; `Accepted` evidence; typed refusals by step, with two-fault precedence. AT1 (host goldens and refusal suites), AT3, AT20 (host half) | C, S | `crpg-server` | L4 | F0b, F0d-2, F0d-3 |
-| F0l | **Host bootstrap** (A3.4, A3.5, A3.7, A3.9): `start` at `Campaign.entry` and `attach` (interpreter build, bounds and nav, preset, the operation registry); grants from the seat plan; the one AI driver moved in; the digest in a new save header form; the dedicated binary on a campaign directory, with `serve` lifted into the library; F0x removed; `game_parity`. AT12c, AT14 (host half), AT15, AT16 (server half), AT23, AT24 (server half), AT30 | C, S | `crpg-server` | 15.1, 15.2 | F0e, F0j-2, F0k, F0r |
-| F0m-1 | **Godot embedding on the definition** (A3.3, A3.4, A3.7): its walker, `SpecParts`, `NpcHook`, `first_encounter` and the display-text side rule go; the single-player preset; `Walk.gd` on the server AI; the embedding half of `game_parity` (a per-target golden). AT16 (embedding half), AT22 (no private walker) | C | `crpg-godot` | 15.2 | F0l, F0k |
+| F0l | **Host bootstrap** (A3.4, A3.5, A3.7, A3.9): `start` at `Campaign.entry` and `attach` (interpreter build, bounds and nav, preset, the operation registry); grants from the seat plan; the one AI driver moved in; the digest in a new save header form; the dedicated binary on a campaign directory, walked with A3.1's limits, with `serve` lifted into the library; F0x removed; `game_parity`. AT12c, AT15, AT16 (server half), AT23, AT24 (server half), AT30 | C, S | `crpg-server` | 15.1, 15.2 | F0e, F0j-2, F0k, F0r |
+| F0m-1 | **Godot embedding on the definition** (A3.3, A3.4, A3.7): the shared walker with A3.1's limits replaces its own; its walker, `SpecParts`, `NpcHook`, `first_encounter` and the display-text side rule go; the single-player preset; `Walk.gd` on the server AI; the embedding half of `game_parity` (a per-target golden). AT16 (embedding half), AT22 (no private walker) | C | `crpg-godot` | 15.2 | F0l, F0k |
 | F0m-2 | **Godot single-player save and load through `attach`** (R1 F10). AT24 (embedding half) | C | `crpg-godot` | 15.2 | F0m-1 |
-| F0n | **`crpgc validate` and `play` on the definition** (A3.8, A2.2): `validate` also runs `compile`; the CLI's walker and `CombatAdapter` spec copy are deleted; `play` documented as a sim demo. AT12b, AT22 (no private walker) | C | `crpg-cli` | 15.4 | F0j-2, F0k |
+| F0n | **`crpgc validate` and `play` on the definition** (A3.8, A2.2): `validate` also runs `compile`; the shared walker with A3.1's limits replaces the CLI's; the CLI's walker and `CombatAdapter` spec copy are deleted; `play` documented as a sim demo. AT12b, AT22 (no private walker) | C | `crpg-cli` | 15.4 | F0j-2, F0k |
 | F0f | **Host holds the `Campaign`** (A2.3–A2.5, A1.7): save section, authority-hash composition, quests read through the campaign API (quest move, step 3); the page pass stages campaign state and routes `PageEffect::Operation` through A1.3 with one commit per page. AT5, AT5b (host half), AT9b, AT10 (host) | C, S | `crpg-server` | A.6, A.7 | F0l, F0c-2b, F0i |
 | F0c-2c | **Quest move, step 4**: the `crpg-godot` tests read quest state through the host's campaign API | C | `crpg-godot` (tests) | — | F0f |
 | F0c-2d | **Quest move, step 5**: storage moves into campaign state; the transitional `World` accessors go; the legacy `quests` key relocated on read by `Campaign::restore`; the `continuation*.rs` shape pins rewritten (authorised, A2.5); the list of moved goldens and pins. AT9a (quest half) | C, S | `crpg-sim` | 10.1 | F0c-2c |
@@ -1616,216 +1815,101 @@ task per crate, in the order named.
 | F0m-3 | **Godot reads offers from its link** (R1 F6): the in-process option reads go; offers come over v5 like a remote client's. AT8 (embedding half) | C | `crpg-godot` | 15.2 | F0h; F0c-2c (crate order) |
 | F0o | **Bridge: generic verbs and columns** (R2 S6; R3 O12): one `send_operation` and GDScript accessors for pools, stats, effects, tags and the timeline from replicated facts, so a new mechanic needs no new `#[func]` | C | `crpg-godot` | A.8, 4.1, 4.5, 6.3; Cli cells of F2's rows | F0h, F0m-3 |
 | F1 | **T172**: audit T103, T059, T061, T110 and T168, and the M6 plan rows, against SP9, GD2, GD11, GD12, L4, X5, UA4 and A0–A3. The questions: are recipes, explorer groups and forms ready for the new families? do the generic forms handle expressions and tables? does T110's template copy cover the families? does T168 feed the new events? do T062, T063 and T068 draw areas from data? which `create` recipes and `crpgc new` kinds are missing (ruleset without `from`, ability, effect, encounter, faction, world, area, ui, graph, campaign, triggers; R3 O4, F7)? do M6 forms show the `not_executed` warnings (dialogue above all; R3 F6)? | audit | docs only | New M6 contracts (D85 Q3) | Acceptance |
-| F2 | **T171a**: data families: creation (steps, budgets, packages, pre-mades); progression (tables, XP stats, grants, choices, prerequisites, several at once); equipment (ruleset slots, item slot tags, while-equipped effects, item-granted abilities, item as ability cost, item stats in expressions); rests (kinds, refresh, recovery, clock cost); reactions (triggers, reaction pool); damage routing; permanent effects; target stats in a roll; conditions (a data shape for tag and stat conditions, read through the rules view; R3 C1, F10); the operation signatures for creation commit, level-up, equip and rest (A1.1); GD1, GD3, GD5, GD7, GD9, GD12. May split per family | C, S | `crpg-data` | 1.2–1.8, 2.1–2.6, 2.8, 6.2, 6.5, 7.2, 8.1, 8.2, 8.7, A.2, A.4, A.5 | F1, F0b, F0q (crate order); open question 8 |
+| F2 | **T171a**: data families: creation (steps, budgets, packages, pre-mades); progression (tables, XP stats, grants, choices, prerequisites, several at once); equipment (ruleset slots, item slot tags, while-equipped effects, item-granted abilities, item as ability cost, item stats in expressions); rests (kinds, refresh, recovery, clock cost); reactions (triggers, reaction pool); damage routing; permanent effects; target stats in a roll; conditions (a data shape for tag and stat conditions, read through the rules view; R3 C1, F10); the operation signatures for creation commit, level-up, equip and rest (A1.1); GD1, GD3, GD5, GD7, GD9, GD12; each family shaped for F6's two rulesets (D86 Q8). May split per family | C, S | `crpg-data` | 1.2–1.8, 2.1–2.6, 2.8, 6.2, 6.5, 7.2, 8.1, 8.2, 8.7, A.2, A.4, A.5 | F1, F0b, F0q, F0s (crate order) |
 | F3 | **T171b**: run time for F2: stats, derived stats and effects outside fights on creature records; item instances, inventory and equipment state; creation commit, level-up and equip as operations (A1, L4); rest kinds on `rest.take` and the campaign clock (A1.6, A2.1, GD10, GD12); the reaction window in both modes; damage routing; tag conditions read through the rules view (A1.8) | C, S | `crpg-sim` | A.1, A.2, A.4, A.5, and the Sim cells of F2's rows | F2, F0a, F0b, F0c-1 |
+| F14 | **Page triggers from kernel hooks** (K3(c)): OnMove, OnApplyEffect, OnRemoveEffect, OnActionDeclared, AfterRoll | C | `crpg-rules` vocabulary, then `crpg-sim`, then `crpg-script` | 6.5 (with F3), 11.7, 13.1, 6.7, 2.3 | F3 |
+| F15 | **Lua sandbox (X1)**, [plan T055], moved before M8 (D86 Q6): Lua handlers on kernel hooks and as page actions, checks and operations in the one registry (A1.2, A1.7), declared in `crpg.actions/1` (X5); ADR-0005's sandbox and `mlua` (D27e, timing amended by D86). AT35 | C | `crpg-script` | H cells in every tier; GC3 step 9 | F14; F13 (data step); F0i, F0j-2 |
 | F4 | **Variables at run time**: sim step: the area-variable store, `var.set` and `var.is` as operations with the declared-type check (A2.2, AT21); script step: the same as page actions (A1.7); replicated as v5 declared facts (F0g) | C, S | `crpg-sim`, then `crpg-script` | A.6, 3.8, 10.1, 12.4–12.11 | F0c-1, F0g, F0i, F0p |
 | F5 | **T171c–e**: page vocabulary and triggers (award XP, give and take item, rest, level-up, equip, stat and roll checks, party add and remove); facts (H-filter) and operation ids, with no new intent tag (A0, A1.10); the item-state version v6 (A1.10); host handling through A1.3, including AI reactions | C | `crpg-script`; `crpg-net`; `crpg-server` | Scr, Cli and Sim cells of F2's rows; 1.8, 2.2 | F3, F4, F0e, F0h, F0i |
-| F6 | **T171f**: exercise every F2 family with two rulesets of different shape | G | `rulesets/` | L5, GC3; SP2 | F3, F5; open question 8 |
+| F6 | **T171f**: exercise every F2 family with two rulesets of different shape (D86 Q8): `srd-lite` with levels, classes, spell slots per rest and reactions ([plan T078] pulled forward); T109 as a classless ruleset with percentile skills, action points, point-buy and perks | G | `rulesets/` | L5, GC3; SP2 | F3, F5 |
 | F7 | **Abilities and checks outside fights** through the same resolution and RNG stream | C, S | `crpg-sim`, then `crpg-server` | A.3, 11.5, 13.2, 12.3 | F3, F0a, F0e |
-| F8 | **T054 re-scoped**: typed dialogue conditions (E3) including stat, tag, variable and roll checks | C | `crpg-data` (E3), then `crpg-script` | 12.1, 12.3, 12.6 | F4, F7 |
+| F8 | **T054 re-scoped**: typed dialogue conditions (E3) including stat, tag, variable and roll checks; then Disco Elysium's tier-1 part (G7): the `once` flag on a check (data step), the kept one-shot outcomes in campaign scope (sim step), `dialogue.choose` as an operation whose check rolls on `check.roll` and whose preview gives the odds (A1.8, A1.10). AT36, AT37 | C, S | `crpg-data` (E3), then `crpg-sim`, then `crpg-script` | 12.1, 12.3, 12.6, 12.9, 12.10; GC3 step 2 | F4, F7 |
 | F9 | **Client: ruleset UI consumer** and the four screens: sheet, inventory, level-up, creation; the odds-preview display (A.10) | C | `crpg-godot` / `apps/client` | A.8, A.10, 6.3, 14.3, Cli cells of F2's rows | F5, F0o |
 | F22 | **The ruleset UI document in the editor** (R3 F5, C2): an addressing rule (for example `ui:<ruleset>`), a `create ui` recipe; then `crpgc new ui` | C | `crpg-edit`, then `crpg-cli` | A.8 (Ed) | F1 |
 | F10 | **Party roster and companions** ([plan T086] pulled forward from M10): the roster in campaign scope, keyed by placement id and initialised from the seat plan (A2.1, A3.5); recruit and dismiss as operations (A1); active-party limit, GD4, GD8; party AI ([plan T083]) after | C, S | `crpg-sim`, then `crpg-server` | A.7, 3.2, 3.3, 3.9, 3.4 | F3, F0c-1, F0f |
 | F11 | **Travel between areas end to end, and areas drawn from data**: `area.travel` on the host with controls, grants and offers re-keyed in the same commit (A2.4), the capture stream across travel (A2.3), a second loaded area, a page action, the client changing area, area bounds from the definition (A3.1); GD2. AT9c | C | `crpg-server`; `crpg-script`; `crpg-godot` | 10.1, 10.2, A.9 | F4; T068; F0f, F0l |
 | F12 | **Containers, locks, traps ([plan T076]) and shops ([plan T077])**, re-scoped onto F2's inventory | C, S | `crpg-data`, then `crpg-sim` | 8.4, 9.1, 9.2, 11.5, 13.2 | F3, F7 |
-| F13 | **Host extension API (X3)**: data step: the `crpg.actions/1` package document (action, check and operation signatures, custom trigger ids; X5); server step: a game creator registers operations (A1.2), page vocabulary, checks and hook handlers, passed to the one bootstrap (A3.4), and the build writes `crpg.actions/1` for `crpgc validate` (A3.8). AT25 | C | `crpg-data`, then `crpg-server` | Every tier-1 H cell before Lua | Open question 5; F0b, F0j-2, F0l |
-| F14 | **Page triggers from kernel hooks** (K3(c)): OnMove, OnApplyEffect, OnRemoveEffect, OnActionDeclared, AfterRoll | C | `crpg-rules` vocabulary, then `crpg-sim`, then `crpg-script` | 6.5 (with F3), 11.7, 13.1, 6.7, 2.3 | F3 |
-| F15 | **Lua sandbox (X1)**, [plan T055] | C | `crpg-script` | H cells in every tier | F14; open question 6 |
+| F13 | **Host extension API (X3)**: data step: the `crpg.actions/1` package document (action, check and operation signatures, custom trigger ids; X5); server step: a game creator registers operations (A1.2), page vocabulary, checks and hook handlers, passed to the one bootstrap (A3.4), and the build writes `crpg.actions/1` for `crpgc validate` (A3.8); the host-builder API is documented for a game creator's crate outside the workspace (D86 Q5). AT25 | C | `crpg-data`, then `crpg-server` | Every tier-1 H cell; GC3 step 9 | Data step: F0q (crate order). Server step: F0b, F0j-2, F0l |
 | F16 | **Grid layer** (ADR-0036 S5): square and hex measure, snap, cell routes | A, then C | `crpg-data`, `crpg-sim`, `crpg-nav`, `crpg-godot` | 5.1, 5.2; 5.4 later | F1 |
 | F17 | **World map and travel**: map, routes, travel time on the clock, a travel event for random encounters | C | `crpg-data`, then `crpg-sim` / `crpg-server`, then `crpg-godot` | 5.6, 10.3; 11.6 later | F3, F11 |
-| F18 | **Custom player UI**: amend ADR-0029 by UA1–UA5, then `crpg.ui/2` and the X4 client package API | A, then C | `crpg-data`, `crpg-godot` | 13.4, 13.5, 13.7, 6.12, 14.4, tier-3 Cli cells | F9, F22; open question 4 |
-| F19 | **Sight-based visibility**: a hidden-creature fact and the server filter | C, S / H-filter | `crpg-sim`, `crpg-net`, `crpg-server` | 11.4, 13.1 | F14; open question 3 |
-| F20 | **Dice-pool success counting**, T134 (K3(a)) | C | `crpg-rules` | 6.11 | Open question 7 |
+| F18 | **Custom player UI**: amend ADR-0029 by UA1–UA5, then `crpg.ui/2` and the X4 client package API | A, then C | `crpg-data`, `crpg-godot` | 13.4, 13.5, 13.7, 6.12, 14.4, tier-3 Cli cells | F9, F22 |
+| F19 | **Sight-based visibility**: a hidden-creature fact and the server filter | C, S / H-filter | `crpg-sim`, `crpg-net`, `crpg-server` | 11.4, 13.1 | F14 |
+| F20 | **Dice-pool success counting**, T134 (K3(a)), with T171 (D86 Q7): its first consumer is a small dice-pool test ruleset (ADR-0029 K3's rule) | C | `crpg-rules` | 6.11 | F1 (A0 (a), as F2) |
 | F21 | **Game-creator guide**: X1–X5, the range table, recipes per family | G | docs | GC1–GC4 | F13 |
+| H-creator | **Game-creator gate** (D86 Q10): a person builds the GC3 slice from a written brief, with an agent run of the same brief beside it (ADR-0038 P5) | gate | — | GC3 | F5, F9 (D86 Q10); and what the slice's steps need: F8 and [plan T057] (step 2), F11 (step 7), F0l (step 8), F13 or F15 (step 9) |
 
 The manager also applies SP1–SP10 and moves the plan rows (T054, T076, T077,
 T083, T086, T109, T078) to the order above, after acceptance. The F0 and S
 rows get task ids at the same time.
 
-## Open questions for the user
+## Answered (D86, 2026-12-15)
 
-Each question says what it is, why it matters and what each option changes.
+Revision 2 put eleven questions to the user, each with options and their
+effects. The user answered all of them on 2026-12-15
+(`tasks/DECISIONS-D86.md`); every answer is the recommended option except
+Q2. Each record gives the answer, the items that now carry it, and the
+options not chosen with their effect, for the Alternatives.
 
-1. **Where do four uncertain "kin" games go?** The fact pack put Fallout:
-   New Vegas, Wasteland (1988), Geneforge and The Age of Decadence in tier 1
-   because Q5 says "and kin". Tier 1 is what the engine builds first, as
-   editable data. Seven rows rest only on these games: companions leaving
-   over faction standing, VATS-style aimed shots, crippled limbs, persistent
-   world state, survival needs, the Pip-Boy device and build-gated
-   consequences. So do the skill-gated shop discount and New Vegas' part of
-   several other rows.
-   - (a) **Recommended:** New Vegas goes to tier 3 (edge). Its combat is
-     real-time and aimed in first person, which Q4 makes edge. Wasteland,
-     Geneforge and The Age of Decadence stay in tier 1. They are top-down,
-     turn-based Fallout-like or party games, and they add no requirement the
-     named games do not already set. Effect: the seven rows drop out of
-     tier 1. Survival and crippled limbs become tier-2 checks.
-   - (b) All four go to tier 2. Effect: the same seven rows drop out, and so
-     does the Wasteland text-paragraph style.
-   - (c) All four stay in tier 1. Effect: survival needs, crippled limbs,
-     aimed shots and a Pip-Boy screen become first-wave work.
-2. **Six games Q4 does not mention, and Disco Elysium.** Akalabeth,
-   Ultima IV, Darklands, Ultima VII, Realms of Arkania and Betrayal at
-   Krondor were placed in tier 2 from the reports. Disco Elysium was placed
-   in tier 2 because it is solo and dialogue-led.
-   - (a) **Recommended:** keep all seven in tier 2. Effect: nothing new is
-     built for them first; guards GD1, GD10 and GD11 keep their designs
-     possible.
-   - (b) Move Disco Elysium to tier 1. Effect: its dialogue-skill system
-     (24 skills, one-shot red checks) becomes first-wave data. Row 12.3
-     already covers most of the shape.
-   - (c) Move some of the six to edge. Effect: only their rows' "not
-     blocked" checks disappear.
-3. **Which tier-1 designs are engine data, and which are hooks?** "Data"
-   means the engine provides it, editable without code. "Hook" means the
-   engine gives the attachment points and a game creator writes a little
-   script, host code or client screen. The table proposes these tier-1
-   designs as hooks (they appear in one named game and are that game's
-   signature): crafting (9.3, DOS2), environmental surfaces (11.7, DOS2),
-   stealth detection (13.1, Pillars, though hiding from other players stays
-   engine work, F19), stronghold (13.4, Pillars), kingdom management (13.5,
-   Kingmaker), hacking (13.7), spellcrafting (6.12) and per-feat special
-   cases (6.10). It proposes these as data although only one named game
-   shows them: hex grid (Fallout), square grid (ToEE), world map (Fallout),
-   endurance and health (Pillars), quest-only XP (Pillars), vision and light
-   (Solasta†).
-   - (a) **Recommended:** accept both lists as proposed.
-   - (b) Move named items from hooks to data. Effect: more data families
-     before the editor, each one a schema and a run-time task.
-   - (c) Only T171's D85 list is data; everything else is a hook. Effect:
-     grids and the world map need host code from every Fallout-like or
-     ToEE-like game creator.
-4. **Custom player UI: how open?** Today the ruleset's UI document can only
-   arrange the engine's own screens and panels (ADR-0029 U2/U4). Q2 asks the
-   editor to define "what the player sees" and "custom game components like
-   UI".
-   - (a) Keep it closed; the engine adds kinds over time. Effect: a
-     kingdom-management screen waits for the engine; no code runs in the
-     client.
-   - (b) **Recommended:** UA1–UA5. The engine's screens stay data. A game
-     may add a `custom` screen or panel that names a component from its own
-     installed client package (X4), with parameters as data and a fallback
-     to the default. Effect: ADR-0029 U2, U4 and U10 are amended, and a
-     client API must be kept stable. Spec §12.1 holds, because the code is
-     installed, never sent by a server.
-   - (c) Free client modding with no declared API. Effect: no fallback, no
-     editor forms, and a player who joins a server with a different client
-     sees broken screens.
-   - Section A: under A1.10 an X4 screen sends operations, so a custom
-     screen needs no new protocol tag. The options are unchanged.
-5. **How does a game creator add Rust code?** Some hooks are faster and
-   safer as compiled Rust in the game's own server (X3) than as Lua.
-   - (a) **Recommended:** a documented host-builder API in `crpg-server`
-     (F13). The game creator's crate lives outside this workspace and
-     depends on the engine crates. No `deps.py` row is added, and E023's
-     dynamic loading stays deferred. Effect: the game creator builds their
-     own server and client binaries for each target.
-   - (b) Game crates inside this workspace under a `games/` folder, each
-     with a `deps.py` row. Effect: new dependency edges for every game, and
-     the engine repository carries games.
-   - (c) No Rust route; Lua only. Effect: every hook waits for T055, and
-     heavy hooks run under script budgets.
-   - Section A: under (a) the game creator's crate registers operations
-     (A1.2) and hands them to the one bootstrap (A3.4), so it depends on
-     `crpg-game` as well as `crpg-server`, and its build writes the
-     `crpg.actions/1` document that `crpgc validate` reads (X5, F13).
-6. **When does Lua (T055) arrive?** Lua is the portable, sandboxed way for
-   anyone to write hooks. It ships inside a campaign and runs on Windows and
-   Linux servers alike.
-   - (a) Keep it in M8. Effect: tier-1 hook designs need X3 Rust until then.
-   - (b) **Recommended:** right after T171's run-time parts and F14. Effect:
-     game creators can write hooks without building the engine. T055 is one
-     crate with an accepted spike (ADR-0005). D27e approved `mlua` for M8, so
-     (b) also asks you to allow it earlier.
-   - Section A: Lua handlers register operations in the same registry as
-     X3 (A1.7). The timing choice is unchanged.
-7. **Dice-pool rulesets (T134).** Systems like Shadowrun or World of
-   Darkness count how many dice come up high. The kernel can only add dice
-   (ADR-0029 K3(a)). You deferred this to M11 on 2026-11-30. Q5 makes "any
-   ruleset" the founding requirement, and Shadowrun: Dragonfall is a tier-1
-   kin game, though the fact pack does not state its rules.
-   - (a) Keep T134 in M11. Effect: a dice-pool game cannot be built until
-     then.
-   - (b) **Recommended:** implement T134 with T171, using a small dice-pool
-     test ruleset as its first consumer (ADR-0029 K3's rule). Effect: one
-     small `crpg-rules` change, outside the S-set, ahead of M11.
-8. **Which rulesets exercise T171's families?** Spec §3.3 says that two
-   different rulesets stop one of them shaping the engine.
-   - (a) T109 reshaped as one non-PF2e ruleset. Effect: one shape per
-     family, and the risk that it fits only that ruleset.
-   - (b) **Recommended:** two. `srd-lite` gains levels, classes, spell slots
-     per rest and reactions (T078 pulled forward). T109 becomes a classless
-     ruleset with percentile skills, action points, point-buy and perks.
-     Effect: every family gets two shapes, and SP2 amends §22 #2.
-9. **T171 or the editor first?** New M6 contracts wait for this ADR.
-   - (a) **Recommended:** after T172's audit, the M6 GUI contracts
-     (T060–T068) go ahead in parallel with T171. They are generic forms over
-     schemas, and the new families appear in them as they land. Effect:
-     neither waits, but T061's forms must handle the new shapes (F1 checks
-     this).
-   - (b) T171's data and run-time parts first, then M6. Effect: the editor
-     arrives later but sees every family from the start.
-   - (c) M6 first, T171 after M7. Effect: the editor is built around today's
-     narrow data, which D85 Q3 warned against.
-   - Section A: T171 now also waits for the F0 contracts (A0). Under (a) the
-     M6 GUI contracts can run beside F0 as well.
-10. **A game-creator usability gate.** ADR-0038 has H-author, where a module
-    author builds the MVP. GC3 describes a game creator building a tier-1
-    slice.
-    - (a) **Recommended:** add an H-creator gate after F5 and F9, with the
-      GC3 slice built by you or a volunteer, and an agent run of the same
-      brief beside it (ADR-0038 P5: agents screen, people accept). Effect:
-      one more human session.
-    - (b) No new gate; H-author covers it. Effect: the game-creator persona
-      has no acceptance test.
-11. **Confirm three foundation placements (A2.3, A3.2, A3.1).** You decided
-    "foundations first" and asked to confirm where the game bootstrap lives
-    when you accept this ADR. Three choices in section A are structural:
-    they decide which crate owns what, and they are costly to move later.
-    - **(i) Where campaign-wide state lives.** Quest progress, campaign
-      variables, the party roster and the campaign clock must outlive any one
-      area. The engine's `World` today holds one area's state.
-      - (a) **Recommended:** a `Campaign` object in `crpg-sim` that holds the
-        area worlds and the campaign state (A2.3; the spec's own §2.4 name).
-        Effect: works when two players are in two different areas; the
-        quest move touches four crates in five small tasks (A2.5).
-      - (b) A campaign field on the area `World` (R2 S2). Effect: cheaper
-        now; the state sits in one area and must be carried on every travel,
-        and two loaded areas need a redesign later.
-    - **(ii) Where the game bootstrap lives**, the code that turns a
-      campaign folder into a ready game for both hosts.
-      - (a) **Recommended:** a new crate `crpg-game` below `crpg-server`
-        (A3.2). Effect: one compile shared by the CLI, both hosts and tests,
-        with no server or network code. It needs these rule changes, all
-        made by F0j-1: a new `ALLOWED` row in `tools/lint/deps.py`;
-        `crpg-game` and `crpg-script` in `IO_FREE_CRATES`; `crpg-game` in
-        `determinism.py`'s crate list and a new named `NO_F64_CRATES` tuple
-        replacing the hard-coded `crpg-sim` check, with a self-test; the root
-        `AGENTS.md` ban lines naming `crpg-game`; and the manifest edges
-        listed under Compatibility (one H-dep approval).
-      - (b) A `game` module inside `crpg-server` (R1 P1). Effect: no new
-        crate, but the server gains a `crpg-data` edge, reversing T168's "no
-        `crpg-data` edge in the server", and `crpgc validate` must link the
-        server and its network stack to run the same compile.
-      - (c) A crate above `crpg-server` that builds hosts (R1 P2). Effect:
-        the dedicated server binary must move out of `crpg-server` into a
-        new binary crate.
-    - **(iii) How the content digest is computed.** A save records which
-      content it was made with, so a changed campaign cannot silently load an
-      old save.
-      - (a) **Recommended:** reuse `crpg-data`'s existing digest function
-        (`asset_digest`, `crpg-data/src/package.rs:242`) over a canonical
-        framing of the authoritative documents (A3.1). Effect: no new
-        dependency edge.
-      - (b) A direct `blake3` edge in `crpg-game` (`blake3` is already in the
-        workspace lock). Effect: a streaming hasher, one more H-dep item.
-    - Also decided in section A, and easy to reverse at acceptance if you
-      disagree: a faction with no stated relation to another is hostile, and
-      a stated disposition below 0 is hostile (A3.6; this keeps every fight
-      as it is today); a save made before the digest existed is accepted and
-      stamped rather than refused (A3.4); the dedicated server refuses to
-      start from a save with quest progress until it can run event pages,
-      unless told otherwise (F0x).
+1. **Where do the four uncertain "kin" games go?** (a): New Vegas to tier 3;
+   Wasteland, Geneforge and The Age of Decadence stay in tier 1. Carried by
+   G2, G3, RT3, RT5, RT6 (e) and rows 3.8, 4.6, 7.4, 10.10, 11.1, 12.12,
+   14.4. Not chosen: (b) all four to tier 2; (c) all four in tier 1, making
+   survival, crippled limbs, aimed shots and a Pip-Boy screen first-wave
+   work. Revision 2's effect line for (a) said the seven held rows leave
+   tier 1; two of them (10.10, 12.12) rest on Wasteland and The Age of
+   Decadence, which stay, so they become `1†`.
+2. **Six games Q4 does not mention, and Disco Elysium.** (b): Disco Elysium
+   moves to tier 1; the other six stay in tier 2. Carried by G2, G3, G7,
+   rows 1.4, 3.1, 4.9, 5.5, 10.2, 12.1, 12.3, 12.9, 12.10, 14.5, row F8,
+   AT36, AT37. Not chosen: (a) all seven in tier 2; (c) some of the six to
+   edge, which would only drop their "not blocked" checks.
+3. **Which tier-1 designs are data and which are hooks?** (a): both lists as
+   proposed. Carried by L6. Not chosen: (b) more designs as data, each a
+   schema and a run-time task before the editor; (c) only T171's D85 list as
+   data, so grids and the world map need host code from every Fallout-like
+   or ToEE-like game creator.
+4. **Custom player UI.** (b): UA1–UA5. Carried by X4, UA, F18, RT6 (d). Not
+   chosen: (a) closed, so a kingdom-management screen waits for the engine;
+   (c) free client modding with no declared API, so no fallback, no editor
+   forms, and broken screens for a player whose client differs.
+5. **Rust route for game creators.** (a): a host-builder API in
+   `crpg-server`; the game's crate lives outside this workspace. Carried by
+   X3, F13, Compatibility. Not chosen: (b) game crates under `games/` with
+   `deps.py` rows, putting games in the engine repository; (c) Lua only, so
+   every hook waits for T055 and heavy hooks run under script budgets.
+6. **When does Lua (T055) arrive?** (b): right after T171's run-time parts
+   (F3) and F14, with `mlua` allowed before M8. Carried by X1, F15 (moved
+   after F14), Compatibility, Supersession (D27e). Not chosen: (a) M8, so
+   tier-1 hooks need X3 Rust until then.
+7. **Dice-pool rulesets (T134).** (b): with T171, with a small dice-pool
+   test ruleset as first consumer. Carried by row 6.11, F20, SP2, RT6 (a).
+   Not chosen: (a) M11, so no dice-pool game until then.
+8. **Which rulesets exercise T171's families?** (b): two, `srd-lite`
+   extended and T109 as a classless percentile, action-point, point-buy and
+   perk ruleset. Carried by L5, SP2, F2, F6. Not chosen: (a) T109 alone, one
+   shape per family that may fit only that ruleset.
+9. **T171 or the editor first?** (a): after T172, the M6 GUI contracts
+   (T060–T068) run in parallel with F0 and T171. Carried by the Order rules
+   and Consequences. Not chosen: (b) T171 first, so the editor arrives
+   later; (c) M6 first, building the editor around today's narrow data,
+   which D85 Q3 warned against.
+10. **A game-creator usability gate.** (a): H-creator after F5 and F9, and
+    the north-star slice as the GC3 slice. Carried by GC3, row H-creator,
+    Acceptance and evidence. Not chosen: (b) no gate, leaving the game
+    creator with no acceptance test.
+11. **Three foundation placements.** (i) (a): the `Campaign` object in
+    `crpg-sim` (A2.3); not chosen, (b) a campaign field on the area `World`,
+    cheaper now but carried on every travel and redesigned for two loaded
+    areas. (ii) (a): the IO-free `crpg-game` crate below `crpg-server`
+    (A3.1, A3.2), with F0j-1's lint and root `AGENTS.md` changes approved in
+    principle and its manifest edges still H-dep; not chosen, (b) a module
+    in `crpg-server` with a `crpg-data` edge, (c) a crate above the server
+    that moves the dedicated binary out. (iii) (a): `asset_digest` (A3.1);
+    not chosen, (b) a `blake3` edge. Carried by A2.3, A3.1, A3.2,
+    Compatibility, Alternatives.
+- **Section A defaults** (A3.6 absent relation means hostile, A3.4 legacy
+  saves stamped, F0x interim guard): accepted as written. Carried by A3.6,
+  A3.4 and row F0x.
 
 ## Acceptance and evidence
 
@@ -1833,12 +1917,13 @@ Not yet run. The user accepts or amends this ADR (H-accept). Then evidence
 comes in five places:
 - T172's audit report;
 - each follow-on contract mapping its items to G, L, X, GD and UA items;
-- the GC3 slice (open question 10);
+- the H-creator gate on the GC3 slice (D86 Q10), and the steps 1–9
+  scorecard until then;
 - the range table re-scored after F3, F9 and M7, each G turning S with its
   evidence;
-- the section A proving tests below, each owned by the row named. Every
-  numbered A item has a test that fails without it, or is listed under the
-  table as review-only.
+- the proving tests below, each owned by the row named: section A's, and
+  from revision 3 those of X1 and G7. Every numbered A item has a test that
+  fails without it, or is listed under the table as review-only.
 
 | # | Test | Proves | Row |
 |---|---|---|---|
@@ -1861,7 +1946,7 @@ comes in five places:
 | AT12b | `crpgc validate` refuses an unknown operation id and a page that sets a `Graph` variable, at their positions | A3.8, A2.2 | F0n |
 | AT12c | Host start refuses the AT12a and AT12b campaigns with the same codes | A3.8 | F0l |
 | AT13 | Two compiles of one document set are equal; a one-byte change in an authoritative document moves the digest; a locale change does not | A3.1 | F0j-1 |
-| AT14 | No relations: byte-identical to today; one relation pair set to `disposition >= 0` stops two factions opposing in the sim and the AI; same-named factions stay two sides | A3.6 | F0r, F0l |
+| AT14 | No relations: byte-identical to today; one relation pair set to `disposition >= 0` both ways stops two factions opposing in the sim and the AI; set one way only, they still oppose; same-named factions stay two sides | A3.6 | F0r |
 | AT15 | Save, restore, attach and continue equals an uninterrupted run; without `attach` the first operation is refused; `attach` with an edited authoritative document is refused and with an edited locale accepted; a save with no digest attaches and is stamped | A3.4 | F0l |
 | AT16 | `game_parity`: embedded and dedicated hostings end with one authority hash, quest state and page runs; the three controls fail; the `crpg-godot` half matches its per-target golden (H-golden) | A3.9 | F0l, F0m-1 |
 | AT17 | `deps.py` self-tests fail when `crpg-game` names a crate outside its row or an I/O crate; a `determinism.py` self-test fails on an `f64` in `crpg-game` | A3.2 | F0j-1 |
@@ -1869,8 +1954,8 @@ comes in five places:
 | AT19 | Each registry construction fault (duplicate id, handler without signature, signature without handler, game id in an engine namespace) refuses with its own error | A1.2 | F0b |
 | AT20 | A `match` with no wildcard over the host `Intent` and the v5 intent body lists exactly A1.9's controls and one operation variant | A1.9, A0(b) | F0e, F0g |
 | AT21 | A `var.set` writing an `Int` to a `Bool` variable is refused and commits nothing | A2.2 | F4 |
-| AT22 | The walker's refusal cases pass in `crpg-persist` (test classifier) and in `crpg-testkit` (real classifier); no walker remains in `crpg-godot` or `crpg-cli` | A3.3 | F0k, F0m-1, F0n |
-| AT23 | Two seat plans over one campaign give two different grant sets; no `players` gives today's grants; no host reads a runtime id file | A3.5 | F0p, F0l |
+| AT22 | The walker's refusal cases pass in `crpg-persist` (test classifier) and in `crpg-testkit` (real classifier); no walker remains in `crpg-godot` or `crpg-cli`; a file of cap + 1 bytes (read no further), cap + 1 entries and a 129-directory chain are each `WalkError::Limit` naming the path | A3.3 | F0k, F0m-1, F0n |
+| AT23 | Two seat plans over one campaign give two different grant sets; no `players` gives today's grants, also when the only entry-area encounter has `engage`; no encounter in the entry area and no `players` is `missing_seat_plan`; no host reads a runtime id file | A3.5 | F0p, F0l |
 | AT24 | A single-player host saved, restored and attached keeps its preset; both hostings pace one real-time AI turn identically under one manual clock | A3.7 | F0l, F0m-2 |
 | AT25 | A test crate registers an operation through the host builder; it runs over v5 with no engine edit; its `crpg.actions/1` lets `crpgc validate` accept a page that calls it | X3, X5 | F13 |
 | AT26 | An operation that stages an area change and a campaign-variable change and then fails the declared-change check leaves both byte-identical | A2.3 | F0c-1 |
@@ -1880,15 +1965,25 @@ comes in five places:
 | AT30 | Two campaigns differing only in `entry` start in different areas | A3.4 | F0l |
 | AT31 | Before F0l, the dedicated binary refuses a save with quest progress and reports `pages=unbound`; with `--unbound-pages` it starts | F0x (R1.2) | F0x |
 | AT32 | A v5 preview answer equals the sim preview for the same state and journals nothing | A1.10 | F0h |
+| AT33 | A handler past its unit budget is refused at step 5 with `Budget`, commits nothing, and leaves the state hash unchanged | A1.3, A1.2 | F0b |
+| AT34 | `load_campaign` refuses a document of 16 MiB + 1 byte, 65,537 documents, a path 129 directories deep and a set one byte over 256 MiB, each with its own error naming the path; a set at every limit loads; the four numbers are pinned | A3.1 | F0s |
+| AT35 | ADR-0005's ten escape attempts are blocked, the infinite loop stops at its instruction budget and the memory bomb at its limit, on both targets | X1 | F15 |
+| AT36 | A `once` dialogue check resolves once; later choices yield the kept outcome with `check.roll` untouched, across save, load and `area.travel`; a check without the flag rolls again | G7 (c) | F8 |
+| AT37 | The sim preview of `dialogue.choose` on an option with a check equals the check's odds and journals nothing; a while-equipped effect raising the skill raises them | G7 (a), (b) | F8 |
 
 Items proven by review only: A0(a) and GD12 (T172 and each contract
-review); A2.7 (a contract that adds a store amends A2.7).
+review); A2.7 (a contract that adds a store amends A2.7); A1.2's "Trust"
+(F0b's and F13's contracts and the review checklist state it); L6 and G7's
+not-in-FP list (scope, checked by T172 and each contract review).
 
 ## Supersession and corrections
 
 None at filing. Once accepted, this ADR amends ADR-0029 K5 and U2, U4, U8
-and U10 (UA1–UA5 if open question 4 is (b)), and ADR-0038 P3, I2, C5 and K3
-(SP9). Each of those ADRs carries a forward pointer.
+and U10 (UA1–UA5, adopted by D86 Q4), and ADR-0038 P3, I2, C5 and K3
+(SP9). Each of those ADRs carries a forward pointer. It also amends D27e's
+timing (`tasks/DECISIONS-2026-10-04.md`): `mlua` is approved for T055 from
+F15, after F3 and F14, rather than at M8 (D86 Q6). D27e's approval and
+ADR-0005's sandbox are otherwise unchanged.
 
 Section A, added before acceptance (2026-12-06), from R0, R1 and R2
 (`docs/reviews/architecture-2026-12/`):
@@ -1904,7 +1999,7 @@ Section A, added before acceptance (2026-12-06), from R0, R1 and R2
   adopted; A2.3 uses spec §2.4's `Campaign` object. R2 S1, S3, S4 and S6 are
   adopted as A1, A2.7, A1.8 and A1.10.
 - R1's recommended P1 is not adopted; A3.2 places the bootstrap below the
-  server (open question 11). R1's step list B0–B9 maps onto F0d-1, F0d-2
+  server (confirmed, D86 Q11). R1's step list B0–B9 maps onto F0d-1, F0d-2
   and F0j-1 to F0o; R1.2's interim guard is F0x.
 - R3 (revision 2): its three highs are A3.1 (overrides), A3.4 (entry) and
   A3.8 with F0q (validation); its contradictions C1–C9 are corrected in the
@@ -1989,8 +2084,68 @@ O10, O11, O13 are `not_executed` warnings or errors in A3.8 and F0q), and
 its "Check by check" point (1) through AT20 for A0(b). R5's rows are listed
 under R5 above.
 
+### Revision 3 (2026-12-15): D86 and the revision-2 re-review
+
+"Open question n" in the notes above now means record n of "Answered (D86,
+2026-12-15)", which replaces the options section.
+
+D86 answers (`tasks/DECISIONS-D86.md`):
+- Q1 New Vegas tier 3; Wasteland, Geneforge, Age of Decadence tier 1: G2,
+  G3, RT3, RT5, RT6 (e); rows 3.8, 4.6, 14.4 (tier 3), 7.4, 11.1 (tier 2),
+  10.10, 12.12 (`1†`); every "held" note. 7.4 is tier 2, not 3, because
+  Q1 (a)'s stated effect says so (G2).
+- Q2 Disco Elysium tier 1: G2, G3, G7 (data and not-in-FP list); rows 1.4,
+  3.1, 4.9, 5.5, 10.2, 12.1, 12.3, 12.9, 12.10, 14.5; A2.1 (kept one-shot
+  outcomes); A1.2 (`dialogue` namespace); row F8; AT36, AT37.
+- Q3 data and hook lists: L6; rows 9.3, 11.4, 11.7, 13.1, 13.4; F19.
+- Q4 UA adopted: X4, UA heading, F18, RT6 (d), Supersession.
+- Q5 host-builder route: X3, F13, Compatibility.
+- Q6 Lua after F3 and F14, `mlua` before M8: X1, F15 (moved after F14),
+  Compatibility, Supersession (D27e).
+- Q7 dice pools with T171: row 6.11, F20, SP2, RT6 (a).
+- Q8 two rulesets: L5, SP2, F2, F6.
+- Q9 editor in parallel after T172: Order rules, Consequences.
+- Q10 H-creator and the north-star slice: GC3 (the slice is D86's), row
+  H-creator, Acceptance and evidence. Revision 2's GC3 slice (level 3, a
+  reaction, a shop, a companion, two-player co-op) is replaced by D86's;
+  those designs stay tier-1 rows (2.1, 6.5, 9.1, 3.3, 15.1), scored by the
+  range table, not by the gate. The gate also waits for every row a slice
+  step needs, not only F5 and F9.
+- Q11 (i) `Campaign`: A2.3, Alternatives; (ii) `crpg-game`: A3.1, A3.2,
+  Context, Compatibility, Alternatives; (iii) `asset_digest`: A3.1.
+- Section A defaults: A3.6, A3.4, row F0x.
+
+Re-review (`docs/reviews/architecture-2026-12/ADR-0039-rev2-rereview.md`):
+- R4-F1 content caps: A3.1 ("Content limits", the total), A3.3 ("Limits",
+  read bounded as `read_capped`, typed `WalkError::Limit`); new row F0s
+  (`load_campaign`); rows F0k, F0j-1, F0l, F0m-1, F0n, F2; AT22, AT34.
+- R4-F6 handler budget: A1.3 (step 5 under a unit budget, `Budget`), A1.2
+  ("Trust": Rust handlers are not time-bounded), X1 (ADR-0005 sandbox);
+  rows F0b, F15; AT33, AT35.
+- NEW-1: Order rules exception limited to S0a and F0x.
+- NEW-2: AT14 gains the one-direction case; its host half is dropped from
+  F0l, because AT16's changed-relation control proves the host reads
+  relations.
+- NEW-3: A3.5 (seat encounter falls back to the entry area's first
+  encounter, which keeps `campaigns/demo/adventure`'s grants; no encounter
+  at all needs `players`, else `missing_seat_plan`); row F0p; AT23.
+- NEW-4: A1.5 ("do not move onto `Operation`"; A3.6, F0r named).
+- NEW-5: A2.2 (the declared-type check is `var.set`'s precondition, step 4,
+  as AT21 says).
+
+Also: A3.8's paragraph "Operation ids in pages are `compile`'s", drafted
+after revision 2, is kept and made exact. The engine namespaces are one
+`crpg-data` constant (A1.2, F0q), so `validate` and the registry cannot
+disagree. A package namespace means one a `crpg.actions/1` document
+declares (F13). The `crpg-script` switch is the constant
+`PAGES_CALL_OPERATIONS`: F0q adds it as `false`, F0i sets it `true`, and
+F0j-2 reads it. F0i no longer extends the executable set, which is
+`crpg-data`'s; that would have been a two-crate step. The paragraph agrees
+with A1.2, F0i, F0j-2 and F0q.
+
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Filed the product-scope ADR as Proposed from D85 and the T169 fact pack, after checking the engine's state at `53cf475`. It gives a tiered range table across seven layers, the three-layer test, the extension route, the game-creator persona, tier-2 guards, an ordered follow-on list and ten open questions, so that T171, T172 and the held M6 contracts have one scope to cite.
 - 2026-12-06 (UTC) · claude-code (architect, Opus 5.5) + D86-pre foundations first · Added section A (one operation path, state scopes, one game bootstrap below `crpg-server`), the F0 follow-on rows and the AT proving tests from the architecture reviews R0–R2, because the user decided these come before any T171 contract so that each new mechanic becomes an operation and scoped state rather than new closed variants.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 revision 2 · Fixed every finding of the section A review (F-01 to F-28), absorbed R3's three highs and its contradictions and folded R5's split rows, so that each F0 contract can be written from this text without a wrong or unbuildable item: the quest move is five one-crate steps, the seat plan has a data field, pages stay atomic, the walker adds no edge, and every A item has a test or is marked review-only.
+- 2026-12-15 (UTC) · claude-code (Opus 5.5, architect) + T170 revision 3 · Folded the user's D86 answers into the normative items (tiers with New Vegas out and Disco Elysium in, the data and hook lists, UA, the X3 route, Lua before M8, dice pools and two rulesets with T171, the GC3 north-star slice and its gate) and fixed the re-review's seven findings, so H-accept is the only step left and each F0 contract has bounded inputs and handlers to cite.
