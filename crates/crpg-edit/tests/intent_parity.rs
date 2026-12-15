@@ -5,8 +5,8 @@ mod support;
 
 use crpg_data::JsonValue;
 use crpg_edit::{
-    apply_ops, parse_plan, AddOp, ConnectOp, CreateOp, DeleteOp, ImportOp, MoveOp, Op, PlaceOp,
-    Ref, RemoveOp, RenameOp, SetOp, StartOp, TextOp,
+    apply_ops, parse_plan, AddOp, ConnectOp, CreateOp, DeleteOp, ImportOp, MoveOp, OnOp, Op,
+    PageCall, PageStep, PageTrigger, PlaceOp, Ref, RemoveOp, RenameOp, SetOp, StartOp, TextOp,
 };
 use support::*;
 
@@ -254,4 +254,120 @@ fn connect_quest_states() {
         ],
         r#"[{"op":"create","kind":"quest","as":"q","slug":"q"},{"op":"create","kind":"quest-state","parent":"@q","as":"s"},{"op":"connect","from":"@q.completed","to":"@s"}]"#,
     );
+}
+
+/// A `quest.set`/`quest.is` call with a quest and a state reference.
+fn page_call(call: &str, quest: &str, state: &str) -> PageCall {
+    PageCall {
+        call: call.to_owned(),
+        args: std::collections::BTreeMap::from([
+            ("quest".to_owned(), JsonValue::Text(quest.to_owned())),
+            ("state".to_owned(), JsonValue::Text(state.to_owned())),
+        ]),
+    }
+}
+
+/// A trigger with every member empty.
+fn trigger(word: &str) -> PageTrigger {
+    PageTrigger {
+        trigger: word.to_owned(),
+        subject: None,
+        tag: None,
+        any: false,
+        quest: None,
+        state: None,
+    }
+}
+
+fn quest_main() -> Op {
+    let mut quest = create("quest");
+    quest.handle = Some("main".to_owned());
+    quest.slug = Some("main".to_owned());
+    Op::Create(quest)
+}
+
+#[test]
+fn on_death_page() {
+    parity(
+        vec![
+            quest_main(),
+            Op::On(OnOp {
+                handle: None,
+                slug: Some("goblin-dies".to_owned()),
+                name: None,
+                area: None,
+                when: PageTrigger {
+                    subject: Ref::parse("placement:spawn"),
+                    ..trigger("death")
+                },
+                checks: vec![page_call("quest.is", "@main", "@main.started")],
+                steps: vec![
+                    PageStep::Call(page_call("quest.set", "@main", "@main.completed")),
+                    PageStep::Wait(3),
+                ],
+            }),
+        ],
+        r#"[{"op":"create","kind":"quest","as":"main","slug":"main"},{"op":"on","slug":"goblin-dies","when":{"trigger":"death","subject":"placement:spawn"},"if":[{"call":"quest.is","quest":"@main","state":"@main.started"}],"do":[{"call":"quest.set","quest":"@main","state":"@main.completed"},{"wait":3}]}]"#,
+    );
+}
+
+#[test]
+fn on_every_member() {
+    // Every member of `on`, with the quest-state-change trigger and an area.
+    parity(
+        vec![
+            quest_main(),
+            Op::On(OnOp {
+                handle: Some("moved".to_owned()),
+                slug: Some("moved".to_owned()),
+                name: Some("Moved".to_owned()),
+                area: Ref::parse("area:start"),
+                when: PageTrigger {
+                    quest: Ref::parse("@main"),
+                    state: Ref::parse("@main.completed"),
+                    ..trigger("quest_state_change")
+                },
+                checks: vec![],
+                steps: vec![PageStep::Call(page_call(
+                    "quest.set",
+                    "@main",
+                    "@main.started",
+                ))],
+            }),
+        ],
+        r#"[{"op":"create","kind":"quest","as":"main","slug":"main"},{"op":"on","as":"moved","slug":"moved","name":"Moved","area":"area:start","when":{"trigger":"quest_state_change","quest":"@main","state":"@main.completed"},"do":[{"call":"quest.set","quest":"@main","state":"@main.started"}]}]"#,
+    );
+}
+
+#[test]
+fn on_any_and_tag_pages() {
+    for (when, json) in [
+        (
+            PageTrigger {
+                any: true,
+                ..trigger("death")
+            },
+            r#"{"trigger":"death","any":true}"#,
+        ),
+        (
+            PageTrigger {
+                tag: Some("wolfpack".to_owned()),
+                ..trigger("death")
+            },
+            r#"{"trigger":"death","tag":"wolfpack"}"#,
+        ),
+    ] {
+        parity(
+            vec![Op::On(OnOp {
+                handle: None,
+                slug: Some("p".to_owned()),
+                name: None,
+                area: None,
+                when,
+                checks: vec![],
+                steps: vec![PageStep::Wait(1)],
+            })],
+            &format!(r#"[{{"op":"on","slug":"p","when":{json},"do":[{{"wait":1}}]}}]"#),
+        );
+    }
 }

@@ -7,7 +7,8 @@ mod support;
 use crpg_data::JsonValue;
 use crpg_edit::{
     apply_ops, compile, parse_plan, write_plan, AddOp, ConnectOp, CreateOp, DeleteOp, ImportOp,
-    MoveOp, Op, OpCode, PlaceOp, Ref, RemoveOp, RenameOp, SetOp, StartOp, TextOp,
+    MoveOp, OnOp, Op, OpCode, PageCall, PageStep, PageTrigger, PlaceOp, Ref, RemoveOp, RenameOp,
+    SetOp, StartOp, TextOp,
 };
 use support::*;
 
@@ -771,4 +772,406 @@ fn world_operation_members() {
     };
     assert_eq!(read.value, Some(JsonValue::Null));
     assert_eq!(read.value_type.as_deref(), Some("text"));
+}
+
+/// The members `on` takes inside `when`, as the hint lists them.
+const WHEN_HINT: &str = "on with one of its members: trigger, subject, tag, any, quest or state";
+
+#[test]
+fn on_operation_members() {
+    // Every refusal of an `on` member: the code, the pointer and the message.
+    for (plan, code, pointer, message) in [
+        (
+            r#"{"op":"on","do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/when",
+            "on needs when",
+        ),
+        (
+            r#"{"op":"on","when":5,"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/when",
+            "when must be an object",
+        ),
+        (
+            r#"{"op":"on","when":{},"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/when/trigger",
+            "on needs trigger",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":5},"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/when/trigger",
+            "trigger must be a string",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","x":1},"do":[{"wait":1}]}"#,
+            OpCode::UnknownField,
+            "/ops/0/when/x",
+            "on has no member x",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","subject":5},"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/when/subject",
+            "expected a reference: @name, <kind>:<slug> or an id",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","subject":"nonsense"},"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/when/subject",
+            "expected a reference: @name, <kind>:<slug> or an id",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","tag":5},"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/when/tag",
+            "tag must be a string",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","any":"yes"},"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/when/any",
+            "any must be true or false",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"quest_state_change","quest":4},"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/when/quest",
+            "expected a reference: @name, <kind>:<slug> or an id",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"quest_state_change","state":"x"},"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/when/state",
+            "expected a reference: @name, <kind>:<slug> or an id",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","any":true}}"#,
+            OpCode::BadValue,
+            "/ops/0/do",
+            "on needs do",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","any":true},"do":5}"#,
+            OpCode::BadValue,
+            "/ops/0/do",
+            "do must be a list of calls and waits",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","any":true},"do":[5]}"#,
+            OpCode::BadValue,
+            "/ops/0/do/0",
+            "a step is an object with a call or wait member",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","any":true},"do":[{}]}"#,
+            OpCode::BadValue,
+            "/ops/0/do/0/call",
+            "on needs call",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","any":true},"do":[{"call":5}]}"#,
+            OpCode::BadValue,
+            "/ops/0/do/0/call",
+            "call must be a string",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","any":true},"do":[{"wait":1},{"wait":1.5}]}"#,
+            OpCode::BadValue,
+            "/ops/0/do/1/wait",
+            "wait must be a non-negative integer",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","any":true},"do":[{"wait":-1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/do/0/wait",
+            "wait must be a non-negative integer",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","any":true},"do":[{"wait":"1"}]}"#,
+            OpCode::BadValue,
+            "/ops/0/do/0/wait",
+            "wait must be a non-negative integer",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","any":true},"do":[{"wait":1,"x":2}]}"#,
+            OpCode::UnknownField,
+            "/ops/0/do/0/x",
+            "on has no member x",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","any":true},"if":5,"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/if",
+            "if must be a list of calls",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","any":true},"if":[5],"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/if/0",
+            "a call is an object with a call member",
+        ),
+        (
+            r#"{"op":"on","when":{"trigger":"death","any":true},"if":[{"quest":"@q"}],"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/if/0/call",
+            "on needs call",
+        ),
+        (
+            r#"{"op":"on","foo":1,"when":{"trigger":"death","any":true},"do":[{"wait":1}]}"#,
+            OpCode::UnknownField,
+            "/ops/0/foo",
+            "on has no member foo",
+        ),
+        (
+            r#"{"op":"on","as":4,"when":{"trigger":"death","any":true},"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/as",
+            "as must be a string",
+        ),
+        (
+            r#"{"op":"on","area":"nonsense","when":{"trigger":"death","any":true},"do":[{"wait":1}]}"#,
+            OpCode::BadValue,
+            "/ops/0/area",
+            "expected a reference: @name, <kind>:<slug> or an id",
+        ),
+    ] {
+        let error = parse_err(&one_op(plan));
+        assert_eq!(error.code, code, "{plan}");
+        assert_eq!(error.pointer, pointer, "{plan}");
+        assert_eq!(error.message, message, "{plan}");
+        assert_eq!(error.op, 0, "{plan}");
+        assert_eq!(error.edit, None, "{plan}");
+    }
+
+    // The hints: an operation word, then what the member expects.
+    let error = parse_err(&one_op(
+        r#"{"op":"on","when":{"trigger":"death","x":1},"do":[{"wait":1}]}"#,
+    ));
+    assert_eq!(error.hint.as_deref(), Some(WHEN_HINT));
+    let error = parse_err(&one_op(
+        r#"{"op":"on","when":{"trigger":"death","any":true},"do":[{"wait":1,"x":2}]}"#,
+    ));
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("on with one of its members: wait")
+    );
+    let error = parse_err(&one_op(
+        r#"{"op":"on","when":{"trigger":"death","any":true},"do":[{"wait":-1}]}"#,
+    ));
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("on with wait as a non-negative integer")
+    );
+    let error = parse_err(&one_op(r#"{"op":"on","do":[{"wait":1}]}"#));
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("on with when as an object with a trigger")
+    );
+    let error = parse_err(&one_op(
+        r#"{"op":"on","when":{"trigger":"death","any":true},"do":[{"call":5}]}"#,
+    ));
+    assert_eq!(error.hint.as_deref(), Some("on with call as an action id"));
+    let error = parse_err(&one_op(
+        r#"{"op":"on","when":{"trigger":"death","subject":5},"do":[{"wait":1}]}"#,
+    ));
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("on with a reference such as @name, <kind>:<slug> or an id")
+    );
+    let error = parse_err(&one_op(
+        r#"{"op":"on","when":{"trigger":"death","any":true},"do":5}"#,
+    ));
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("on with do as a list of calls and waits")
+    );
+    let error = parse_err(&one_op(
+        r#"{"op":"on","when":{"trigger":"death","any":true},"if":5,"do":[{"wait":1}]}"#,
+    ));
+    assert_eq!(error.hint.as_deref(), Some("on with if as a list of calls"));
+    let error = parse_err(&one_op(
+        r#"{"op":"on","when":{"trigger":"death","tag":5},"do":[{"wait":1}]}"#,
+    ));
+    assert_eq!(error.hint.as_deref(), Some("on with tag as a string"));
+    let error = parse_err(&one_op(
+        r#"{"op":"on","when":{"trigger":"death","any":"yes"},"do":[{"wait":1}]}"#,
+    ));
+    assert_eq!(error.hint.as_deref(), Some("on with any as true or false"));
+}
+
+#[test]
+fn on_calls_and_waits() {
+    // A wait is `{"wait": n}`; `u64::MAX` fits; a call keeps every other
+    // member as an argument, a bare fraction as its quoted text (B-P2).
+    let ops = parse_plan(&one_op(
+        r#"{"op":"on","when":{"trigger":"death","any":true},"if":[{"call":"quest.is","quest":"@q","state":"@s","n":1.5}],"do":[{"wait":18446744073709551615},{"wait":0},{"call":"quest.set","quest":"@q","state":"@s","wait":2}]}"#,
+    ))
+    .unwrap();
+    let Op::On(page) = &ops[0] else {
+        panic!("an on");
+    };
+    assert_eq!(
+        page.checks,
+        vec![PageCall {
+            call: "quest.is".to_owned(),
+            args: std::collections::BTreeMap::from([
+                ("n".to_owned(), JsonValue::Text("1.5".to_owned())),
+                ("quest".to_owned(), JsonValue::Text("@q".to_owned())),
+                ("state".to_owned(), JsonValue::Text("@s".to_owned())),
+            ]),
+        }]
+    );
+    assert_eq!(page.steps.len(), 3);
+    assert_eq!(page.steps[0], PageStep::Wait(u64::MAX));
+    assert_eq!(page.steps[1], PageStep::Wait(0));
+    // A step with `call` is a call even when it also has a `wait` member.
+    let PageStep::Call(call) = &page.steps[2] else {
+        panic!("a call");
+    };
+    assert_eq!(call.args["wait"], JsonValue::Integer(2));
+    // It reads back equal through `write_plan`.
+    assert_eq!(parse_plan(&write_plan(&ops).unwrap()).unwrap(), ops);
+}
+
+#[test]
+fn round_trip_on() {
+    let mut full_args = std::collections::BTreeMap::new();
+    full_args.insert("quest".to_owned(), JsonValue::Text("@q".to_owned()));
+    full_args.insert("state".to_owned(), JsonValue::Text("@q.started".to_owned()));
+    full_args.insert("3".to_owned(), JsonValue::Text("03".to_owned()));
+    let full = Op::On(OnOp {
+        handle: Some("h".to_owned()),
+        slug: Some("s".to_owned()),
+        name: Some("Name".to_owned()),
+        area: Ref::parse("area:start"),
+        when: PageTrigger {
+            trigger: "death".to_owned(),
+            subject: Ref::parse("placement:spawn"),
+            tag: Some("t".to_owned()),
+            any: true,
+            quest: Ref::parse("@q"),
+            state: Ref::parse("@q.started"),
+        },
+        checks: vec![PageCall {
+            call: "quest.is".to_owned(),
+            args: full_args.clone(),
+        }],
+        steps: vec![
+            PageStep::Call(PageCall {
+                call: "quest.set".to_owned(),
+                args: full_args,
+            }),
+            PageStep::Wait(7),
+            PageStep::Wait(u64::MAX),
+        ],
+    });
+    let bare = Op::On(OnOp {
+        handle: None,
+        slug: None,
+        name: None,
+        area: None,
+        when: PageTrigger {
+            trigger: "death".to_owned(),
+            subject: None,
+            tag: None,
+            any: false,
+            quest: None,
+            state: None,
+        },
+        checks: vec![],
+        steps: vec![PageStep::Wait(0)],
+    });
+    for ops in [
+        vec![full.clone()],
+        vec![bare.clone()],
+        vec![full, bare.clone()],
+    ] {
+        let bytes = write_plan(&ops).unwrap();
+        assert_eq!(parse_plan(&bytes).unwrap(), ops);
+    }
+    // A bare `on` writes only its present members.
+    let text = String::from_utf8(write_plan(&[bare]).unwrap()).unwrap();
+    assert_eq!(
+        text,
+        "{\n  \"ops\": [\n    {\n      \"do\": [\n        {\n          \"wait\": 0\n        }\n      ],\n      \"op\": \"on\",\n      \"when\": {\n        \"trigger\": \"death\"\n      }\n    }\n  ],\n  \"schema\": \"crpg.plan/1\"\n}\n"
+    );
+
+    // A `Decimal` argument reads back as `Text` (B-P2).
+    let decimal = Op::On(OnOp {
+        handle: None,
+        slug: None,
+        name: None,
+        area: None,
+        when: PageTrigger {
+            trigger: "death".to_owned(),
+            subject: None,
+            tag: None,
+            any: true,
+            quest: None,
+            state: None,
+        },
+        checks: vec![],
+        steps: vec![PageStep::Call(PageCall {
+            call: "quest.set".to_owned(),
+            args: std::collections::BTreeMap::from([(
+                "n".to_owned(),
+                JsonValue::Decimal("1.5".to_owned()),
+            )]),
+        })],
+    });
+    let read = parse_plan(&write_plan(&[decimal]).unwrap()).unwrap();
+    let Op::On(read) = &read[0] else {
+        panic!("an on");
+    };
+    let PageStep::Call(call) = &read.steps[0] else {
+        panic!("a call");
+    };
+    assert_eq!(call.args["n"], JsonValue::Text("1.5".to_owned()));
+}
+
+#[test]
+fn a_call_argument_named_call_cannot_be_written() {
+    let page = |in_checks: bool| {
+        let call = PageCall {
+            call: "quest.set".to_owned(),
+            args: std::collections::BTreeMap::from([(
+                "call".to_owned(),
+                JsonValue::Text("x".to_owned()),
+            )]),
+        };
+        Op::On(OnOp {
+            handle: None,
+            slug: None,
+            name: None,
+            area: None,
+            when: PageTrigger {
+                trigger: "death".to_owned(),
+                subject: None,
+                tag: None,
+                any: true,
+                quest: None,
+                state: None,
+            },
+            checks: if in_checks {
+                vec![call.clone()]
+            } else {
+                vec![]
+            },
+            steps: if in_checks {
+                vec![PageStep::Wait(1)]
+            } else {
+                vec![PageStep::Call(call)]
+            },
+        })
+    };
+    for in_checks in [true, false] {
+        let error = write_plan(&[page(in_checks)]).expect_err("cannot be written");
+        assert_eq!(
+            error.to_string(),
+            "malformed document: an argument named call cannot be written to a plan"
+        );
+    }
 }

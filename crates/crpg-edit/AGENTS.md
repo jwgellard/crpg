@@ -29,11 +29,11 @@ format or merge/coalesce API needs a new approved contract.
 - `intent`: the operation layer above `EditCommand` (ADR-0038 §C). The
   thirteen `Op` variants and their structs (T103c ships `Set`, `Add`, `Remove`,
   `Text`, T103d `Rename`, `Delete`, `Import`, T103e `Create`, `Place`, `Move`,
-  `Start`, `Connect`; `On` joins in T103f), `Ref`, `compile` and
+  `Start`, `Connect`, T103f `On`), `Ref`, `compile` and
   `apply_ops`, `Compiled`, `OpReceipt`, the closed `OpCode`/`OpError` set and
   `diagnostic_hint`.
 - `plan`: the `crpg.plan/1` codec — `PLAN_SCHEMA`, `parse_plan`, `write_plan`
-  (W1, W2; every operation but `on`).
+  (W1, W2; every operation).
 
 ## Invariants
 
@@ -147,6 +147,13 @@ dev edge or a feature, needs its own approved record.
   commands stage (`Built.handles`), so a recipe never sees its own handle. A
   new kind adds its member list to `takes`, its ids to B-ID's order and a
   test; it never writes a second key or slug generator.
+- **`on` reads calls from `page_actions()`/`page_checks()`.** `intent/pages.rs`
+  builds the page (entry, `Check` then `Action`/`Wait` nodes, `true` edges
+  from the checks, `next` edges between steps) from T053a's types and the
+  declared signatures; do not add an action table or a second node shape here.
+  Ids are drawn page, checks, steps and only after every check passes. A new
+  declared parameter type needs a `scalar` arm and a test; today only
+  `object_ref` is reachable, so `scalar` is covered by unit tests in the file.
 - **Never hand-write a field table.** The schema walk in
   `intent/schema.rs` is the single source of field types; add a keyword to a
   schema (in `crpg-data`), not a field list here.
@@ -188,3 +195,4 @@ Never weaken an existing test to make a build pass.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T103c · Recorded the `intent` and `plan` modules on the surface, added the three operation-layer invariants and the intent traps, so the layer's single-batch apply, schema-derived typing and lock-writer rule are documented where the other invariants live.
 - 2026-12-03 (UTC) · claude-code/sonnet-5.5 + T103d · Added the `delete` users/detach trap and the `rename`/`import` notes, so later operations reuse the one inventory and the schema walk rather than adding a second reference walker.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103e · Added the `create` recipe trap (staged build order, `set` pointer rewrite, handles bound by the driver) and moved the surface to every operation but `on`, so the next recipe or world operation extends the same path.
+- 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103f · Moved the surface to every operation including `on` and added the `on` trap (signatures from `crpg-data`, id order, `scalar` coverage), so the next declared action or trigger extends the same path.

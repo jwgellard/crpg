@@ -135,7 +135,7 @@ layer that compiles an ordered list of author operations into `EditCommand`s
 and applies them with a single `apply_batch` ([T103](../../tasks/T103.md),
 contract approved 2026-12-02). T103c ships the core and four operations;
 `rename`, `delete`, `import` (d), `create`, `place`, `move`, `start`,
-`connect` (e) and `on` (f) join the `Op` enum in later parts on the same
+`connect` (e) and `on` (f) joined the `Op` enum in later parts on the same
 branch.
 
 - **`Ref`** (C4) resolves an object three ways: `@name` (a handle bound
@@ -215,6 +215,59 @@ Contract readings T103e made that the contract does not spell out:
 - `compile` builds `Built { commands, handles }` per operation and binds the
   handles per B-C1: the first part to need a handle binds it.
 
+T103f adds `on` (`intent/pages.rs`): one event page in T053's B-10 shape, a
+`Graph` document whose entry is a `Death` (subject a placement, a prefab, a tag
+or the explicit `Any`) or a `QuestStateChange`, with the `if` calls as `Check`
+nodes and the `do` steps as `Action`/`Wait` nodes. Calls and their arguments
+are read from `crpg_data::page_checks()` and `page_actions()`, never a table
+here, so a new declared action needs no change in `crpg-edit`. `on` runs its
+checks in W1's member order (`as`, `slug`, `area`, `when`, `if`, `do`), draws
+its ids (the page, then one per `if` call, then one per `do` step), and builds
+`Ci -true-> Ci+1`, `Ck -true-> A1` and `Ai -next-> Ai+1` with no `false` edge.
+A free-standing page is `scripts/graphs/<slug>.json`; with `area` it is
+inserted into that area's `triggers.json`, which is created when absent.
+
+Contract readings T103f made that the contract does not spell out:
+- `when.trigger` that is neither word is `unknown_kind` at
+  `/ops/<i>/when/trigger`, message `unknown trigger <word>`.
+- The exactly-one hint is `on with exactly one of subject, tag or any`.
+- A `tag` that is the empty string counts as not given, as `any: false` does.
+- A `when` member the trigger does not take is refused before the
+  exactly-one rule and before a missing `quest` or `state`; presence is
+  `is_some`, and `any` counts when true. The hint lists the members that
+  trigger does take.
+- A missing `quest` or `state` is `bad_value` `on needs <member>` at
+  `/ops/<i>/when/<member>`, hints `on with quest, a reference to a quest` and
+  `on with state, a reference to a state of the quest`.
+- A state of another quest is `bad_value` `<ref> is a state of another
+  quest` (hint `on with state, a state of the same quest`) in `when` and in a
+  `quest.set`/`quest.is` `state` argument; a `state` that is no quest state at
+  all is `wrong_ref_kind` (B-F2), since B-E2's `bad_value` names only "one of
+  its states".
+- Call pointers are `/ops/<i>/if/<j>/…` and `/ops/<i>/do/<j>/…` (the step
+  index counts waits): the unknown call is at `…/call`, an argument at
+  `…/<param>`. The messages are `unknown check <id>`, `unknown action <id>`,
+  `on has no member <m>` and `on needs <param>`.
+- Arguments are checked in the order B-E2 lists: members that are no
+  parameter, then missing required parameters (declaration order), then values
+  in declaration order. The unknown-member hint lists `call` and the
+  parameters.
+- An empty `do` is `bad_value` `on needs do` at `/ops/<i>/do`, so the typed
+  empty list and a plan with no `do` read alike.
+- An omitted slug is `as`, else `graph`, made free with `-2`, `-3`; a
+  free-standing page also refuses a slug whose `scripts/graphs/<slug>.json`
+  path is already a document.
+- `value_type` conversion for `fixed`, `integer`, `unsigned`, `bool`, `text`
+  and the refused `list`/`map` has no caller among today's declared actions
+  (all take object references), so it is covered by unit tests in `pages.rs`.
+- In a plan a step with a `call` member is a call (a `wait` member is then an
+  argument); a step with only `wait` is a wait. `write_plan` refuses an
+  argument named `call` with a `Malformed` error, since it could not be read
+  back. The nested pointers (`/ops/<i>/when/<m>`, `/ops/<i>/do/<j>/wait`) are
+  the contract's "at it".
+- `intent/mod.rs` carries one added line of module documentation naming
+  `pages.rs`.
+
 ## Spec §11.2 deviation: a pure save plan
 
 Spec §11.2 sketches `save(&self) -> Result<Vec<PathBuf>>`. T058 replaces it
@@ -245,3 +298,4 @@ unchanged.
 - 2026-12-03 (UTC) · claude-code/sonnet-5.5 + T103d · Added a paragraph on `rename`, `delete` and `import`, so the delete set, the users' source and the detach rule are described next to the rest of the intent layer.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103e · Added a paragraph on `create` and the world operations, so the recipe staging, the handle binding and the free short-name and key rule are described next to the rest of the intent layer.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103e fix A · Recorded the contract readings the first attempt made silently (create member table, move with no part, choice default text, ability with no ability, locale dedupe, handle binding), so a later reader finds them here and not in the code.
+- 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103f · Added a paragraph on `on` and listed the contract readings the part made, so the page shape, the check order and the choices the contract leaves open are described next to the rest of the intent layer.
