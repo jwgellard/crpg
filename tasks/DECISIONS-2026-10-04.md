@@ -84,6 +84,10 @@ User: "If it is needed, approve it."
   line). The dependency audit and a clean `cargo deny check` are still
   required.
 
+2026-12-17: timing amended by ADR-0039 (accepted) and D86 Q6. `mlua` is
+approved for T055 from ADR-0039 row F15, after F3 and F14, rather than at
+M8; D27e's approval and ADR-0005's sandbox are otherwise unchanged.
+
 ## D27f — MVP scope confirmed
 
 User: "confirm both."
@@ -97,3 +101,4 @@ User: "confirm both."
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + D27 · Recorded the user's six answers with their own words, the navigation library survey behind D27c, and the conditions on the deferred-to-agent answers, so Wave 1+ tasks cite a dated authority.
+- 2026-12-17 (UTC) · opencode/deepseek-v4.1-flash-free + T170-sp (ADR-0039 accepted) · Appended a dated forward pointer to D27e that ADR-0039 (accepted) and D86 Q6 amend its timing, leaving the original decision text unchanged.
