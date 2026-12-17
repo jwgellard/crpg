@@ -215,4 +215,4 @@ Confirmed against T103 B-K (`tasks/T103.md:853–924`) and the code
 
 ## Agent log
 
-2026-12-17 (UTC) · opencode-go/deepseek-v4.1-flash + T172 · Audited the M6 contracts and plan rows against ADR-0039 F1 and recorded the narrow-scope findings and proposed fixes.
+- 2026-12-17 (UTC) · opencode-go/deepseek-v4.1-flash + T172 · Audited the M6 contracts and plan rows against ADR-0039 F1 and recorded the narrow-scope findings and proposed fixes.
