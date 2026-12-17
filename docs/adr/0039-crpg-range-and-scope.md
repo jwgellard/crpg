@@ -1,10 +1,10 @@
 # ADR-0039: Product scope and the full-stack CRPG range — tiers, the three-layer test, the game creator, and the range table
 
 Date: 2026-12-06 (UTC)
-Status: **Proposed** (H-accept pending). Filed by T170 (architect). Until
-the user accepts it, no new M6 contract is approved (`tasks/DECISIONS-D85.md`
-Q3 (a)). The open questions are answered (`tasks/DECISIONS-D86.md`,
-2026-12-15) and folded into the items below; only H-accept remains.
+Status: **Accepted** (2026-12-17, the user, session 129). Filed by T170
+(architect). Until acceptance, no new M6 contract is approved
+(`tasks/DECISIONS-D85.md` Q3 (a)). The open questions are answered
+(`tasks/DECISIONS-D86.md`, 2026-12-15) and folded into the items below.
 Amended before acceptance, on 2026-12-06, with section A (foundations
 first); revised the same day (revision 2) for the section A review, R3 and
 R5; revised on 2026-12-15 (revision 3) for D86 and the revision-2
@@ -1979,7 +1979,7 @@ not-in-FP list (scope, checked by T172 and each contract review).
 
 ## Supersession and corrections
 
-None at filing. Once accepted, this ADR amends ADR-0029 K5 and U2, U4, U8
+None at filing. Accepted 2026-12-17; it amends ADR-0029 K5 and U2, U4, U8
 and U10 (UA1–UA5, adopted by D86 Q4), and ADR-0038 P3, I2, C5 and K3
 (SP9). Each of those ADRs carries a forward pointer. It also amends D27e's
 timing (`tasks/DECISIONS-2026-10-04.md`): `mlua` is approved for T055 from
@@ -2151,3 +2151,4 @@ with A1.2, F0i, F0j-2 and F0q.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 revision 2 · Fixed every finding of the section A review (F-01 to F-28), absorbed R3's three highs and its contradictions and folded R5's split rows, so that each F0 contract can be written from this text without a wrong or unbuildable item: the quest move is five one-crate steps, the seat plan has a data field, pages stay atomic, the walker adds no edge, and every A item has a test or is marked review-only.
 - 2026-12-15 (UTC) · claude-code (Opus 5.5, architect) + T170 revision 3 · Folded the user's D86 answers into the normative items (tiers with New Vegas out and Disco Elysium in, the data and hook lists, UA, the X3 route, Lua before M8, dice pools and two rulesets with T171, the GC3 north-star slice and its gate) and fixed the re-review's seven findings, so H-accept is the only step left and each F0 contract has bounded inputs and handlers to cite.
 - 2026-12-15 (UTC) · claude-code (Opus 5.5, manager) + revision-3 re-review (Go MiMo, 4 findings) · Split F13's data step into F13a to break an F8/F13/F15/F4 ordering cycle and keep Lua right after F3 and F14, narrowed F0p's `missing_seat_plan` to A3.5, named F20's test-ruleset unit, and pinned AT21 to step 4.
+- 2026-12-17 (UTC) · opencode/deepseek-v4.1-flash-free + T170-sp (ADR-0039 accepted) · Recorded the user's acceptance in the status paragraph and the one Supersession sentence so ADR-0039 is no longer read as pending; no other ADR-0039 text changed.

@@ -309,7 +309,7 @@ Rules for this store, enforced by review and lint:
    > writes (M3) and nothing in a rules path reads it. See
    > `docs/adr/0036-movement-and-navigation.md` and D27c (`tasks/DECISIONS-2026-10-04.md`).
 4. **The entire `World` implements `Serialize`/`Deserialize`.** Saves are world snapshots. This is checked by a round-trip property test on every commit. (Skeleton only: the derive covers the world skeleton; every interned-handle boundary persists strings through the explicit `to_serializable`/`from_serializable` conversion owned by T014 per ADR-0006 Decision 4 — E014 clarification 2026-09-06.)
-5. **Areas are simulated independently.** One `World` per loaded area. Cross-area effects go through a message queue on the `Campaign` object. This is your future scalability lever and it costs nothing now.
+5. **Areas are simulated independently.** One `World` per loaded area. Cross-area effects go through a message queue on the `Campaign` object. This is your future scalability lever and it costs nothing now. *(Amended by ADR-0039 SP10, 2026-12-17: the `Campaign` is the owner of the area worlds and of campaign-scope state (A2.3); the message queue is deferred until several areas are loaded at once (F11).)*
 
 Godot's SceneTree is used on the client only, as a **presentation mirror**: each replicated entity gets a `Node3D` proxy created and destroyed by a single `SceneSyncSystem`. The proxy holds no gameplay state. If you ever find gameplay logic in a Godot node, that is a bug with a specific name: *authority leak*.
 
@@ -404,10 +404,10 @@ If either requires a change to `crpg-rules`, the abstraction is wrong and you fi
 
 ### 3.4 What the kernel deliberately does not do
 
-- No character generator. Character creation is a ruleset-defined **wizard schema** interpreted by the client UI.
+- No character generator. Character creation is a ruleset-defined **wizard schema** interpreted by the client UI. *(Amended by ADR-0039 SP1, 2026-12-17: character creation is a wizard in data that the client presents and the server validates (L4).)*
 - No spell system. Spells are abilities with tags, resource costs, targeting, and effects.
-- No class/level system. Progression is a ruleset-defined table of `(level, grants[])`.
-- No encumbrance, crafting, or economy models. Items have stats and tags; rulesets do the rest.
+- No class/level system. Progression is a ruleset-defined table of `(level, grants[])`. *(Amended by ADR-0039 SP1, 2026-12-17: progression is a T171 family.)*
+- No encumbrance, crafting, or economy models. Items have stats and tags; rulesets do the rest. *(Amended by ADR-0039 SP1, 2026-12-17: encumbrance is a derived stat over carried items.)*
 - No balance validation. Not your job.
 
 ---
@@ -1097,6 +1097,9 @@ credentials; unknown content categories fail the export. The export, host
 distribution and client import are separate tasks with their own leak tests.
 
 The dangerous idea to reject explicitly: **do not let clients download and run campaign scripts.** If a player connects to a server, they receive data and events, never logic. This keeps the "join a stranger's server" case safe, which is the one that would otherwise sink the project's reputation.
+
+*(Amended by ADR-0039 SP7, 2026-12-17):* A game's own client package (X4)
+is installed code, like T0, and is never content a server sends.
 
 Here "server-side" denotes the authority role, including the Windows embedded
 single-player server, not Linux or a necessarily remote machine. T1 campaign
@@ -1794,10 +1797,10 @@ Postponed indefinitely. Each of these is tempting, defensible in isolation, and 
 
 **Rules and content**
 1. Full PF2e. Not before Phase 11, and then only levels 1–5 with four classes.
-2. Any second ruleset beyond the two throwaway test rulesets, before Phase 11.
-3. A crafting system, an economy simulation, or dynamic pricing.
+2. Any second ruleset beyond the two throwaway test rulesets, before Phase 11. *(Amended by ADR-0039 SP2, 2026-12-17: before M11, T171's families need T109 reshaped into a data-only third ruleset and `srd-lite` levels (T078); D86 Q8, L5. A small dice-pool test ruleset joins them as T134's first consumer (D86 Q7, F20).)*
+3. A crafting system, an economy simulation, or dynamic pricing. *(Amended by ADR-0039 SP3, 2026-12-17: a crafting system and an economy simulation stay postponed as engine systems. Shop prices modified by stats or variables are data (T077). Crafting is buildable as a hook over inventory actions.)*
 4. Character appearance customisation beyond swapping a handful of meshes.
-5. Random/procedural dungeon or terrain generation.
+5. Random/procedural dungeon or terrain generation. *(Amended by ADR-0039 SP4, 2026-12-17: reclassified as tier 2, through the extension route. Guard GD2 applies from now on.)*
 6. Balance analysis tooling beyond the encounter dry-run simulator.
 
 **Engine and simulation**
@@ -1823,8 +1826,8 @@ Postponed indefinitely. Each of these is tempting, defensible in isolation, and 
 22. A full script debugger with breakpoints and watches.
 23. Real-time collaborative multi-user editing. Git is your collaboration story.
 24. A cinematic timeline editor, before Phase 12.
-25. A plugin API for the editor itself.
-26. Theming, layout customisation, or a docking system beyond a fixed three-pane layout.
+25. A plugin API for the editor itself. *(Amended by ADR-0039 SP5, 2026-12-17: applies to the editor's own extension and layout. The game's player UI and custom components are in scope (Q2) through X4, X5 and UA1–UA5.)*
+26. Theming, layout customisation, or a docking system beyond a fixed three-pane layout. *(Amended by ADR-0039 SP5, 2026-12-17: applies to the editor's own extension and layout. The game's player UI and custom components are in scope (Q2) through X4, X5 and UA1–UA5.)*
 
 **Product and platform**
 27. Mobile or console ports.
@@ -2119,3 +2122,4 @@ Everything else in this document is recoverable. The Godot decision is reversibl
 - 2026-10-05 (UTC) · claude-code + T023v · Added a dated §14 note that `third_party/` also holds vendored crates.io patches (quinn-proto, VENDOR.md), so the layout tree does not read as Godot-only once T023v vendors quinn-proto.
 - 2026-10-16 (UTC) · claude-code + D28l · Noted on the rules editor entry that it must also create rulesets and is built after Phase 6 (T110), because the user made rule-defining a core pillar.
 - 2026-11-09 (UTC) · opencode-go/deepseek-v4.1-flash + ADR36-notes · Added pointer notes at §2.4 rule 3, §6.3 and §20 row 10 so readers of the old `f32`-positions and Recast/Detour text are sent to ADR-0036 and D27c; no existing text changed.
+- 2026-12-17 (UTC) · opencode/deepseek-v4.1-flash-free + T170-sp (ADR-0039 accepted) · Applied SP1, SP2–SP5, SP7 and SP10 as dated inline amendments beside the text they amend, so the spec reflects the accepted ADR-0039 without deleting original text.
