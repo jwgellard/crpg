@@ -463,12 +463,56 @@ for non-S-set parts) lapse.
 | Task | Status | Merged | Summary |
 |---|---|---|---|
 | T169 | done: fact pack folded into `docs/research/T169/` (session 126, Claude Sonnet, verify PASS; R19b primary, 78 games in tiers per D85 Q4/Q5; Readings R1–R9 open to T170 and the user) | — | (R) CRPG range research: Part 1 a core/edge/outside list of 40–70 CRPGs; Part 2 the range of designs per system (creation, progression, party, time, space, resolution, injury, inventory, economy, world, survival, narrative, non-combat, UI, multiplayer and modding). Then collate the two passes, citation-check on another lab (`manager/mkcheck.sh`), fold into `docs/research/T169/`, and the user sets the "any CRPG" boundary from the list (H gate) |
-| T170 | open, after T169 and the user's list | — | (A) `architect` (Opus 5.5): product scope and full-stack range ADR (D85 Q1/Q2). States the any-CRPG goal and the whole-game editor scope; makes the game creator a persona equal to P1/P2 (amends ADR-0038 P3); revisits ADR-0029 U2/U4 (closed, data-only UI) and spec §22 (postponed versus blocked); tests every system in T169 Part 2 across kernel, data surface, sim, script, client, editor and extension routes (E023), each marked supported, gap or game-creator hook; lists follow-on contracts. H-accept |
-| T171 | open, after T170 | — | (C) Data families T170 names, before M11: at least character creation, progression, inventory and equipment, rests, derived stats, damage dice, reactions; a non-PF2e ruleset (T109 reshaped) exercises them |
-| T172 | open, after T170 | — | Audit the approved M6 contracts (T103, T059, T061, T110, T168) and the M6 plan rows against T170; report each narrow assumption with a fix. D85 Q3 (a) holds new M6 contracts until then |
+| T170 | done (accepted by the user 2026-12-17, session 129; revision 3 + re-review fixes merged into mgr/session-126-batch, PR pending) | — | (A) `architect` (Opus 5.5): product scope and full-stack range ADR (D85 Q1/Q2). States the any-CRPG goal and the whole-game editor scope; makes the game creator a persona equal to P1/P2 (amends ADR-0038 P3); revisits ADR-0029 U2/U4 (closed, data-only UI) and spec §22 (postponed versus blocked); tests every system in T169 Part 2 across kernel, data surface, sim, script, client, editor and extension routes (E023), each marked supported, gap or game-creator hook; lists follow-on contracts. H-accept |
+| T171 | open, after the F0 rows (ADR-0039 A0: F0 contracts first) | — | (C) Data families T170 names, before M11: at least character creation, progression, inventory and equipment, rests, derived stats, damage dice, reactions; a non-PF2e ruleset (T109 reshaped) exercises them |
+| T172 | ready (ADR-0039 row F1; accepted 2026-12-17) | — | Audit the approved M6 contracts (T103, T059, T061, T110, T168) and the M6 plan rows against T170; report each narrow assumption with a fix. D85 Q3 (a) holds new M6 contracts until then |
 | T168b2 | open | — | (`crpg-server` tests) Two low test gaps from T168b's review: the TurnTimer pass trigger, and several commands in one pump |
 | T168d-tests | open, deferred under the Claude-only review policy | — | (`crpg-godot` tests) Two-keys tests for T168d: `pages_contract.rs` is an empty module |
 | T173 | open, needs a decision | — | (`tools/agents/authorbench`) `test_authorbench.py` expects 23 schemas, there are 24 since T167b (`prop`); not in CI; the frozen baseline text also says 23. Decide: update the count and the baseline text, or pin the baseline to its 23-schema set |
+
+### ADR-0039 follow-on contracts (F0 and S rows; ids assigned session 129)
+
+One row per ADR-0039 Follow-on row; a row naming two crates is one task per crate (suffix a, b). Order and dependencies: the ADR's Order rules and Depends-on column.
+
+| Task | Status | Merged | Summary |
+|---|---|---|---|
+| T174 | ready | — | ADR-0039 S0a: Server fence walks the source tree (`crpg-server` (tests); kind C; depends on Acceptance) |
+| T175 | ready | — | ADR-0039 S0b: Sim content scans walk directories (`crpg-sim` (tests); kind C; depends on Acceptance) |
+| T176 | ready | — | ADR-0039 F0x: Interim dedicated-server guard (`crpg-server`; kind C; depends on 15.2 (no silent drop)) |
+| T177 | open | — | ADR-0039 F0d-1: Host split, part 1 (`crpg-server`; kind C; depends on S0a) |
+| T178 | open | — | ADR-0039 F0d-2: Host split, part 2 (`crpg-server`; kind C; depends on F0d-1) |
+| T179 | open | — | ADR-0039 F0d-3: Shared server test support (`crpg-server` (tests); kind C; depends on F0d-1) |
+| T180 | open | — | ADR-0039 S1: Sim combat split (`crpg-sim`; kind C; depends on S0b) |
+| T181 | open | — | ADR-0039 F0a: Rules view of a record (`crpg-sim`; kind C; depends on S1) |
+| T182 | open | — | ADR-0039 F0b: Operation path in the sim (`crpg-sim`; kind C, S; depends on F0a; F0q (data step: the engine namespace constant)) |
+| T183a | open | — | ADR-0039 F0r: Hostility predicate (`crpg-sim`; kind C; depends on F0b (crate order)) |
+| T183b | open | — | ADR-0039 F0r: Hostility predicate (`crpg-ai`; kind C; depends on F0b (crate order)) |
+| T184 | open | — | ADR-0039 F0c-1: The `Campaign` object, additive (`crpg-sim`; kind C, S; depends on F0b) |
+| T185 | open | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C; depends on F0c-1) |
+| T186 | ready | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on 3.2, 15.1; A3.5) |
+| T187a | ready | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-data`; kind C; depends on Acceptance (script step: the data step)) |
+| T187b | open | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-script`; kind C; depends on Acceptance (script step: the data step)) |
+| T188 | ready | — | ADR-0039 F0s: Content limits in the loader (`crpg-data`; kind C; depends on F0q (crate order)) |
+| T189 | ready | — | ADR-0039 F13a: The `crpg.actions/1` package document (`crpg-data`; kind C; depends on F0q (crate order)) |
+| T190 | open | — | ADR-0039 F0c-2b: Quest move, step 2 (`crpg-script`; kind C; depends on F0c-2a) |
+| T191 | open | — | ADR-0039 F0i: Page bridge (`crpg-script`; kind C; depends on F0b, F0c-2b) |
+| T192 | ready | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
+| T193 | open | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
+| T194 | open | — | ADR-0039 F0j-2: Operations in the definition (`crpg-game`; kind C; depends on F0j-1, F0b, F0q (script step)) |
+| T195 | open | — | ADR-0039 F0e: Host: one operation entry (`crpg-server`; kind C, S; depends on F0b, F0d-2, F0d-3) |
+| T196 | open | — | ADR-0039 F0l: Host bootstrap (`crpg-server`; kind C, S; depends on F0e, F0j-2, F0k, F0r) |
+| T197 | open | — | ADR-0039 F0m-1: Godot embedding on the definition (`crpg-godot`; kind C; depends on F0l, F0k) |
+| T198 | open | — | ADR-0039 F0m-2: Godot single-player save and load through `attach` (`crpg-godot`; kind C; depends on F0m-1) |
+| T199 | open | — | ADR-0039 F0n: `crpgc validate` and `play` on the definition (`crpg-cli`; kind C; depends on F0j-2, F0k) |
+| T200 | open | — | ADR-0039 F0f: Host holds the `Campaign` (`crpg-server`; kind C, S; depends on F0l, F0c-2b, F0i) |
+| T201 | open | — | ADR-0039 F0c-2c: Quest move, step 4 (`crpg-godot` (tests); kind C; depends on F0f) |
+| T202 | open | — | ADR-0039 F0c-2d: Quest move, step 5 (`crpg-sim`; kind C, S; depends on F0c-2c) |
+| T203 | open | — | ADR-0039 F0g: Protocol v5 (`crpg-net`; kind C, S, H-filter; depends on F0b, F0c-1, F0j-1 (table fields)) |
+| T204 | open | — | ADR-0039 F0h: Host v5 sessions (`crpg-server`; kind C, S, H-filter; depends on F0f, F0g) |
+| T205 | open | — | ADR-0039 F0m-3: Godot reads offers from its link (`crpg-godot`; kind C; depends on F0h; F0c-2c (crate order)) |
+| T206 | open | — | ADR-0039 F0o: Bridge: generic verbs and columns (`crpg-godot`; kind C; depends on F0h, F0m-3) |
+
+Ready here means the contract may be written now.
 
 ## Carried decisions and blockers
 
@@ -865,3 +909,4 @@ Record it here, one line per week.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 + D85 · Added the T169–T172 rows for the any-CRPG scope decision, so the research run in flight and the ADR, data-family and M6-audit tasks it feeds are tracked.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (manager) + S125 handover · Moved T169 from running to boundary-set and citation-checked, so its row says the next step is the fold into docs/research/T169/.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (manager) + S126 bookkeeping · Marked T168 merged and T169 folded, and added the T168b2, T168d-tests and T173 follow-ups the session-125 handover listed, so they are tracked rather than carried in the handover.
+- 2026-12-17 (UTC) · opencode-go/gpt-6-luna + T170-rows (ADR-0039 accepted) · Added T174–T206 for ADR-0039's F0, S and F13a rows and moved T170–T172 to their post-acceptance status, so each follow-on contract has an id before it is briefed.
