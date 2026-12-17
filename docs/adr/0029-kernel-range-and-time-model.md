@@ -535,6 +535,8 @@ including the toggle-refresh count (T10).
 
 2026-11-15 (UTC): Follow-on 10 (T143) gained a `crpg-data` part: T143a adds the ruleset's optional `preview` field before the two `crpg-sim` parts, T143b and T143c (`tasks/T143.md:18`, `:64–77`, `:1267`). The table row above is kept as written.
 
+2026-12-06 (UTC): ADR-0039 (Proposed, H-accept pending; `docs/adr/0039-crpg-range-and-scope.md`) would amend this ADR once accepted. Its SP8 brings K5's class, level, progression, character generation, encumbrance and reaction items into scope as surface families (T171), with the economy still out and the kernel unchanged beyond K3; the K6 rows marked OOS for levels and reactions follow. Its UA1–UA5 would amend U2, U4 and U10 (a `custom` kind naming an installed client-package component, if its open question 4 is answered (b)) and fulfil U8. Nothing above changes until then.
+
 ## Amendment 1: sides, the end of a fight, and engagement (T157)
 
 Status: **Accepted** by the user on 2026-11-22 (D79a (c), D79b (c), D80;
@@ -642,3 +644,4 @@ encounter now waits for the fight before its AI acts.
 - 2026-11-22 (UTC) · claude-code/opus-5.5 (architect) + T157 revision 2 · Appended Amendment 1 (Proposed): sides from creature factions, a fight lasting while two sides stand, and the host's engagement rule, from the user's D79 answers; no prior text or entry changed.
 - 2026-11-22 (UTC) · claude-code/opus-5.5 (architect) + T157 revision 3 · Marked Amendment 1 Accepted as the user decided, and widened S3's trigger wording (a list of tagged triggers, variable per ruleset, with S3a's extension points) at the user's D80a condition; the accepted decisions are unchanged.
 - 2026-11-29 (UTC) · claude-code/opus-5.5 (manager) + D81 answered · Appended Amendment 2 (fight mode as a host setting; when the real-time AI acts) from the T165 contract, Accepted as the user chose; no prior text or entry changed.
+- 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Added a dated forward pointer naming ADR-0039 (Proposed) and the clauses it would amend (K5, K6's OOS rows, U2, U4, U8, U10), so readers of this accepted ADR see the pending scope change; no prior text or entry changed.
