@@ -478,7 +478,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 |---|---|---|---|
 | T174 | ready | — | ADR-0039 S0a: Server fence walks the source tree (`crpg-server` (tests); kind C; depends on Acceptance) |
 | T175 | ready | — | ADR-0039 S0b: Sim content scans walk directories (`crpg-sim` (tests); kind C; depends on Acceptance) |
-| T176 | ready | — | ADR-0039 F0x: Interim dedicated-server guard (`crpg-server`; kind C; depends on 15.2 (no silent drop)) |
+| T176 | ready | — | ADR-0039 F0x: Interim dedicated-server guard (`crpg-server`; kind C; depends on Acceptance) |
 | T177 | open | — | ADR-0039 F0d-1: Host split, part 1 (`crpg-server`; kind C; depends on S0a) |
 | T178 | open | — | ADR-0039 F0d-2: Host split, part 2 (`crpg-server`; kind C; depends on F0d-1) |
 | T179 | open | — | ADR-0039 F0d-3: Shared server test support (`crpg-server` (tests); kind C; depends on F0d-1) |
@@ -489,7 +489,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T183b | open | — | ADR-0039 F0r: Hostility predicate (`crpg-ai`; kind C; depends on F0b (crate order)) |
 | T184 | open | — | ADR-0039 F0c-1: The `Campaign` object, additive (`crpg-sim`; kind C, S; depends on F0b) |
 | T185 | open | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C; depends on F0c-1) |
-| T186 | ready | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on 3.2, 15.1; A3.5) |
+| T186 | ready | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
 | T187a | ready | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-data`; kind C; depends on Acceptance (script step: the data step)) |
 | T187b | open | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-script`; kind C; depends on Acceptance (script step: the data step)) |
 | T188 | ready | — | ADR-0039 F0s: Content limits in the loader (`crpg-data`; kind C; depends on F0q (crate order)) |
@@ -910,3 +910,4 @@ Record it here, one line per week.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (manager) + S125 handover · Moved T169 from running to boundary-set and citation-checked, so its row says the next step is the fold into docs/research/T169/.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (manager) + S126 bookkeeping · Marked T168 merged and T169 folded, and added the T168b2, T168d-tests and T173 follow-ups the session-125 handover listed, so they are tracked rather than carried in the handover.
 - 2026-12-17 (UTC) · opencode-go/gpt-6-luna + T170-rows (ADR-0039 accepted) · Added T174–T206 for ADR-0039's F0, S and F13a rows and moved T170–T172 to their post-acceptance status, so each follow-on contract has an id before it is briefed.
+- 2026-12-17 (UTC) · claude-code/opus-5.5 (manager) + T170-rows check · Corrected T176's and T186's depends-on cells to "Acceptance", because the worker had copied the ADR's Unblocks column for those two rows.
