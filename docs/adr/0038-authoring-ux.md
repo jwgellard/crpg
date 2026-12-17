@@ -960,6 +960,15 @@ completion record; H1 session notes per round.
 - 2026-12-02, T167/T053/T103 contracts: the "new campaign + templates" row
   (`:901`) now reads K1 (`crpgc new campaign`), `crpgc help new` and U-K over
   T103g's `templates/`; it no longer writes the templates.
+- 2026-12-06, T170: ADR-0039 (Proposed, H-accept pending;
+  `docs/adr/0039-crpg-range-and-scope.md`) would amend this ADR once
+  accepted. Its GC1–GC4 replace P3 with "Game creator (equal)", a persona
+  equal to P1 and P2 under P4 and R1. Its SP9 extends I2 (explorer groups),
+  C5 (recipes) and K3 (template copy) to the new data families, which T172
+  audits. Nothing above changes until then.
+- 2026-12-17, T170-sp: ADR-0039 (accepted 2026-12-17) replaces P3 by
+  GC1–GC4; I2 gains explorer groups for the new families; C5 gains recipes
+  for them; K3's template copy covers them (SP9).
 
 ## Agent log
 
@@ -968,3 +977,5 @@ completion record; H1 session notes per round.
 - 2026-12-01 (UTC) · claude-code/opus-5.5 + D83 H-accept · Marked the ADR Accepted with §R and T101's Q1–Q5 as recommended, so M6 contracts may now be approved.
 - 2026-12-02 (UTC) · opencode-go/muse-spark-1.3-contributor + S120-books · Appended the T167/T053/T103 contract supersession bullets (F16 `set /model`, the R6 `any` subject, the T103 list, the templates-row change), editing no earlier item.
 - 2026-12-03 (UTC) · claude-code/opus-5.5 + user: cut benchmarking · Added M6: the T100 re-run uses two cheap Go models at five repeats, keeping M3's numbers as written, because the five-model baseline used half a month's Go quota.
+- 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Appended a forward pointer naming ADR-0039 (Proposed) and the clauses it would amend (P3, I2, C5, K3), so M6 contract writers see the pending game-creator persona; no prior item or entry changed.
+- 2026-12-17 (UTC) · opencode/deepseek-v4.1-flash-free + T170-sp (ADR-0039 accepted) · Appended a dated note that ADR-0039 is accepted and its SP9 changes P3, I2, C5 and K3, leaving the earlier pointer and P3 text in place.
