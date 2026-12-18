@@ -61,8 +61,8 @@ format version and an 8-byte `PayloadKind` tag.
 
 ## Module flow
 
-Two modules, `envelope` and `file`. Every public item is re-exported at the
-crate root by name.
+Three modules, `envelope`, `file` and `walk`. Every public item is re-exported
+at the crate root by name.
 
 - **`envelope`.** `encode_envelope(kind, payload)` refuses a payload over
   `MAX_PAYLOAD_BYTES`. It then compresses with a fresh level-3 zstd context
@@ -83,6 +83,45 @@ crate root by name.
 
 The digest is an integrity check, not authentication: anyone who can write
 the file can re-sign it. The decompression caps are the safety boundary.
+
+## Directory walker (T192)
+
+`walk_campaign` is the crate's one campaign-directory walker (ADR-0039 A3.3).
+It is payload-neutral and generic over the caller's classifier: the caller
+receives each non-directory logical path (`/`-joined from the root) and
+returns `Ok(None)` to ignore it, `Ok(Some(key))` to select a document, or
+`Err(error)` to refuse it. Directories are recursed into and never classified.
+The walk is sorted depth-first pre-order: each directory's names are sorted by
+`OsStr::as_encoded_bytes` and visited in that order, and the first failure in
+walk order wins.
+
+All four limits in `WalkLimits` are required, with no default or unbounded
+form. A directory whose listing exceeds the remaining `entries` budget is
+`WalkError::Limit { limit: Entries }` naming that directory, raised before any
+of its children is visited; every listed name counts, classified or not, and
+the budget is shared across the whole walk. Entering a directory deeper than
+`depth` is `Limit { Depth }` naming it before it is listed (the root is depth
+0, `d1` is depth 1). Only classified regular files are opened and read: a
+file is opened as a reader and read through `Read::take(file_bytes + 1)`, so
+the per-file check comes first and metadata length is never consulted, then
+the running `total_bytes` of all documents read. A non-file kind at a selected
+document path is `SymlinkAtDocumentPath` for a link or `NotAFile` for any
+other kind. The root and every lexical ancestor are checked outermost first
+without following links, and root or non-listable failures name
+`ROOT_LOGICAL` (`<campaign-root>`).
+
+The file-system seam is public: `WalkFs` has `metadata` (no follow),
+`read_dir_names(path, max_names)` (bounded listing) and `open` (a reader);
+`EntryKind` names the observed kinds and `RealFs` implements the seam with
+`std::fs` (`symlink_metadata`, at most `max_names` names from one `read_dir`,
+`File::open`). Tests and `crpg-testkit` share the trait with a fake
+implementation.
+
+`walk_campaign_with_paths` is the same walk; it also returns every regular
+file the walk observed (ignored ones included) as `root`-joined disk paths in
+walk order, which `crpg-cli` needs for its hard-link rewrite checks.
+`walk_campaign` is its first component. The walker has no caller until F0m-1
+(`crpg-godot`) and F0n (`crpg-cli`) replace their private copies.
 
 ## Determinism
 
@@ -128,6 +167,9 @@ not goldens, and both targets assert them.
   verbatim checkpoint, and gate 10 as file-backed host continuation
   equivalence. Slot policy was deferred to the product tasks. See
   [T039](../../tasks/T039.md) and [crpg-server](crpg-server.md).
+- **F0m-1 and F0n** (`crpg-godot`, `crpg-cli`): switch their private campaign
+  walkers to the shared `crpg-persist::walk` one and delete the copies; until
+  then the walker has no caller.
 - A `PersistenceBackend` trait in `crpg-contracts`, only once a second backend
   exists (§12 Q6). That is a human-owned change.
 - A later `SqliteBackend` and the testkit `assert_persistence_backend` suite
@@ -149,3 +191,4 @@ with honest durability claims. The envelope's crate-level contract is
 - 2026-10-04 (UTC) · claude-code + T038 · Wrote the crate's first architecture doc with its first code. It covers the envelope, the caps, the file store, the payload-neutral boundary and the spec §8 `postcard` deviation, and lists what T039 and later backends inherit.
 - 2026-10-05 (UTC) · claude-code + T039 · Appended a dated note under "Planned" recording T039 as the first consumer and what it chose, without rewriting the original plan text.
 - 2026-10-30 (UTC) · claude-code/opus-5.5 (manager) + D40e zstd advisories · Updated the pinned tree to `zstd =0.14.3` / `zstd-safe` 8.2.0 / `zstd-sys` 2.1.2 and linked the approval, so the doc matches the manifest after the advisory upgrade.
+- 2026-12-18 (UTC) · opencode/deepseek-v4.1-flash-free + T192 · Documented the third module `walk`: the bounded, no-follow campaign-directory walker, its limits and order, its public seam and its second entry point, plus the F0m-1/F0n follow-on in Planned.

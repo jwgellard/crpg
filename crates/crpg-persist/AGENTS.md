@@ -9,10 +9,12 @@ describes the T038 save envelope and atomic file store.
 
 ## Public surface
 
-Modules `envelope` and `file`. Every item below is re-exported at the root by
-name (no glob re-export). T038 §2 is exhaustive: adding a public item, a
-trait, a header struct, an inspection API, a streaming writer or a
-configurable level or cap needs a new approved contract.
+Modules `envelope`, `file` and `walk`. Every item below is re-exported at the
+root by name (no glob re-export). T038 §2 is exhaustive: adding a public item,
+a trait, a header struct, an inspection API, a streaming writer or a
+configurable level or cap needs a new approved contract. Note 2026-12-18
+(UTC): T192 (approved by D87) added the `walk` surface below; new public items
+still need a new approved contract.
 
 - `envelope`: `SAVE_MAGIC` (`CRPGSAVE`), `SAVE_FORMAT_VERSION` (1),
   `HEADER_BYTES` (68), `FLAG_ZSTD` (bit 0), `MAX_PAYLOAD_BYTES` (16,777,216),
@@ -23,6 +25,14 @@ configurable level or cap needs a new approved contract.
 - `file`: `TEMP_SUFFIX` (`.crpg-tmp`), `save_file`, `load_file`,
   `read_capped`; `FileOp` (7 steps, pinned `Display`); `FileError`
   (`Envelope`, `InvalidPath`, `Io { op, kind }`), `From<EnvelopeError>`.
+- `walk`: `ROOT_LOGICAL` (`<campaign-root>`), `EntryKind` (`Directory`,
+  `File`, `Symlink`, `Other`), `WalkFs` (public seam: `metadata`,
+  `read_dir_names(path, max_names)`, `open`; `Reader`), `RealFs`, `WalkLimits`
+  (`file_bytes`, `entries`, `depth`, `total_bytes`; all required, no default),
+  `WalkOp` (4 steps), `WalkIoKind` (7 kinds; `NotAFile` and `Other` both show
+  `io_error`), `WalkLimit` (4), `WalkError` (`Io { op, logical, kind }`,
+  `Classify { logical, error }`, `Limit { limit, logical }`),
+  `walk_campaign`, `walk_campaign_with_paths`; pinned lowercase `Display`.
 
 ## Invariants
 
@@ -64,6 +74,11 @@ configurable level or cap needs a new approved contract.
    clock, environment read, randomness, threads or global state, in source
    or tests. Test scratch paths come from the compile-time
    `env!("CARGO_TARGET_TMPDIR")`.
+10. **The walker is bounded and follows no links (T192).** Every directory is
+    listed with a name budget (`remaining + 1`), every file is read through
+    `Read::take(file_bytes + 1)` and never `fs::read`, metadata is never read
+    for size, and links are never followed (`RealFs::metadata` uses
+    `symlink_metadata`).
 
 ## Allowed dependencies
 
@@ -90,6 +105,7 @@ cargo fmt --all
 cargo test -p crpg-persist --test envelope --locked
 cargo test -p crpg-persist --test rejections --locked
 cargo test -p crpg-persist --test file_store --locked
+cargo test -p crpg-persist --test walk --locked
 cargo clippy -p crpg-persist --all-targets --locked -- -D warnings
 cargo test -p crpg-persist --locked
 rg -n "<T038 §10 pattern>" crates/crpg-persist
@@ -124,8 +140,12 @@ the scan is the check. This file must not trip that scan either.
   block structure in a multi-block frame, not literals.
 - Two concurrent `save_file` calls to one path share a temp name. Single
   writer per path is the caller's obligation.
+- **Never weaken the walker's bounds.** A directory is listed with a budget
+  and a file is read through `take`, never `fs::read`; metadata is never read
+  for size, and links are never followed (invariant 10).
 
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T038 · Wrote the crate's first working contract with its first code: the exact surface, the precedence and cap invariants, the pinned zstd tree and the traps, so T039 and later backends extend the envelope rather than reinterpret it.
 - 2026-10-30 (UTC) · claude-code/opus-5.5 (manager) + D40e zstd advisories · Moved the pin to `zstd =0.14.3` (tree `zstd-safe` 8.2.0, `zstd-sys` 2.1.2, same bundled zstd 1.5.7) so `cargo deny` clears RUSTSEC-2026-0391/0398/0403/0410; none was reachable here.
+- 2026-12-18 (UTC) · opencode/deepseek-v4.1-flash-free + T192 · Added the approved `walk` public surface, the bounded no-follow walker invariant and trap, and the `--test walk` gate so F0m-1 and F0n can replace the private walkers without loosening the limits.
