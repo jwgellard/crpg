@@ -171,7 +171,10 @@ fn source_rules() {
         );
     }
     for token in ["SystemTime", "sleep", "UdpSocket", "TcpListener"] {
-        assert!(!runner.contains(token), "runner.rs must not name {token}");
+        assert!(
+            !runner.contains(token),
+            "runner.rs must not name {token} outside its test module"
+        );
     }
 }
 
