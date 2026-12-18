@@ -253,6 +253,17 @@ pub struct VarDecl {
     pub default: DataValue,
     /// Owning scope.
     pub scope: VariableScope,
+    /// Whether the declared value replicates to seats as a declared fact
+    /// (ADR-0039 A1.10); absent means false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replicated: Option<bool>,
+}
+
+impl VarDecl {
+    /// `true` only when `replicated` is `Some(true)`.
+    pub fn is_replicated(&self) -> bool {
+        self.replicated == Some(true)
+    }
 }
 
 /// Authored fixed-point transform, independent of runtime spatial storage.

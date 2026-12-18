@@ -946,6 +946,22 @@ pub(crate) fn reference_occurrences(
                     None,
                     "entry spawn",
                 );
+                if let Some(players) = &v.players {
+                    for (s, slot) in players.iter().enumerate() {
+                        for (c, placement) in slot.controls.iter().enumerate() {
+                            push_generic(
+                                &mut out,
+                                path,
+                                format!("/players/{s}/controls/{c}"),
+                                Some(v.id),
+                                *placement,
+                                ALLOWED_PLACEMENT,
+                                None,
+                                "player slot placement",
+                            );
+                        }
+                    }
+                }
             }
             Document::World(v) => {
                 for (i, area) in v.areas.iter().enumerate() {

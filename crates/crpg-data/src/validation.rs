@@ -126,6 +126,12 @@ pub enum DiagnosticCode {
     QuestMoveNotAllowed,
     /// A quest.set or quest.is call does not match its declared signature.
     InvalidActionCall,
+    /// A player slot controls a placement whose prefab is an item or a prop.
+    SeatNotCreature,
+    /// No `players`, and the entry area has no encounter to take the party from.
+    MissingSeatPlan,
+    /// No `players`: the party comes from an entry-area encounter's first participant.
+    ImplicitSeatPlan,
 }
 
 impl DiagnosticCode {
@@ -177,6 +183,9 @@ impl DiagnosticCode {
             Self::OverrideTypeMismatch => "override_type_mismatch",
             Self::QuestMoveNotAllowed => "quest_move_not_allowed",
             Self::InvalidActionCall => "invalid_action_call",
+            Self::SeatNotCreature => "seat_not_creature",
+            Self::MissingSeatPlan => "missing_seat_plan",
+            Self::ImplicitSeatPlan => "implicit_seat_plan",
         }
     }
 }
@@ -452,7 +461,7 @@ struct OwnerCheck {
 }
 
 /// Pushes one error diagnostic with an optional repair hint.
-fn push(
+pub(crate) fn push(
     out: &mut Vec<Diagnostic>,
     file: &SourcePath,
     pointer: String,
@@ -471,7 +480,7 @@ fn push(
 }
 
 /// Pushes one warning diagnostic with an optional repair hint.
-fn push_warning(
+pub(crate) fn push_warning(
     out: &mut Vec<Diagnostic>,
     file: &SourcePath,
     pointer: String,
@@ -1697,6 +1706,62 @@ fn walk_ui(tables: &Tables, docs: &BTreeMap<SourcePath, Document>, out: &mut Vec
     }
 }
 
+/// Reports a player slot whose first-resolved placement has an item or prop prefab.
+///
+/// A dangling or wrong-kind entry, or a placement whose prefab does not
+/// resolve, gets no finding here: the generic reference check owns those.
+fn walk_seats(tables: &Tables, docs: &BTreeMap<SourcePath, Document>, out: &mut Vec<Diagnostic>) {
+    for (path, document) in docs {
+        let Document::Campaign(campaign) = document else {
+            continue;
+        };
+        let Some(players) = &campaign.players else {
+            continue;
+        };
+        for (s, player) in players.iter().enumerate() {
+            for (c, id) in player.controls.iter().enumerate() {
+                let Some(entry) = tables.first.get(id) else {
+                    continue;
+                };
+                if entry.kind != ObjectKind::Placement {
+                    continue;
+                }
+                let Some(index) = entry
+                    .pointer
+                    .strip_prefix("/placements/")
+                    .and_then(|n| n.parse::<usize>().ok())
+                else {
+                    continue;
+                };
+                let Some(Document::Placements(placements)) = docs.get(&entry.path) else {
+                    continue;
+                };
+                let Some(placement) = placements.placements.get(index) else {
+                    continue;
+                };
+                let kind = match shared::prefab_document(docs, placement.prefab) {
+                    Some(Document::Item(_)) => ObjectKind::Item,
+                    Some(Document::Prop(_)) => ObjectKind::Prop,
+                    _ => continue,
+                };
+                push(
+                    out,
+                    path,
+                    format!("/players/{s}/controls/{c}"),
+                    DiagnosticCode::SeatNotCreature,
+                    format!(
+                        "player slot {} controls placement {id}, whose prefab {} is a {}, not a creature",
+                        player.slot,
+                        placement.prefab,
+                        kind.word()
+                    ),
+                    Some("set the slot to a placed creature"),
+                );
+            }
+        }
+    }
+}
+
 /// Validates a loaded campaign and returns every finding in stable order.
 ///
 /// Pure, deterministic, and non-mutating: occurrence and ownership tables are
@@ -2114,6 +2179,7 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     }
 
     walk_overrides(docs, &mut out);
+    walk_seats(&tables, docs, &mut out);
     walk_combat(&tables, docs, &mut out);
     walk_ui(&tables, docs, &mut out);
 

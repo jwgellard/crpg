@@ -66,6 +66,8 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("campaign.schema.json", "/$defs/EntryPoint/properties/area", "ref:area"),
     ("campaign.schema.json", "/$defs/EntryPoint/properties/spawn", "ref:placement"),
     ("campaign.schema.json", "/$defs/EntryPoint/properties/world", "ref:world"),
+    ("campaign.schema.json", "/$defs/PlayerSlot/properties/controls", "ref:placement"),
+    ("campaign.schema.json", "/$defs/PlayerSlot/properties/slot", ""),
     ("campaign.schema.json", "/oneOf/0/properties/name", "locale"),
     ("creature.schema.json", "/oneOf/0/properties/faction", "ref:faction"),
     ("creature.schema.json", "/oneOf/0/properties/inventory", "ref:item"),
