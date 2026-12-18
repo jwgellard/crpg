@@ -123,6 +123,21 @@ fn seat_findings(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
         .collect()
 }
 
+/// Fixture B's files on a historic tag: (file, tag read, tag written).
+const MIGRATED_B: [(&str, &str, &str); 3] = [
+    ("abilities/strike.json", "crpg.ability/1", "crpg.ability/2"),
+    (
+        "areas/start/placements.json",
+        "crpg.placements/1",
+        "crpg.placements/2",
+    ),
+    (
+        "rulesets/minimal-d6.json",
+        "crpg.ruleset/1",
+        "crpg.ruleset/2",
+    ),
+];
+
 /// S1 (B-1).
 #[test]
 fn absent_fields_are_today() {
@@ -131,6 +146,7 @@ fn absent_fields_are_today() {
         ("B", read_tree(&repo("campaigns/fixtures/combat_basic"))),
     ];
     let mut byte_identical = 0;
+    let mut exempt = 0;
     for (name, files) in &roots {
         for (file, bytes) in files {
             if file.as_str().ends_with(".lock") {
@@ -144,21 +160,33 @@ fn absent_fields_are_today() {
             let text = String::from_utf8(written.clone()).unwrap();
             assert!(!text.contains("\"players\""), "{name} {file}");
             assert!(!text.contains("\"replicated\""), "{name} {file}");
-            // Files on a historic tag change only by the registered migration.
-            let input = String::from_utf8(bytes.clone()).unwrap();
-            let tag = |s: &str| {
-                s.lines()
-                    .find(|l| l.contains("\"schema\""))
-                    .unwrap()
-                    .to_string()
-            };
-            if tag(&input) == tag(&text) {
-                assert_eq!(written, *bytes, "{name} {file}");
-                byte_identical += 1;
+            // The exempt files are exactly fixture B's three /1 documents,
+            // which read migrates (D32c clause (iii) covers current-tag
+            // documents only). Each must emit its new tag and then be stable.
+            if *name == "B" {
+                if let Some((_, from, to)) = MIGRATED_B.iter().find(|(f, _, _)| *f == file.as_str())
+                {
+                    let from = format!("\"schema\": \"{from}\"");
+                    let to = format!("\"schema\": \"{to}\"");
+                    let input = String::from_utf8(bytes.clone()).unwrap();
+                    assert!(input.contains(&from), "{file}");
+                    assert!(text.contains(&to), "{file}");
+                    assert!(!text.contains(&from), "{file}");
+                    // The migrated output is stable: it re-reads and re-writes to itself.
+                    let again = read_document(&written).unwrap();
+                    assert_eq!(again, document, "{file}");
+                    assert_eq!(write_document(&again).unwrap(), written, "{file}");
+                    exempt += 1;
+                    continue;
+                }
             }
+            assert_eq!(written, *bytes, "{name} {file}");
+            byte_identical += 1;
         }
     }
-    assert!(byte_identical >= 12, "{byte_identical}");
+    assert_eq!(exempt, MIGRATED_B.len());
+    // A: 8 non-lock files; B: 12 non-lock files, three of them exempt.
+    assert_eq!(byte_identical, 17);
 
     let mut a = fixture_a();
     let Document::World(world) = a.documents.get_mut(&path("worlds/world.json")).unwrap() else {
@@ -489,6 +517,171 @@ fn seat_plan_sources() {
     b.documents
         .insert(path("areas/zz/placements.json"), Document::Placements(copy));
     assert_eq!(placement_area(&b, id(14)), Some(id(13)));
+}
+
+fn proximity() -> Option<Vec<EngageTriggerWire>> {
+    Some(vec![EngageTriggerWire::Proximity {
+        distance: Fx16_16::from_raw(262_144),
+    }])
+}
+
+/// S5 (B-5): the start encounter wins wherever it sorts; else the first one.
+#[test]
+fn seat_encounter_is_start_else_first() {
+    let with_a_first = |first: Option<Vec<EngageTriggerWire>>,
+                        second: Option<Vec<EngageTriggerWire>>| {
+        let mut b = fixture_b();
+        let mut extra = encounter_mut(&mut b, "encounters/first-blood.json").clone();
+        extra.id = id(90);
+        extra.slug = "a-first".into();
+        extra.participants.truncate(1);
+        extra.participants[0].placement = id(15);
+        extra.engage = first;
+        b.documents
+            .insert(path("encounters/a-first.json"), Document::Encounter(extra));
+        encounter_mut(&mut b, "encounters/first-blood.json").engage = second;
+        b
+    };
+    // `a-first` sorts first but is not the start encounter.
+    for first in [proximity(), Some(vec![])] {
+        let b = with_a_first(first, None);
+        assert_eq!(
+            entry_area_encounters(&b)
+                .iter()
+                .map(|e| e.id)
+                .collect::<Vec<_>>(),
+            vec![id(90), id(21)]
+        );
+        assert_eq!(start_encounter(&b).map(|e| e.id), Some(id(21)));
+        assert_eq!(
+            seat_plan(&b),
+            Some(SeatPlan::Implicit { encounter: id(21) })
+        );
+    }
+    // No start encounter: the first entry-area encounter in key order.
+    for (first, second) in [
+        (proximity(), proximity()),
+        (Some(vec![]), proximity()),
+        (proximity(), Some(vec![])),
+    ] {
+        let b = with_a_first(first, second);
+        assert!(start_encounter(&b).is_none());
+        assert_eq!(
+            seat_plan(&b),
+            Some(SeatPlan::Implicit { encounter: id(90) })
+        );
+    }
+}
+
+/// S4 (B-4) and S11 (B-4 (a)): pointers read slot index, then control index.
+#[test]
+fn pointers_name_slot_then_control() {
+    let pointers = |loaded: &LoadedCampaign, code: DiagnosticCode| -> Vec<String> {
+        validate(loaded)
+            .into_iter()
+            .filter(|d| d.code == code)
+            .map(|d| d.pointer)
+            .collect()
+    };
+    // Findings at (0, 2), (1, 0) and (2, 1): no swap or repeat of s and c keeps them.
+    let expected = vec![
+        "/players/0/controls/2".to_string(),
+        "/players/1/controls/0".to_string(),
+        "/players/2/controls/1".to_string(),
+    ];
+    let players = |a: u128, b: u128, c: u128| {
+        [
+            ("p0", vec![14, 15, a]),
+            ("p1", vec![b]),
+            ("p2", vec![15, c]),
+        ]
+    };
+    let build = |loaded: LoadedCampaign, entries: [(&str, Vec<u128>); 3]| {
+        let slots: Vec<(&str, &[u128])> = entries.iter().map(|(n, c)| (*n, c.as_slice())).collect();
+        with_players(loaded, &slots)
+    };
+    let dangling = build(fixture_b(), players(999, 998, 997));
+    assert_eq!(
+        pointers(&dangling, DiagnosticCode::DanglingReference),
+        expected
+    );
+    let wrong = build(fixture_b(), players(16, 16, 16));
+    assert_eq!(
+        pointers(&wrong, DiagnosticCode::WrongReferenceKind),
+        expected
+    );
+
+    let mut seats = fixture_b();
+    for (kind, prefab_id, placement_id) in [("prop", 40u128, 41u128), ("item", 42, 43)] {
+        let document = if kind == "prop" {
+            Document::Prop(Prop {
+                id: id(prefab_id),
+                slug: "crate".into(),
+                name: "fixture.hero".into(),
+                note: None,
+                tags: vec![],
+                model: None,
+            })
+        } else {
+            Document::Item(Item {
+                id: id(prefab_id),
+                slug: "potion".into(),
+                name: "fixture.hero".into(),
+                note: None,
+                stats: BTreeMap::new(),
+                tags: vec![],
+                model: None,
+            })
+        };
+        seats
+            .documents
+            .insert(path(&format!("{kind}s/x.json")), document);
+        let placements = placements_mut(&mut seats, "areas/start/placements.json");
+        let mut placement = placements.placements[0].clone();
+        placement.id = id(placement_id);
+        placement.slug = format!("{kind}-spawn");
+        placement.prefab = id(prefab_id);
+        placements.placements.push(placement);
+    }
+    let seats = build(seats, players(41, 43, 43));
+    assert_eq!(pointers(&seats, DiagnosticCode::SeatNotCreature), expected);
+
+    // Introspection edges: three slots of distinct placements.
+    let mut b = fixture_b();
+    let placements = placements_mut(&mut b, "areas/start/placements.json");
+    for n in [50u128, 51, 52] {
+        let mut clone = placements.placements[0].clone();
+        clone.id = id(n);
+        clone.slug = format!("clone-{n}");
+        placements.placements.push(clone);
+    }
+    let b = with_players(b, &[("p0", &[14, 15]), ("p1", &[50]), ("p2", &[51, 52])]);
+    let bytes = explain_object(&b, id(11)).unwrap().unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let mut edges: Vec<(String, String)> = report["outbound"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                e["pointer"].as_str().unwrap().to_string(),
+                e["target"].as_str().unwrap().to_string(),
+            )
+        })
+        .filter(|(pointer, _)| pointer.starts_with("/players"))
+        .collect();
+    edges.sort();
+    let want = |pointer: &str, target: u128| (pointer.to_string(), id(target).to_string());
+    assert_eq!(
+        edges,
+        vec![
+            want("/players/0/controls/0", 14),
+            want("/players/0/controls/1", 15),
+            want("/players/1/controls/0", 50),
+            want("/players/2/controls/0", 51),
+            want("/players/2/controls/1", 52),
+        ]
+    );
 }
 
 /// S6 (B-6).

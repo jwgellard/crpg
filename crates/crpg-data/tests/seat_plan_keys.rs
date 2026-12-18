@@ -192,8 +192,24 @@ fn seat_findings(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
 // B-1 / S1: absence.
 // ---------------------------------------------------------------------------
 
+/// Fixture B's files on a historic tag, in key order: (file, tag read, tag written).
+const MIGRATED_B: [(&str, &str, &str); 3] = [
+    ("abilities/strike.json", "crpg.ability/1", "crpg.ability/2"),
+    (
+        "areas/start/placements.json",
+        "crpg.placements/1",
+        "crpg.placements/2",
+    ),
+    (
+        "rulesets/minimal-d6.json",
+        "crpg.ruleset/1",
+        "crpg.ruleset/2",
+    ),
+];
+
 #[test]
 fn b1_absent_fields_are_today() {
+    let mut identical = 0;
     for (file, bytes) in fixture_a_files() {
         if file.as_str().ends_with(".lock") {
             continue;
@@ -201,7 +217,9 @@ fn b1_absent_fields_are_today() {
         let doc = read_document(&bytes).unwrap_or_else(|e| panic!("{file}: {e}"));
         assert_absent_fields(&doc);
         assert_eq!(write_document(&doc).unwrap(), bytes, "A {file}");
+        identical += 1;
     }
+    let mut exempt = Vec::new();
     for (file, bytes) in fixture_b_files() {
         if file.as_str().ends_with(".lock") {
             continue;
@@ -209,12 +227,13 @@ fn b1_absent_fields_are_today() {
         let doc = read_document(&bytes).unwrap_or_else(|e| panic!("{file}: {e}"));
         assert_absent_fields(&doc);
         let written = write_document(&doc).unwrap();
-        let src: Value = serde_json::from_slice(&bytes).unwrap();
-        let dst: Value = serde_json::from_slice(&written).unwrap();
-        if src["schema"] == dst["schema"] {
-            assert_eq!(written, bytes, "B {file}");
-        } else {
-            // The fixture's /1 documents migrate exactly as before T186.
+        if let Some((_, from, to)) = MIGRATED_B.iter().find(|(f, _, _)| *f == file.as_str()) {
+            // The exempt files: B's /1 documents migrate on read, so write
+            // emits /2 (D32c clause (iii) covers current-tag documents only).
+            let src: Value = serde_json::from_slice(&bytes).unwrap();
+            let dst: Value = serde_json::from_slice(&written).unwrap();
+            assert_eq!(src["schema"], json!(from), "B {file}");
+            assert_eq!(dst["schema"], json!(to), "B {file}");
             let again = read_document(&written).unwrap();
             assert_eq!(again, doc, "B {file} migrated read");
             assert_eq!(
@@ -222,8 +241,16 @@ fn b1_absent_fields_are_today() {
                 written,
                 "B {file} migrated write"
             );
+            exempt.push(file.as_str().to_string());
+        } else {
+            assert_eq!(written, bytes, "B {file}");
+            identical += 1;
         }
     }
+    let expected: Vec<String> = MIGRATED_B.iter().map(|(f, _, _)| f.to_string()).collect();
+    assert_eq!(exempt, expected);
+    // A: 8 non-lock files; B: 12 non-lock files, three of them exempt.
+    assert_eq!(identical, 17);
     let a = fixture_a_files();
     let Document::World(mut world) = read_document(&a[&path("worlds/world.json")]).unwrap() else {
         panic!("world")
@@ -659,6 +686,118 @@ fn b4_no_finding_for_dangling_placement_or_prefab() {
     );
 }
 
+/// B-4: the pointer carries the slot index then the control index.
+#[test]
+fn b4_pointers_name_slot_then_control() {
+    // Findings at (slot, control) = (0, 2), (1, 0) and (2, 1): no two share a
+    // pointer under a swap of the indices or a repeat of either one.
+    let dangling = with_players(
+        load_b(),
+        vec![
+            slot("p0", &[14, 15, 999]),
+            slot("p1", &[998]),
+            slot("p2", &[15, 997]),
+        ],
+    );
+    let pointers: Vec<(String, DiagnosticCode, String)> = validate(&dangling)
+        .into_iter()
+        .map(|d| (d.pointer, d.code, d.message))
+        .collect();
+    assert_eq!(
+        pointers,
+        vec![
+            (
+                "/players/0/controls/2".to_string(),
+                DiagnosticCode::DanglingReference,
+                format!("dangling player slot placement reference to {}", id(999))
+            ),
+            (
+                "/players/1/controls/0".to_string(),
+                DiagnosticCode::DanglingReference,
+                format!("dangling player slot placement reference to {}", id(998))
+            ),
+            (
+                "/players/2/controls/1".to_string(),
+                DiagnosticCode::DanglingReference,
+                format!("dangling player slot placement reference to {}", id(997))
+            ),
+        ]
+    );
+
+    let wrong = with_players(
+        load_b(),
+        vec![
+            slot("p0", &[14, 15, 16]),
+            slot("p1", &[16]),
+            slot("p2", &[15, 16]),
+        ],
+    );
+    let found = validate(&wrong);
+    let wrong_pointers: Vec<&str> = found.iter().map(|d| d.pointer.as_str()).collect();
+    assert_eq!(
+        wrong_pointers,
+        vec![
+            "/players/0/controls/2",
+            "/players/1/controls/0",
+            "/players/2/controls/1"
+        ],
+        "{found:?}"
+    );
+    assert!(found
+        .iter()
+        .all(|d| d.code == DiagnosticCode::WrongReferenceKind));
+
+    let mut seats = load_b();
+    add_prop_and_placement(&mut seats);
+    add_item_and_placement(&mut seats);
+    let seats = with_players(
+        seats,
+        vec![
+            slot("p0", &[14, 15, 41]),
+            slot("p1", &[43]),
+            slot("p2", &[15, 41]),
+        ],
+    );
+    let found = validate(&seats);
+    let by_pointer: Vec<(&str, DiagnosticCode, String)> = found
+        .iter()
+        .map(|d| (d.pointer.as_str(), d.code, d.message.clone()))
+        .collect();
+    assert_eq!(
+        by_pointer,
+        vec![
+            (
+                "/players/0/controls/2",
+                DiagnosticCode::SeatNotCreature,
+                format!(
+                    "player slot p0 controls placement {}, whose prefab {} is a prop, not a creature",
+                    id(41),
+                    id(40)
+                )
+            ),
+            (
+                "/players/1/controls/0",
+                DiagnosticCode::SeatNotCreature,
+                format!(
+                    "player slot p1 controls placement {}, whose prefab {} is a item, not a creature",
+                    id(43),
+                    id(42)
+                )
+            ),
+            (
+                "/players/2/controls/1",
+                DiagnosticCode::SeatNotCreature,
+                format!(
+                    "player slot p2 controls placement {}, whose prefab {} is a prop, not a creature",
+                    id(41),
+                    id(40)
+                )
+            ),
+        ],
+        "{found:?}"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // B-5 / S5: seat-plan sources.
 // ---------------------------------------------------------------------------
@@ -755,6 +894,80 @@ fn b5_first_encounter_in_key_order() {
         seat_plan(&b),
         Some(SeatPlan::Implicit { encounter: id(90) })
     );
+}
+
+/// Adds `encounters/a-first.json` (id 90), which sorts before `first-blood`.
+fn add_a_first(loaded: &mut LoadedCampaign, engage: Option<Vec<EngageTriggerWire>>) {
+    let Document::Encounter(mut extra) =
+        loaded.documents[&path("encounters/first-blood.json")].clone()
+    else {
+        panic!("encounter")
+    };
+    extra.id = id(90);
+    extra.slug = "a-first".into();
+    extra.participants = vec![EncounterParticipant {
+        placement: id(15),
+        initiative: 10,
+    }];
+    extra.engage = engage;
+    loaded
+        .documents
+        .insert(path("encounters/a-first.json"), Document::Encounter(extra));
+}
+
+fn proximity() -> Option<Vec<EngageTriggerWire>> {
+    Some(vec![EngageTriggerWire::Proximity {
+        distance: Fx16_16::from_raw(262144),
+    }])
+}
+
+/// B-5: the seat encounter is the start encounter, else the first entry-area one.
+#[test]
+fn b5_seat_encounter_is_start_else_first() {
+    // The start encounter (engage None) is second in key order: it wins over the first.
+    let mut b = load_b();
+    add_a_first(&mut b, proximity());
+    assert_eq!(
+        entry_area_encounters(&b)
+            .iter()
+            .map(|e| e.id)
+            .collect::<Vec<_>>(),
+        vec![id(90), id(21)]
+    );
+    assert_eq!(start_encounter(&b).map(|e| e.id), Some(id(21)));
+    assert_eq!(
+        seat_plan(&b),
+        Some(SeatPlan::Implicit { encounter: id(21) })
+    );
+    let mut b = load_b();
+    add_a_first(&mut b, Some(Vec::new()));
+    assert_eq!(
+        seat_plan(&b),
+        Some(SeatPlan::Implicit { encounter: id(21) })
+    );
+
+    // No entry-area encounter has engage None: the first in key order, not the last.
+    for (first, second) in [
+        (proximity(), proximity()),
+        (Some(Vec::new()), proximity()),
+        (proximity(), Some(Vec::new())),
+    ] {
+        let mut b = load_b();
+        add_a_first(&mut b, first);
+        encounter_mut(&mut b, "encounters/first-blood.json").engage = second;
+        assert_eq!(start_encounter(&b).map(|e| e.id), None);
+        assert_eq!(
+            entry_area_encounters(&b)
+                .iter()
+                .map(|e| e.id)
+                .collect::<Vec<_>>(),
+            vec![id(90), id(21)]
+        );
+        assert_eq!(
+            seat_plan(&b),
+            Some(SeatPlan::Implicit { encounter: id(90) })
+        );
+    }
 }
 
 fn add_other_area_and_placement(loaded: &mut LoadedCampaign) {
@@ -1137,4 +1350,81 @@ fn s11_introspection_lists_slot_edges() {
             .is_some_and(|p| p.starts_with("/players"))),
         "{plain_outbound:?}"
     );
+}
+
+/// Adds creature placements with the given ids, cloned from placement 14.
+fn add_hero_clones(loaded: &mut LoadedCampaign, ids: &[u128]) {
+    let Document::Placements(p) = loaded
+        .documents
+        .get_mut(&path("areas/start/placements.json"))
+        .unwrap()
+    else {
+        panic!("placements")
+    };
+    for &n in ids {
+        let mut clone = p.placements[0].clone();
+        clone.id = id(n);
+        clone.slug = format!("clone-{n}");
+        p.placements.push(clone);
+    }
+}
+
+/// S11 (B-4 (a)): the edge pointer names the slot index then the control index.
+#[test]
+fn s11_edge_pointers_name_slot_then_control() {
+    let mut b = load_b();
+    add_hero_clones(&mut b, &[50, 51, 52]);
+    let b = with_players(
+        b,
+        vec![
+            slot("p0", &[14, 15]),
+            slot("p1", &[50]),
+            slot("p2", &[51, 52]),
+        ],
+    );
+    let report: Value =
+        serde_json::from_slice(&explain_object(&b, id(11)).unwrap().unwrap()).unwrap();
+    let mut seen: Vec<(String, String)> = report["outbound"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|edge| {
+            let pointer = edge["pointer"].as_str().unwrap();
+            pointer.starts_with("/players").then(|| {
+                (
+                    pointer.to_string(),
+                    edge["target"].as_str().unwrap().to_string(),
+                )
+            })
+        })
+        .collect();
+    seen.sort();
+    let want = |pointer: &str, target: u128| (pointer.to_string(), id(target).to_string());
+    assert_eq!(
+        seen,
+        vec![
+            want("/players/0/controls/0", 14),
+            want("/players/0/controls/1", 15),
+            want("/players/1/controls/0", 50),
+            want("/players/2/controls/0", 51),
+            want("/players/2/controls/1", 52),
+        ]
+    );
+
+    for (target, pointer) in [
+        (15, "/players/0/controls/1"),
+        (50, "/players/1/controls/0"),
+        (52, "/players/2/controls/1"),
+    ] {
+        let report: Value =
+            serde_json::from_slice(&explain_object(&b, id(target)).unwrap().unwrap()).unwrap();
+        let inbound: Vec<&str> = report["inbound"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|edge| edge["pointer"].as_str())
+            .filter(|p| p.starts_with("/players"))
+            .collect();
+        assert_eq!(inbound, vec![pointer], "target {target}");
+    }
 }
