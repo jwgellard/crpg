@@ -8,6 +8,10 @@
 
 mod support;
 
+#[path = "support/source_walk.rs"]
+#[allow(dead_code)]
+mod source_walk;
+
 use crpg_core::{EntityId, Fx16_16, Ulid};
 use crpg_data::{
     DamageEntry, EncounterParticipant, OutcomeWire, RefreshWire, StatDecl, StatKindWire,
@@ -1540,20 +1544,25 @@ fn production_holds_no_ruleset_knowledge() {
         "focus",
         "heavy",
     ];
-    for file in [
-        "src/combat.rs",
-        "src/world.rs",
-        "src/event.rs",
-        "src/lib.rs",
-    ] {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
-        let text = std::fs::read_to_string(&path).expect("production source reads");
-        for word in banned {
-            assert!(
-                !text.contains(word),
-                "{file} must not name ruleset content {word:?}"
-            );
-        }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    for name in ["combat", "world", "event", "lib"] {
+        files.extend(source_walk::module_files(
+            &root,
+            name,
+            source_walk::TestFiles::Include,
+        ));
+    }
+    let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+    assert!(paths.contains(&"world.rs"), "walk missed world.rs");
+    assert!(paths.contains(&"lib.rs"), "walk missed lib.rs");
+    assert!(paths.contains(&"event.rs"), "walk missed event.rs");
+    assert!(
+        paths.contains(&"combat.rs") || paths.contains(&"combat/mod.rs"),
+        "walk missed combat.rs or combat/mod.rs"
+    );
+    if let Some((path, word)) = source_walk::banned_hits(&files, &banned).into_iter().next() {
+        panic!("{path} must not name ruleset content {word:?}");
     }
 }
 

@@ -14,6 +14,10 @@
 #[allow(dead_code)]
 mod support;
 
+#[path = "../../tests/support/source_walk.rs"]
+#[allow(dead_code)]
+mod source_walk;
+
 use proptest::prelude::*;
 
 use crpg_core::EntityId;
@@ -1043,10 +1047,20 @@ fn journal_debug_matches_the_envelope_sequence() {
 /// T8: a deterministic source guard over the envelope encoding sites.
 #[test]
 fn every_envelope_encoding_site_is_accounted_for() {
-    let source = include_str!("../history.rs");
-    let mut sites: Vec<&str> = source
-        .match_indices("serde_json::to_")
-        .map(|(offset, _)| enclosing_fn(source, offset))
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let files = source_walk::module_files(&root, "history", source_walk::TestFiles::Exclude);
+    let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+    assert!(
+        paths.contains(&"history.rs") || paths.contains(&"history/mod.rs"),
+        "walk missed history.rs or history/mod.rs"
+    );
+    let mut sites: Vec<&str> = files
+        .iter()
+        .flat_map(|file| {
+            file.text
+                .match_indices("serde_json::to_")
+                .map(|(offset, _)| enclosing_fn(&file.text, offset))
+        })
         .collect();
     assert_eq!(sites.len(), 3, "exactly three encoding sites may exist");
     sites.sort_unstable();
@@ -1055,6 +1069,11 @@ fn every_envelope_encoding_site_is_accounted_for() {
         ["envelope_len", "history_hash", "visit_seq"],
         "every encoding site sits in its reviewed function"
     );
+    let source = files
+        .iter()
+        .map(|file| file.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
     assert!(
         source.contains("serde_json::to_vec(world).expect("),
         "history_hash's encoding site moved"
