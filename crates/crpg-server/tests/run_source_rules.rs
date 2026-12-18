@@ -3,25 +3,40 @@
 //! tokens appear in `crpg-server` source only in `runner.rs`, and `run.rs`
 //! also names no blocking call, AI type or hash collection.
 //!
+//! T174 (ADR-0039 row S0a): the scan walks every `.rs` file under `src/`
+//! instead of the old eleven-file fixed list, so a file a later split adds
+//! is fenced without editing this test. The control proves the walk is a
+//! strict superset of the old list.
+//!
 //! Reading: "source" is the shipped code. The `#[cfg(test)] mod tests`
 //! modules are stripped before the check: `quic.rs`'s own test module names
 //! `Instant` and `std::thread::spawn`, and `quic.rs` must stay unchanged, so
 //! a file-wide literal scan could never pass without editing a frozen file.
 //! The fence (invariant 7) guards production I/O, not the tests' own rigs.
 
-/// Every `crpg-server` source file the fence covers.
-const SOURCES: &[(&str, &str)] = &[
-    ("host.rs", include_str!("../src/host.rs")),
-    ("capture.rs", include_str!("../src/capture.rs")),
-    ("checkpoint.rs", include_str!("../src/checkpoint.rs")),
-    ("save.rs", include_str!("../src/save.rs")),
-    ("quic.rs", include_str!("../src/quic.rs")),
-    ("run.rs", include_str!("../src/run.rs")),
-    ("runner.rs", include_str!("../src/runner.rs")),
-    ("host_v3.rs", include_str!("../src/host_v3.rs")),
-    ("host_v4.rs", include_str!("../src/host_v4.rs")),
-    ("nav.rs", include_str!("../src/nav.rs")),
-    ("main.rs", include_str!("../src/main.rs")),
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// One scanned file: its path relative to `src/` (`/`-separated) and its text.
+struct Source {
+    path: String,
+    text: String,
+}
+
+/// The eleven names the old fixed list held, kept as the control's baseline
+/// (T174 B-6).
+const LEGACY_SOURCES: [&str; 11] = [
+    "host.rs",
+    "capture.rs",
+    "checkpoint.rs",
+    "save.rs",
+    "quic.rs",
+    "run.rs",
+    "runner.rs",
+    "host_v3.rs",
+    "host_v4.rs",
+    "nav.rs",
+    "main.rs",
 ];
 
 /// The tokens R-6 fences to `runner.rs`.
@@ -34,6 +49,46 @@ const FENCED: &[&str] = &[
     "UdpSocket",
     "TcpListener",
 ];
+
+/// `run.rs`'s own extras (K16): no blocking call, AI type or hash collection.
+const RUN_EXTRAS: &[&str] = &[".recv()", ".send(", "crpg_ai", "HashMap", "HashSet"];
+
+/// Every `.rs` file under `dir`, recursively, sorted by `path`. A file that
+/// cannot be read (including non-UTF-8 bytes) panics `cannot read {path}: {error}`.
+fn walk_sources(dir: &Path) -> Vec<Source> {
+    let mut paths = Vec::new();
+    collect_rs(dir, "", &mut paths);
+    paths.sort();
+    paths
+        .into_iter()
+        .map(|path| {
+            let text = fs::read_to_string(dir.join(&path))
+                .unwrap_or_else(|error| panic!("cannot read {path}: {error}"));
+            Source { path, text }
+        })
+        .collect()
+}
+
+/// Collects `prefix`-relative `/`-separated paths of every `.rs` file in
+/// `dir`, descending into every directory.
+fn collect_rs(dir: &Path, prefix: &str, out: &mut Vec<String>) {
+    let entries =
+        fs::read_dir(dir).unwrap_or_else(|error| panic!("cannot read {}: {error}", dir.display()));
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|error| panic!("cannot read {}: {error}", dir.display()));
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = match prefix {
+            "" => name,
+            _ => format!("{prefix}/{name}"),
+        };
+        let full = entry.path();
+        if full.is_dir() {
+            collect_rs(&full, &path, out);
+        } else if full.extension().is_some_and(|e| e == "rs") {
+            out.push(path);
+        }
+    }
+}
 
 /// Shipped code of one file: `//` comments stripped (as K16 does) and the
 /// `#[cfg(test)] mod tests` module, when present, cut away.
@@ -59,49 +114,56 @@ fn shipped(source: &str) -> String {
         .join("\n")
 }
 
-fn assert_no_token(file: &str, code: &str, token: &str) {
-    assert!(
-        !code.contains(token),
-        "{file} must not name {token} outside its test module"
-    );
-}
-
-/// U8 `source_rules` (R-6): the clock, thread and socket tokens live only in
-/// `runner.rs`; `run.rs` never blocks and names no AI type or hash map.
-#[test]
-fn source_rules() {
-    let mut run_code = String::new();
-    for (file, source) in SOURCES {
-        let code = shipped(source);
-        if *file == "runner.rs" {
+/// One message per fenced token a file names: `"{path} must not name {token}
+/// outside its test module"`, in input order, `FENCED` order, then (for the
+/// top-level `run.rs` only) the `run.rs` extras' order. `runner.rs` is exempt.
+fn fence_violations(sources: &[Source]) -> Vec<String> {
+    let mut violations = Vec::new();
+    for source in sources {
+        if source.path == "runner.rs" {
             continue;
         }
-        for token in FENCED {
-            assert_no_token(file, &code, token);
-        }
-        if *file == "run.rs" {
-            run_code = code;
+        let code = shipped(&source.text);
+        let tokens = if source.path == "run.rs" {
+            FENCED.iter().chain(RUN_EXTRAS).copied().collect::<Vec<_>>()
+        } else {
+            FENCED.to_vec()
+        };
+        for token in tokens {
+            if code.contains(token) {
+                violations.push(format!(
+                    "{} must not name {token} outside its test module",
+                    source.path
+                ));
+            }
         }
     }
+    violations
+}
 
-    // `run.rs` (K16): no clock, thread, socket, blocking call, AI type or
-    // hash collection.
-    for token in FENCED
-        .iter()
-        .chain([".recv()", ".send(", "crpg_ai", "HashMap", "HashSet"].iter())
-    {
-        assert_no_token("run.rs", &run_code, token);
-    }
+fn src_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
+}
+
+/// U8 `source_rules` (R-6, T174 B-3/B-5): the clock, thread and socket tokens
+/// live only in `runner.rs`; `run.rs` never blocks and names no AI type or
+/// hash map.
+#[test]
+fn source_rules() {
+    let sources = walk_sources(&src_root());
+    assert_eq!(fence_violations(&sources), Vec::<String>::new());
+    let paths: Vec<&str> = sources.iter().map(|s| s.path.as_str()).collect();
+    assert!(paths.contains(&"run.rs"), "run.rs is in the walk");
+    assert!(paths.contains(&"runner.rs"), "runner.rs is in the walk");
 
     // The fence's one exception: `runner.rs` alone reads `Instant` (through
     // `SystemClock`), spawns the one loop thread and waits on its control
     // channel — and it owns no other fenced token.
-    let runner = shipped(
-        SOURCES
-            .iter()
-            .find_map(|(file, source)| (*file == "runner.rs").then_some(*source))
-            .expect("runner.rs listed"),
-    );
+    let runner = sources
+        .iter()
+        .find(|s| s.path == "runner.rs")
+        .expect("runner.rs found");
+    let runner = shipped(&runner.text);
     for token in ["Instant", "thread::", "recv_timeout"] {
         assert!(
             runner.contains(token),
@@ -109,32 +171,123 @@ fn source_rules() {
         );
     }
     for token in ["SystemTime", "sleep", "UdpSocket", "TcpListener"] {
-        assert_no_token("runner.rs", &runner, token);
+        assert!(!runner.contains(token), "runner.rs must not name {token}");
     }
 }
 
-/// Fix round (U8 source list): the hand-written `SOURCES` list cannot
-/// silently go stale — `runner.rs` is found by enumerating `src/*.rs`, so
-/// the fence scan cannot pass on an empty or drifted list.
+/// T174 B-6 (Reading 4): the walk is a strict superset of the old list, so a
+/// non-recursive scan, an OS-separator path or a stale list cannot pass.
 #[test]
 fn source_scan_covers_the_tree() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut names: Vec<String> = Vec::new();
-    let entries = std::fs::read_dir(&dir).expect("src lists");
-    for entry in entries {
-        let name = entry.expect("entry").file_name();
-        let name = name.to_str().expect("utf8").to_owned();
-        if name.ends_with(".rs") {
-            names.push(name);
-        }
+    let sources = walk_sources(&src_root());
+    let paths: Vec<&str> = sources.iter().map(|s| s.path.as_str()).collect();
+    for legacy in LEGACY_SOURCES {
+        assert!(paths.contains(&legacy), "{legacy} missing from the walk");
     }
-    names.sort();
-    assert!(!names.is_empty());
-    assert!(names.contains(&"runner.rs".to_owned()));
-    for (file, _) in SOURCES {
+    for added in ["lib.rs", "host/ai.rs", "host/pages.rs"] {
         assert!(
-            names.contains(&file.to_string()),
-            "{file} is listed but missing on disk"
+            paths.contains(&added),
+            "{added} must be scanned by the walk"
         );
     }
+    assert!(
+        sources.len() > LEGACY_SOURCES.len(),
+        "the walk finds more than the old list"
+    );
+
+    let mut sorted = paths.clone();
+    sorted.sort_unstable();
+    assert_eq!(paths, sorted, "walk paths are sorted");
+    let mut unique = sorted;
+    unique.dedup();
+    assert_eq!(unique.len(), sources.len(), "walk paths are unique");
+}
+
+/// T174 B-2: recursion, the `rs` extension filter and `/`-separated paths.
+#[test]
+fn walk_descends_into_nested_directories() {
+    let dir = case_dir("nested");
+    write(&dir, "a.rs", "fn a() {}");
+    write(&dir, "d1/b.rs", "fn b() {}");
+    write(&dir, "d1/d2/c.rs", "fn c() {}");
+    write(&dir, "d1/notes.txt", "Instant");
+    write(&dir, "d1/notes.mrs", "Instant");
+    write(&dir, "d1/foors", "Instant");
+    write(&dir, "d1/d2/data.rs.bak", "Instant");
+
+    let paths: Vec<String> = walk_sources(&dir)
+        .into_iter()
+        .map(|source| source.path)
+        .collect();
+    assert_eq!(paths, ["a.rs", "d1/b.rs", "d1/d2/c.rs"]);
+}
+
+/// T174 B-4: the fence over arbitrary sources — nested paths, an exemption by
+/// relative path, the test cut and the `run.rs` extras.
+#[test]
+fn fence_flags_a_violation_in_a_nested_file() {
+    let sources = vec![
+        source("a.rs", "fn f() { let _ = std::time::Instant::now(); }"),
+        source("host/x.rs", "fn g() { std::thread::spawn(|| ()); }"),
+        source("host/runner.rs", "fn h() { Instant::now(); }"),
+        source("runner.rs", "Instant thread:: recv_timeout"),
+        source(
+            "t.rs",
+            "fn p() {}\n#[cfg(test)]\nmod tests {\nuse std::time::Instant;\n}",
+        ),
+        source("c.rs", "// Instant\nfn q() {}"),
+        source("host/run.rs", "fn r() { x.recv(); }"),
+        source("run.rs", "fn r() { let m: HashMap<u8, u8>; x.recv(); }"),
+    ];
+    assert_eq!(
+        fence_violations(&sources),
+        [
+            "a.rs must not name Instant outside its test module",
+            "host/x.rs must not name thread:: outside its test module",
+            "host/runner.rs must not name Instant outside its test module",
+            "run.rs must not name .recv() outside its test module",
+            "run.rs must not name HashMap outside its test module",
+        ]
+    );
+}
+
+/// T174 B-2: an unreadable file is never skipped; the panic names its path.
+#[test]
+#[should_panic(expected = "cannot read bad.rs")]
+fn walk_panics_naming_an_unreadable_file() {
+    let dir = case_dir("unreadable");
+    write(&dir, "ok.rs", "fn ok() {}");
+    fs::write(dir.join("bad.rs"), [0xFF, 0xFE]).expect("writes the invalid file");
+    let _ = walk_sources(&dir);
+}
+
+fn source(path: &str, text: &str) -> Source {
+    Source {
+        path: path.to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+/// `CARGO_TARGET_TMPDIR/crpg-server/run_source_rules/<case>`, emptied first.
+fn case_dir(case: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("crpg-server")
+        .join("run_source_rules")
+        .join(case);
+    match fs::remove_dir_all(&dir) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => panic!("cannot clear {}: {error}", dir.display()),
+    }
+    fs::create_dir_all(&dir).expect("creates the case directory");
+    dir
+}
+
+/// Writes `relative` (created parents included) under `dir`.
+fn write(dir: &Path, relative: &str, contents: &str) {
+    let path = dir.join(relative);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).expect("creates the parent directory");
+    }
+    fs::write(path, contents).expect("writes the source file");
 }
