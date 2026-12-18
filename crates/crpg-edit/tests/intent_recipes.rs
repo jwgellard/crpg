@@ -1051,12 +1051,14 @@ fn variable() {
                 value_type: ValueType::Fixed,
                 default: DataValue::Fixed(fx(98_304)),
                 scope: VariableScope::Campaign,
+                replicated: None,
             },
             VarDecl {
                 name: "met".to_owned(),
                 value_type: ValueType::Bool,
                 default: DataValue::Bool(true),
                 scope: VariableScope::Campaign,
+                replicated: None,
             },
         ]
     );
@@ -1116,6 +1118,7 @@ fn declaration(value_type: ValueType, default: DataValue) -> VarDecl {
         value_type,
         default,
         scope: VariableScope::Campaign,
+        replicated: None,
     }
 }
 
