@@ -476,27 +476,27 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 
 | Task | Status | Merged | Summary |
 |---|---|---|---|
-| T174 | ready | — | ADR-0039 S0a: Server fence walks the source tree (`crpg-server` (tests); kind C; depends on Acceptance) |
-| T175 | ready | — | ADR-0039 S0b: Sim content scans walk directories (`crpg-sim` (tests); kind C; depends on Acceptance) |
+| T174 | in progress | — | ADR-0039 S0a: Server fence walks the source tree (`crpg-server` (tests); kind C; depends on Acceptance) |
+| T175 | on branch | — | ADR-0039 S0b: Sim content scans walk directories (`crpg-sim` (tests); kind C; depends on Acceptance) |
 | T176 | ready | — | ADR-0039 F0x: Interim dedicated-server guard (`crpg-server`; kind C; depends on Acceptance) |
-| T177 | open | — | ADR-0039 F0d-1: Host split, part 1 (`crpg-server`; kind C; depends on S0a) |
+| T177 | next | — | ADR-0039 F0d-1: Host split, part 1 (`crpg-server`; kind C; depends on S0a) |
 | T178 | open | — | ADR-0039 F0d-2: Host split, part 2 (`crpg-server`; kind C; depends on F0d-1) |
 | T179 | open | — | ADR-0039 F0d-3: Shared server test support (`crpg-server` (tests); kind C; depends on F0d-1) |
-| T180 | open | — | ADR-0039 S1: Sim combat split (`crpg-sim`; kind C; depends on S0b) |
+| T180 | next | — | ADR-0039 S1: Sim combat split (`crpg-sim`; kind C; depends on S0b) |
 | T181 | open | — | ADR-0039 F0a: Rules view of a record (`crpg-sim`; kind C; depends on S1) |
 | T182 | open | — | ADR-0039 F0b: Operation path in the sim (`crpg-sim`; kind C, S; depends on F0a; F0q (data step: the engine namespace constant)) |
 | T183a | open | — | ADR-0039 F0r: Hostility predicate (`crpg-sim`; kind C; depends on F0b (crate order)) |
 | T183b | open | — | ADR-0039 F0r: Hostility predicate (`crpg-ai`; kind C; depends on F0b (crate order)) |
 | T184 | open | — | ADR-0039 F0c-1: The `Campaign` object, additive (`crpg-sim`; kind C, S; depends on F0b) |
 | T185 | open | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C; depends on F0c-1) |
-| T186 | ready | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
+| T186 | in progress | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
 | T187a | ready | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-data`; kind C; depends on Acceptance (script step: the data step)) |
 | T187b | open | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-script`; kind C; depends on Acceptance (script step: the data step)) |
 | T188 | ready | — | ADR-0039 F0s: Content limits in the loader (`crpg-data`; kind C; depends on F0q (crate order)) |
 | T189 | ready | — | ADR-0039 F13a: The `crpg.actions/1` package document (`crpg-data`; kind C; depends on F0q (crate order)) |
 | T190 | open | — | ADR-0039 F0c-2b: Quest move, step 2 (`crpg-script`; kind C; depends on F0c-2a) |
 | T191 | open | — | ADR-0039 F0i: Page bridge (`crpg-script`; kind C; depends on F0b, F0c-2b) |
-| T192 | ready | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
+| T192 | in progress | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
 | T193 | open | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
 | T194 | open | — | ADR-0039 F0j-2: Operations in the definition (`crpg-game`; kind C; depends on F0j-1, F0b, F0q (script step)) |
 | T195 | open | — | ADR-0039 F0e: Host: one operation entry (`crpg-server`; kind C, S; depends on F0b, F0d-2, F0d-3) |
@@ -911,3 +911,4 @@ Record it here, one line per week.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (manager) + S126 bookkeeping · Marked T168 merged and T169 folded, and added the T168b2, T168d-tests and T173 follow-ups the session-125 handover listed, so they are tracked rather than carried in the handover.
 - 2026-12-17 (UTC) · opencode-go/gpt-6-luna + T170-rows (ADR-0039 accepted) · Added T174–T206 for ADR-0039's F0, S and F13a rows and moved T170–T172 to their post-acceptance status, so each follow-on contract has an id before it is briefed.
 - 2026-12-17 (UTC) · claude-code/opus-5.5 (manager) + T170-rows check · Corrected T176's and T186's depends-on cells to "Acceptance", because the worker had copied the ADR's Unblocks column for those two rows.
+- 2026-12-18 (UTC) · claude-code/opus-5.5 (manager) + S130 · Moved T174, T186 and T192 to in progress (verified, awaiting review), T175 to on branch (merged into the session batch), and T177/T180 to next (draft contracts written).
