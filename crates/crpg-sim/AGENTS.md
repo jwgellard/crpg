@@ -60,6 +60,8 @@ operations on `HistoryWorld`, `HistoryError::Script` and
 `Side`, `side_of`, `opposed`, `fight_is_live`, `Combatant::faction` and
 `CreatureState::faction`. The T157c engagement surface adds `EngageRule`,
 `engagement_due`, `CombatDefinition::engage` and `CombatError::InvalidEngage`.
+The T181 rules-view surface (ADR-0039 A1.8) adds `record_view`, `RulesView`
+and `RulesViewError`.
 
 - `World::new(seed)`, `spawn(meta) -> EntityId`, `despawn(id) -> bool`,
   `contains`, `len`, `is_empty`, `ids`, `tick` (getter only),
@@ -356,7 +358,10 @@ ignored: it is the shrunk counterexample, and losing it loses the regression.
   resolution; never change what `proximity`, an absent list or an empty list
   mean. `InvalidEngage` is checked after every other start check, and both
   `Deserialize` arms of `CombatDefinition` must carry and check `engage`.
-- **Every rules view goes through `entity_view`.** Combat's action plan and a future record view never assemble a second view: base stats, tag projection and effect modifiers all come from `entity_view` over a `ViewSource` (T181a).
+- **Every rules view goes through `entity_view`.** Combat's action plan and the record view never assemble a second view: base stats, tag projection and effect modifiers all come from `entity_view` over a `ViewSource` (T181a).
+- **A view's handles live in its scratch interner.** `record_view` clones `world.interners()` and interns the roll tag, stats and tags into the clone only; a view writes no world interner and nothing in it reaches the world (T181 Reading 13).
+- **The record view takes the caller's ruleset.** `World` holds no ruleset store; `record_view` takes `&crpg_data::Ruleset` and refuses a record whose ruleset id or attribute names differ, while the derived list comes from the caller (T181 Reading 6). A record has no active effects; `suspended` is paused and ignored (Reading 7).
+- **The S0b banned substrings apply to `rules_view.rs`.** The content scans walk every `combat/*.rs`, so the new child must not contain `ward`, `focus`, `heavy`, `might`, `guile`, `strike`, `goblin`, `2d6`, `1d6` or the harness names, even inside ordinary words (T181 Reading 1).
 - **The stores do no liveness checking.** `transforms_mut().insert(dead_id,
   ...)` succeeds, and `timeline_mut().insert(key, dead_id)` succeeds. The
   no-dangling invariant is `World::despawn`'s job for live ops and `World`
@@ -773,3 +778,4 @@ Design: [`docs/architecture/crpg-sim.md`](../../docs/architecture/crpg-sim.md), 
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T180 · Added the Combat module layout trap for the S1 split: where new combat code goes, `pub(super)` for cross-file private items, the `use super::*;` glob convention, and the banned-substring trap of the S0b scans, so edits to `combat/` do not break the move rules or the guards.
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T208 · Replaced the `use super::*;` child convention with named imports from the defining module, noted the narrowed `mod.rs` imports and the `combat_production_imports_are_explicit` guard, so new combat files do not reintroduce production globs.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181a · Added the trap that every rules view goes through `entity_view`, so the extraction stays the one view assembly.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181b · Added the record-view public names and traps for the scratch interner, the caller-supplied ruleset and the S0b banned substrings in `rules_view.rs`, so the new child is not bypassed or named after ruleset content.

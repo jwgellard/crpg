@@ -7,6 +7,8 @@ use crpg_rules::{
     ModOp, ModTypeId, Modifier, ModifierTarget, RollTag, SourceRef, StatBlock, StatValue, TagSet,
 };
 
+use crate::creature::CreatureState;
+
 use super::convert::base_block;
 use super::definition::{
     AbilityDefinition, CombatDefinition, EffectDefinition, EffectModifier, EffectOp, EffectTarget,
@@ -131,9 +133,21 @@ impl<'a> ViewSource<'a> {
             effects,
         }
     }
+
+    /// A record's source: its health, attributes and tags; no active
+    /// effects, and suspended attachments are ignored (Reading 7).
+    pub(super) fn record(record: &'a CreatureState) -> Self {
+        Self {
+            health: record.health,
+            attributes: &record.attributes,
+            tags: &record.tags,
+            effects: Vec::new(),
+        }
+    }
 }
 
 /// One entity's rules view (A1.8).
+#[derive(Debug, Clone)]
 pub(super) struct EntityView {
     /// Base values: the health stat, then each attribute.
     pub(super) stats: StatBlock,

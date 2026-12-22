@@ -154,6 +154,7 @@ fn combat_module_walk_sees_every_child() {
             "combat/plan.rs",
             "combat/resolve.rs",
             "combat/rounds.rs",
+            "combat/rules_view.rs",
             "combat/start.rs",
             "combat/tests.rs",
             "combat/view.rs",
@@ -174,6 +175,7 @@ fn combat_module_walk_sees_every_child() {
             "combat/plan.rs",
             "combat/resolve.rs",
             "combat/rounds.rs",
+            "combat/rules_view.rs",
             "combat/start.rs",
             "combat/view.rs",
         ]
@@ -600,6 +602,7 @@ fn combat_production_imports_are_explicit() {
             "combat/plan.rs",
             "combat/resolve.rs",
             "combat/rounds.rs",
+            "combat/rules_view.rs",
             "combat/start.rs",
             "combat/view.rs",
         ],
