@@ -18,7 +18,8 @@ Module `bindings`, re-exported at the root: `MAX_BINDING_PROPOSALS` (32),
 strings are in T029b; changing any of them needs a reviewed specification.
 
 Modules `pages` and `interpreter`, re-exported at the root (T053b):
-`pages` holds `MAX_PAGE_EFFECTS` (32), `PageEffect::SetQuestState`,
+`pages` holds `MAX_PAGE_EFFECTS` (32), `PAGES_CALL_OPERATIONS` (`false`),
+`PageEffect::SetQuestState`,
 `PageContext` (`world`), `EffectHandler`, `CheckHandler`, `EffectBinding`,
 `CheckBinding`, `PageVocabulary` (`builtin`, `new`, `actions`, `checks`) and
 `VocabularyError`; `interpreter` holds the three `MAX_*` constants, `Limits`
@@ -137,6 +138,12 @@ Contract: [T053](../../tasks/T053.md); the T053b section is normative.
   no state between calls and reads no clock, thread, environment or I/O; it
   uses no `HashMap`/`HashSet` or float, and mints entities only via
   `spawn_continuation` (B-11).
+- **The executable set is pinned** (T187b). `tests/executable_set.rs` (S12)
+  holds the interpreter's accepted triggers and node kinds, and its built-in
+  action/check ids, equal to `crpg_data::EXECUTABLE_SET`; its `classify` and
+  `classify_node` matches are wildcard-free. Changing what the interpreter
+  accepts fails `executable_set.rs` until `crpg-data`'s set changes in its own
+  task. `PAGES_CALL_OPERATIONS` is `false` and nothing reads it yet.
 
 ## Campaign pages (T168c)
 
@@ -182,3 +189,4 @@ Contract: [T168](../../tasks/T168.md); the T168c section is normative.
 - 2026-10-04 (UTC) · claude-code + T029b · Wrote the crate's first working contract with its first code: the pinned startup/dispatch order, the read-only context guarantee and the D21 dependency ceiling, so later Lua/interpreter work extends rather than reinterprets the synchronous slice.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T053b · Recorded the interpreter's invariants (no queue reads, events before resumes, a faulted resume ends its holder, per-slice atomicity) and traps (`Limits` only lowers, `quest.set`/`quest.is` are reserved, legacy `World` only, compiled-once determinism), so later work on pages extends rather than reinterprets the slice.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T168c · Recorded the campaign builder's surface and its four invariants (trigger-only pages, every-placement facts with prefab tags, caller-supplied vocabulary, fail-closed problems) and dated the `Legacy World only` trap with T168b as the journaled path.
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T187b · Added `PAGES_CALL_OPERATIONS` to the pages surface and named the executable-set pin test and its cross-crate trap, so a change to what the interpreter accepts cannot quietly drift from `crpg-data`'s set.

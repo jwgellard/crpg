@@ -171,8 +171,27 @@ dropped. `DuplicatePlacement` displays `DuplicatePlacement at
 script/subjects` and is its own source; `Pages` displays `event pages refused: `
 then `<object> <problem>` per problem joined by `; ` and has no source.
 
+## Executable set pin (T187b)
+
+`pages` exports `PAGES_CALL_OPERATIONS: bool = false` (re-exported at the
+crate root): whether a page action may call an operation, fixed false until
+F0i; `crpg-game`'s compile will read it, and nothing reads it yet.
+
+The acceptance set is owned by `crpg-data` (`EXECUTABLE_SET`: two trigger
+words, three node words, the declared page action and check ids). The pin
+test `crates/crpg-script/tests/executable_set.rs` (S12) holds the interpreter
+to it: for one page per `Trigger` variant `Interpreter::new` is `Ok` iff
+`EXECUTABLE_SET.triggers` contains its `kind_word` (otherwise its one problem
+is `UnsupportedTrigger`); for one page per `NodeBody` variant likewise for
+`EXECUTABLE_SET.nodes` and `UnsupportedNode`; and the built-in vocabulary's
+action and check ids equal `EXECUTABLE_SET.actions` and `.checks`. Its
+`classify` and `classify_node` matches have no wildcard, so a new IR variant
+fails to compile here too. Changing what the interpreter accepts fails
+`executable_set.rs` until `crpg-data`'s set changes in its own task.
+
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T029b · Opened the crate's architecture doc with its first real code, describing only the synchronous trusted-binding slice and naming the Lua, interpreter, continuation and history-batch work as later owners so the doc does not read ahead of decisions.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T053b · Recorded the event-page interpreter: the three supported node kinds, the reserved built-in ids, the no-polling intake, B-5's events-before-resumes schedule with the 256-slice cap, the D17 budgets and the staged-world page atomicity, so the doc no longer claims there is no interpreter or continuation.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T168c · Recorded the campaign page builder: the every-placement subject facts and their prefab tag source, the trigger-only page set and key-order quest collection, and the fail-closed error text, so the doc names the one place a campaign becomes a runnable interpreter.
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T187b · Recorded `PAGES_CALL_OPERATIONS` and the S12 executable-set pin test, so the interpreter's accepted set and the data crate's `EXECUTABLE_SET` stay tied in one documented place.

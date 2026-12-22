@@ -31,5 +31,5 @@ pub use interpreter::{
 };
 pub use pages::{
     CheckBinding, CheckHandler, EffectBinding, EffectHandler, PageContext, PageEffect,
-    PageVocabulary, VocabularyError, MAX_PAGE_EFFECTS,
+    PageVocabulary, VocabularyError, MAX_PAGE_EFFECTS, PAGES_CALL_OPERATIONS,
 };
