@@ -233,6 +233,99 @@ fn precedence() {
 }
 
 #[test]
+fn entries_checked_before_depth_file_bytes_and_total_bytes() {
+    // The second path crosses entries, depth, file_bytes and total_bytes at
+    // once; Reading 3's order names Entries.
+    let files: Files = BTreeMap::from([
+        (path("a.json"), b"{}".to_vec()),
+        (path("b/c.json"), vec![b'x'; 5]),
+    ]);
+    let limits = CampaignLimits {
+        file_bytes: 4,
+        entries: 1,
+        depth: 0,
+        total_bytes: 4,
+    };
+    let (limit, max, at, _) =
+        expect_limit(load_campaign_with_limits(&files, &engine(), &limits));
+    assert_eq!(
+        (limit, max, at.as_str()),
+        (ContentLimit::Entries, 1, "b/c.json")
+    );
+}
+
+#[test]
+fn depth_limit_runs_before_parse() {
+    // a.json is malformed and sorts first; the required files let the set
+    // pass the path phase, so only parse-before-limits would report Malformed.
+    let files: Files = BTreeMap::from([
+        (path("a.json"), b"{".to_vec()),
+        (path("assets/assets.lock"), b"{}".to_vec()),
+        (path("campaign.json"), b"{}".to_vec()),
+        (path("campaign.lock"), b"{}".to_vec()),
+        (path("z/y/x.json"), b"{}".to_vec()),
+    ]);
+    let limits = CampaignLimits {
+        file_bytes: 8,
+        entries: 5,
+        depth: 1,
+        total_bytes: 16,
+    };
+    let (limit, max, at, _) =
+        expect_limit(load_campaign_with_limits(&files, &engine(), &limits));
+    assert_eq!(
+        (limit, max, at.as_str()),
+        (ContentLimit::Depth, 1, "z/y/x.json")
+    );
+}
+
+#[test]
+fn file_bytes_limit_runs_before_parse() {
+    let files: Files = BTreeMap::from([
+        (path("a.json"), b"{".to_vec()),
+        (path("assets/assets.lock"), b"{}".to_vec()),
+        (path("campaign.json"), b"{}".to_vec()),
+        (path("campaign.lock"), b"{}".to_vec()),
+        (path("z.json"), vec![b'x'; 5]),
+    ]);
+    let limits = CampaignLimits {
+        file_bytes: 4,
+        entries: 5,
+        depth: 2,
+        total_bytes: 16,
+    };
+    let (limit, max, at, _) =
+        expect_limit(load_campaign_with_limits(&files, &engine(), &limits));
+    assert_eq!(
+        (limit, max, at.as_str()),
+        (ContentLimit::FileBytes, 4, "z.json")
+    );
+}
+
+#[test]
+fn total_bytes_limit_runs_before_parse() {
+    let files: Files = BTreeMap::from([
+        (path("a.json"), b"{".to_vec()),
+        (path("assets/assets.lock"), b"{}".to_vec()),
+        (path("campaign.json"), b"{}".to_vec()),
+        (path("campaign.lock"), b"{}".to_vec()),
+        (path("z.json"), vec![b'x'; 4]),
+    ]);
+    let limits = CampaignLimits {
+        file_bytes: 8,
+        entries: 5,
+        depth: 2,
+        total_bytes: 10,
+    };
+    let (limit, max, at, _) =
+        expect_limit(load_campaign_with_limits(&files, &engine(), &limits));
+    assert_eq!(
+        (limit, max, at.as_str()),
+        (ContentLimit::TotalBytes, 10, "z.json")
+    );
+}
+
+#[test]
 fn diagnostic() {
     let mut files = support::fixture_files();
     files.insert(path("locale/en.json"), vec![b'{'; 16_777_217]);
