@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use crpg_core::{EntityId, Fx16_16, GenerationalArena, Ulid};
 use crpg_data::{
     Ability as AuthoredAbility, CreaturePersistenceWire, EffectsOnExitWire, LateJoinWire,
-    StatKindWire,
 };
 use crpg_rules::{
     DiceExpr, ModifierPipeline, NaturalEffect, NaturalRule, Outcome, OutcomeBand, OutcomeTable,
@@ -19,15 +18,14 @@ use crate::timeline::InitiativeKey;
 use crate::world::{EntityMeta, World};
 
 use super::convert::{
-    base_block, convert_formula, convert_refresh, int_definitions, map_outcome, map_policy,
-    query_int, read_creature_stats, CreatureStats,
+    base_block, convert_refresh, int_definitions, int_stats, map_outcome, map_policy, query_int,
+    read_creature_stats, CreatureStats, IntStats,
 };
 use super::definition::{
-    AbilityDefense, AbilityDefinition, CombatDefinition, CombatState, DerivedStat, EffectAim,
-    EffectDefinition, EffectModifier, EffectOp, EffectTarget, EffectsOnExit, EncounterClock,
-    EncounterMode, EncounterSpec, EngageRule, InitiativeRule, Lifecycle, PoolTemplate,
-    COMBAT_BONUS_MOD_TYPE, COMBAT_ROLL_STREAM, COMBAT_ROLL_TAG, DERIVED_PRECONDITION,
-    MAX_COMBATANTS, MAX_COMBAT_STATS,
+    AbilityDefense, AbilityDefinition, CombatDefinition, CombatState, EffectAim, EffectDefinition,
+    EffectModifier, EffectOp, EffectTarget, EffectsOnExit, EncounterClock, EncounterMode,
+    EncounterSpec, EngageRule, InitiativeRule, Lifecycle, PoolTemplate, COMBAT_BONUS_MOD_TYPE,
+    COMBAT_ROLL_STREAM, COMBAT_ROLL_TAG, DERIVED_PRECONDITION, MAX_COMBATANTS, MAX_COMBAT_STATS,
 };
 use super::entry::enter_combatant;
 use super::error::CombatError;
@@ -186,31 +184,10 @@ pub(crate) fn start_encounter_with_members_tracked(
         }
     }
     // T137 B3, B4: the base usable stats and the derived `Int` formulas.
-    let int_names: BTreeSet<&str> = ruleset
-        .stats
-        .iter()
-        .filter(|declaration| matches!(declaration.kind, StatKindWire::Int))
-        .map(|declaration| declaration.name.as_str())
-        .collect();
-    let mut derived: Vec<DerivedStat> = Vec::new();
-    for declaration in &ruleset.stats {
-        if let (StatKindWire::Int, Some(formula)) = (&declaration.kind, &declaration.derived) {
-            derived.push(DerivedStat {
-                name: declaration.name.clone(),
-                formula: convert_formula(formula, &int_names),
-            });
-        }
-    }
-    let attribute_names: Vec<String> = ruleset
-        .stats
-        .iter()
-        .filter(|declaration| {
-            matches!(declaration.kind, StatKindWire::Int)
-                && declaration.derived.is_none()
-                && declaration.name != ruleset.health_stat
-        })
-        .map(|declaration| declaration.name.clone())
-        .collect();
+    let IntStats {
+        attribute_names,
+        derived,
+    } = int_stats(ruleset);
     let usable = |name: &str| {
         attribute_names.iter().any(|entry| entry == name)
             || derived.iter().any(|entry| entry.name == name)

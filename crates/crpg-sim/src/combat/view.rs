@@ -4,9 +4,10 @@ use std::collections::BTreeSet;
 
 use crpg_core::{Interners, Ulid};
 use crpg_rules::{
-    ModOp, ModTypeId, Modifier, ModifierTarget, RollTag, SourceRef, StatValue, TagSet,
+    ModOp, ModTypeId, Modifier, ModifierTarget, RollTag, SourceRef, StatBlock, StatValue, TagSet,
 };
 
+use super::convert::base_block;
 use super::definition::{
     AbilityDefinition, CombatDefinition, EffectDefinition, EffectModifier, EffectOp, EffectTarget,
     BONUS_SOURCE_KIND, COMBAT_BONUS_MOD_TYPE, EFFECT_SOURCE_KIND,
@@ -93,69 +94,121 @@ fn rebuild_modifier(
         priority: entry.priority,
     }
 }
-/// Collects one combatant's unexpired modifiers of the wanted kinds, in
-/// attachment order and then authored modifier order (T137 B8). `Stat`
-/// modifiers always belong to the view.
-pub(super) fn view_modifiers(
-    definition: &CombatDefinition,
-    combatant: &Combatant,
-    round: u32,
-    tag: RollTag,
-    scratch: &mut Interners,
-    folds: Folds,
-) -> Vec<Modifier> {
-    let mut out = Vec::new();
-    for attached in &combatant.attached {
-        if attached.expires_round <= round {
-            continue;
+/// What one entity brings to its rules view (ADR-0039 A1.8).
+pub(super) struct ViewSource<'a> {
+    /// The health stat's base value: current health.
+    pub(super) health: u32,
+    /// Base non-health, non-derived `Int` stats in authored stat order.
+    pub(super) attributes: &'a [(String, i32)],
+    /// The entity's own tags, ascending and distinct.
+    pub(super) tags: &'a [String],
+    /// Active effects in attachment order.
+    pub(super) effects: Vec<&'a EffectDefinition>,
+}
+
+impl<'a> ViewSource<'a> {
+    /// A combatant's source: its health, attributes and tags, and the
+    /// effect of each attachment with `expires_round > round` that
+    /// `definition` lists, in attachment order (T137 B8, B19).
+    pub(super) fn combatant(
+        definition: &'a CombatDefinition,
+        combatant: &'a Combatant,
+        round: u32,
+    ) -> Self {
+        let mut effects = Vec::new();
+        for attached in &combatant.attached {
+            if attached.expires_round <= round {
+                continue;
+            }
+            if let Some(entry) = effect_entry(definition, attached.effect) {
+                effects.push(entry);
+            }
         }
-        let Some(entry) = effect_entry(definition, attached.effect) else {
-            continue;
-        };
-        for modifier in &entry.modifiers {
+        Self {
+            health: combatant.health,
+            attributes: &combatant.attributes,
+            tags: &combatant.tags,
+            effects,
+        }
+    }
+}
+
+/// One entity's rules view (A1.8).
+pub(super) struct EntityView {
+    /// Base values: the health stat, then each attribute.
+    pub(super) stats: StatBlock,
+    /// Own tags, then each active effect's grants, as `scratch` handles.
+    pub(super) tags: TagSet,
+    /// Each active effect's kept modifiers, effect order then authored order.
+    pub(super) modifiers: Vec<Modifier>,
+}
+
+/// One source's tag projection: its own tags in order, then the grants of
+/// each active effect, effect order then authored order, as handles of
+/// `scratch`.
+fn source_tags(source: &ViewSource<'_>, scratch: &mut Interners) -> TagSet {
+    let mut tags = TagSet::new();
+    for name in source.tags {
+        tags.insert(scratch.intern_tag(name));
+    }
+    for effect in &source.effects {
+        for name in &effect.grants {
+            tags.insert(scratch.intern_tag(name));
+        }
+    }
+    tags
+}
+
+/// Builds one entity's rules view (A1.8): the one function combat's action
+/// plan and the record view both call.
+pub(super) fn entity_view(
+    health_stat: &str,
+    source: &ViewSource<'_>,
+    roll_tag: RollTag,
+    folds: Folds,
+    scratch: &mut Interners,
+) -> EntityView {
+    let stats = base_block(health_stat, source.health, source.attributes, scratch);
+    let tags = source_tags(source, scratch);
+    let mut modifiers = Vec::new();
+    for effect in &source.effects {
+        for modifier in &effect.modifiers {
             let wanted = match modifier.target {
                 EffectTarget::Roll => folds.roll,
                 EffectTarget::Dc => folds.dc,
                 EffectTarget::Stat { .. } => true,
             };
             if wanted {
-                out.push(rebuild_modifier(
-                    entry.effect,
-                    &entry.mod_type,
+                modifiers.push(rebuild_modifier(
+                    effect.effect,
+                    &effect.mod_type,
                     modifier,
-                    tag,
+                    roll_tag,
                     scratch,
                 ));
             }
         }
     }
-    out
+    EntityView {
+        stats,
+        tags,
+        modifiers,
+    }
 }
 
 /// One combatant's tag projection (T137 B19): its placement tags plus the
 /// grants of every unexpired attachment, as handles of `scratch`.
+#[cfg(test)]
 pub(super) fn combatant_tags(
     definition: &CombatDefinition,
     combatant: &Combatant,
     round: u32,
     scratch: &mut Interners,
 ) -> TagSet {
-    let mut tags = TagSet::new();
-    for name in &combatant.tags {
-        tags.insert(scratch.intern_tag(name));
-    }
-    for attached in &combatant.attached {
-        if attached.expires_round <= round {
-            continue;
-        }
-        let Some(entry) = effect_entry(definition, attached.effect) else {
-            continue;
-        };
-        for name in &entry.grants {
-            tags.insert(scratch.intern_tag(name));
-        }
-    }
-    tags
+    source_tags(
+        &ViewSource::combatant(definition, combatant, round),
+        scratch,
+    )
 }
 
 /// The synthetic `Roll` modifiers of one view's bonus stats (T137 B14), one

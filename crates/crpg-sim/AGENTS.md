@@ -356,6 +356,7 @@ ignored: it is the shrunk counterexample, and losing it loses the regression.
   resolution; never change what `proximity`, an absent list or an empty list
   mean. `InvalidEngage` is checked after every other start check, and both
   `Deserialize` arms of `CombatDefinition` must carry and check `engage`.
+- **Every rules view goes through `entity_view`.** Combat's action plan and a future record view never assemble a second view: base stats, tag projection and effect modifiers all come from `entity_view` over a `ViewSource` (T181a).
 - **The stores do no liveness checking.** `transforms_mut().insert(dead_id,
   ...)` succeeds, and `timeline_mut().insert(key, dead_id)` succeeds. The
   no-dangling invariant is `World::despawn`'s job for live ops and `World`
@@ -771,3 +772,4 @@ Design: [`docs/architecture/crpg-sim.md`](../../docs/architecture/crpg-sim.md), 
 - 2026-12-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T168a · Widened invariant 11 for the one checked script batch and added the Script batches section (surface, the compared fields, the serde_json and new-field traps), so a later change to `World` or the history commit path keeps the batch's refusals.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T180 · Added the Combat module layout trap for the S1 split: where new combat code goes, `pub(super)` for cross-file private items, the `use super::*;` glob convention, and the banned-substring trap of the S0b scans, so edits to `combat/` do not break the move rules or the guards.
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T208 · Replaced the `use super::*;` child convention with named imports from the defining module, noted the narrowed `mod.rs` imports and the `combat_production_imports_are_explicit` guard, so new combat files do not reintroduce production globs.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181a · Added the trap that every rules view goes through `entity_view`, so the extraction stays the one view assembly.

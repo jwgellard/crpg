@@ -110,7 +110,7 @@ substrate (core), the campaign content types (data) and the rules kernel
 | `convert.rs` | Wire-to-runtime conversion: outcome and policy maps, refresh and stat reading, formula conversion |
 | `start.rs` | Starting an encounter: the `start_encounter` family and the checks only starting uses, including `start_encounter_with_members_tracked` |
 | `entry.rs` | Joining and leaving a running encounter |
-| `view.rs` | Ability and pool helpers and the modifier views folded for one combatant |
+| `view.rs` | Ability and pool helpers and `entity_view`, the one function building an entity's rules view (base stats, tag projection, effect modifiers) |
 | `plan.rs` | Action planning, admission and the legal-action query |
 | `resolve.rs` | Performing one action: costs, damage, effects and the tracked variant |
 | `rounds.rs` | Round and turn rollover, mode switches, the clock and execution stages, ending an encounter |
@@ -538,3 +538,4 @@ A creature's **side** is its faction (`Side::Faction`); a creature with no facti
 - 2026-12-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T168a · Added the Script batches section: the staged-then-checked `run_script`, the compared fields and the commit rule, so the server task that calls it reads what the sim guarantees.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T180 · Added "The combat module (S1)": the 11-file map of `src/combat/` and the three split rules (private-field types in `mod.rs`, only `pub(super)` widens, a new file is a `mod` and glob line), so the layout has one authoritative map after the move from `combat.rs`.
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T208 · Recorded that combat children import by name from the defining module, only `mod.rs` re-exports and test modules glob, and `combat_production_imports_are_explicit` guards it, so the split's explicit-import convention is not reverted by a new child.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181a · Named `entity_view` in the `view.rs` row and recorded that the action plan builds through it, so readers find the single rules-view builder after the extraction.

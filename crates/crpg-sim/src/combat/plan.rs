@@ -11,13 +11,13 @@ use crpg_rules::{
 use crate::movement::{within_range, Measure};
 use crate::world::World;
 
-use super::convert::{base_block, int_definitions, query_int};
+use super::convert::{int_definitions, query_int};
 use super::definition::{
     live_sides, AbilityDefense, AbilityDefinition, CombatAction, CombatDefinition, EncounterMode,
     COMBAT_BONUS_MOD_TYPE, COMBAT_ROLL_STREAM, COMBAT_ROLL_TAG, MAX_LEGAL_ACTIONS,
 };
 use super::error::{CombatError, LegalActionsError};
-use super::view::{ability_entry, bonus_modifiers, combatant_tags, pool_balance, view_modifiers};
+use super::view::{ability_entry, bonus_modifiers, entity_view, pool_balance, ViewSource};
 use super::Folds;
 
 /// The pipeline, views and defence one action resolves with (T137 B15).
@@ -89,52 +89,36 @@ pub(crate) fn action_plan(
     }
     let pipeline = ModifierPipeline::new(definitions, policies)
         .expect("combat preflight guarantees pipeline success");
-    let actor_stats = base_block(
-        &definition.health_stat,
-        actor_state.health,
-        &actor_state.attributes,
-        &mut scratch,
-    );
-    let target_stats = base_block(
-        &definition.health_stat,
-        target_state.health,
-        &target_state.attributes,
-        &mut scratch,
-    );
     let self_targeted = actor == target;
-    let actor_tags = combatant_tags(definition, actor_state, round, &mut scratch);
-    let target_tags = if self_targeted {
-        actor_tags.clone()
-    } else {
-        combatant_tags(definition, target_state, round, &mut scratch)
-    };
-    let actor_folds = Folds {
-        roll: true,
-        dc: self_targeted || matches!(entry.defense, AbilityDefense::ActorStat { .. }),
-    };
-    let mut actor_mods = view_modifiers(
-        definition,
-        actor_state,
-        round,
+    let actor_view = entity_view(
+        &definition.health_stat,
+        &ViewSource::combatant(definition, actor_state, round),
         roll_tag,
+        Folds {
+            roll: true,
+            dc: self_targeted || matches!(entry.defense, AbilityDefense::ActorStat { .. }),
+        },
         &mut scratch,
-        actor_folds,
     );
-    let mut target_mods = if self_targeted {
-        Vec::new()
-    } else {
-        view_modifiers(
-            definition,
-            target_state,
-            round,
-            roll_tag,
-            &mut scratch,
-            Folds {
-                roll: matches!(entry.defense, AbilityDefense::Opposed { .. }),
-                dc: true,
-            },
-        )
-    };
+    let actor_stats = actor_view.stats;
+    let actor_tags = actor_view.tags;
+    let mut actor_mods = actor_view.modifiers;
+    let (target_stats, target_tags, mut target_mods): (StatBlock, TagSet, Vec<Modifier>) =
+        if self_targeted {
+            (actor_stats.clone(), actor_tags.clone(), Vec::new())
+        } else {
+            let target_view = entity_view(
+                &definition.health_stat,
+                &ViewSource::combatant(definition, target_state, round),
+                roll_tag,
+                Folds {
+                    roll: matches!(entry.defense, AbilityDefense::Opposed { .. }),
+                    dc: true,
+                },
+                &mut scratch,
+            );
+            (target_view.stats, target_view.tags, target_view.modifiers)
+        };
     let fail = |stat: &str| CombatError::StatEvaluation {
         stat: stat.to_owned(),
     };
