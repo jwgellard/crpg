@@ -1,5 +1,5 @@
 //! T037b acceptance suite (`tasks/T037.md`, tests B1 to B6 and B9; B7 and B8
-//! are the unit tests in `src/host_v4.rs` and `src/host.rs`): protocol v4
+//! are the unit tests in `src/host_v4.rs` and `src/host/tests/`): protocol v4
 //! sessions, positions, pages and `Moved`, public API only.
 //!
 //! Oracles are independent of the host: a test-owned mirror `HistoryWorld`

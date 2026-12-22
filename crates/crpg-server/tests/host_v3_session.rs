@@ -1,5 +1,5 @@
 //! T141c acceptance suite (`tasks/T141.md`, tests C1 to C8 and C10; C9 is the
-//! pacing unit test in `src/host.rs`, with the staging-bound cases beside it):
+//! pacing unit test in `src/host/tests/`, with the staging-bound cases beside it):
 //! v3 sessions and the `0x82` snapshot sender, public API only.
 //!
 //! The client is the D54 client: a `ReassemblyPoolV3` gate feeding a

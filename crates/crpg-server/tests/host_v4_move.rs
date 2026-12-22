@@ -1,5 +1,5 @@
 //! T037c acceptance suite (`tasks/T037.md`, tests C1 to C7; C8 is the unit
-//! test in `src/host.rs`): the turn-based `DeclareMove`, its retry, and the
+//! test in `src/host/tests/`): the turn-based `DeclareMove`, its retry, and the
 //! per-tick movement samples, public API only.
 //!
 //! Oracles are independent of the host: a test-owned mirror `HistoryWorld`

@@ -1,6 +1,6 @@
 //! T141s acceptance suite (`tasks/T141.md`, tests S1..S6): host records and
 //! checkpoint version 2, public API only. (S7 and S8 are private unit tests
-//! in `src/host.rs` and `src/checkpoint.rs`.)
+//! in `src/host/tests/` and `src/checkpoint.rs`.)
 //!
 //! Oracles are independent of the host: a test-owned mirror `HistoryWorld`
 //! loaded from the same JSON and driven with the same sim calls (acknowledged
