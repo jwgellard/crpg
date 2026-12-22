@@ -26,18 +26,29 @@ those lists the as-built crate adds only `Copy` on `ProtocolSelection`
 policy lives there.
 
 T040b's binary surface (no item of `main.rs` is public; `tasks/T040.md`
-"Interface" is the exact contract): `crpg-server --config <path>`, `--help`,
-`--version`; one JSON configuration (`listen`, `certificate`, `private_key`,
-`invitations`, `save`, `campaign_id`, `campaign_version`, and optional `area`,
-`ai`, `log_file`, and T155d's `movement`: with it `true` the endpoint is
-`bind_movement_resumable`, every invitation entry carries `facts` and `rights`
-and goes through `register_v4_invitation`, and the start line ends
-` movement=on`; without it the binary is byte-for-byte T040b's), an
-invitations file and an AI file; the `<save>.incarnation`
-sidecar; the log lines `crpg-server: start ...`, `reject t=...`, `stop
-reason=quit|signal saved=...` and `error {stage}: ...`; and the exit codes 0
-(clean), 2 (usage) and 1 (everything else). Changing a key, a line's text or a
-code is a contract change for T041's smokes and every operator.
+"Interface" is the exact contract): `crpg-server --config <path>
+[--unbound-pages]`, `--help`, `--version`, arguments read left to right
+(`--help` wins over `--version`, which wins over a run); one JSON
+configuration (`listen`, `certificate`, `private_key`, `invitations`, `save`,
+`campaign_id`, `campaign_version`, and optional `area`, `ai`, `log_file`, and
+T155d's `movement`: with it `true` the endpoint is `bind_movement_resumable`,
+every invitation entry carries `facts` and `rights` and goes through
+`register_v4_invitation`, and the start line ends ` movement=on`; without it
+the binary is byte-for-byte T040b's except T176's tokens below), an
+invitations file and an AI file; the `<save>.incarnation` sidecar; the log
+lines `crpg-server: start ...`, `reject t=...`, `stop
+reason=quit|signal saved=...` and `error {stage}: ...`; the exit codes 0
+(clean), 2 (usage) and 1 (everything else); and T176's stopgap: the start line
+carries ` pages=unbound` after `ai=...` and before `invitations=`, and a new
+`pages` stage after `load` and before `area` refuses a save whose world holds
+any quest entry (`Host::quest_count() > 0`) unless `--unbound-pages` is given
+(`crpg-server: error pages: quest states in the save: {n}; this server runs no
+event pages; pass --unbound-pages to start anyway`, exit 1, save not written).
+The guard is a stopgap that sees only quest progress (`World::quests()`):
+waiting continuations and open dialogues are not counted and still dropped,
+and F0l (T196) removes the stage, the flag and the token. Changing a key, a
+line's text or a code is a contract change for T041's smokes and every
+operator.
 
 T024h's additive `host` items (ADR-0031): `DeliveryKind`,
 `DeliveryEntry`, `GrantUpdate::SnapshotStaged`, `TransferDisposition`,
@@ -166,6 +177,9 @@ T168b's additive `host` items: `MAX_PAGE_RUNS`, `PageTrigger`, `PageRun` and
 The bound interpreter and limits (`BoundPages`) and the `page_runs` queue are
 private in `src/host.rs` and `src/host/pages.rs`; `crpg_script` types are named
 by path and re-exported nowhere.
+
+T176 adds `Host::quest_count` beside `quest_state`: the length of the world's
+quest list on any host, read only by the binary's `pages` stopgap guard.
 
 ## Invariants
 
@@ -738,3 +752,4 @@ git diff --check
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b fix A · Narrowed the lane-1 trap with B-4 (b)'s `moves_from` comparison, so a later task does not un-admit an earlier floor click decided after the admission.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166e · Recorded the turn-based approach surface (`Host::approach_intents`) and the trap that it is one `DeclareMove` plus a host-action strike, never both in one command record, so the crate contract names the turn-based walk-up path without widening `legal_intents`.
 - 2026-12-03 (UTC) · opencode/deepseek-v4.1-flash-free + T168b · Recorded the event-page surface (`MAX_PAGE_RUNS`, `PageTrigger`, `PageRun`, the four `Host` calls), the approved `crpg-script` edge, and the trap that passes ride in the two operation tails, rebinding follows every load, and the cap is per pass, so later commit paths cannot strand a death or a due holder.
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T176 · Added the `--unbound-pages` flag, the `pages` stage, the `pages=unbound` start-line token and the quest-only stopgap warning to the binary surface, and named `Host::quest_count` in the T168b items, so later tasks and F0l know what the guard does and what it removes.

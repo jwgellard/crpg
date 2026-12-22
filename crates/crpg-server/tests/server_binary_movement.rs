@@ -320,7 +320,7 @@ fn hello(port: u16, credential: &[u8]) -> Result<QuicClient, ConnectError> {
 /// The expected start line for a default set-up.
 fn start_line(port: u16, incarnation: u64, nav: &str, ai: &str) -> String {
     format!(
-        "crpg-server: start listen=127.0.0.1:{port} incarnation={incarnation} pin={} nav={nav} ai={ai} invitations=1",
+        "crpg-server: start listen=127.0.0.1:{port} incarnation={incarnation} pin={} nav={nav} ai={ai} pages=unbound invitations=1",
         rig::SERVER_A_PIN_HEX
     )
 }

@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use crpg_core::Ulid;
 use crpg_net_quic::{ClientLimits, ConnectError, Framing, Hello, QuicClient};
+use crpg_server::host::Host;
 use crpg_server::save::{load_host_file, save_host_file, SaveIdentity};
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivatePkcs8KeyDer};
@@ -29,7 +30,8 @@ use serde_json::{json, Value};
 const BIN: &str = env!("CARGO_BIN_EXE_crpg-server");
 
 /// The two usage lines of `--help`.
-const USAGE: &str = "Usage: crpg-server --config <path>\n       crpg-server --help | --version\n";
+const USAGE: &str =
+    "Usage: crpg-server --config <path> [--unbound-pages]\n       crpg-server --help | --version\n";
 
 /// `crpg_core::Ulid::from_u128(n)`, the text of the contract's `u(n)`.
 fn u(n: u128) -> Ulid {
@@ -96,6 +98,15 @@ impl Setup {
     /// A fresh directory named `name` with the certificate, key, save,
     /// sidecar (`7\n`), invitations (one entry, `hex(X)`) and config.
     fn new(name: &str) -> Setup {
+        let setup = Setup::skeleton(name);
+        save_host_file(&setup.path("world.save"), &rig::new_host(rig::V2), &id())
+            .expect("saves the fixture host");
+        setup
+    }
+
+    /// A fresh directory named `name` with every file but the save: the
+    /// certificate, key, sidecar (`7\n`), invitations and config.
+    fn skeleton(name: &str) -> Setup {
         let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
             .join("server_binary")
             .join(name);
@@ -104,11 +115,28 @@ impl Setup {
         let setup = Setup { dir };
         std::fs::write(setup.path("server.cert.der"), rig::SERVER_A_CERT).expect("cert");
         std::fs::write(setup.path("server.key.pk8.der"), rig::SERVER_A_KEY).expect("key");
-        save_host_file(&setup.path("world.save"), &rig::new_host(rig::V2), &id())
-            .expect("saves the fixture host");
         std::fs::write(setup.path("world.save.incarnation"), "7\n").expect("sidecar");
         setup.write_json("invitations.json", &json!([invitation_entry(&hex(&x()))]));
         setup.write_config(&setup.config());
+        setup
+    }
+
+    /// A fresh directory named `name` whose save holds `quests` as
+    /// `(quest, state)` pairs set on the rig's fixture authority (T176).
+    fn with_quests(name: &str, quests: &[(u128, u128)]) -> Setup {
+        let setup = Setup::skeleton(name);
+        let mut history = rig::fixture();
+        for &(quest, state) in quests {
+            history
+                .set_quest_state(u(quest), u(state))
+                .expect("sets a fresh quest's state");
+        }
+        history
+            .acknowledge(history.last_sequence())
+            .expect("acknowledges its own range");
+        let host = Host::from_history(history, rig::host_config(rig::V2), rig::CLOCK_START)
+            .expect("an acknowledged authority wraps");
+        save_host_file(&setup.path("world.save"), &host, &id()).expect("saves the quest host");
         setup
     }
 
@@ -185,9 +213,32 @@ impl Server {
     /// Spawns the binary over `config`. `open_stdin`: standard input is a pipe
     /// the case keeps open; otherwise it is closed at spawn.
     fn spawn(config: &Path, open_stdin: bool) -> Server {
-        let mut child = Command::new(BIN)
-            .arg("--config")
-            .arg(config)
+        Server::spawn_with(config, &[], open_stdin)
+    }
+
+    /// Spawns the binary with `--config <config>` then `extra_args`.
+    fn spawn_with(config: &Path, extra_args: &[&str], open_stdin: bool) -> Server {
+        let mut command = Command::new(BIN);
+        command.arg("--config").arg(config);
+        for arg in extra_args {
+            command.arg(arg);
+        }
+        Server::spawn_command(command, open_stdin)
+    }
+
+    /// Spawns the binary with `extra_args` before `--config <config>`.
+    fn spawn_leading(config: &Path, extra_args: &[&str], open_stdin: bool) -> Server {
+        let mut command = Command::new(BIN);
+        for arg in extra_args {
+            command.arg(arg);
+        }
+        command.arg("--config").arg(config);
+        Server::spawn_command(command, open_stdin)
+    }
+
+    /// Spawns `command` with the standard streams and stderr reader set up.
+    fn spawn_command(mut command: Command, open_stdin: bool) -> Server {
+        let mut child = command
             .stdin(if open_stdin {
                 Stdio::piped()
             } else {
@@ -313,7 +364,7 @@ fn hello(port: u16, credential: &[u8]) -> Result<QuicClient, ConnectError> {
 /// The expected start line for a default set-up.
 fn start_line(port: u16, incarnation: u64, nav: &str, ai: &str) -> String {
     format!(
-        "crpg-server: start listen=127.0.0.1:{port} incarnation={incarnation} pin={} nav={nav} ai={ai} invitations=1",
+        "crpg-server: start listen=127.0.0.1:{port} incarnation={incarnation} pin={} nav={nav} ai={ai} pages=unbound invitations=1",
         rig::SERVER_A_PIN_HEX
     )
 }
@@ -389,6 +440,22 @@ fn usage_errors() {
             &["x", "--config", "c.json"],
             "crpg-server: usage: unknown argument x\n",
         ),
+        (
+            &["--unbound-pages"],
+            "crpg-server: usage: missing --config\n",
+        ),
+        (
+            &["--unbound-pages", "--config"],
+            "crpg-server: usage: --config needs a value\n",
+        ),
+        (
+            &["--unbound-pages", "x"],
+            "crpg-server: usage: unknown argument x\n",
+        ),
+        (
+            &["--config", "c.json", "--unbound-pages", "--unbound-pages"],
+            "crpg-server: usage: unknown argument --unbound-pages\n",
+        ),
     ];
     for (args, expected) in cases {
         let out = output(args);
@@ -412,6 +479,142 @@ fn assert_one_error(result: &(i32, Vec<String>)) -> &str {
         result.1
     );
     &result.1[0]
+}
+
+/// T176 B-3: quest progress refuses the start at stage `pages`, exit 1, with
+/// the incarnation spent and the save untouched; stage order is pinned around
+/// `load`, `area` and `bind`.
+#[test]
+fn quest_progress_refuses_the_start() {
+    let refusal = |n: usize| {
+        format!(
+            "crpg-server: error pages: quest states in the save: {n}; this server runs no event pages; pass --unbound-pages to start anyway"
+        )
+    };
+
+    let s = Setup::with_quests("pages_one", &[(900, 901)]);
+    let before = std::fs::read(s.path("world.save")).expect("the save reads");
+    let result = s.run_to_exit();
+    assert_eq!(assert_one_error(&result), refusal(1));
+    assert_eq!(s.sidecar(), "8\n");
+    assert_eq!(
+        std::fs::read(s.path("world.save")).expect("the save reads"),
+        before,
+        "a refusal leaves the save file byte-identical"
+    );
+
+    let s = Setup::with_quests("pages_two", &[(900, 901), (902, 903)]);
+    let result = s.run_to_exit();
+    assert_eq!(assert_one_error(&result), refusal(2));
+
+    // (a) before `area` (stage 8): the control fails at `area`; the quest save
+    // prints the `pages` line.
+    let area = json!({"min": [16, 0, 16], "max": [0, 0, 0]});
+    let control = Setup::new("pages_before_area_control");
+    let mut config = control.config();
+    config["area"] = area.clone();
+    control.write_config(&config);
+    let result = control.run_to_exit();
+    let line = assert_one_error(&result);
+    assert!(line.starts_with("crpg-server: error area: "), "{line}");
+
+    let s = Setup::with_quests("pages_before_area", &[(900, 901)]);
+    let mut config = s.config();
+    config["area"] = area;
+    s.write_config(&config);
+    let result = s.run_to_exit();
+    assert_eq!(assert_one_error(&result), refusal(1));
+
+    // (b) before `bind` (stage 10): a held UDP socket makes the control fail
+    // at `bind`; the quest save prints the `pages` line.
+    let held = std::net::UdpSocket::bind("127.0.0.1:0").expect("binds a loopback port");
+    let listen = held.local_addr().expect("the held address");
+    let control = Setup::new("pages_before_bind_control");
+    let mut config = control.config();
+    config["listen"] = json!(listen.to_string());
+    control.write_config(&config);
+    let result = control.run_to_exit();
+    let line = assert_one_error(&result);
+    assert!(line.starts_with("crpg-server: error bind: "), "{line}");
+
+    let s = Setup::with_quests("pages_before_bind", &[(900, 901)]);
+    let mut config = s.config();
+    config["listen"] = json!(listen.to_string());
+    s.write_config(&config);
+    let result = s.run_to_exit();
+    assert_eq!(assert_one_error(&result), refusal(1));
+    drop(held);
+
+    // (c) after `load` (stage 7): a wrong campaign id prints the `load` line,
+    // not `pages`, with the incarnation spent.
+    let s = Setup::with_quests("pages_after_load", &[(900, 901)]);
+    let mut config = s.config();
+    config["campaign_id"] = json!(u(2));
+    s.write_config(&config);
+    let wrong = SaveIdentity {
+        campaign_id: u(2),
+        campaign_version: "1.0.0".to_owned(),
+    };
+    let expected = load_host_file(&s.path("world.save"), &wrong, 8, 0)
+        .expect_err("a different campaign is refused")
+        .to_string();
+    let result = s.run_to_exit();
+    assert_eq!(
+        assert_one_error(&result),
+        format!("crpg-server: error load: {expected}")
+    );
+    assert_eq!(s.sidecar(), "8\n");
+}
+
+/// T176 B-4, control: a save with no quest progress starts and its start line
+/// carries `pages=unbound` after `ai=...`; `--unbound-pages` changes nothing.
+#[test]
+fn no_quest_progress_starts_with_pages_unbound() {
+    let s = Setup::new("pages_unbound_default");
+    let (mut server, start) = start_with(&s);
+    assert_eq!(start.line, start_line(start.port, 8, "none", "off"));
+    assert!(
+        start
+            .line
+            .ends_with(" nav=none ai=off pages=unbound invitations=1"),
+        "{}",
+        start.line
+    );
+    server.kill();
+
+    let s = Setup::new("pages_unbound_flag");
+    let mut server = Server::spawn_with(&s.config_path(), &["--unbound-pages"], false);
+    let start = server.start();
+    assert_eq!(start.line, start_line(start.port, 8, "none", "off"));
+    server.kill();
+}
+
+/// T176 B-5: `--unbound-pages` on either side of `--config` starts a save with
+/// quest progress, and `quit` saves every quest.
+#[test]
+fn unbound_pages_flag_starts_and_keeps_the_quests() {
+    let quests = [(900u128, 901u128), (902, 903)];
+    for (name, leading) in [("pages_flag_after", false), ("pages_flag_before", true)] {
+        let s = Setup::with_quests(name, &quests);
+        let mut server = if leading {
+            Server::spawn_leading(&s.config_path(), &["--unbound-pages"], true)
+        } else {
+            Server::spawn_with(&s.config_path(), &["--unbound-pages"], true)
+        };
+        let start = server.start();
+        assert_eq!(
+            start.line,
+            start_line(start.port, 8, "none", "off"),
+            "{name}"
+        );
+        server.send("quit\n");
+        let status = server.wait();
+        assert_eq!(status.code(), Some(0), "{name}");
+        let loaded =
+            load_host_file(&s.path("world.save"), &id(), 9, 0).expect("the saved world loads at 9");
+        assert_eq!(loaded.host.quest_count(), 2, "{name}");
+        assert_eq!(loaded.host.quest_state(u(900)), Some(u(901)), "{name}");
+    }
 }
 
 /// S3 (B-11 stages 1-5): a configuration, invitation or area refusal exits 1

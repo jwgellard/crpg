@@ -179,7 +179,7 @@ impl Server {
         assert_eq!(
             first,
             format!(
-                "crpg-server: start listen=127.0.0.1:{port} incarnation=8 pin={} nav=none ai=off invitations=2",
+                "crpg-server: start listen=127.0.0.1:{port} incarnation=8 pin={} nav=none ai=off pages=unbound invitations=2",
                 rig::SERVER_A_PIN_HEX
             )
         );
@@ -821,7 +821,7 @@ fn spawn_movement(dir: &Path) -> (Server, String) {
     assert_eq!(
         first,
         format!(
-            "crpg-server: start listen=127.0.0.1:{port} incarnation=8 pin={} nav=bound ai=off invitations=2 movement=on",
+            "crpg-server: start listen=127.0.0.1:{port} incarnation=8 pin={} nav=bound ai=off pages=unbound invitations=2 movement=on",
             rig::SERVER_A_PIN_HEX
         )
     );
