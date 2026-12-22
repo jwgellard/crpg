@@ -484,7 +484,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T179 | ready | — | ADR-0039 F0d-3: Shared server test support (`crpg-server` (tests); kind C; depends on F0d-1) |
 | T180 | on branch | — | ADR-0039 S1: Sim combat split (`crpg-sim`; kind C; depends on S0b) |
 | T181 | on branch | — | ADR-0039 F0a: Rules view of a record (`crpg-sim`; kind C; depends on S1) |
-| T182 | open (fact pack T182-facts running, slot 3) | — | ADR-0039 F0b: Operation path in the sim (`crpg-sim`; kind C, S; depends on F0a; F0q (data step: the engine namespace constant)) |
+| T182 | open (fact pack merged: docs/reviews/F0b-operation-path-facts.md) | — | ADR-0039 F0b: Operation path in the sim (`crpg-sim`; kind C, S; depends on F0a; F0q (data step: the engine namespace constant)) |
 | T183a | open | — | ADR-0039 F0r: Hostility predicate (`crpg-sim`; kind C; depends on F0b (crate order)) |
 | T183b | open | — | ADR-0039 F0r: Hostility predicate (`crpg-ai`; kind C; depends on F0b (crate order)) |
 | T184 | open | — | ADR-0039 F0c-1: The `Campaign` object, additive (`crpg-sim`; kind C, S; depends on F0b) |
@@ -922,3 +922,4 @@ Record it here, one line per week.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + D89 · Added T207 to T178's dependencies, as T178's contract and D89 (T207 before T178) say.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S133 · Moved T181, T207 and T208 to on branch (merged into the session batch), T178 to in progress (step 1 of 4 running), T189 to human (waits on the user's schema review), and added T189d for T189's two low review gaps.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S134 · Moved T178 (four steps plus review fix), T189 (schema approved by the user), T188c and T189d to on branch (merged into the session batch), and marked T182's fact pack as running.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S134 handover update · Marked T182's fact pack as merged.
