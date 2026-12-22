@@ -103,11 +103,12 @@ const T013_STEMS: [&str; 17] = [
     "action-signature",
 ];
 
-/// The seven stems T167b/T059c add: six generated files plus the checked-in
-/// plan schema. T167b added `prop` and the five combat/UI families; T059c
-/// adds `plan`.
-const NEW_STEMS: [&str; 7] = [
+/// The generated stems added after T013: T167b's `prop` and the five
+/// combat/UI families, and T189's `actions`. T059c's `plan` is checked-in
+/// source data and is asserted on its own below.
+const NEW_STEMS: [&str; 8] = [
     "ability",
+    "actions",
     "effect",
     "encounter",
     "outcome-table",
@@ -134,7 +135,7 @@ fn every_generated_stem_and_plan() {
         })
         .collect();
     actual.sort_unstable();
-    assert_eq!(actual.len(), 24, "generated schema count");
+    assert_eq!(actual.len(), 25, "generated schema count");
     assert_eq!(actual, expected);
 
     for stem in T013_STEMS.iter().chain(NEW_STEMS.iter()) {
