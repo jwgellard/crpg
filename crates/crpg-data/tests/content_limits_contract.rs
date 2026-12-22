@@ -246,8 +246,7 @@ fn entries_checked_before_depth_file_bytes_and_total_bytes() {
         depth: 0,
         total_bytes: 4,
     };
-    let (limit, max, at, _) =
-        expect_limit(load_campaign_with_limits(&files, &engine(), &limits));
+    let (limit, max, at, _) = expect_limit(load_campaign_with_limits(&files, &engine(), &limits));
     assert_eq!(
         (limit, max, at.as_str()),
         (ContentLimit::Entries, 1, "b/c.json")
@@ -271,8 +270,7 @@ fn depth_limit_runs_before_parse() {
         depth: 1,
         total_bytes: 16,
     };
-    let (limit, max, at, _) =
-        expect_limit(load_campaign_with_limits(&files, &engine(), &limits));
+    let (limit, max, at, _) = expect_limit(load_campaign_with_limits(&files, &engine(), &limits));
     assert_eq!(
         (limit, max, at.as_str()),
         (ContentLimit::Depth, 1, "z/y/x.json")
@@ -294,8 +292,7 @@ fn file_bytes_limit_runs_before_parse() {
         depth: 2,
         total_bytes: 16,
     };
-    let (limit, max, at, _) =
-        expect_limit(load_campaign_with_limits(&files, &engine(), &limits));
+    let (limit, max, at, _) = expect_limit(load_campaign_with_limits(&files, &engine(), &limits));
     assert_eq!(
         (limit, max, at.as_str()),
         (ContentLimit::FileBytes, 4, "z.json")
@@ -317,8 +314,7 @@ fn total_bytes_limit_runs_before_parse() {
         depth: 2,
         total_bytes: 10,
     };
-    let (limit, max, at, _) =
-        expect_limit(load_campaign_with_limits(&files, &engine(), &limits));
+    let (limit, max, at, _) = expect_limit(load_campaign_with_limits(&files, &engine(), &limits));
     assert_eq!(
         (limit, max, at.as_str()),
         (ContentLimit::TotalBytes, 10, "z.json")
