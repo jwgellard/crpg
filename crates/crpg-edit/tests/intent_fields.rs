@@ -943,6 +943,7 @@ fn diagnostic_hints() {
         DiagnosticCode::UnresolvedPackage,
         DiagnosticCode::InvalidLock,
         DiagnosticCode::AssetsLockMismatch,
+        DiagnosticCode::ContentLimit,
     ];
     for code in none {
         assert_eq!(diagnostic_hint(code), None, "{code:?} has no hint");

@@ -61,7 +61,7 @@ pub(crate) fn field_hint(op_name: &str, info: &NoFieldInfo) -> String {
 
 /// The operation that fixes a validation finding, for I6 and W4 (C9). An
 /// exhaustive `match` (no wildcard) over `DiagnosticCode` as T053a leaves it:
-/// `None` for the fourteen structural codes, `Some` for every other code.
+/// `None` for the fifteen structural codes, `Some` for every other code.
 pub(crate) fn diagnostic_hint(code: DiagnosticCode) -> Option<&'static str> {
     match code {
         DiagnosticCode::Io
@@ -77,7 +77,8 @@ pub(crate) fn diagnostic_hint(code: DiagnosticCode) -> Option<&'static str> {
         | DiagnosticCode::CandidateConflict
         | DiagnosticCode::UnresolvedPackage
         | DiagnosticCode::InvalidLock
-        | DiagnosticCode::AssetsLockMismatch => None,
+        | DiagnosticCode::AssetsLockMismatch
+        | DiagnosticCode::ContentLimit => None,
         DiagnosticCode::DuplicateSlug => {
             Some("rename one of them to a short name no other object of its kind uses")
         }
