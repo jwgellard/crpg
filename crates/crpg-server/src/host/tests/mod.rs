@@ -38,3 +38,4 @@ use self::g12_plan_v4_stage::plan_v4_stage_of;
 use self::g14_samples_egress::v4_host_with_log;
 use self::g16_grace_a::{empty_control, resume_proof, resume_request};
 use self::g17_grace_b::resume_denied;
+use super::receipts::trusted_code;
