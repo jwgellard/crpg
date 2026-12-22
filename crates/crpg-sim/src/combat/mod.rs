@@ -27,7 +27,7 @@
 use serde::{Deserialize, Serialize};
 
 use crpg_core::{Fx16_16, Ulid};
-use crpg_rules::ResourcePool;
+use crpg_rules::{ResolutionResult, ResourcePool, RulesError};
 
 mod convert;
 mod definition;
@@ -36,6 +36,7 @@ mod error;
 mod plan;
 mod resolve;
 mod rounds;
+mod rules_view;
 mod start;
 #[cfg(test)]
 mod tests;
@@ -48,6 +49,7 @@ pub use self::error::*;
 pub use self::plan::*;
 pub use self::resolve::*;
 pub use self::rounds::*;
+pub use self::rules_view::*;
 pub use self::start::*;
 pub(crate) use self::view::*;
 

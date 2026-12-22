@@ -134,6 +134,51 @@ pub(super) fn map_policy(policy: crpg_data::PolicyWire) -> StackingPolicy {
         crpg_data::PolicyWire::HighestPriorityPerName => StackingPolicy::HighestPriorityPerName,
     }
 }
+/// A ruleset's `Int` stat layout (T137 B3, B4; A1.8).
+pub(super) struct IntStats {
+    /// Non-health, non-derived `Int` stat names in authored stat order.
+    pub(super) attribute_names: Vec<String>,
+    /// Derived `Int` stats in authored stat order.
+    pub(super) derived: Vec<DerivedStat>,
+}
+
+/// Converts `ruleset.stats` as start always has (`start.rs:157–182`).
+///
+/// # Panics
+/// With `DERIVED_PRECONDITION`'s text when a derived formula breaks data's
+/// read-time rules, exactly as before.
+pub(super) fn int_stats(ruleset: &AuthoredRuleset) -> IntStats {
+    let int_names: BTreeSet<&str> = ruleset
+        .stats
+        .iter()
+        .filter(|declaration| matches!(declaration.kind, StatKindWire::Int))
+        .map(|declaration| declaration.name.as_str())
+        .collect();
+    let mut derived: Vec<DerivedStat> = Vec::new();
+    for declaration in &ruleset.stats {
+        if let (StatKindWire::Int, Some(formula)) = (&declaration.kind, &declaration.derived) {
+            derived.push(DerivedStat {
+                name: declaration.name.clone(),
+                formula: convert_formula(formula, &int_names),
+            });
+        }
+    }
+    let attribute_names: Vec<String> = ruleset
+        .stats
+        .iter()
+        .filter(|declaration| {
+            matches!(declaration.kind, StatKindWire::Int)
+                && declaration.derived.is_none()
+                && declaration.name != ruleset.health_stat
+        })
+        .map(|declaration| declaration.name.clone())
+        .collect();
+    IntStats {
+        attribute_names,
+        derived,
+    }
+}
+
 /// Converts one authored derived formula node for node (T137 B4).
 ///
 /// Data owns two preconditions, asserted here: an `Int` formula holds only

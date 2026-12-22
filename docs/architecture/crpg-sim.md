@@ -100,7 +100,7 @@ substrate (core), the campaign content types (data) and the rules kernel
 
 ### The combat module (S1)
 
-`src/combat/` splits the former `combat.rs` into `mod.rs` and ten children (T180, ADR-0039 row S1). The module map:
+`src/combat/` splits the former `combat.rs` into `mod.rs` and eleven children (T180, ADR-0039 row S1). The module map:
 
 | File | Holds |
 |---|---|
@@ -110,10 +110,11 @@ substrate (core), the campaign content types (data) and the rules kernel
 | `convert.rs` | Wire-to-runtime conversion: outcome and policy maps, refresh and stat reading, formula conversion |
 | `start.rs` | Starting an encounter: the `start_encounter` family and the checks only starting uses, including `start_encounter_with_members_tracked` |
 | `entry.rs` | Joining and leaving a running encounter |
-| `view.rs` | Ability and pool helpers and the modifier views folded for one combatant |
+| `view.rs` | Ability and pool helpers and `entity_view`, the one function building an entity's rules view (base stats, tag projection, effect modifiers) |
 | `plan.rs` | Action planning, admission and the legal-action query |
 | `resolve.rs` | Performing one action: costs, damage, effects and the tracked variant |
 | `rounds.rs` | Round and turn rollover, mode switches, the clock and execution stages, ending an encounter |
+| `rules_view.rs` | `record_view`, `RulesView` and `RulesViewError`: the rules view of one creature record outside an encounter |
 | `tests.rs` | Crate-private unit tests and the shared fixtures they include by path |
 
 Three rules keep the split mechanical:
@@ -121,6 +122,14 @@ Three rules keep the split mechanical:
 - **Private-field types stay in `mod.rs`.** A type whose private fields a sibling reads (`Combatant`, `Folds`) lives in `mod.rs`; a child sees its parent's private items and fields, so nothing in `mod.rs` widens.
 - **Only `pub(super)` widens.** An item another child uses widens with `pub(super)` only, never `pub(crate)`; public items keep their visibility and crate-private items stay crate-private. Each child starts with its `//!` header, a blank line and explicit `use` statements naming the defining module (external crates by crate path, other crate modules by `crate::…`, a sibling by `super::<child>::Name`, `Combatant` and `Folds` by `super::`); only `mod.rs`'s `pub use self::…::*;` / `pub(crate) use self::…::*;` re-exports and test modules (`use super::*;`) glob, guarded by `tests/source_walk.rs::combat_production_imports_are_explicit`.
 - **A new file is a `mod` line and a glob line.** Add a file under `src/combat/` with its `mod` declaration and its re-export line in `mod.rs`; this table is the only copy of the map.
+
+## Rules view of a record (T181, ADR-0039 A1.8)
+
+One entity's rules view has three parts: base stats (current health and each base `Int` attribute), a tag projection (the entity's own tags and then each active effect's grants, as scratch handles) and effect modifiers (each active effect's kept `Stat`/`Roll`/`Dc` modifiers, effect order then authored order). Every view goes through `entity_view` in `view.rs`; there is no second assembly.
+
+Two sources feed it (`ViewSource`): a combatant's (its health, attributes and tags, plus the effect of each attachment with `expires_round > round` that the definition lists, in attachment order) and a record's (`ViewSource::record`: the record's health, attributes and tags, no active effects; suspended attachments are paused and ignored, Reading 7). A record therefore has no modifiers until F3 adds record sources. The record view takes the caller's ruleset (Reading 6): `World` holds no ruleset store, so `record_view` refuses a record whose ruleset id or attribute names in order differ, and takes the derived list from the caller's ruleset. Its pipeline is `int_definitions` with the bonus-stat policy always present (Reading 8). The view clones `world.interners()` and interns every name, tag and the roll tag into the scratch clone only; nothing in it reaches the world (Reading 13). The action plan's handover from `base_block`/`combatant_tags`/`view_modifiers` to `entity_view` is byte-preserving for scratch handles: the stat and tag tables are separate, every stat name is already interned by `int_definitions`, and tags stay actor-first (Reading 3). `RulesView::int` answers the health stat, each attribute and each derived `Int` stat by name; `RulesView::has_tag` reads the projection.
+
+A check (`roll_check`, `RecordCheck`, `CheckError`) resolves dice plus bonus stats against a difficulty for one record through `crpg-rules`' `resolve` on the named stream `CHECK_ROLL_STREAM` (`"check.roll"`), never `COMBAT_ROLL_STREAM` (Reading 12; the stream name is a durable id once saves and replays carry it). Bonus stats become synthetic `Roll` modifiers from `bonus_modifiers`, the view is the resolution context, and `Against::Dc` uses the record's own entity. Only the `check.roll` entry of `World.rng`'s stream map is created and advanced; every other stream, the interners, events and combat state stay unchanged, and a refusal leaves the world byte-identical with no stream created.
 
 ## Today versus planned
 
@@ -538,3 +547,6 @@ A creature's **side** is its faction (`Side::Faction`); a creature with no facti
 - 2026-12-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T168a · Added the Script batches section: the staged-then-checked `run_script`, the compared fields and the commit rule, so the server task that calls it reads what the sim guarantees.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T180 · Added "The combat module (S1)": the 11-file map of `src/combat/` and the three split rules (private-field types in `mod.rs`, only `pub(super)` widens, a new file is a `mod` and glob line), so the layout has one authoritative map after the move from `combat.rs`.
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T208 · Recorded that combat children import by name from the defining module, only `mod.rs` re-exports and test modules glob, and `combat_production_imports_are_explicit` guards it, so the split's explicit-import convention is not reverted by a new child.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181a · Named `entity_view` in the `view.rs` row and recorded that the action plan builds through it, so readers find the single rules-view builder after the extraction.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181b · Added the `rules_view.rs` row and the "Rules view of a record" section with the three view parts, the two sources and Readings 3, 6, 7, 8 and 13, so the public record view has one documented shape.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181c · Added the check paragraph to the rules-view section (Reading 12): `roll_check` resolves on `CHECK_ROLL_STREAM` only and a refusal changes nothing, so saves that carry the durable stream id stay understood.
