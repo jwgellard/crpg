@@ -842,3 +842,43 @@ version, or remove it`; two rows matching one pointer give two findings.
 has code of its own, so the one-line deletion leaves no dead code behind.
 
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free (implementer) + T187a · Documented the executable set, id grammar, page and encounter runnable findings, the `not_executed` table, the matcher grammar and the rule that a wiring task never deletes its own row.
+
+## Content limits (T188)
+
+`loader` gains `CampaignLimits` (`file_bytes: u64`, `entries: usize`,
+`depth: usize`, `total_bytes: u64`), `CAMPAIGN_LIMITS`, `ContentLimit`
+(`FileBytes`, `Entries`, `Depth`, `TotalBytes`, with `word` returning
+`file_bytes`, `entries`, `depth` or `total_bytes`) and
+`load_campaign_with_limits`. `load_campaign` keeps its signature and delegates
+with `&CAMPAIGN_LIMITS`.
+
+- **The numbers (Reading 1, ADR-0039 A3.1).** 16 MiB per document
+  (16,777,216) equals the save payload cap (`MAX_PAYLOAD_BYTES`) and the
+  checkpoint cap (`MAX_CHECKPOINT_BYTES`), both read bounded at cap + 1; the
+  largest authored document is 1,457 bytes today, a margin above 10,000×.
+  65,536 entries is far above today's 65 files and leaves room for a large
+  CRPG's thousands of documents. 128 directories deep matches the JSON
+  reader's 128-level nesting bound and A3.3's walker. 256 MiB in all
+  (268,435,456) is the summed length of every document, every kind counted.
+  A contract may lower a number; raising one amends A3.1.
+- **Phase (Reading 2).** The limits phase runs first in
+  `load_campaign_with_limits`, over the whole input in key order, before any
+  document is parsed: a refused set parses nothing and yields the same error
+  whichever document is large. Precedence is limits; case collisions and
+  required files; reads; layout; engine; index; locks. On success the rest is
+  `load_campaign`'s body unchanged.
+- **Per path (Readings 3–4).** In `BTreeMap` key order, first failure wins:
+  (1) `entries`, this path being the `(entries + 1)`-th; (2) `depth`, the
+  number of `/` in the path exceeding `depth` (directories below the root:
+  `campaign.json` is 0, `areas/start/area.json` is 2); (3) `file_bytes`, the
+  document's byte length exceeding it; (4) `total_bytes`, the running `u64`
+  sum including it exceeding it.
+- **Errors (Reading 7).** One `DataError::Limit { limit, max, path }` with
+  Display `content limit {word} of {max} exceeded at {path}`; `entries` and
+  `depth` widen with `as u64`. `DiagnosticCode::ContentLimit`
+  (`content_limit`), a structural code with no editor hint, is reported at
+  the crossing path with pointer `""`, `Error`, the Display as its message
+  and no fix, so `validate_files` yields that one diagnostic. A set equal to
+  every limit loads; only exceeding fails.
+
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T188 · Documented the content limits surface, its four A3.1 numbers and why they hold, the whole-input limits phase and per-path precedence.
