@@ -2196,6 +2196,29 @@ Also decided with D87 (Q3, T187 Q1): an event page written with `on` and no
 area goes into the entry area's triggers; a later `crpg-edit` row does it,
 and T187's warning covers existing content.
 
+### Notes from the second contracts (D89, 2026-12-22)
+
+The user approved T181, T178, T179, T207 and T208 (`tasks/DECISIONS-D89.md`
+Q1). As with D87's notes, no earlier text changes, and where they disagree
+this section wins.
+
+1. **A1.8: the record view's shape (T181).** The view of a creature record
+   takes the caller's ruleset; a record has no modifiers until F3, which
+   adds its sources to the view. The check is a stat plus dice against a
+   difficulty. The public names are `record_view`, `RulesView`,
+   `roll_check`, `RecordCheck` and `CHECK_ROLL_STREAM`. F0b, F3 and F8 read
+   stats through `record_view` and roll through `roll_check`. A creature in
+   an encounter (`Combatant`) is refused for now (D89 Q3); the first row that
+   needs such a check adds a combatant arm.
+2. **A1.8: RNG stream names are durable ids (D89 Q2).** Once saves and
+   replays carry a stream name (`combat.roll`, `check.roll`), renaming it
+   breaks them, so a stream name is never renamed and each is pinned by a
+   test (`CHECK_ROLL_STREAM == "check.roll"` in T181c). Adding a stream is
+   not S-set: the RNG map already saves and hashes whatever keys it holds.
+3. **F0i, F8: a page check that rolls runs on the staged operation path.**
+   `run_script` refuses any RNG change, so a check that rolls cannot run in
+   a script batch.
+
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Filed the product-scope ADR as Proposed from D85 and the T169 fact pack, after checking the engine's state at `53cf475`. It gives a tiered range table across seven layers, the three-layer test, the extension route, the game-creator persona, tier-2 guards, an ordered follow-on list and ten open questions, so that T171, T172 and the held M6 contracts have one scope to cite.
@@ -2205,3 +2228,4 @@ and T187's warning covers existing content.
 - 2026-12-15 (UTC) · claude-code (Opus 5.5, manager) + revision-3 re-review (Go MiMo, 4 findings) · Split F13's data step into F13a to break an F8/F13/F15/F4 ordering cycle and keep Lua right after F3 and F14, narrowed F0p's `missing_seat_plan` to A3.5, named F20's test-ruleset unit, and pinned AT21 to step 4.
 - 2026-12-17 (UTC) · opencode/deepseek-v4.1-flash-free + T170-sp (ADR-0039 accepted) · Recorded the user's acceptance in the status paragraph and the one Supersession sentence so ADR-0039 is no longer read as pending; no other ADR-0039 text changed.
 - 2026-12-18 (UTC) · claude-code/opus-5.5 (manager) + D87 · Added the seven dated notes the user approved with the first eight contracts, and the answers to D87's product questions, so the follow-on contracts and this ADR agree without rewriting accepted text.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + D89 · Added three dated notes from the T181 contract and the user's D89 answers (the record view's names, durable RNG stream ids, rolling checks off the script path), so the F0a code and this ADR agree.

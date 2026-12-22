@@ -480,7 +480,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T175 | on branch | — | ADR-0039 S0b: Sim content scans walk directories (`crpg-sim` (tests); kind C; depends on Acceptance) |
 | T176 | on branch | — | ADR-0039 F0x: Interim dedicated-server guard (`crpg-server`; kind C; depends on Acceptance) |
 | T177 | on branch | — | ADR-0039 F0d-1: Host split, part 1 (`crpg-server`; kind C; depends on S0a) |
-| T178 | ready | — | ADR-0039 F0d-2: Host split, part 2 (`crpg-server`; kind C; depends on F0d-1) |
+| T178 | ready | — | ADR-0039 F0d-2: Host split, part 2 (`crpg-server`; kind C; depends on F0d-1 (T177) and T207) |
 | T179 | ready | — | ADR-0039 F0d-3: Shared server test support (`crpg-server` (tests); kind C; depends on F0d-1) |
 | T180 | on branch | — | ADR-0039 S1: Sim combat split (`crpg-sim`; kind C; depends on S0b) |
 | T181 | ready | — | ADR-0039 F0a: Rules view of a record (`crpg-sim`; kind C; depends on S1) |
@@ -918,3 +918,4 @@ Record it here, one line per week.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + D88 · Moved T177/T180 to ready (D88 approved), T186 to on branch (merged into the session batch), and added T207/T208, the import-narrowing follow-ups the user chose in D88 Q2.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S131 · Moved T176 and T180 to on branch (merged into the session batch) T177 to on branch (merged after review, with an erratum), and T187a to in progress (verified on its task branch, awaiting review), so the rows match the session 131 handover.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S132 · Moved T187a/T187b and T188 to on branch (reviewed, merged into the session batch), T189 to in progress (verified on branch), T178/T179/T181/T207/T208 to ready (D89 approved), and added T188c for T188's two low review gaps.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + D89 · Added T207 to T178's dependencies, as T178's contract and D89 (T207 before T178) say.
