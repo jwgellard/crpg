@@ -9,9 +9,9 @@ use crpg_data::{
     not_executed_findings, page_actions, page_checks, validate, validate_runnable, ActionCall,
     Area, Condition, DataValue, Diagnostic, DiagnosticCode, Document, Encounter,
     EncounterParticipant, EventGraph, ExecutableSet, LoadedCampaign, Node, NodeBody,
-    NotExecutedRow, OverrideValue, Prop, Severity, SourcePath, StatKindWire, Subject, Trigger,
-    TriggersDocument, ValueType, VarDecl, VariableScope, ENGINE_NAMESPACES, EXECUTABLE_SET,
-    NOT_EXECUTED, QUEST_IS, QUEST_SET,
+    NotExecutedRow, ObjectKind, OverrideValue, Prop, Quest, QuestState, Severity, SourcePath,
+    StatKindWire, Subject, Trigger, TriggersDocument, ValueType, VarDecl, VariableScope,
+    ENGINE_NAMESPACES, EXECUTABLE_SET, NOT_EXECUTED, QUEST_IS, QUEST_SET,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -442,6 +442,22 @@ fn page_errors_at_their_positions() {
                 ),
             ],
         ),
+        page(
+            76,
+            Trigger::QuestStateChange {
+                quest: Some(id(1)),
+                state: None,
+            },
+            vec![(77, NodeBody::Wait { ticks: 1 })],
+        ),
+        page(
+            78,
+            Trigger::QuestStateChange {
+                quest: None,
+                state: Some(id(2)),
+            },
+            vec![(79, NodeBody::Wait { ticks: 1 })],
+        ),
     ];
     add_pages(&mut b, pages);
     let findings: Vec<Diagnostic> = validate_runnable(&b)
@@ -509,6 +525,24 @@ fn page_errors_at_their_positions() {
             format!(
                 "page {} has a quest_state_change trigger with no state",
                 id(71)
+            ),
+            "set what the page is about",
+        ),
+        (
+            DiagnosticCode::MissingSubject,
+            "/graphs/7/entry/state",
+            format!(
+                "page {} has a quest_state_change trigger with no state",
+                id(76)
+            ),
+            "set what the page is about",
+        ),
+        (
+            DiagnosticCode::MissingSubject,
+            "/graphs/8/entry/quest",
+            format!(
+                "page {} has a quest_state_change trigger with no quest",
+                id(78)
             ),
             "set what the page is about",
         ),
@@ -629,6 +663,43 @@ fn several_start_encounters() {
 
     let b = with_second_encounter(fixture_b(), Some(vec![]));
     assert!(starts(&b).is_empty());
+
+    // Three start encounters: the second and third warn, the first does not.
+    let mut b = with_second_encounter(fixture_b(), None);
+    let mut third = encounter_mut(&mut b, "encounters/first-blood.json").clone();
+    third.id = id(91);
+    third.slug = "third".into();
+    third.participants.truncate(1);
+    third.participants[0].placement = id(15);
+    third.engage = None;
+    b.documents
+        .insert(path("encounters/third.json"), Document::Encounter(third));
+    let found = starts(&b);
+    assert_eq!(found.len(), 2, "{found:?}");
+    for (finding, (encounter, file)) in found.iter().zip([
+        (90u128, "encounters/second.json"),
+        (91u128, "encounters/third.json"),
+    ]) {
+        assert_eq!(finding.file, Some(path(file)));
+        assert_eq!(finding.pointer, "/engage");
+        assert_eq!(finding.severity, Severity::Warning);
+        assert_eq!(finding.code, DiagnosticCode::SeveralStartEncounters);
+        assert_eq!(
+            finding.message,
+            format!(
+                "encounter {} would also start at the campaign start; only {} starts",
+                id(encounter),
+                id(21)
+            )
+        );
+        assert_eq!(
+            finding.suggested_fix.as_deref(),
+            Some("set engage on this encounter, or move it out of the entry area")
+        );
+    }
+    assert!(found
+        .iter()
+        .all(|d| d.file != Some(path("encounters/first-blood.json"))));
 
     let mut b = with_other_area(fixture_b());
     let mut second = encounter_mut(&mut b, "encounters/first-blood.json").clone();
@@ -792,6 +863,170 @@ fn not_executed_conditions() {
         "areas/start/area.json",
         "/neighbours",
         "no run time travels to a neighbour; owner: F11",
+    );
+}
+
+/// B-6 matcher edge cases the contract's named cases leave open.
+#[test]
+fn matcher_edge_cases() {
+    // Two rows matching one pointer give two findings, sorted by message.
+    let mut b = fixture_b();
+    placements_mut(&mut b, "areas/start/placements.json").placements[0]
+        .overrides
+        .insert("/model".into(), OverrideValue::Text("hero.glb".into()));
+    let two_rows = [
+        NotExecutedRow {
+            family: "crpg.placements",
+            pattern: "/placements/0/overrides/~1model",
+            condition: Condition::Present,
+            status: "first reason",
+            owner: "T1",
+        },
+        NotExecutedRow {
+            family: "crpg.placements",
+            pattern: "/placements/0/overrides/~1model",
+            condition: Condition::Present,
+            status: "second reason",
+            owner: "T2",
+        },
+    ];
+    let found = not_executed_findings(&b, &two_rows);
+    assert_eq!(found.len(), 2, "{found:?}");
+    let messages: Vec<&str> = found.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        ["first reason; owner: T1", "second reason; owner: T2"]
+    );
+    assert!(found.iter().all(|d| {
+        d.file == Some(path("areas/start/placements.json"))
+            && d.pointer == "/placements/0/overrides/~1model"
+            && d.code == DiagnosticCode::NotExecuted
+            && d.severity == Severity::Warning
+    }));
+
+    // A scalar stops the walk.
+    let scalar_rows = [NotExecutedRow {
+        family: "crpg.area",
+        pattern: "/neighbours/*/x",
+        condition: Condition::Present,
+        status: "past a scalar",
+        owner: "T",
+    }];
+    let mut b = fixture_b();
+    area_mut(&mut b, "areas/start/area.json")
+        .neighbours
+        .push(id(13));
+    assert!(not_executed_findings(&b, &scalar_rows).is_empty());
+
+    // RefersTo resolves through the first occurrence when an id is duplicated.
+    const CREATURE: Condition = Condition::RefersTo(&[ObjectKind::Creature]);
+    const PROP_ONLY: Condition = Condition::RefersTo(&[ObjectKind::Prop]);
+    let mut b = fixture_b();
+    let mut duplicate = match b.documents.get(&path("creatures/hero.json")).unwrap() {
+        Document::Creature(creature) => creature.clone(),
+        _ => panic!("creature"),
+    };
+    duplicate.id = id(46);
+    b.documents
+        .insert(path("creatures/zz-dup.json"), Document::Creature(duplicate));
+    b.documents.insert(
+        path("props/dup.json"),
+        Document::Prop(Prop {
+            id: id(46),
+            slug: "dup".into(),
+            name: "fixture.hero".into(),
+            note: None,
+            tags: vec![],
+            model: None,
+        }),
+    );
+    placements_mut(&mut b, "areas/start/placements.json").placements[0].prefab = id(46);
+    let creature_row = [NotExecutedRow {
+        family: "crpg.placements",
+        pattern: "/placements/0/prefab",
+        condition: CREATURE,
+        status: "first occurrence is a creature",
+        owner: "T",
+    }];
+    let prop_row = [NotExecutedRow {
+        family: "crpg.placements",
+        pattern: "/placements/0/prefab",
+        condition: PROP_ONLY,
+        status: "first occurrence is a prop",
+        owner: "T",
+    }];
+    let creature_found = not_executed_findings(&b, &creature_row);
+    assert_eq!(creature_found.len(), 1, "{creature_found:?}");
+    assert_eq!(creature_found[0].pointer, "/placements/0/prefab");
+    assert_eq!(
+        creature_found[0].message,
+        "first occurrence is a creature; owner: T"
+    );
+    assert!(not_executed_findings(&b, &prop_row).is_empty());
+
+    // NonEmpty fires on a non-empty string and a non-empty object.
+    let non_empty_rows = [
+        NotExecutedRow {
+            family: "crpg.area",
+            pattern: "/ambience",
+            condition: Condition::NonEmpty,
+            status: "nonempty string",
+            owner: "T",
+        },
+        NotExecutedRow {
+            family: "crpg.area",
+            pattern: "/bounds",
+            condition: Condition::NonEmpty,
+            status: "nonempty object",
+            owner: "T",
+        },
+    ];
+    let mut b = fixture_b();
+    area_mut(&mut b, "areas/start/area.json").ambience = Some("wind.ogg".into());
+    let found = not_executed_findings(&b, &non_empty_rows);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert_eq!(found[0].file, Some(path("areas/start/area.json")));
+    assert_eq!(found[0].pointer, "/ambience");
+    assert_eq!(found[0].message, "nonempty string; owner: T");
+    assert_eq!(found[1].file, Some(path("areas/start/area.json")));
+    assert_eq!(found[1].pointer, "/bounds");
+    assert_eq!(found[1].message, "nonempty object; owner: T");
+
+    // In compares compact JSON for non-string values: quest `terminal` true.
+    let mut b = fixture_b();
+    b.documents.insert(
+        path("quests/q.json"),
+        Document::Quest(Quest {
+            id: id(70),
+            slug: "q".into(),
+            name: "fixture.hero".into(),
+            note: None,
+            entry: id(71),
+            states: vec![
+                QuestState {
+                    id: id(71),
+                    name: "fixture.hero".into(),
+                    terminal: true,
+                    on_enter: vec![],
+                    transitions: vec![],
+                },
+                QuestState {
+                    id: id(72),
+                    name: "fixture.hero".into(),
+                    terminal: false,
+                    on_enter: vec![],
+                    transitions: vec![],
+                },
+            ],
+        }),
+    );
+    let warns = not_executed(validate_runnable(&b));
+    assert_eq!(warns.len(), 1, "{warns:?}");
+    assert_eq!(warns[0].file, Some(path("quests/q.json")));
+    assert_eq!(warns[0].pointer, "/states/0/terminal");
+    assert_eq!(
+        warns[0].message,
+        "no run time reads terminal; only validation does; owner: T057"
     );
 }
 

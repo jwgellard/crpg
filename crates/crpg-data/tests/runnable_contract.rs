@@ -7,9 +7,10 @@ use crpg_data::{
     id_namespace, is_engine_namespace, is_operation_id, load_campaign, not_executed_findings,
     page_actions, page_checks, validate, validate_runnable, ActionCall, Condition, DataValue,
     Diagnostic, DiagnosticCode, Document, Encounter, EncounterParticipant, EventGraph,
-    ExecutableSet, LoadedCampaign, Node, NodeBody, NotExecutedRow, OverrideValue, Prop, Severity,
-    SourcePath, StatKindWire, Subject, Trigger, TriggersDocument, ValueType, VarDecl,
-    VariableScope, ENGINE_NAMESPACES, EXECUTABLE_SET, NOT_EXECUTED, QUEST_IS, QUEST_SET,
+    ExecutableSet, LoadedCampaign, Node, NodeBody, NotExecutedRow, ObjectKind, OverrideValue, Prop,
+    Quest, QuestState, Severity, SourcePath, StatKindWire, Subject, Trigger, TriggersDocument,
+    ValueType, VarDecl, VariableScope, ENGINE_NAMESPACES, EXECUTABLE_SET, NOT_EXECUTED, QUEST_IS,
+    QUEST_SET,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -339,6 +340,22 @@ fn page_findings_exact() {
                     ),
                 ],
             ),
+            page(
+                76,
+                Trigger::QuestStateChange {
+                    quest: Some(id(1)),
+                    state: None,
+                },
+                vec![(77, NodeBody::Wait { ticks: 1 })],
+            ),
+            page(
+                78,
+                Trigger::QuestStateChange {
+                    quest: None,
+                    state: Some(id(2)),
+                },
+                vec![(79, NodeBody::Wait { ticks: 1 })],
+            ),
         ],
     );
     let found: Vec<Diagnostic> = validate_runnable(&b)
@@ -362,6 +379,8 @@ fn page_findings_exact() {
         ),
         (DiagnosticCode::MissingSubject, "/graphs/5/entry/quest"),
         (DiagnosticCode::MissingSubject, "/graphs/5/entry/state"),
+        (DiagnosticCode::MissingSubject, "/graphs/7/entry/state"),
+        (DiagnosticCode::MissingSubject, "/graphs/8/entry/quest"),
     ];
     assert_eq!(found.len(), expected.len(), "{found:?}");
     for (d, (code, pointer)) in found.iter().zip(expected) {
@@ -403,6 +422,28 @@ fn page_findings_exact() {
             "page {} has a quest_state_change trigger with no state",
             id(71)
         )
+    );
+    assert_eq!(
+        found[7].message,
+        format!(
+            "page {} has a quest_state_change trigger with no state",
+            id(76)
+        )
+    );
+    assert_eq!(
+        found[7].suggested_fix.as_deref(),
+        Some("set what the page is about")
+    );
+    assert_eq!(
+        found[8].message,
+        format!(
+            "page {} has a quest_state_change trigger with no quest",
+            id(78)
+        )
+    );
+    assert_eq!(
+        found[8].suggested_fix.as_deref(),
+        Some("set what the page is about")
     );
 
     let mut g = fixture_b();
@@ -518,6 +559,51 @@ fn encounter_findings_exact() {
     assert!(validate_runnable(&start_b)
         .iter()
         .all(|d| d.code != DiagnosticCode::SeveralStartEncounters));
+
+    // Three start encounters: warnings on the second and third only.
+    let mut three = fixture_b();
+    let mut second = encounter_mut(&mut three, "encounters/first-blood.json").clone();
+    second.id = id(90);
+    second.slug = "second".into();
+    second.participants.truncate(1);
+    second.participants[0].placement = id(15);
+    second.engage = None;
+    three
+        .documents
+        .insert(path("encounters/second.json"), Document::Encounter(second));
+    let mut third = encounter_mut(&mut three, "encounters/first-blood.json").clone();
+    third.id = id(91);
+    third.slug = "third".into();
+    third.participants.truncate(1);
+    third.participants[0].placement = id(15);
+    third.engage = None;
+    three
+        .documents
+        .insert(path("encounters/third.json"), Document::Encounter(third));
+    let starts: Vec<Diagnostic> = validate_runnable(&three)
+        .into_iter()
+        .filter(|d| d.code == DiagnosticCode::SeveralStartEncounters)
+        .collect();
+    assert_eq!(starts.len(), 2, "{starts:?}");
+    for (finding, (encounter, file)) in starts.iter().zip([
+        (90u128, "encounters/second.json"),
+        (91u128, "encounters/third.json"),
+    ]) {
+        assert_eq!(finding.file, Some(path(file)));
+        assert_eq!(finding.pointer, "/engage");
+        assert_eq!(finding.severity, Severity::Warning);
+        assert_eq!(
+            finding.message,
+            format!(
+                "encounter {} would also start at the campaign start; only {} starts",
+                id(encounter),
+                id(21)
+            )
+        );
+    }
+    assert!(starts
+        .iter()
+        .all(|d| d.file != Some(path("encounters/first-blood.json"))));
 
     let mut other = with_other_area(fixture_b());
     let mut far = encounter_mut(&mut other, "encounters/first-blood.json").clone();
@@ -673,6 +759,174 @@ fn not_executed_conditions() {
     );
 }
 
+/// B-6 matcher edge cases the contract-suite twin pins too.
+#[test]
+fn matcher_edge_cases() {
+    // Two rows matching one pointer give two findings, sorted by message.
+    let mut b = fixture_b();
+    placements_mut(&mut b).placements[0]
+        .overrides
+        .insert("/model".into(), OverrideValue::Text("hero.glb".into()));
+    let two_rows = [
+        NotExecutedRow {
+            family: "crpg.placements",
+            pattern: "/placements/0/overrides/~1model",
+            condition: Condition::Present,
+            status: "first reason",
+            owner: "T1",
+        },
+        NotExecutedRow {
+            family: "crpg.placements",
+            pattern: "/placements/0/overrides/~1model",
+            condition: Condition::Present,
+            status: "second reason",
+            owner: "T2",
+        },
+    ];
+    let found = not_executed_findings(&b, &two_rows);
+    assert_eq!(found.len(), 2, "{found:?}");
+    let messages: Vec<&str> = found.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        ["first reason; owner: T1", "second reason; owner: T2"]
+    );
+    assert!(found.iter().all(|d| {
+        d.file == Some(path("areas/start/placements.json"))
+            && d.pointer == "/placements/0/overrides/~1model"
+            && d.code == DiagnosticCode::NotExecuted
+            && d.severity == Severity::Warning
+    }));
+
+    // A scalar stops the walk.
+    let scalar_rows = [NotExecutedRow {
+        family: "crpg.area",
+        pattern: "/neighbours/*/x",
+        condition: Condition::Present,
+        status: "past a scalar",
+        owner: "T",
+    }];
+    let mut b = fixture_b();
+    match b.documents.get_mut(&path("areas/start/area.json")).unwrap() {
+        Document::Area(area) => area.neighbours.push(id(13)),
+        _ => panic!("area"),
+    }
+    assert!(not_executed_findings(&b, &scalar_rows).is_empty());
+
+    // RefersTo resolves through the first occurrence when an id is duplicated.
+    const CREATURE: Condition = Condition::RefersTo(&[ObjectKind::Creature]);
+    const PROP_ONLY: Condition = Condition::RefersTo(&[ObjectKind::Prop]);
+    let mut b = fixture_b();
+    let mut duplicate = match b.documents.get(&path("creatures/hero.json")).unwrap() {
+        Document::Creature(creature) => creature.clone(),
+        _ => panic!("creature"),
+    };
+    duplicate.id = id(46);
+    b.documents
+        .insert(path("creatures/zz-dup.json"), Document::Creature(duplicate));
+    b.documents.insert(
+        path("props/dup.json"),
+        Document::Prop(Prop {
+            id: id(46),
+            slug: "dup".into(),
+            name: "fixture.hero".into(),
+            note: None,
+            tags: vec![],
+            model: None,
+        }),
+    );
+    placements_mut(&mut b).placements[0].prefab = id(46);
+    let creature_row = [NotExecutedRow {
+        family: "crpg.placements",
+        pattern: "/placements/0/prefab",
+        condition: CREATURE,
+        status: "first occurrence is a creature",
+        owner: "T",
+    }];
+    let prop_row = [NotExecutedRow {
+        family: "crpg.placements",
+        pattern: "/placements/0/prefab",
+        condition: PROP_ONLY,
+        status: "first occurrence is a prop",
+        owner: "T",
+    }];
+    let creature_found = not_executed_findings(&b, &creature_row);
+    assert_eq!(creature_found.len(), 1, "{creature_found:?}");
+    assert_eq!(creature_found[0].pointer, "/placements/0/prefab");
+    assert_eq!(
+        creature_found[0].message,
+        "first occurrence is a creature; owner: T"
+    );
+    assert!(not_executed_findings(&b, &prop_row).is_empty());
+
+    // NonEmpty fires on a non-empty string and a non-empty object.
+    let non_empty_rows = [
+        NotExecutedRow {
+            family: "crpg.area",
+            pattern: "/ambience",
+            condition: Condition::NonEmpty,
+            status: "nonempty string",
+            owner: "T",
+        },
+        NotExecutedRow {
+            family: "crpg.area",
+            pattern: "/bounds",
+            condition: Condition::NonEmpty,
+            status: "nonempty object",
+            owner: "T",
+        },
+    ];
+    let mut b = fixture_b();
+    match b.documents.get_mut(&path("areas/start/area.json")).unwrap() {
+        Document::Area(area) => area.ambience = Some("wind.ogg".into()),
+        _ => panic!("area"),
+    }
+    let found = not_executed_findings(&b, &non_empty_rows);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert_eq!(found[0].file, Some(path("areas/start/area.json")));
+    assert_eq!(found[0].pointer, "/ambience");
+    assert_eq!(found[0].message, "nonempty string; owner: T");
+    assert_eq!(found[1].file, Some(path("areas/start/area.json")));
+    assert_eq!(found[1].pointer, "/bounds");
+    assert_eq!(found[1].message, "nonempty object; owner: T");
+
+    // In compares compact JSON for non-string values: quest `terminal` true.
+    let mut b = fixture_b();
+    b.documents.insert(
+        path("quests/q.json"),
+        Document::Quest(Quest {
+            id: id(70),
+            slug: "q".into(),
+            name: "fixture.hero".into(),
+            note: None,
+            entry: id(71),
+            states: vec![
+                QuestState {
+                    id: id(71),
+                    name: "fixture.hero".into(),
+                    terminal: true,
+                    on_enter: vec![],
+                    transitions: vec![],
+                },
+                QuestState {
+                    id: id(72),
+                    name: "fixture.hero".into(),
+                    terminal: false,
+                    on_enter: vec![],
+                    transitions: vec![],
+                },
+            ],
+        }),
+    );
+    let warns = not_executed(&b);
+    assert_eq!(warns.len(), 1, "{warns:?}");
+    assert_eq!(warns[0].file, Some(path("quests/q.json")));
+    assert_eq!(warns[0].pointer, "/states/0/terminal");
+    assert_eq!(
+        warns[0].message,
+        "no run time reads terminal; only validation does; owner: T057"
+    );
+}
+
 const P: Condition = Condition::Present;
 const NE: Condition = Condition::NonEmpty;
 const WG: Condition = Condition::In(&["\"world\"", "\"graph\""]);
@@ -801,6 +1055,61 @@ fn deletion_shipped_and_validate() {
                 suggested_fix: Some(
                     "set players: the slots and the creature placements each controls".into()
                 ),
+            },
+        ]
+    );
+
+    // S10's quest_state_change pages: only the missing half reports.
+    let mut pages = fixture_b();
+    add_pages(
+        &mut pages,
+        vec![
+            page(
+                76,
+                Trigger::QuestStateChange {
+                    quest: Some(id(1)),
+                    state: None,
+                },
+                vec![(77, NodeBody::Wait { ticks: 1 })],
+            ),
+            page(
+                78,
+                Trigger::QuestStateChange {
+                    quest: None,
+                    state: Some(id(2)),
+                },
+                vec![(79, NodeBody::Wait { ticks: 1 })],
+            ),
+        ],
+    );
+    let page_findings: Vec<Diagnostic> = validate_runnable(&pages)
+        .into_iter()
+        .filter(|d| d.file == Some(path("areas/start/triggers.json")))
+        .collect();
+    assert_eq!(
+        page_findings,
+        vec![
+            Diagnostic {
+                file: Some(path("areas/start/triggers.json")),
+                pointer: "/graphs/0/entry/state".into(),
+                severity: Severity::Error,
+                code: DiagnosticCode::MissingSubject,
+                message: format!(
+                    "page {} has a quest_state_change trigger with no state",
+                    id(76)
+                ),
+                suggested_fix: Some("set what the page is about".into()),
+            },
+            Diagnostic {
+                file: Some(path("areas/start/triggers.json")),
+                pointer: "/graphs/1/entry/quest".into(),
+                severity: Severity::Error,
+                code: DiagnosticCode::MissingSubject,
+                message: format!(
+                    "page {} has a quest_state_change trigger with no quest",
+                    id(78)
+                ),
+                suggested_fix: Some("set what the page is about".into()),
             },
         ]
     );
