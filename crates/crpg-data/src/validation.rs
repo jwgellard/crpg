@@ -132,6 +132,20 @@ pub enum DiagnosticCode {
     MissingSeatPlan,
     /// No `players`: the party comes from an entry-area encounter's first participant.
     ImplicitSeatPlan,
+    /// A page trigger kind is not one this engine build runs.
+    UnsupportedTrigger,
+    /// A page node body kind is not one this engine build runs.
+    UnsupportedNode,
+    /// A page action or check id names no declared page action, check or engine namespace.
+    UnknownAction,
+    /// A death page has no subject, or a quest-state-change page has no quest or state.
+    MissingSubject,
+    /// An encounter participant is in a different area from its first participant.
+    MixedAreaEncounter,
+    /// A valid authored surface is read by no run time yet.
+    NotExecuted,
+    /// More than one entry-area encounter would start at the campaign start.
+    SeveralStartEncounters,
 }
 
 impl DiagnosticCode {
@@ -186,6 +200,13 @@ impl DiagnosticCode {
             Self::SeatNotCreature => "seat_not_creature",
             Self::MissingSeatPlan => "missing_seat_plan",
             Self::ImplicitSeatPlan => "implicit_seat_plan",
+            Self::UnsupportedTrigger => "unsupported_trigger",
+            Self::UnsupportedNode => "unsupported_node",
+            Self::UnknownAction => "unknown_action",
+            Self::MissingSubject => "missing_subject",
+            Self::MixedAreaEncounter => "mixed_area_encounter",
+            Self::NotExecuted => "not_executed",
+            Self::SeveralStartEncounters => "several_start_encounters",
         }
     }
 }
@@ -402,16 +423,7 @@ fn port_name(port: &Port) -> String {
 
 /// Stable word for a node body used inside messages.
 fn body_name(body: &NodeBody) -> &'static str {
-    match body {
-        NodeBody::Condition { .. } => "condition",
-        NodeBody::Action { .. } => "action",
-        NodeBody::Branch { .. } => "branch",
-        NodeBody::Sequence { .. } => "sequence",
-        NodeBody::Wait { .. } => "wait",
-        NodeBody::CallScript { .. } => "call_script",
-        NodeBody::CallGraph { .. } => "call_graph",
-        NodeBody::Check { .. } => "check",
-    }
+    body.kind_word()
 }
 
 /// Whether an edge port is allowed by its resolved local source node body.

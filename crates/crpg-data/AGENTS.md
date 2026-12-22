@@ -579,3 +579,33 @@ and every existing document re-encodes byte for byte. The member is `slot`, not
   `validate_runnable`.
 
 - 2026-12-18 (UTC) · claude-code/sonnet-5.5 (implementer) + T186 · Recorded the seat-plan surface, the optional-missing members, the read-time and `validate` rules and the trap that runnable findings never go in `validate`, so the next change to either keeps the callers that refuse on any finding working.
+
+## Executable set and not_executed (T187)
+
+Surface: `ir.rs` adds `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
+`MAX_ID_PART_BYTES`, `MAX_OPERATION_ID_BYTES`, `Trigger::kind_word`,
+`NodeBody::kind_word`, `id_namespace`, `is_engine_namespace`, `is_id_part` and
+`is_operation_id`. `runnable` adds `Condition`, `NotExecutedRow`,
+`NOT_EXECUTED` (35 rows) and `not_executed_findings`; `validate_runnable`
+emits T186's seat findings plus B-3–B-7 page and encounter findings plus the
+table, sorted once. Seven codes join `DiagnosticCode` after T186's three.
+
+- **Trap: a new IR variant needs a `kind_word` and a decision in
+  `EXECUTABLE_SET`.** The `kind_word` matches are exhaustive with no wildcard;
+  `validation`'s `body_name` delegates to `NodeBody::kind_word`, never a second
+  table. Trigger and node kinds are the serde `kind` words.
+- **Trap: a wiring task never deletes its `not_executed` row; the manager
+  schedules it.** Deleting a row removes only its warning; no row has code of
+  its own, so the deletion is one line and leaves no dead code.
+- Run `not_executed_findings` over the current serialized shape
+  (`serde_json::to_value`): do not match on the on-disk shape. Tokens compare
+  escaped object keys (`~1`, `~0`); `*` matches any member/index, a trailing
+  `*` prefix-matches escaped keys, and `""` is the document root. `RefersTo`
+  resolves through the first-occurrence table from `inventory::object_occurrences`;
+  `AfterFirst` uses the first document of its family in key order.
+- Pages are `crpg.triggers/1` graphs only; standalone `crpg.graph/1` documents
+  get no page error, only row 30's warning. `unknown_action` accepts declared
+  ids and any id whose namespace is in `ENGINE_NAMESPACES`; other findings and
+  `validate` are unchanged.
+
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free (implementer) + T187a · Added the executable-set surface, the `kind_word`/`EXECUTABLE_SET` trap, the row-deletion ownership rule and the matcher-shape traps so later page or wiring work extends the one table rather than adding parallel checks.
