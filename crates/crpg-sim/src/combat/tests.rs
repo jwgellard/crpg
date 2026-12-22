@@ -2,6 +2,15 @@
 
 use super::*;
 
+use crpg_core::{EntityId, Interners};
+use crpg_rules::{
+    DiceExpr, ModOp, ModTypeId, Modifier, ModifierTarget, Outcome, RefreshTrigger, ResourcePoolId,
+    RollTag, SourceRef, StackingPolicy, StatValue,
+};
+
+use crate::creature::Entrant;
+use crate::world::World;
+
 // The fixtures are shared with `src/history/tests.rs` and the integration
 // tests by path, so the duplicate-module lint is expected here.
 #[cfg(test)]

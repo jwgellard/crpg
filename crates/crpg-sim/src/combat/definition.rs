@@ -1,6 +1,21 @@
 //! Authored and runtime definitions: constants, time policy, formulas, abilities, effects, the combat definition with its wire forms, state and outcome types (S1).
 
-use super::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+
+use crpg_core::{EntityId, Fx16_16, Ulid};
+use crpg_data::{
+    Ability as AuthoredAbility, Creature as AuthoredCreature, Effect as AuthoredEffect,
+    Encounter as AuthoredEncounter, OutcomeTable as AuthoredOutcomeTable,
+    Placement as AuthoredPlacement, Ruleset as AuthoredRuleset,
+};
+use crpg_rules::{
+    DiceExpr, DiceRoll, Outcome, OutcomeTable, RefreshTrigger, ResourcePoolId, StackingPolicy,
+};
+
+use crate::movement::{seg_len, TurnMovement};
+use crate::world::World;
 
 /// Maximum participants in one encounter.
 pub const MAX_COMBATANTS: usize = 1024;

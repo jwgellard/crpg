@@ -24,33 +24,10 @@
 //!
 //! The code lives in child files (S1): see the file map in `docs/architecture/crpg-sim.md`.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use serde::{Deserialize, Serialize};
 
-use crpg_core::{DeterministicRng, EntityId, Fx16_16, GenerationalArena, Interners, Tick, Ulid};
-use crpg_data::{
-    Ability as AuthoredAbility, Creature as AuthoredCreature, CreaturePersistenceWire,
-    Effect as AuthoredEffect, EffectsOnExitWire, Encounter as AuthoredEncounter, ExprWire,
-    LateJoinWire, OutcomeTable as AuthoredOutcomeTable, Placement as AuthoredPlacement,
-    RefreshWire as AuthoredRefresh, Ruleset as AuthoredRuleset, StatKindWire, StatValueWire,
-};
-use crpg_rules::{
-    resolve, Against, DiceExpr, DiceRoll, Expr, ModOp, ModTypeId, Modifier, ModifierPipeline,
-    ModifierTarget, NaturalEffect, NaturalRule, Outcome, OutcomeBand, OutcomeTable, OutcomeTableId,
-    QueryContext, RefreshEvent, RefreshTrigger, ResolutionContext, ResolutionRequest, ResourcePool,
-    ResourcePoolId, RestId as RulesRestId, RollRequest, RollSpec, RollTag, SourceRef,
-    StackingPolicy, StatBlock, StatDefinition, StatKind, StatValue, TagSet, MAX_TAGS,
-};
-
-use crate::creature::{CreatureState, Entrant, SuspendedEffect};
-use crate::event::SimEvent;
-use crate::movement::{
-    build_mover, seg_len, stop, within_range, write_mirror, Measure, MovementFact, TurnMovement,
-};
-use crate::tick::end_turn;
-use crate::timeline::InitiativeKey;
-use crate::world::{EntityMeta, World};
+use crpg_core::{Fx16_16, Ulid};
+use crpg_rules::ResourcePool;
 
 mod convert;
 mod definition;

@@ -104,7 +104,7 @@ substrate (core), the campaign content types (data) and the rules kernel
 
 | File | Holds |
 |---|---|
-| `mod.rs` | Module doc and imports, the child `mod` lines and glob re-exports, `Combatant` with its `impl`, and `Folds` |
+| `mod.rs` | Module doc and its own imports (`serde`, `Fx16_16`, `Ulid`, `ResourcePool`), the child `mod` lines and glob re-exports, `Combatant` with its `impl`, and `Folds` |
 | `definition.rs` | Authored and runtime definitions: constants, time policy, formulas, abilities, effects, the combat definition with its wire forms, state and outcome types |
 | `error.rs` | `CombatError` and `LegalActionsError` with their `Display` and `Error` impls |
 | `convert.rs` | Wire-to-runtime conversion: outcome and policy maps, refresh and stat reading, formula conversion |
@@ -119,7 +119,7 @@ substrate (core), the campaign content types (data) and the rules kernel
 Three rules keep the split mechanical:
 
 - **Private-field types stay in `mod.rs`.** A type whose private fields a sibling reads (`Combatant`, `Folds`) lives in `mod.rs`; a child sees its parent's private items and fields, so nothing in `mod.rs` widens.
-- **Only `pub(super)` widens.** An item another child uses widens with `pub(super)` only, never `pub(crate)`; public items keep their visibility and crate-private items stay crate-private. Each child starts with its `//!` header, a blank line and `use super::*;` (T208 narrows the globs later).
+- **Only `pub(super)` widens.** An item another child uses widens with `pub(super)` only, never `pub(crate)`; public items keep their visibility and crate-private items stay crate-private. Each child starts with its `//!` header, a blank line and explicit `use` statements naming the defining module (external crates by crate path, other crate modules by `crate::…`, a sibling by `super::<child>::Name`, `Combatant` and `Folds` by `super::`); only `mod.rs`'s `pub use self::…::*;` / `pub(crate) use self::…::*;` re-exports and test modules (`use super::*;`) glob, guarded by `tests/source_walk.rs::combat_production_imports_are_explicit`.
 - **A new file is a `mod` line and a glob line.** Add a file under `src/combat/` with its `mod` declaration and its re-export line in `mod.rs`; this table is the only copy of the map.
 
 ## Today versus planned
@@ -537,3 +537,4 @@ A creature's **side** is its faction (`Side::Faction`); a creature with no facti
 - 2026-11-22 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T157c · Rewrote the `set_route` sentence for the head-less turn-based survivors and added the engagement paragraph to Sides (rules, `engagement_due`, `InvalidEngage`, the legacy shape, the extension points), so a reader finds where a fight starts by itself and what the sim leaves to the host.
 - 2026-12-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T168a · Added the Script batches section: the staged-then-checked `run_script`, the compared fields and the commit rule, so the server task that calls it reads what the sim guarantees.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T180 · Added "The combat module (S1)": the 11-file map of `src/combat/` and the three split rules (private-field types in `mod.rs`, only `pub(super)` widens, a new file is a `mod` and glob line), so the layout has one authoritative map after the move from `combat.rs`.
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T208 · Recorded that combat children import by name from the defining module, only `mod.rs` re-exports and test modules glob, and `combat_production_imports_are_explicit` guards it, so the split's explicit-import convention is not reverted by a new child.

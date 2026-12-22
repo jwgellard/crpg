@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 #[allow(dead_code)]
 mod source_walk;
 
-use source_walk::{banned_hits, module_files, TestFiles};
+use source_walk::{banned_hits, module_files, SourceFile, TestFiles};
 
 /// `CARGO_TARGET_TMPDIR/crpg-sim/source_walk/<case>`, emptied first.
 fn scratch(case: &str) -> PathBuf {
@@ -462,4 +462,159 @@ fn combat_module_walk_sees_every_child() {
             }
         }
     }
+}
+
+fn is_ident_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+/// Index of the `pub` or `pub(…)` visibility immediately before `use_at`,
+/// or `use_at` itself when the `use` has no visibility prefix.
+fn use_statement_start(bytes: &[u8], use_at: usize) -> usize {
+    let mut end = use_at;
+    while end > 0 && bytes[end - 1].is_ascii_whitespace() {
+        end -= 1;
+    }
+    if end >= 3 && &bytes[end - 3..end] == b"pub" && (end == 3 || !is_ident_byte(bytes[end - 4])) {
+        return end - 3;
+    }
+    if end > 0 && bytes[end - 1] == b')' {
+        let mut depth = 0i32;
+        let mut cursor = end;
+        while cursor > 0 {
+            cursor -= 1;
+            if bytes[cursor] == b')' {
+                depth += 1;
+            } else if bytes[cursor] == b'(' {
+                depth -= 1;
+                if depth == 0 {
+                    if cursor >= 3
+                        && &bytes[cursor - 3..cursor] == b"pub"
+                        && (cursor == 3 || !is_ident_byte(bytes[cursor - 4]))
+                    {
+                        return cursor - 3;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    use_at
+}
+
+/// Every `use` statement in `text`, from its leading visibility (if any) to
+/// `;`, skipping comments and string literals.
+fn use_statements(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut statements = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            i += 2;
+            let mut depth = 1u32;
+            while i < bytes.len() && depth > 0 {
+                if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+                    depth += 1;
+                    i += 2;
+                } else if bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/') {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        if bytes[i] == b'"' {
+            i += 1;
+            while i < bytes.len() {
+                if bytes[i] == b'\\' {
+                    i += 2;
+                } else if bytes[i] == b'"' {
+                    i += 1;
+                    break;
+                } else {
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        if bytes[i] == b'u'
+            && bytes.get(i..i + 3) == Some(b"use")
+            && (i == 0 || !is_ident_byte(bytes[i - 1]))
+            && (i + 3 == bytes.len() || !is_ident_byte(bytes[i + 3]))
+        {
+            let start = use_statement_start(bytes, i);
+            let end = bytes[i..]
+                .iter()
+                .position(|&byte| byte == b';')
+                .map_or(bytes.len(), |offset| i + offset + 1);
+            statements.push(text[start..end].trim().to_string());
+            i = end;
+            continue;
+        }
+        i += 1;
+    }
+    statements
+}
+
+/// Glob `use` statements a production file may not contain, as
+/// `(path, statement)` pairs.
+fn glob_import_violations(files: &[SourceFile]) -> Vec<(String, String)> {
+    let mut violations = Vec::new();
+    for file in files {
+        for statement in use_statements(&file.text) {
+            if !statement.contains('*') {
+                continue;
+            }
+            let allowed = file.path == "combat/mod.rs"
+                && (statement.starts_with("pub use self::")
+                    || statement.starts_with("pub(crate) use self::"));
+            if !allowed {
+                violations.push((file.path.clone(), statement));
+            }
+        }
+    }
+    violations
+}
+
+#[test]
+fn combat_production_imports_are_explicit() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let files = module_files(&src, "combat", TestFiles::Exclude);
+    assert_eq!(
+        paths(&files),
+        [
+            "combat/convert.rs",
+            "combat/definition.rs",
+            "combat/entry.rs",
+            "combat/error.rs",
+            "combat/mod.rs",
+            "combat/plan.rs",
+            "combat/resolve.rs",
+            "combat/rounds.rs",
+            "combat/start.rs",
+            "combat/view.rs",
+        ],
+        "the production walk must hold the ten combat files"
+    );
+    let violations = glob_import_violations(&files);
+    assert!(
+        violations.is_empty(),
+        "glob imports in combat production files: {violations:?}"
+    );
+    let synthetic = [SourceFile {
+        path: "combat/synthetic.rs".to_string(),
+        text: "use super::*;\n".to_string(),
+    }];
+    let hits = glob_import_violations(&synthetic);
+    assert_eq!(hits.len(), 1, "a synthetic glob must be reported: {hits:?}");
+    assert_eq!(hits[0].0, "combat/synthetic.rs");
+    assert_eq!(hits[0].1, "use super::*;");
 }

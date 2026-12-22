@@ -1,6 +1,19 @@
 //! Wire-to-runtime conversion: outcome and policy maps, refresh and stat reading, formula conversion (S1).
 
-use super::*;
+use std::collections::BTreeSet;
+
+use crpg_core::{EntityId, Fx16_16, Interners};
+use crpg_data::{
+    Creature as AuthoredCreature, ExprWire, RefreshWire as AuthoredRefresh,
+    Ruleset as AuthoredRuleset, StatKindWire, StatValueWire,
+};
+use crpg_rules::{
+    Expr, ModifierPipeline, Outcome, QueryContext, RefreshTrigger, RestId as RulesRestId,
+    StackingPolicy, StatBlock, StatDefinition, StatKind, StatValue,
+};
+
+use super::definition::{DerivedStat, IntFormula, DERIVED_PRECONDITION};
+use super::error::CombatError;
 
 /// Maps one authored outcome label to its runtime counterpart.
 pub(super) fn map_outcome(outcome: crpg_data::OutcomeWire) -> Outcome {
