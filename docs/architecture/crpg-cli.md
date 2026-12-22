@@ -174,16 +174,16 @@ command.
 ## Schema stems and `new prop` (T059c)
 
 This extends the T013 `schema` contract above: `crpgc schema <stem>` now
-accepts 24 generated stems — the 17 T013 stems plus `ability`, `effect`,
-`encounter`, `outcome-table`, `prop`, `ruleset` and `ui` — and the
+accepts 25 generated stems — the 17 T013 stems plus `actions`, `ability`,
+`effect`, `encounter`, `outcome-table`, `prop`, `ruleset` and `ui` — and the
 hand-written `plan`. The generated stems still print `generated_schemas()`'s
 `<stem>.schema.json` bytes unchanged; `plan` prints `PLAN_SCHEMA_JSON`, the
 `include_bytes!` of `crates/crpg-cli/schemas/plan.schema.json`, unchanged.
 Anything else stays usage exit 2 with
 `crpgc: usage: crpgc schema <type>\n`. The stem list is not a second table of
 file names: `tests/stems_and_props.rs::every_generated_stem_and_plan` reads
-`generated_schemas()`'s keys and fails if the set is not exactly those 24, so
-a 25th generated file cannot be missed.
+`generated_schemas()`'s keys and fails if the set is not exactly those 25, so
+a 26th generated file cannot be missed.
 
 The plan schema is source data, not a shape derived from Rust (T103's W1
 table has no single Rust type to derive it from). It lives in the CLI crate,
@@ -1059,3 +1059,4 @@ network-dependent CI step.
 - 2026-11-01 (UTC) · opencode-go/deepseek-v4.1-flash + T146 · Documented `play` as a chooser over `legal_actions`/`perform_action` that reuses `demo`'s `Show` and the adapter's `start`/`perform`, with its exit buckets and the document-order and unknown-side readings, so the first playable command cannot become a second rules path.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059b · Documented the all-or-nothing apply commit (check, stage under `.crpgc-apply`, back up, install by rename, reverse-journal rollback, warning-only clean-up) and named the module, because T059d's `apply` must call this one writer rather than grow a second one.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059c · Documented the 24 generated schema stems plus the hand-written `plan` schema and `new prop`, and why the plan file needs the one `.gitattributes` LF rule, so a later stem or schema change extends this section instead of silently drifting from `generated_schemas()`.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T188c+T189d · Corrected the generated stem count to 25 and added `actions`, matching `generated_schemas()` after T186 and T189 added stems.

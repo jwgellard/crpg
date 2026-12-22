@@ -626,6 +626,59 @@ fn a2_precedence() {
     assert_eq!(malformed(&rule_major), id_grammar("bad"));
 }
 
+// ---------------------------------------------------------------- T189d
+
+/// T189d (B-1 (5)): trigger ids are a separate list, so a trigger id equal
+/// to an action, check or operation id in the same document is accepted.
+#[test]
+fn triggers_are_a_separate_list() {
+    let mut value = d();
+    value["triggers"] = json!([
+        trigger_entry("mygame.open_door"),
+        trigger_entry("mygame.is_open"),
+        trigger_entry("mygame.pick_lock"),
+        trigger_entry("mygame.lever_pulled")
+    ]);
+    accepted(&value, "trigger ids reused from the callable lists");
+}
+
+/// T189d (B-1 (4)): checks are checked before operations.
+#[test]
+fn rule_four_checks_before_operations() {
+    let mut value = d();
+    value["checks"][0]["action_id"] = json!("bad_check");
+    value["operations"][0]["action_id"] = json!("bad_op");
+    assert_eq!(malformed(&value), id_grammar("bad_check"));
+}
+
+/// T189d (B-1 (4)): operations are checked before triggers.
+#[test]
+fn rule_four_operations_before_triggers() {
+    let mut value = d();
+    value["operations"][0]["action_id"] = json!("bad_op");
+    value["triggers"][0]["trigger_id"] = json!("bad_trigger");
+    assert_eq!(malformed(&value), id_grammar("bad_op"));
+}
+
+/// T189d (B-1 (6)): a signature failure on `checks` is reported before one
+/// on `operations`.
+#[test]
+fn rule_six_checks_before_operations() {
+    let mut value = d();
+    value["checks"][0]["parameters"] = json!([
+        parameter("x", "integer", true),
+        parameter("x", "integer", true)
+    ]);
+    value["operations"][0]["parameters"] = json!([
+        parameter("x", "integer", true),
+        parameter("x", "integer", true)
+    ]);
+    assert_eq!(
+        malformed(&value),
+        "checks declarations: duplicate_parameter at /actions/mygame.is_open/parameters/x"
+    );
+}
+
 // --------------------------------------------------------------------- A3
 
 /// A3 (B-2): `actions/<stem>.json` loads; misplaced bytes are `Layout`; the
