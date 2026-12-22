@@ -170,5 +170,8 @@ pub(crate) fn diagnostic_hint(code: DiagnosticCode) -> Option<&'static str> {
         DiagnosticCode::NotExecuted => {
             Some("remove the value, or keep it for a later engine version")
         }
+        DiagnosticCode::DuplicateNamespace => {
+            Some("set the namespace of one of the two documents to another name")
+        }
     }
 }
