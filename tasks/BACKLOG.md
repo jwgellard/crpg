@@ -480,11 +480,11 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T175 | on branch | — | ADR-0039 S0b: Sim content scans walk directories (`crpg-sim` (tests); kind C; depends on Acceptance) |
 | T176 | on branch | — | ADR-0039 F0x: Interim dedicated-server guard (`crpg-server`; kind C; depends on Acceptance) |
 | T177 | on branch | — | ADR-0039 F0d-1: Host split, part 1 (`crpg-server`; kind C; depends on S0a) |
-| T178 | in progress | — | ADR-0039 F0d-2: Host split, part 2 (`crpg-server`; kind C; depends on F0d-1 (T177) and T207) |
+| T178 | on branch | — | ADR-0039 F0d-2: Host split, part 2 (`crpg-server`; kind C; depends on F0d-1 (T177) and T207) |
 | T179 | ready | — | ADR-0039 F0d-3: Shared server test support (`crpg-server` (tests); kind C; depends on F0d-1) |
 | T180 | on branch | — | ADR-0039 S1: Sim combat split (`crpg-sim`; kind C; depends on S0b) |
 | T181 | on branch | — | ADR-0039 F0a: Rules view of a record (`crpg-sim`; kind C; depends on S1) |
-| T182 | open | — | ADR-0039 F0b: Operation path in the sim (`crpg-sim`; kind C, S; depends on F0a; F0q (data step: the engine namespace constant)) |
+| T182 | open (fact pack T182-facts running, slot 3) | — | ADR-0039 F0b: Operation path in the sim (`crpg-sim`; kind C, S; depends on F0a; F0q (data step: the engine namespace constant)) |
 | T183a | open | — | ADR-0039 F0r: Hostility predicate (`crpg-sim`; kind C; depends on F0b (crate order)) |
 | T183b | open | — | ADR-0039 F0r: Hostility predicate (`crpg-ai`; kind C; depends on F0b (crate order)) |
 | T184 | open | — | ADR-0039 F0c-1: The `Campaign` object, additive (`crpg-sim`; kind C, S; depends on F0b) |
@@ -493,7 +493,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T187a | on branch | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-data`; kind C; depends on Acceptance (script step: the data step)) |
 | T187b | on branch | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-script`; kind C; depends on Acceptance (script step: the data step)) |
 | T188 | on branch | — | ADR-0039 F0s: Content limits in the loader (`crpg-data`; kind C; depends on F0q (crate order)) |
-| T189 | human | — | ADR-0039 F13a: The `crpg.actions/1` package document (`crpg-data`; kind C; depends on F0q (crate order)); verified, two-keys tests and Claude review done, waits on the user's schema review |
+| T189 | on branch | — | ADR-0039 F13a: The `crpg.actions/1` package document (`crpg-data`; kind C; depends on F0q (crate order)); verified, two-keys tests and Claude review done, waits on the user's schema review |
 | T190 | open | — | ADR-0039 F0c-2b: Quest move, step 2 (`crpg-script`; kind C; depends on F0c-2a) |
 | T191 | open | — | ADR-0039 F0i: Page bridge (`crpg-script`; kind C; depends on F0b, F0c-2b) |
 | T192 | in progress | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
@@ -513,8 +513,8 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T206 | open | — | ADR-0039 F0o: Bridge: generic verbs and columns (`crpg-godot`; kind C; depends on F0h, F0m-3) |
 | T207 | on branch | — | D88 Q2: Narrow the `host/` production globs to explicit imports and trim `host.rs`'s import block (`crpg-server`; kind I; depends on F0d-1 (T177)) |
 | T208 | on branch | — | D88 Q2: Narrow the `combat/` production globs to explicit imports and trim `combat/mod.rs`'s import block (`crpg-sim`; kind I; depends on S1 (T180)) |
-| T188c | open | — | Review follow-up to T188 (`crpg-data` tests; kind I): two low test gaps from the Claude review: pin the entries-before-depth/file/total precedence, and put a malformed document before the over-limit one for Depth, FileBytes and TotalBytes so an interleaved check fails |
-| T189d | open | — | Review follow-up to T189 (`crpg-data` tests; kind I): two low test gaps from the Claude review: a trigger id equal to an action, check or operation id is accepted (triggers are a separate list); pin the remaining list orders (operations before triggers, checks before operations, rule (6) across checks and operations); also fix `docs/architecture/crpg-cli.md:177`'s stale stem count |
+| T188c | on branch | — | Review follow-up to T188 (`crpg-data` tests; kind I): two low test gaps from the Claude review: pin the entries-before-depth/file/total precedence, and put a malformed document before the over-limit one for Depth, FileBytes and TotalBytes so an interleaved check fails |
+| T189d | on branch | — | Review follow-up to T189 (`crpg-data` tests; kind I): two low test gaps from the Claude review: a trigger id equal to an action, check or operation id is accepted (triggers are a separate list); pin the remaining list orders (operations before triggers, checks before operations, rule (6) across checks and operations); also fix `docs/architecture/crpg-cli.md:177`'s stale stem count |
 
 Ready here means the contract may be written now.
 
@@ -921,3 +921,4 @@ Record it here, one line per week.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S132 · Moved T187a/T187b and T188 to on branch (reviewed, merged into the session batch), T189 to in progress (verified on branch), T178/T179/T181/T207/T208 to ready (D89 approved), and added T188c for T188's two low review gaps.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + D89 · Added T207 to T178's dependencies, as T178's contract and D89 (T207 before T178) say.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S133 · Moved T181, T207 and T208 to on branch (merged into the session batch), T178 to in progress (step 1 of 4 running), T189 to human (waits on the user's schema review), and added T189d for T189's two low review gaps.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S134 · Moved T178 (four steps plus review fix), T189 (schema approved by the user), T188c and T189d to on branch (merged into the session batch), and marked T182's fact pack as running.
