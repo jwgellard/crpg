@@ -1,6 +1,21 @@
 //! Round and turn rollover, mode switches, the clock and execution stages, ending an encounter (S1).
 
-use super::*;
+use crpg_core::{EntityId, Tick, Ulid};
+use crpg_rules::{RefreshEvent, RefreshTrigger};
+
+use crate::movement::{stop, MovementFact};
+use crate::timeline::InitiativeKey;
+use crate::world::World;
+
+use super::definition::{
+    live_sides, ActionOutcome, CombatAction, EncounterMode, EncounterSummary, ParticipantResult,
+    RT_CLOCK_MAX,
+};
+use super::entry::exit_record;
+use super::error::CombatError;
+use super::plan::validate_action;
+use super::resolve::resolve_use;
+use super::view::ability_entry;
 
 /// Branch-observed transition facts for the opt-in history wrapper.
 ///

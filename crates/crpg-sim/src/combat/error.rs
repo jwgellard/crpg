@@ -1,6 +1,8 @@
 //! The two error enums of the module, with their `Display` and `Error` impls (S1).
 
-use super::*;
+use crpg_core::{EntityId, Ulid};
+
+use super::definition::EncounterMode;
 
 /// Every combat failure, with pinned multifault precedence.
 ///

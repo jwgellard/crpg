@@ -1,6 +1,24 @@
 //! Action planning, admission and the legal-action query (S1).
 
-use super::*;
+use std::collections::BTreeMap;
+
+use crpg_core::{EntityId, Interners, Ulid};
+use crpg_rules::{
+    Against, ModTypeId, Modifier, ModifierPipeline, QueryContext, RollRequest, RollSpec, RollTag,
+    StackingPolicy, StatBlock, TagSet,
+};
+
+use crate::movement::{within_range, Measure};
+use crate::world::World;
+
+use super::convert::{base_block, int_definitions, query_int};
+use super::definition::{
+    live_sides, AbilityDefense, AbilityDefinition, CombatAction, CombatDefinition, EncounterMode,
+    COMBAT_BONUS_MOD_TYPE, COMBAT_ROLL_STREAM, COMBAT_ROLL_TAG, MAX_LEGAL_ACTIONS,
+};
+use super::error::{CombatError, LegalActionsError};
+use super::view::{ability_entry, bonus_modifiers, combatant_tags, pool_balance, view_modifiers};
+use super::Folds;
 
 /// The pipeline, views and defence one action resolves with (T137 B15).
 ///

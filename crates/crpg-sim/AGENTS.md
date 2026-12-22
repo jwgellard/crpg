@@ -456,13 +456,19 @@ ignored: it is the shrunk counterexample, and losing it loses the regression.
 ### Combat module layout (S1)
 
 Combat code lives in the `src/combat/` children, not in one file: `mod.rs`
-holds only the shared imports, the `mod` and glob re-export lines, `Combatant`
-and `Folds` (types whose private fields siblings read). Add new combat code to
-the child for its area; the map is in `docs/architecture/crpg-sim.md`
-("The combat module (S1)"). A new child is a `mod` line plus a glob re-export
-line in `mod.rs`, and each child starts with its `//!` header, a blank line and
-`use super::*;` (S1 globs; T208 narrows them). A private item another child
-uses widens with `pub(super)` only — never `pub(crate)`. The S0b scans
+holds only its own imports (`serde`, `Fx16_16`, `Ulid`, `ResourcePool`), the
+`mod` and glob re-export lines, `Combatant` and `Folds` (types whose private
+fields siblings read). Add new combat code to the child for its area; the map
+is in `docs/architecture/crpg-sim.md` ("The combat module (S1)"). A new child
+is a `mod` line plus a glob re-export line in `mod.rs`, and each child starts
+with its `//!` header, a blank line and explicit `use` statements naming the
+defining module: external crates by crate path, other crate modules by
+`crate::…`, a sibling by `super::<child>::Name`, and `Combatant`/`Folds` by
+`super::`. Only `mod.rs`'s `pub use self::…::*;` / `pub(crate) use self::…::*;`
+re-exports and test modules (`use super::*;`) glob; the guard
+`tests/source_walk.rs::combat_production_imports_are_explicit` enforces this.
+A private item another child uses widens with `pub(super)` only — never
+`pub(crate)`. The S0b scans
 (`production_holds_no_ruleset_knowledge`, `production_path_stays_generic`)
 read every `combat/*.rs` and `lib.rs` by substring `contains`, so banned words
 such as `ward`, `focus`, `heavy`, `might`, `strike`, `guile`, `goblin`, `2d6`
@@ -764,3 +770,4 @@ Design: [`docs/architecture/crpg-sim.md`](../../docs/architecture/crpg-sim.md), 
 - 2026-11-22 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T157c · Added the engagement public additions and the trap that `engagement_due` is read-only and the host requests the mode, so a later change does not move the mode choice into the sim.
 - 2026-12-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T168a · Widened invariant 11 for the one checked script batch and added the Script batches section (surface, the compared fields, the serde_json and new-field traps), so a later change to `World` or the history commit path keeps the batch's refusals.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T180 · Added the Combat module layout trap for the S1 split: where new combat code goes, `pub(super)` for cross-file private items, the `use super::*;` glob convention, and the banned-substring trap of the S0b scans, so edits to `combat/` do not break the move rules or the guards.
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T208 · Replaced the `use super::*;` child convention with named imports from the defining module, noted the narrowed `mod.rs` imports and the `combat_production_imports_are_explicit` guard, so new combat files do not reintroduce production globs.

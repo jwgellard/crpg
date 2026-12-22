@@ -1,6 +1,37 @@
 //! Starting an encounter: the `start_encounter` family and the checks only starting uses (S1).
 
-use super::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+use crpg_core::{EntityId, Fx16_16, GenerationalArena, Ulid};
+use crpg_data::{
+    Ability as AuthoredAbility, CreaturePersistenceWire, EffectsOnExitWire, LateJoinWire,
+    StatKindWire,
+};
+use crpg_rules::{
+    DiceExpr, ModifierPipeline, NaturalEffect, NaturalRule, Outcome, OutcomeBand, OutcomeTable,
+    OutcomeTableId, QueryContext, RefreshEvent, ResourcePool, ResourcePoolId, StackingPolicy,
+    TagSet, MAX_TAGS,
+};
+
+use crate::creature::{CreatureState, Entrant};
+use crate::movement::{build_mover, stop, write_mirror, Measure, TurnMovement};
+use crate::timeline::InitiativeKey;
+use crate::world::{EntityMeta, World};
+
+use super::convert::{
+    base_block, convert_formula, convert_refresh, int_definitions, map_outcome, map_policy,
+    query_int, read_creature_stats, CreatureStats,
+};
+use super::definition::{
+    AbilityDefense, AbilityDefinition, CombatDefinition, CombatState, DerivedStat, EffectAim,
+    EffectDefinition, EffectModifier, EffectOp, EffectTarget, EffectsOnExit, EncounterClock,
+    EncounterMode, EncounterSpec, EngageRule, InitiativeRule, Lifecycle, PoolTemplate,
+    COMBAT_BONUS_MOD_TYPE, COMBAT_ROLL_STREAM, COMBAT_ROLL_TAG, DERIVED_PRECONDITION,
+    MAX_COMBATANTS, MAX_COMBAT_STATS,
+};
+use super::entry::enter_combatant;
+use super::error::CombatError;
+use super::Combatant;
 
 /// Initial-turn facts one encounter start actually published.
 ///

@@ -1,6 +1,17 @@
 //! Ability and pool helpers and the modifier views folded for one combatant (S1).
 
-use super::*;
+use std::collections::BTreeSet;
+
+use crpg_core::{Interners, Ulid};
+use crpg_rules::{
+    ModOp, ModTypeId, Modifier, ModifierTarget, RollTag, SourceRef, StatValue, TagSet,
+};
+
+use super::definition::{
+    AbilityDefinition, CombatDefinition, EffectDefinition, EffectModifier, EffectOp, EffectTarget,
+    BONUS_SOURCE_KIND, COMBAT_BONUS_MOD_TYPE, EFFECT_SOURCE_KIND,
+};
+use super::{Combatant, Folds};
 
 /// Looks up one ability entry by identity, scanning in ascending order.
 pub(crate) fn ability_entry(

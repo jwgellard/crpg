@@ -1,6 +1,25 @@
 //! Performing one action: costs, damage, effects and the tracked variant (S1).
 
-use super::*;
+use std::collections::BTreeMap;
+
+use crpg_core::{DeterministicRng, EntityId, Ulid};
+use crpg_rules::{
+    resolve, Outcome, QueryContext, ResolutionContext, ResolutionRequest, ResourcePoolId,
+    RollRequest, RollSpec, TagSet,
+};
+
+use crate::event::SimEvent;
+use crate::tick::end_turn;
+use crate::world::World;
+
+use super::definition::{
+    live_sides, AbilityDefense, AbilityDefinition, ActionOutcome, AttachedEffect, CombatAction,
+    CombatDefinition, EffectAim, EncounterMode, StandingOrder, COMBAT_ROLL_STREAM,
+};
+use super::error::CombatError;
+use super::plan::{action_plan, validate_action, ActionPlan};
+use super::rounds::{advance_tracked, set_terminal, TransitionFacts};
+use super::view::{ability_entry, effect_entry};
 
 /// Applies one validated action transactionally; rejected actions leave
 /// `world` unchanged (resources, RNG, events, and event sequence included).

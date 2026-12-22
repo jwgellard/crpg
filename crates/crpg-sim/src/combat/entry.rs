@@ -1,6 +1,25 @@
 //! Joining and leaving a running encounter (S1).
 
-use super::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+use crpg_core::{EntityId, GenerationalArena, Ulid};
+use crpg_rules::{ModifierPipeline, QueryContext, TagSet};
+
+use crate::creature::{CreatureState, Entrant, SuspendedEffect};
+use crate::movement::stop;
+use crate::timeline::InitiativeKey;
+use crate::world::World;
+
+use super::convert::{base_block, int_definitions, query_int};
+use super::definition::{
+    live_sides, AttachedEffect, CombatDefinition, EffectsOnExit, EncounterMode, Lifecycle,
+    COMBAT_ROLL_STREAM, DERIVED_PRECONDITION, MAX_COMBATANTS,
+};
+use super::error::CombatError;
+use super::rounds::TransitionFacts;
+use super::start::{check_ruleset, check_stats_and_tags};
+use super::view::effect_entry;
+use super::Combatant;
 
 /// The `Combatant` one record becomes on entry at `round` (T139 B14). Pools
 /// keep their balances, a suspended effect the definition knows resumes as
