@@ -146,6 +146,8 @@ pub enum DiagnosticCode {
     NotExecuted,
     /// More than one entry-area encounter would start at the campaign start.
     SeveralStartEncounters,
+    /// The document set crossed a content limit before parsing.
+    ContentLimit,
 }
 
 impl DiagnosticCode {
@@ -207,6 +209,7 @@ impl DiagnosticCode {
             Self::MixedAreaEncounter => "mixed_area_encounter",
             Self::NotExecuted => "not_executed",
             Self::SeveralStartEncounters => "several_start_encounters",
+            Self::ContentLimit => "content_limit",
         }
     }
 }
@@ -293,6 +296,7 @@ pub fn diagnostic_for_data_error(error: &DataError) -> Diagnostic {
         DataError::UnresolvedPackage { .. } => (None, DiagnosticCode::UnresolvedPackage),
         DataError::InvalidLock { .. } => (None, DiagnosticCode::InvalidLock),
         DataError::AssetsLockMismatch { .. } => (None, DiagnosticCode::AssetsLockMismatch),
+        DataError::Limit { path, .. } => (Some(path.clone()), DiagnosticCode::ContentLimit),
     };
     Diagnostic {
         file,

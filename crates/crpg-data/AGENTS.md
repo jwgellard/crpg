@@ -25,8 +25,10 @@ canonical report bytes, plus T058a's `PointerEdit`, `PointerEditError`,
 `QUEST_IS`, `page_actions` and `page_checks`, plus T103a's `JsonValue`,
 `parse_json` (the public strict scanner that keeps a fraction literal as
 `JsonValue::Decimal`) and `ObjectKind::word`/`from_word` over the private
-inventory's one kind table. Primitive newtypes expose validated parsing plus their
-prescribed accessors. Do not extend the surface casually.
+inventory's one kind table, plus T188's `CampaignLimits`, `CAMPAIGN_LIMITS`,
+`ContentLimit` and `load_campaign_with_limits` from `loader`. Primitive
+newtypes expose validated parsing plus their prescribed accessors. Do not
+extend the surface casually.
 
 ## Wire and validation traps
 
@@ -65,7 +67,7 @@ prescribed accessors. Do not extend the surface casually.
   Reject duplicate keys before constructing an ordinary JSON value.
 - Read order: syntax/duplicates/numbers; envelope; current tag or complete
   registered chain with per-step tag postconditions; typed fields; lock-local
-  invariants. Loader whole-input order: case collisions/required files;
+  invariants. Loader whole-input order: limits; case collisions/required files;
   lexical reads including migrations; layout; engine; duplicate-free index;
   package coverage; digest. Writer shares layout/local/index/lock checks but
   has no engine check. Migration never erases engine requirements and never
@@ -76,6 +78,10 @@ prescribed accessors. Do not extend the surface casually.
   lexically greatest complete version text. Never silently sort lock arrays.
 - Object ids, package coordinates, and logical paths are different authorities.
   Caller-mutable index entries must not influence output or bypass validation.
+- Never read or parse a document before the limits phase; a caller-built map
+  is untrusted. The whole-input limits check runs first in key order, and a
+  set past `CAMPAIGN_LIMITS` (or caller limits) is `DataError::Limit` naming
+  the limit, its max and the crossing path.
 - No filesystem access in the library; generation example owns I/O. No builds
   or tests may rewrite schema/fixture baselines. Drift compares exact bytes.
 - Internally `kind`-tagged enums (`Trigger`, `Subject`, `NodeBody`, `Port`, `DialogueBody`)
@@ -609,3 +615,4 @@ table, sorted once. Seven codes join `DiagnosticCode` after T186's three.
   `validate` are unchanged.
 
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free (implementer) + T187a · Added the executable-set surface, the `kind_word`/`EXECUTABLE_SET` trap, the row-deletion ownership rule and the matcher-shape traps so later page or wiring work extends the one table rather than adding parallel checks.
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T188 · Added the content limits surface, put limits first in the loader order line and recorded the untrusted-map trap so callers cannot read or parse a document before the whole-input check.
