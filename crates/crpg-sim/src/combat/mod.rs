@@ -27,7 +27,7 @@
 use serde::{Deserialize, Serialize};
 
 use crpg_core::{Fx16_16, Ulid};
-use crpg_rules::ResourcePool;
+use crpg_rules::{ResolutionResult, ResourcePool, RulesError};
 
 mod convert;
 mod definition;

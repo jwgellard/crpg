@@ -2,16 +2,19 @@
 
 use std::collections::BTreeMap;
 
-use crpg_core::{EntityId, Interners};
+use crpg_core::{EntityId, Interners, Ulid};
 use crpg_data::Ruleset;
-use crpg_rules::{ModTypeId, ModifierPipeline, QueryContext, RollTag, StackingPolicy};
+use crpg_rules::{
+    resolve, Against, DiceExpr, ModTypeId, ModifierPipeline, OutcomeTable, QueryContext,
+    ResolutionContext, ResolutionRequest, RollRequest, RollSpec, RollTag, StackingPolicy, TagSet,
+};
 
 use crate::world::World;
 
 use super::convert::{int_definitions, int_stats, query_int};
 use super::definition::{COMBAT_BONUS_MOD_TYPE, COMBAT_ROLL_TAG, DERIVED_PRECONDITION};
-use super::view::{entity_view, EntityView, ViewSource};
-use super::Folds;
+use super::view::{bonus_modifiers, entity_view, EntityView, ViewSource};
+use super::{Folds, ResolutionResult, RulesError};
 
 /// One creature record's rules view outside an encounter (ADR-0039 A1.8).
 /// Owns a scratch interner; nothing in it reaches the world.
@@ -20,6 +23,7 @@ pub struct RulesView {
     entity: EntityId,
     scratch: Interners,
     pipeline: ModifierPipeline,
+    roll_tag: RollTag,
     view: EntityView,
     declared: Vec<String>,
 }
@@ -118,6 +122,7 @@ pub fn record_view(
         entity,
         scratch,
         pipeline,
+        roll_tag,
         view,
         declared,
     })
@@ -166,3 +171,98 @@ impl std::fmt::Display for RulesViewError {
 }
 
 impl std::error::Error for RulesViewError {}
+
+/// The named RNG stream every check outside an encounter draws on (A1.8).
+pub const CHECK_ROLL_STREAM: &str = "check.roll";
+
+/// One check by a creature record: dice plus bonus stats against a
+/// difficulty (A1.8; ADR-0039 G7 (b)).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordCheck {
+    /// Recorded as the source of the bonus modifiers (the asking line or operation).
+    pub source: Ulid,
+    /// Rolled on [`CHECK_ROLL_STREAM`].
+    pub dice: DiceExpr,
+    /// The zero-based raw die whose face is the natural face, if any.
+    pub natural_die: Option<u32>,
+    /// `Int` stats of the record added to the roll, in order; a repeat adds twice.
+    pub bonus_stats: Vec<String>,
+    /// The difficulty the total is measured against.
+    pub dc: i32,
+    /// The table applied to the margin and the natural face.
+    pub outcome_table: OutcomeTable,
+}
+
+/// Why a check is refused; the world is unchanged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckError {
+    /// The record view or a bonus stat is refused.
+    View(RulesViewError),
+    /// `crpg-rules`' `resolve` refused the request.
+    Resolution(RulesError),
+}
+
+impl std::fmt::Display for CheckError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::View(error) => write!(f, "{error}"),
+            Self::Resolution(error) => write!(f, "Resolution at check: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for CheckError {}
+
+/// Resolves `check` for the creature record `entity` on [`CHECK_ROLL_STREAM`].
+///
+/// # Panics
+/// As [`record_view`].
+pub fn roll_check(
+    world: &mut World,
+    ruleset: &Ruleset,
+    entity: EntityId,
+    check: &RecordCheck,
+) -> Result<ResolutionResult, CheckError> {
+    let mut view = record_view(world, entity, ruleset).map_err(CheckError::View)?;
+    let mut values = Vec::with_capacity(check.bonus_stats.len());
+    for name in &check.bonus_stats {
+        let value = view.int(name).map_err(CheckError::View)?;
+        values.push(value);
+    }
+    let roll_tag = view.roll_tag;
+    let synthetic = bonus_modifiers(check.source, &values, roll_tag, &view.view.modifiers);
+    view.view.modifiers.extend(synthetic);
+    let request = ResolutionRequest {
+        roll: RollRequest {
+            actor: entity,
+            roll: RollSpec::Dice(check.dice.clone()),
+            bonus_target: roll_tag,
+            natural_die: check.natural_die,
+            stream: CHECK_ROLL_STREAM.to_owned(),
+            tags: TagSet::new(),
+        },
+        target: None,
+        against: Against::Dc {
+            value: check.dc,
+            owner: entity,
+            modifier_target: roll_tag,
+        },
+        outcome_table: check.outcome_table.id(),
+    };
+    let mut entities = BTreeMap::new();
+    entities.insert(
+        entity,
+        QueryContext {
+            entity,
+            stats: &view.view.stats,
+            tags: &view.view.tags,
+            modifiers: &view.view.modifiers,
+        },
+    );
+    let context = ResolutionContext {
+        pipeline: &view.pipeline,
+        entities: &entities,
+        outcome_table: &check.outcome_table,
+    };
+    resolve(&request, &context, world.rng_mut()).map_err(CheckError::Resolution)
+}

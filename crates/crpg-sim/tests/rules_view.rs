@@ -6,9 +6,15 @@ mod support;
 use std::fs;
 use std::path::Path;
 
-use crpg_core::{EntityId, Ulid};
-use crpg_sim::{record_view, EntityMeta, RulesViewError, World, COMBAT_ROLL_TAG};
-use serde_json::json;
+use crpg_core::{DeterministicRng, EntityId, Ulid};
+use crpg_rules::{
+    DiceExpr, Outcome, OutcomeBand, OutcomeTable, OutcomeTableId, RulesError, RulesErrorCode,
+};
+use crpg_sim::{
+    record_view, roll_check, CheckError, EntityMeta, RecordCheck, RulesViewError, World,
+    CHECK_ROLL_STREAM, COMBAT_ROLL_STREAM, COMBAT_ROLL_TAG,
+};
+use serde_json::{json, Value};
 
 use support::{creature, draws, surface, Fixture};
 
@@ -35,6 +41,85 @@ fn record_a(f: &Fixture, seed: u64) -> (World, EntityId) {
         .register(&mut world, f.placement_a)
         .expect("record A registers");
     (world, a)
+}
+
+/// Table T: failure below margin zero, success at or above it.
+fn table_t() -> OutcomeTable {
+    OutcomeTable::new(
+        OutcomeTableId(Ulid::from_u128(600)),
+        vec![
+            OutcomeBand {
+                min_margin: i64::MIN,
+                outcome: Outcome::Failure,
+            },
+            OutcomeBand {
+                min_margin: 0,
+                outcome: Outcome::Success,
+            },
+        ],
+        vec![],
+    )
+    .expect("table T is valid")
+}
+
+/// Check K(dc, bonus): one d20 plus the named bonus stats against `dc`.
+fn check_k(dc: i32, bonus: &[&str]) -> RecordCheck {
+    RecordCheck {
+        source: Ulid::from_u128(500),
+        dice: "1d20".parse().expect("the dice parse"),
+        natural_die: None,
+        bonus_stats: bonus.iter().map(|name| (*name).to_owned()).collect(),
+        dc,
+        outcome_table: table_t(),
+    }
+}
+
+/// `oracle(seed, n)`: the totals of `n` successive d20 draws on `check.roll`.
+fn oracle(seed: u64, n: usize) -> Vec<i32> {
+    let mut rng = DeterministicRng::from_seed(seed);
+    let dice: DiceExpr = "1d20".parse().expect("the dice parse");
+    (0..n)
+        .map(|_| {
+            dice.evaluate(&mut rng, CHECK_ROLL_STREAM)
+                .expect("the stream is valid")
+                .total
+        })
+        .collect()
+}
+
+/// `json(w)`.
+fn json_of(world: &World) -> Value {
+    serde_json::to_value(world).expect("the world serializes")
+}
+
+/// `json(w)` with the `check.roll` stream removed from `/rng/streams`.
+fn minus_check_roll(mut value: Value) -> Value {
+    if let Some(streams) = value
+        .get_mut("rng")
+        .and_then(|rng| rng.get_mut("streams"))
+        .and_then(|streams| streams.as_object_mut())
+    {
+        streams.remove(CHECK_ROLL_STREAM);
+    }
+    value
+}
+
+/// Runs `roll_check` expecting a refusal and checks the world is byte-identical
+/// with no `check.roll` stream created.
+fn refused_unchanged(
+    world: &mut World,
+    ruleset: &crpg_data::Ruleset,
+    entity: EntityId,
+    check: &RecordCheck,
+) -> CheckError {
+    let before = serde_json::to_vec(&*world).expect("the world serializes");
+    let error = roll_check(world, ruleset, entity, check).expect_err("the check is refused");
+    assert_eq!(
+        serde_json::to_vec(&*world).expect("the world serializes again"),
+        before
+    );
+    assert!(!world.rng_mut().has_stream(CHECK_ROLL_STREAM));
+    error
 }
 
 /// S1 (T181a, T181b): the action plan builds through the one view function
@@ -72,6 +157,14 @@ fn the_plan_builds_through_the_view() {
     assert!(
         rules_view.contains("entity_view("),
         "rules_view.rs must call entity_view"
+    );
+    assert!(
+        rules_view.contains("CHECK_ROLL_STREAM"),
+        "rules_view.rs must name the check stream"
+    );
+    assert!(
+        !rules_view.contains("COMBAT_ROLL_STREAM"),
+        "rules_view.rs must not name the combat stream"
     );
 }
 
@@ -234,4 +327,226 @@ fn int_refusals() {
     );
     assert_eq!(v.int("alpha"), Ok(8));
     assert_eq!(v.int("beta"), Ok(0));
+}
+
+/// The stream name is a durable id once saves and replays carry it.
+#[test]
+fn check_roll_stream_name_is_pinned() {
+    assert_eq!(CHECK_ROLL_STREAM, "check.roll");
+}
+
+/// S7 (Errors): every refusal renders its pinned table text.
+#[test]
+fn errors_display() {
+    let mut world = World::new(0);
+    let entity = world.spawn(EntityMeta {});
+    let cases = [
+        (
+            RulesViewError::Combatant { entity },
+            "Combatant at rules_view/entity",
+        ),
+        (
+            RulesViewError::NoRecord { entity },
+            "NoRecord at rules_view/entity",
+        ),
+        (
+            RulesViewError::RulesetMismatch { entity },
+            "RulesetMismatch at rules_view/ruleset",
+        ),
+        (
+            RulesViewError::UnknownStat {
+                stat: "delta".to_owned(),
+            },
+            "UnknownStat at rules_view/stat",
+        ),
+        (
+            RulesViewError::StatEvaluation {
+                stat: "ratio".to_owned(),
+            },
+            "StatEvaluation at rules_view/stat",
+        ),
+    ];
+    for (error, expected) in cases {
+        assert_eq!(error.to_string(), expected);
+    }
+    let wrapped = CheckError::View(RulesViewError::NoRecord { entity });
+    assert_eq!(wrapped.to_string(), "NoRecord at rules_view/entity");
+    let error = RulesError {
+        code: RulesErrorCode::InvalidResolution,
+        location: "/resolution/actor".to_owned(),
+        cycle: Vec::new(),
+    };
+    let resolution = CheckError::Resolution(error.clone());
+    assert_eq!(
+        resolution.to_string(),
+        format!("Resolution at check: {error}")
+    );
+}
+
+/// S8 (B-13, B-14): a check draws only on `check.roll` and moves no other
+/// part of the world.
+#[test]
+fn a_check_draws_only_check_roll() {
+    let f = fixture_f();
+    let (mut world, a) = record_a(&f, 7);
+    let before = json_of(&world);
+    let r = roll_check(&mut world, &f.ruleset, a, &check_k(11, &[])).expect("the check resolves");
+    let o = oracle(7, 1)[0];
+    assert_eq!(r.actor.roll.as_ref().map(|roll| roll.total), Some(o));
+    assert_eq!(r.actor.total, o);
+    assert_eq!(r.against_value, 11);
+    assert_eq!(r.margin, i64::from(o) - 11);
+    let expected = if o >= 11 {
+        Outcome::Success
+    } else {
+        Outcome::Failure
+    };
+    assert_eq!(r.decision.outcome, expected);
+    assert!(before["rng"]["streams"].get(CHECK_ROLL_STREAM).is_none());
+    assert_eq!(minus_check_roll(json_of(&world)), before);
+    assert!(!world.rng_mut().has_stream(COMBAT_ROLL_STREAM));
+    assert!(world.rng_mut().has_stream(CHECK_ROLL_STREAM));
+    assert!(world.interners().tag(COMBAT_ROLL_TAG).is_none());
+}
+
+/// S9 (B-14, B-16): a check leaves `combat.roll` and later combat actions
+/// untouched.
+#[test]
+fn a_check_leaves_combat_roll_untouched() {
+    let mut f = fixture_f();
+    creature::add_outsider(&mut f, 113, 123);
+    let mut world = World::new_in_area(9, f.area);
+    draws::start_into(&f, &mut world).expect("the encounter starts");
+    let o = f
+        .register(&mut world, Ulid::from_u128(113))
+        .expect("the outsider registers");
+    let active_other = |world: &World| -> (EntityId, EntityId) {
+        let active = world
+            .combat()
+            .expect("an encounter is active")
+            .active
+            .expect("a turn is active");
+        let other = world
+            .combatants()
+            .iter()
+            .map(|(id, _)| id)
+            .find(|&id| id != active)
+            .expect("a second combatant");
+        (active, other)
+    };
+    let (x, y) = active_other(&world);
+    surface::act(&mut world, x, f.ability, y);
+    assert!(world.rng_mut().has_stream(COMBAT_ROLL_STREAM));
+    let mut control = world.clone();
+    let r = roll_check(&mut world, &f.ruleset, o, &check_k(11, &[])).expect("the check resolves");
+    assert_eq!(r.actor.total, oracle(9, 1)[0]);
+    assert_eq!(
+        json_of(&world)["rng"]["streams"]["combat.roll"],
+        json_of(&control)["rng"]["streams"]["combat.roll"]
+    );
+    assert_eq!(minus_check_roll(json_of(&world)), json_of(&control));
+    let (actor, target) = active_other(&world);
+    let world_outcome = surface::act(&mut world, actor, f.ability, target);
+    let control_outcome = surface::act(&mut control, actor, f.ability, target);
+    assert_eq!(world_outcome, control_outcome);
+    assert_eq!(minus_check_roll(json_of(&world)), json_of(&control));
+}
+
+/// S10 (B-13 (2)-(3)): bonus stats add to the roll in order and repeat.
+#[test]
+fn bonus_stats_add_to_the_roll() {
+    let f = fixture_f();
+    let (mut world, a) = record_a(&f, 7);
+    let r = roll_check(&mut world, &f.ruleset, a, &check_k(11, &["alpha", "guard"]))
+        .expect("the check resolves");
+    let o = oracle(7, 1)[0];
+    assert_eq!(r.actor.total, o + 18);
+    assert_eq!(r.margin, i64::from(o) + 7);
+
+    let (mut world, a) = record_a(&f, 7);
+    let r = roll_check(&mut world, &f.ruleset, a, &check_k(11, &["alpha", "alpha"]))
+        .expect("the repeated check resolves");
+    assert_eq!(r.actor.total, o + 16);
+    assert_eq!(r.decision.outcome, Outcome::Success);
+}
+
+/// S11 (B-13, B-15): every refusal leaves the world byte-identical and
+/// creates no stream.
+#[test]
+fn check_refusals_change_nothing() {
+    let f = fixture_f();
+    let (mut started, ids) = f.start(1);
+    let error = refused_unchanged(&mut started, &f.ruleset, ids[0], &check_k(11, &[]));
+    assert_eq!(
+        error,
+        CheckError::View(RulesViewError::Combatant { entity: ids[0] })
+    );
+
+    let (mut world, a) = record_a(&f, 7);
+    let error = refused_unchanged(&mut world, &f.ruleset, a, &check_k(11, &["delta"]));
+    assert_eq!(
+        error,
+        CheckError::View(RulesViewError::UnknownStat {
+            stat: "delta".to_owned()
+        })
+    );
+    let mut natural = check_k(11, &["delta"]);
+    natural.natural_die = Some(1);
+    let error = refused_unchanged(&mut world, &f.ruleset, a, &natural);
+    assert_eq!(
+        error,
+        CheckError::View(RulesViewError::UnknownStat {
+            stat: "delta".to_owned()
+        })
+    );
+
+    let mut ratio_fixture = fixture_f();
+    surface::add_derived(
+        &mut ratio_fixture,
+        "ratio",
+        surface::binary("divide", surface::stat("alpha"), surface::stat("beta")),
+    );
+    let creature_a = ratio_fixture.creature_a;
+    surface::set_stat(&mut ratio_fixture, creature_a, "beta", 0);
+    let (mut ratio_world, a) = record_a(&ratio_fixture, 7);
+    let error = refused_unchanged(
+        &mut ratio_world,
+        &ratio_fixture.ruleset,
+        a,
+        &check_k(11, &["ratio"]),
+    );
+    assert_eq!(
+        error,
+        CheckError::View(RulesViewError::StatEvaluation {
+            stat: "ratio".to_owned()
+        })
+    );
+
+    let mut natural_die = check_k(11, &[]);
+    natural_die.natural_die = Some(1);
+    let error = refused_unchanged(&mut world, &f.ruleset, a, &natural_die);
+    match error {
+        CheckError::Resolution(error) => assert_eq!(error.code, RulesErrorCode::InvalidResolution),
+        other => panic!("expected a resolution refusal, got {other:?}"),
+    }
+}
+
+/// S12 (B-16): checks continue their own stream regardless of other streams.
+#[test]
+fn checks_continue_their_own_stream() {
+    let f = fixture_f();
+    let (mut world, a) = record_a(&f, 7);
+    let o = oracle(7, 2);
+    let first =
+        roll_check(&mut world, &f.ruleset, a, &check_k(11, &[])).expect("the first check resolves");
+    let second = roll_check(&mut world, &f.ruleset, a, &check_k(11, &[]))
+        .expect("the second check resolves");
+    assert_eq!(first.actor.total, o[0]);
+    assert_eq!(second.actor.total, o[1]);
+
+    let (mut world, a) = record_a(&f, 7);
+    let _ = world.rng_mut().stream("other").next_u32();
+    let r =
+        roll_check(&mut world, &f.ruleset, a, &check_k(11, &[])).expect("the first check resolves");
+    assert_eq!(r.actor.total, oracle(7, 1)[0]);
 }
