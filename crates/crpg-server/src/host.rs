@@ -1193,6 +1193,12 @@ impl Host {
         self.history.world().quest_state(quest)
     }
 
+    /// How many quests have a recorded state in the authority (F0x). A host-side
+    /// read like [`quest_state`](Self::quest_state), on any host.
+    pub fn quest_count(&self) -> usize {
+        self.history.world().quests().len()
+    }
+
     /// The typed cause behind the last `IllegalAction`.
     pub fn last_combat_error(&self) -> Option<CombatError> {
         self.last_combat_error.clone()

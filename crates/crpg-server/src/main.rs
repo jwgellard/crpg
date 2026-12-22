@@ -46,7 +46,8 @@ use serde::Deserialize;
 const START_MS: u64 = 0;
 
 /// The two usage lines `--help` prints (each ends with a newline).
-const USAGE: &str = "Usage: crpg-server --config <path>\n       crpg-server --help | --version\n";
+const USAGE: &str =
+    "Usage: crpg-server --config <path> [--unbound-pages]\n       crpg-server --help | --version\n";
 
 /// What the command line asks for.
 enum Command {
@@ -55,12 +56,19 @@ enum Command {
     /// Print the version and exit 0.
     Version,
     /// Serve with the configuration file at this path.
-    Run(PathBuf),
+    Run {
+        /// The configuration file's path.
+        config: PathBuf,
+        /// Start from a save with quest progress, though no pages run (T176).
+        unbound_pages: bool,
+    },
 }
 
 /// Reads the arguments after the program name. `--help` wins over
-/// `--version`, which wins over the one accepted shape `--config <path>`;
-/// the `Err` is the text after `crpg-server: usage: ` (B-10).
+/// `--version`, which wins over a run. Otherwise arguments are read left to
+/// right: `--config` takes its value, `--unbound-pages` sets the flag, and a
+/// second `--config` or `--unbound-pages`, or anything else, is unknown; the
+/// `Err` is the text after `crpg-server: usage: ` (B-10, T176 B-2).
 fn parse_args(args: Vec<OsString>) -> Result<Command, String> {
     if args.iter().any(|a| a == "--help") {
         return Ok(Command::Help);
@@ -69,12 +77,35 @@ fn parse_args(args: Vec<OsString>) -> Result<Command, String> {
         return Ok(Command::Version);
     }
     let unknown = |a: &OsString| format!("unknown argument {}", a.to_string_lossy());
-    match args.as_slice() {
-        [] => Err("missing --config".to_owned()),
-        [first, ..] if first != "--config" => Err(unknown(first)),
-        [_] => Err("--config needs a value".to_owned()),
-        [_, path] => Ok(Command::Run(PathBuf::from(path))),
-        [_, _, extra, ..] => Err(unknown(extra)),
+    let mut config: Option<PathBuf> = None;
+    let mut unbound_pages = false;
+    let mut iter = args.into_iter();
+    while let Some(arg) = iter.next() {
+        match arg.to_str() {
+            Some("--config") => {
+                if config.is_some() {
+                    return Err(unknown(&arg));
+                }
+                match iter.next() {
+                    Some(value) => config = Some(PathBuf::from(value)),
+                    None => return Err("--config needs a value".to_owned()),
+                }
+            }
+            Some("--unbound-pages") => {
+                if unbound_pages {
+                    return Err(unknown(&arg));
+                }
+                unbound_pages = true;
+            }
+            _ => return Err(unknown(&arg)),
+        }
+    }
+    match config {
+        Some(config) => Ok(Command::Run {
+            config,
+            unbound_pages,
+        }),
+        None => Err("missing --config".to_owned()),
     }
 }
 
@@ -610,9 +641,10 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, String> {
     serde_json::from_slice(&bytes).map_err(|e| e.to_string())
 }
 
-/// Starts the server: B-11 stages 1 to 16. On success the loop is running,
-/// the handler is set and the start line is written.
-fn serve(config_path: &Path, log: &Log) -> Result<Shared, Failure> {
+/// Starts the server: B-11 stages 1 to 16, plus T176's `pages` stage after
+/// `load`. On success the loop is running, the handler is set and the start
+/// line is written.
+fn serve(config_path: &Path, unbound_pages: bool, log: &Log) -> Result<Shared, Failure> {
     // 1. config.
     let config: Config = read_json(config_path).map_err(fail("config"))?;
     if let Some(area) = &config.area {
@@ -732,6 +764,17 @@ fn serve(config_path: &Path, log: &Log) -> Result<Shared, Failure> {
         .map_err(fail("load"))?
         .host;
 
+    // 7b. pages (T176): the interim guard against silently dropped pages.
+    let quests = host.quest_count();
+    if quests > 0 && !unbound_pages {
+        return Err(Failure {
+            stage: "pages",
+            detail: format!(
+                "quest states in the save: {quests}; this server runs no event pages; pass --unbound-pages to start anyway"
+            ),
+        });
+    }
+
     // 8. area.
     if let Some(area) = &config.area {
         let corner = |v: [i32; 3]| v.map(Fx16_16::from_int);
@@ -817,7 +860,7 @@ fn serve(config_path: &Path, log: &Log) -> Result<Shared, Failure> {
 
     // 16. the start line.
     log.line(&format!(
-        "crpg-server: start listen={addr} incarnation={incarnation} pin={pin} nav={} ai={} invitations={count}{}",
+        "crpg-server: start listen={addr} incarnation={incarnation} pin={pin} nav={} ai={} pages=unbound invitations={count}{}",
         if nav { "bound" } else { "none" },
         if ai_on { "on" } else { "off" },
         if movement { " movement=on" } else { "" },
@@ -890,9 +933,12 @@ fn main() {
             );
             let _ = io::stdout().write_all(line.as_bytes());
         }
-        Command::Run(path) => {
+        Command::Run {
+            config,
+            unbound_pages,
+        } => {
             let log = Log::new();
-            match serve(&path, &log) {
+            match serve(&config, unbound_pages, &log) {
                 Ok(shared) => console(&shared, &log),
                 Err(failure) => {
                     log.line(&format!(

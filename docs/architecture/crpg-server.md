@@ -1338,8 +1338,12 @@ the clock origin equals the loop start. It creates no thread: the main thread
 reads the console, the runner thread is T154's, and the signal handler runs
 on the one thread `ctrlc` creates.
 
-**Command line.** `crpg-server --config <path>`, `--help`, `--version`; no
-other flag. `--help` wins over `--version`, which wins over a run. A usage
+**Command line.** `crpg-server --config <path> [--unbound-pages]`, `--help`,
+`--version`; no other flag. `--help` wins over `--version`, which wins over a
+run. Otherwise arguments are read left to right: `--config` takes its value
+(none: `--config needs a value`), `--unbound-pages` sets T176's override; a
+second `--config` or `--unbound-pages`, or anything else, is
+`unknown argument {a}`, and no `--config` is `missing --config`. A usage
 failure is one line `crpg-server: usage: ...` on standard error and exit 2.
 Standard output carries only help and version.
 
@@ -1379,18 +1383,32 @@ is refused by the loader; restore the sidecar rather than deleting it.
 
 **Start-up order** (a failure is one line `crpg-server: error {stage}: {detail}`
 and exit 1; nothing after it runs): `config`, `log`, `certificate`,
-`invitations`, `ai`, `incarnation`, `load`, `area`, `unpause`, `bind`, `start`,
-`register`, `spawn`, `signals`. Every file is read and validated before the
+`invitations`, `ai`, `incarnation`, `load`, `pages` (T176), `area`, `unpause`,
+`bind`, `start`, `register`, `spawn`, `signals`. Every file is read and
+validated before the
 incarnation is spent; the mesh is bound before the unpause (a restored host
 is unbound and `Restore`-paused); the endpoint is `bind_resumable` with
 `start_resumable`, or, with `movement` on (T155d), `bind_movement_resumable`
 (`/3` only, so a `/2` hello is a handshake failure and a movement hello to a
 combat server is too; one `QuicHost` serves one wire per world, ADR-0026). The
 last line of start-up is
-`crpg-server: start listen=... incarnation=N pin=<64 hex> nav=bound|none ai=on|off invitations=K`,
+`crpg-server: start listen=... incarnation=N pin=<64 hex> nav=bound|none ai=on|off pages=unbound invitations=K`,
 followed by ` movement=on` in a movement world and by nothing otherwise,
 written after the signal handler is set. `pin` is the certificate pin clients
 hold.
+
+**Interim pages guard (F0x).** Until F0l (T196) binds pages in the one
+bootstrap, the binary runs no page interpreter. Stage `pages`, right after
+`load` and before `area`, refuses a save whose world holds any quest entry
+(`Host::quest_count() > 0`) unless `--unbound-pages` is given:
+`crpg-server: error pages: quest states in the save: {n}; this server runs no
+event pages; pass --unbound-pages to start anyway`, exit 1, nothing after it
+runs and the save is not written (the incarnation is already spent). With the
+flag the server starts and the start line still reports `pages=unbound`: the
+line states the condition, not the reason. The guard sees only quest
+progress (`World::quests()`); waiting continuations and open dialogues are not
+counted and are still dropped, the gap Reading 1 accepts, and this task does
+not widen it. F0l removes the stage, the flag and the token.
 
 **Logs** go to standard error and, when configured, the log file, one
 unbuffered line per write. One line per rejected client message is
@@ -1461,7 +1479,7 @@ controlling `a` and `c`, credential `0x22` controlling `b`, both with the
 rig's full grants) and a configuration with no optional key. `Server::spawn`
 starts the binary with standard output discarded and standard error read by
 one thread into a channel, and checks the start line exactly (incarnation 8,
-the rig's pin, `nav=none ai=off invitations=2`). Two `QuicClient`s connect on
+the rig's pin, `nav=none ai=off pages=unbound invitations=2`). Two `QuicClient`s connect on
 `/1` with wire version 2, so they speak v2 deltas with no transfers and no
 movement lane; a combat-world binary serves no `/3` endpoint, so movement over the
 dedicated server is smoked by G2, below (D71a, T041e). The epoch's first half is
@@ -1501,7 +1519,7 @@ three-mover authority (`mv3rt_value()` and `history_of()` copied from
 players connect on `/3` (`connect_movement`), each with a `ReassemblyPoolV4`,
 a `ReplicaWorldV4` and a `MoveOutbox`, and publish after the first snapshot as
 `host_lane1.rs`'s `Client` does. The test proves, in order: (1) the start line
-ends `nav=bound ai=off invitations=2 movement=on`; (2) each player's first
+ends `nav=bound ai=off pages=unbound invitations=2 movement=on`; (2) each player's first
 lane-stream frame is its 52-byte resume ticket and its replica anchors the
 three start points; (3) each player walks its own mover and player 2 also
 sends a `MoveTo` for `a`'s mover; (4) the receipts are `[Accepted]` and
@@ -1559,8 +1577,9 @@ and changes nothing; otherwise it replaces any binding and keeps the run
 queue. The binding, the limits and the queue are host state like the nav
 mesh: `Host::new`, `from_history` and `load_checkpoint` start unbound, and
 no save byte, `authority_hash` or checkpoint version moves. `quest_state(q)`
-is the world's own read (`history.world().quest_state`) on any host, open or
-closed, and is not a wire item.
+is the world's own read (`history.world().quest_state`) and `quest_count()`
+(T176) the length of the same quest list, both on any host, open or closed,
+and neither a wire item.
 
 Every pass has one trigger and one report. `PageRun` carries
 `server_tick()`, a `PageTrigger` (`Tick`, `HostOperation`, `PeerCommand`)
@@ -1677,3 +1696,4 @@ Exact contract: [T168](../../tasks/T168.md) T168b B-1 to B-12.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b fix A · Amended "What ends one" with B-4 (b)'s `moves_from` comparison, so the doc says an earlier floor click decided after the admission leaves the walk in place.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166e · Appended turn-based play to "Walking into reach (T166b)" (`approach_intents`, the one `turn_approach` predicate, the admission's rewrite to one `DeclareMove` with the follow-through host-action strike, and the unchanged refusals), so the doc records the turn-based walk-up path.
 - 2026-12-03 (UTC) · opencode/deepseek-v4.1-flash-free + T168b · Added "Event pages (T168)": the never-saved binding and run queue, the death bridge from the operation's journal range, the two tails, the per-pass cap, the bound-only reservations, save/load/replay, and the traps that a new commit path must reach a tail and a loaded host must rebind, so the doc describes the host's page passes as built.
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T176 · Added the `--unbound-pages` flag, the `pages` stage and the `pages=unbound` start-line token to "The dedicated binary (T040b)", named `Host::quest_count` beside `quest_state`, and added the interim pages guard paragraph (its quest-only evidence and F0l's removal), so the doc matches the stopgap the binary now ships.
