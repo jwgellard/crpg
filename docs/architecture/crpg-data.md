@@ -756,3 +756,89 @@ lives in `crpg-data`, where the editor can read it without linking `crpg-game`.
 Both seat findings sit at the manifest's `/players`, where the fix goes.
 
 - 2026-12-18 (UTC) · claude-code/sonnet-5.5 (implementer) + T186 · Documented the seat plan and replication flag, the readings that shape them and why the runnable findings are a separate pass from `validate`.
+
+## Executable set and not_executed (T187)
+
+`ir.rs` declares beside `page_actions` the page interpreter's executable
+surface: `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
+`MAX_ID_PART_BYTES`, `MAX_OPERATION_ID_BYTES`, `Trigger::kind_word`,
+`NodeBody::kind_word`, `id_namespace`, `is_engine_namespace`, `is_id_part` and
+`is_operation_id`. `runnable` adds `Condition`, `NotExecutedRow`,
+`NOT_EXECUTED` (35 rows) and `not_executed_findings`, and extends
+`validate_runnable` with the five positioned page and encounter errors, the
+`several_start_encounters` warning and the table warnings, sorted once. Seven
+`DiagnosticCode` variants join after T186's three.
+
+- **Where (Reading 1).** The set, namespaces and id grammar live in `ir.rs`
+  beside `page_actions`; the findings and table live in `runnable.rs`, never
+  in `validate`, for the T186 reason that callers refuse on any `validate`
+  finding.
+- **The set is words (Reading 2).** Trigger and node kinds are the serde
+  `kind` words (`snake_case`), exposed by exhaustive `kind_word` methods.
+  The private `body_name` in `validation.rs` delegates to `NodeBody::kind_word`
+  rather than keeping a second table.
+- **Pages are `crpg.triggers/1` graphs only (Reading 3).** A standalone
+  `crpg.graph/1` gets no page error, only the `not_executed` warning at row 30.
+- **`unknown_action` is limited (Reading 4).** An `Action` or `Check` id is
+  known when declared in `EXECUTABLE_SET` or when its namespace (text before
+  the first `.`) is in `ENGINE_NAMESPACES`; arguments of `quest.*` stay
+  `validate`'s `invalid_action_call`, other engine-namespace ids belong to
+  `compile`, and an id with no `.` is unknown.
+- **`missing_subject` covers both checked trigger kinds (Reading 5).** A
+  `death` without `subject` and a `quest_state_change` without `quest` or
+  `state` are reported at the interpreter's pointers; both missing on one page
+  yields two collected findings.
+- **`mixed_area_encounter` uses `placement_area` (Reading 6).** Every
+  participant after the first whose placement has a different area is one
+  finding at `/participants/<i>/placement`; a dangling participant (no area)
+  is skipped because `validate` reports it.
+- **`several_start_encounters` (Reading 7).** Among entry-area encounters with
+  `engage == None`, each after the first in key order warns at its own
+  `/engage`; the first remains T186's `start_encounter`.
+- **Namespaces and id grammar are pinned for F0b (Reading 8).**
+  `ENGINE_NAMESPACES` is the sorted A1.2 list; `is_id_part` and
+  `is_operation_id` implement A1.1 (`<namespace>.<name>`, one dot, each part
+  1..=32 bytes starting `a-z` then `a-z`/`0-9`/`_`, at most 64 bytes). The
+  T187 findings themselves read only `id_namespace` and `is_engine_namespace`.
+- **The table is data a generic matcher reads (Reading 9).** Each row is
+  `(family, pattern, condition, status, owner)`. The matcher serializes each
+  typed document of that family with `serde_json::to_value` (the current
+  shape, the same root `validate`'s pointers use) and walks the pattern.
+- **Rows beyond A3.8's list (Reading 10).** Placement `/faction` and
+  `/stats/<k>` overrides (owner F0j-1), `Campaign`/`Area` variable declarations
+  (owners F0c-1 and F4), `Faction.relations` (F0r) and the whole `crpg.ui/1`
+  document (F9) have no reader at this merge. Tags and `Campaign.entry` are
+  deliberately absent.
+- **The `on`-written page (Reading 11).** T103 B-E3 writes a standalone graph
+  with no `area`; row 30 warns on it. Whether `on` should stop writing
+  standalone pages is Open question 1; T103 is unchanged.
+- **Owners (Reading 12).** Owners are ADR-0039 row ids, a plan id such as
+  `T057`, or `none` when no row reads the surface. When a wiring task merges,
+  the manager schedules the row's deletion; the wiring task never deletes it.
+
+### Matcher grammar
+
+A document's family is its schema type without the version (the serialized
+`schema` member before `/`). Documents are visited in document key order; the
+first document of a family in key order is remembered for `AfterFirst`. A
+pattern is split on `/` after its leading slash; `""` is the document root and
+yields no tokens. Tokens are compared with `inventory::escape_segment` of
+object keys (`~` -> `~0`, `/` -> `~1`) and with array indices. A token `*`
+matches any object member or array index; a token ending in `*` matches object
+members whose escaped key starts with the text before the `*`; any other token
+matches the escaped key or index text literally. A scalar stops the walk.
+
+`Present` holds whenever the pointer exists; `NonEmpty` holds for a non-empty
+array or object or a non-empty string; `In` and `NotIn` compare the value's
+compact JSON text (`serde_json::to_string`) against the row's texts; `RefersTo`
+parses a ULID string and resolves it through the first-occurrence table
+`validate` builds (`inventory::object_occurrences`); `AfterFirst` holds when
+the document is not the first of its family in key order. Every holding match
+emits one `not_executed` Warning at `(path, concrete escaped pointer)` with
+message `{status}; owner: {owner}` and the fix `keep it for a later engine
+version, or remove it`; two rows matching one pointer give two findings.
+
+**Deletion rule.** Deleting a row removes its warning and nothing else: no row
+has code of its own, so the one-line deletion leaves no dead code behind.
+
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free (implementer) + T187a · Documented the executable set, id grammar, page and encounter runnable findings, the `not_executed` table, the matcher grammar and the rule that a wiring task never deletes its own row.
