@@ -98,6 +98,30 @@ substrate (core), the campaign content types (data) and the rules kernel
   path — `SimEvent`, free functions, bytes, hashes — is untouched.
 - **`continuation` — `ScriptContinuation`, `OpenDialogue`, `QuestProgress`, `ContinuationError`.** The persisted script, dialogue and quest state (T052) and the stage-2 wait countdown; see "Script, dialogue and quest state (T052)".
 
+### The combat module (S1)
+
+`src/combat/` splits the former `combat.rs` into `mod.rs` and ten children (T180, ADR-0039 row S1). The module map:
+
+| File | Holds |
+|---|---|
+| `mod.rs` | Module doc and imports, the child `mod` lines and glob re-exports, `Combatant` with its `impl`, and `Folds` |
+| `definition.rs` | Authored and runtime definitions: constants, time policy, formulas, abilities, effects, the combat definition with its wire forms, state and outcome types |
+| `error.rs` | `CombatError` and `LegalActionsError` with their `Display` and `Error` impls |
+| `convert.rs` | Wire-to-runtime conversion: outcome and policy maps, refresh and stat reading, formula conversion |
+| `start.rs` | Starting an encounter: the `start_encounter` family and the checks only starting uses, including `start_encounter_with_members_tracked` |
+| `entry.rs` | Joining and leaving a running encounter |
+| `view.rs` | Ability and pool helpers and the modifier views folded for one combatant |
+| `plan.rs` | Action planning, admission and the legal-action query |
+| `resolve.rs` | Performing one action: costs, damage, effects and the tracked variant |
+| `rounds.rs` | Round and turn rollover, mode switches, the clock and execution stages, ending an encounter |
+| `tests.rs` | Crate-private unit tests and the shared fixtures they include by path |
+
+Three rules keep the split mechanical:
+
+- **Private-field types stay in `mod.rs`.** A type whose private fields a sibling reads (`Combatant`, `Folds`) lives in `mod.rs`; a child sees its parent's private items and fields, so nothing in `mod.rs` widens.
+- **Only `pub(super)` widens.** An item another child uses widens with `pub(super)` only, never `pub(crate)`; public items keep their visibility and crate-private items stay crate-private. Each child starts with its `//!` header, a blank line and `use super::*;` (T208 narrows the globs later).
+- **A new file is a `mod` line and a glob line.** Add a file under `src/combat/` with its `mod` declaration and its re-export line in `mod.rs`; this table is the only copy of the map.
+
 ## Today versus planned
 
 | Exists (T007–T008a) | Planned (owner) |
@@ -512,3 +536,4 @@ A creature's **side** is its faction (`Side::Faction`); a creature with no facti
 - 2026-11-22 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T157a · Added the Sides section: faction on combatants and records, `side_of`, `opposed`, `fight_is_live`, and the sites where every "two alive" rule now reads "two sides", so a later reader finds one end-of-fight rule.
 - 2026-11-22 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T157c · Rewrote the `set_route` sentence for the head-less turn-based survivors and added the engagement paragraph to Sides (rules, `engagement_due`, `InvalidEngage`, the legacy shape, the extension points), so a reader finds where a fight starts by itself and what the sim leaves to the host.
 - 2026-12-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T168a · Added the Script batches section: the staged-then-checked `run_script`, the compared fields and the commit rule, so the server task that calls it reads what the sim guarantees.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T180 · Added "The combat module (S1)": the 11-file map of `src/combat/` and the three split rules (private-field types in `mod.rs`, only `pub(super)` widens, a new file is a `mod` and glob line), so the layout has one authoritative map after the move from `combat.rs`.

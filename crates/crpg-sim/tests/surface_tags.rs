@@ -3,7 +3,7 @@
 //! Every combatant carries its creature's tags, sorted and distinct (T139
 //! D5); grants are carried on the effect definitions. The projection itself
 //! (placement tags plus unexpired
-//! grants) is pinned by the crate-private test in `combat.rs`.
+//! grants) is pinned by the crate-private test in `combat/tests.rs`.
 
 #[allow(dead_code)]
 mod support;
