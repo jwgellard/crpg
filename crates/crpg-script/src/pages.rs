@@ -27,6 +27,10 @@ use crate::bindings::HandlerError;
 /// Most effects one action handler call may return.
 pub const MAX_PAGE_EFFECTS: usize = 32;
 
+/// Whether a page action may call an operation (ADR-0039 A3.8). `false`
+/// until F0i; `crpg-game`'s compile reads it (F0j-2).
+pub const PAGES_CALL_OPERATIONS: bool = false;
+
 /// A world change a handler proposes; only the interpreter applies it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageEffect {
