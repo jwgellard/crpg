@@ -1,4 +1,4 @@
-//! T025b-i acceptance suite: authenticated reconnect grace (`host.rs`).
+//! T025b-i acceptance suite: authenticated reconnect grace (`host/reconnect.rs`).
 //!
 //! Public API only. Notation copied from `host_transfer.rs` (helpers at
 //! `:42-470`, `Rig` at `:656-836`) and the v3 helpers from

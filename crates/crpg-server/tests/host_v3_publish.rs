@@ -1,5 +1,5 @@
 //! T141d acceptance suite (`tasks/T141.md`, tests D1 to D4, D6 to D12 and D15;
-//! D5, D13 and D14 are the unit tests in `src/host.rs`): v3 publication, public
+//! D5, D13 and D14 are the unit tests in `src/host/tests/`): v3 publication, public
 //! API only.
 //!
 //! The client is the D54 client: a `ReassemblyPoolV3` gate feeding a

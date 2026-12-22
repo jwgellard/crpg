@@ -1,6 +1,6 @@
 //! T155a acceptance suite: a protocol v4 (movement) session is resumable and a
 //! grace or a resume un-admits its unanswered lane-1 intents (`tasks/T155.md`
-//! H-1 to H-6, tests V1 to V6; U1 is a unit test in `src/host.rs`).
+//! H-1 to H-6, tests V1 to V6; U1 is a unit test in `src/host/tests/`).
 //!
 //! Public API only. The rig, fixtures and client are copied from
 //! `host_lane1.rs:25-681` (T037d); the resume helpers are `host_reconnect.rs`'s

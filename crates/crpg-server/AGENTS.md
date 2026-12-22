@@ -84,13 +84,14 @@ the two outbox bounds are private in `src/host_v4.rs`.
 
 T037c's additive `host` items: `POLICY_SAMPLE_REFRESH_TICKS` and
 `Host::take_samples`. The sample queue, the lane-1 egress it counts toward
-and the two projection helpers are private in `src/host.rs` and `src/host_v4.rs`.
+and the two projection helpers are private in `src/host/frames.rs`,
+`src/host/lane1.rs` (`project_tick_samples`) and `src/host_v4.rs`.
 
 T037d's additive `host` items: `MoveAdmission` and
 `Host::{ingest_move, take_move_receipts}`. The lane-1 state (`MoveLane`,
 `MoveSlot`, `MoveCacheEntry`, `MAX_MOVE_RECEIPT_BYTES`) is private in
 `src/host_v4.rs`; the window, release and duplicate helpers are private in
-`src/host.rs`.
+`src/host/lane1.rs`.
 
 T154a's `run` items: `TICK_PERIOD_MS`, `MAX_RETIRED_RECORDS`, the `Hosting`
 trait, `CycleReport`, `StepReport`, `LoopError`, `HostLoop`, `AiHook`,
@@ -161,16 +162,17 @@ read beside `legal_intents`, and `ai_due` a second read beside
 `awaiting_orders`.
 
 T166b's additive `host` items (B-1..B-8): `ApproachIntent` and
-`Host::{approach_orders, approach}`. The `Approach` entries, the private
-`approachable` and `approach_step`, and the real-time admission in `admit`
-are private in `src/host.rs`. `approach_orders` is a third read beside
+`Host::{approach_orders, approach}`. The `Approach` entries stay in
+`src/host.rs`; the private `approachable` is in `src/host/resolve.rs`,
+`approach_step` in `src/host/approach.rs` and the real-time admission in
+`admit` in `src/host/admission.rs`. `approach_orders` is a third read beside
 `legal_intents` and `legal_orders`; `approach` reads the never-saved map.
 
 T166e's additive `host` item (E-1, E-3): `Host::approach_intents`. The private
-`turn_approach` and the turn-based admission with its follow-through strike
-are private in `src/host.rs`. `approach_intents` is a fourth read beside
-`legal_intents`, `legal_orders` and `approach_orders`, and its options confer
-no authorization.
+`turn_approach` is in `src/host/approach.rs` and the turn-based admission with
+its follow-through strike in `src/host/admission.rs`; `approach_intents` is a
+fourth read beside `legal_intents`, `legal_orders` and `approach_orders`, and
+its options confer no authorization.
 
 T168b's additive `host` items: `MAX_PAGE_RUNS`, `PageTrigger`, `PageRun` and
 `Host::{bind_event_pages, event_pages_bound, take_page_runs, quest_state}`.
@@ -715,6 +717,12 @@ git diff --check
 
 ### Where the host's code lives (F0d-1)
 
+The full per-file map of `src/host.rs` and `src/host/` is in
+[`docs/architecture/crpg-server.md`](../../docs/architecture/crpg-server.md#file-map);
+it is the only copy. A new `Host` method goes in the child module of its area as
+the map assigns it, widens only to `pub(super)` (never `pub(crate)`), and every
+production child file imports by name from the defining module (no glob).
+
 - `src/host/frames.rs`: frame encoding, staging commits and egress pacing helpers.
 - `src/host/grants.rs`: grant normalization, narrowing tests, lookup and entity mapping.
 - `src/host/peer_view.rs`: `PeerView` projection and widening ops over one peer's grants.
@@ -776,3 +784,5 @@ git diff --check
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T176 · Added the `--unbound-pages` flag, the `pages` stage, the `pages=unbound` start-line token and the quest-only stopgap warning to the binary surface, and named `Host::quest_count` in the T168b items, so later tasks and F0l know what the guard does and what it removes.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T177 · Documented the host split's six child files and `host/tests/` layout, the `use super::*;` convention, the `pub(super)`-only widening rule and the last-item fence trap, so later F0d splits and test moves follow the same structure.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T207 · Replaced the six production `host/` children's globs with explicit imports, trimmed the 17 names from `host.rs`, restored the tests' five missing imports and documented the `host_production_children_import_explicitly` guard, so production child imports no longer depend on the parent's import block and a glob cannot return.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T178 · Pointed the host-code section at the architecture file map, stated the new-method placement, `pub(super)`-only and explicit-import rules, and re-pointed the moved items to their new child files, so the crate contract matches the completed host split.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + T178 review fix · Named `src/host/lane1.rs` beside the other homes of the sample projection helpers, because the review found `project_tick_samples` had moved there and the sentence still omitted it.

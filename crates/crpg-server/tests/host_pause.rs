@@ -2,7 +2,7 @@
 //! B-1..B-9 branches they cover): operator settings, pause and unpause,
 //! auto-pause, the pause-aware tick driver `advance` and the turn timer,
 //! public API only. (The timer epoch and the "other error disarms" branch of
-//! B-8 are unit tests in `src/host.rs`: neither is reachable through the
+//! B-8 are unit tests in `src/host/tests/`: neither is reachable through the
 //! public API.)
 //!
 //! Oracles are independent of the host: a test-owned mirror `HistoryWorld`

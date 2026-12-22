@@ -63,6 +63,39 @@ consumes T020's public `HistoryWorld` (`perform_action`, `read_after`,
 Sim and net stay OS-free and host-agnostic; all session, disclosure,
 retention and checkpoint policy lives here.
 
+## File map
+
+The host's code is `src/host.rs` (the `Host` struct, its types and constants,
+construction and accessors) plus its child modules under `src/host/`. This
+table is the only copy of the map; F0d-2 moved the `impl Host` methods into
+the thirteen area files, and each method lives in its area's file.
+
+| File | What it holds | Main methods / items |
+|---|---|---|
+| `src/host.rs` | The `Host` struct, its public and private types, constants and `check_time` | `new`, `from_history`, `assemble`, `restore`, `protocol`, `incarnation`, `epoch`, `server_tick`, `executions`, `authority_hash`, `bind_event_pages`, `event_pages_bound`, `take_page_runs`, `quest_state`, `quest_count`, `last_combat_error`, `is_closed`, `history`, `has_staged_ingress`, `session_count`, `last_now_ms`, `retained_captures`, `check_time` |
+| `src/host/ai.rs` | The MVP AI driver (T153) | `AiBudget`, `AiReport`, `AiStep`, `MVP_AI_BUDGET`, `AiTurn`; `drive_ai` and its turn-based and real-time steps |
+| `src/host/pages.rs` | Event-page passes (T168b) | `BoundPages`; `page_events`, `run_page_pass_range`, `run_page_pass` |
+| `src/host/frames.rs` | Frame encoding, staging commits and egress pacing helpers | `map_codec`, `move_codec_code`, `health_op`, `turn_op`, `encode_frame`, `push_frames`, `commit_v3_stage`, `pace_session`, `project_session_samples`, `queue_samples` |
+| `src/host/grants.rs` | Grant normalization, narrowing tests, lookup and entity mapping | `normalize_fact_grants`, `normalize_control`, `normalize_grants`, `lookup`, `is_narrowing`, `plan_map`, `id_map` |
+| `src/host/peer_view.rs` | `PeerView` projection and widening ops over one peer's grants | `candidate`, `candidate_v3`, `health_entries`, `turn`, `full_state_ops`, `snapshot_body`, `widening_ops` |
+| `src/host/receipts.rs` | Receipt codes, throttle accounting and retry-cache helpers | `receipt_op`, `receipt_gate`, `record_throttle`, `try_consume_failure`, `cache_insert`, `code`, `refusal_code`, `trusted_code`, `trusted_status`, `receipt_op_v3` |
+| `src/host/records.rs` | Host record and captured outcome builders | `involved_entities`, `build_host_record`, `capture_outcome` |
+| `src/host/resolve.rs` | Intent resolution, authority checks and lane-1 reset helpers | `resolve_action`, `resolve_v3`, `resolve_move_actor`, `lane_of`, `lane_of_mut`, `reset_lane1`, `body_v3`, `approachable`, `legal_body` |
+| `src/host/read.rs` | Read-only session queries | `legal_intents`, `legal_orders`, `replica_id` |
+| `src/host/approach.rs` | Real-time and turn-based approach orders, intents and step | `approach_orders`, `approach_intents`, `turn_approach`, `approach`, `approach_step` |
+| `src/host/bindings.rs` | Peer bindings, session setup, grants and control | `bind_peer`, `bind_snapshot_peer`, `bind`, `session_epoch`, `blank_session`, `bind_v3_peer`, `bind_v4_peer`, `set_position_withheld`, `session_wire`, `set_fact_grants`, `set_pause_rights`, `pause_rights`, `unbind_peer`, `fence`, `set_grants`, `set_v3_grants`, `set_control` |
+| `src/host/admission.rs` | Lane-0 ingestion, the admission pipeline and rejections | `ingest`, `pump`, `release_ingress`, `restage_front`, `decode`, `canonical`, `admit`, `reject`, `cache_hit`, `receipt_frame`, `commit_rejection` |
+| `src/host/accept.rs` | Accepted-command commit, captures and capture reading | `commit_accepted`, `capture_accepted`, `receipt_template_len`, `accepted_room`, `room`, `room_for`, `chunk_frames`, `state_frames`, `read_captures`, `read_capture_entries`, `acknowledge_captures`, `capture_acknowledged`, `last_capture` |
+| `src/host/replication.rs` | Snapshot staging, paging and v3/v4 publication | `stage_snapshot`, `host_input`, `plan_stage`, `plan_v3_stage`, `plan_v4_stage`, `close_throttle`, `pace`, `try_resync`, `plan_page`, `plan_v3_page`, `plan_v4_page`, `decide_v3`, `decide_v3_pages`, `commit_v3`, `publish_v3`, `publish_v3_with`, `heartbeat_for` |
+| `src/host/delivery.rs` | Delivery log, ordinals, transfer state and samples | `take_delivery`, `take_delivery_entries`, `acknowledge_delivery`, `transfer_state`, `take_samples` |
+| `src/host/lane1.rs` | Lane-1 move admission, decisions and receipts | `ingest_move`, `take_move_receipts`, `move_duplicate_kind`, `move_duplicate`, `decide_move_window`, `move_slot_actor`, `decide_move_slot`, `decide_move_outcome`, `release_move_receipts`, `project_tick_samples` |
+| `src/host/transfer.rs` | Snapshot transfer ingest and retry-cache status | `ingest_transfer`, `cached_status`, `cached_status_v3` |
+| `src/host/ops.rs` | Trusted host operations, records and lifecycle | `tick`, `host_action`, `run_host_action`, `request_mode`, `request_mode_op`, `awaiting_orders`, `ai_due`, `is_real_time`, `reserve_host_record`, `complete_host_op`, `finish_host_operation`, `read_events`, `read_host_record`, `finish_host_op`, `save_checkpoint`, `shutdown` |
+| `src/host/movement.rs` | Navigation binding and trusted movement | `bind_nav_mesh`, `bind_area_bounds`, `nav_revision`, `place`, `move_to`, `halt`, `host_move`, `host_route` |
+| `src/host/pacing.rs` | Pause, settings and the turn timer | `engaged`, `settings`, `set_settings`, `paused`, `pause`, `unpause`, `advance`, `turn_timer_remaining_ms`, `timer_epoch`, `set_paused`, `resume_timer`, `disarm_timer`, `after_commit`, `auto_pause`, `observe_timer`, `expire_timer` |
+| `src/host/reconnect.rs` | Reconnect tickets, grace and resume | `issue_resume_ticket`, `begin_grace`, `grace_deadline`, `resume_peer`, `check_frame`, `sweep_graces`, `resumable_kind`, `plan_resume_snapshot`, `commit_resume_snapshot` |
+| `src/host/tests/` | Unit tests: `mod.rs` shared imports/helpers and `g00`–`g19` group files | the host unit-test groups |
+
 ## Module flow
 
 - `host` — authority and lifecycle. `Host::new` (empty authority) and
@@ -1697,3 +1730,4 @@ Exact contract: [T168](../../tasks/T168.md) T168b B-1 to B-12.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166e · Appended turn-based play to "Walking into reach (T166b)" (`approach_intents`, the one `turn_approach` predicate, the admission's rewrite to one `DeclareMove` with the follow-through host-action strike, and the unchanged refusals), so the doc records the turn-based walk-up path.
 - 2026-12-03 (UTC) · opencode/deepseek-v4.1-flash-free + T168b · Added "Event pages (T168)": the never-saved binding and run queue, the death bridge from the operation's journal range, the two tails, the per-pass cap, the bound-only reservations, save/load/replay, and the traps that a new commit path must reach a tail and a loaded host must rebind, so the doc describes the host's page passes as built.
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T176 · Added the `--unbound-pages` flag, the `pages` stage and the `pages=unbound` start-line token to "The dedicated binary (T040b)", named `Host::quest_count` beside `quest_state`, and added the interim pages guard paragraph (its quest-only evidence and F0l's removal), so the doc matches the stopgap the binary now ships.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T178 · Added the "File map" section (one row per `host.rs` and `host/` file, what it holds and its main methods) between "Where it sits" and "Module flow", so the host split's per-file ownership has one home.

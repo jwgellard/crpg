@@ -251,12 +251,25 @@ fn host_split_files_are_in_the_fence() {
     let sources = walk_sources(&src_root());
     let paths: Vec<&str> = sources.iter().map(|source| source.path.as_str()).collect();
     for required in [
+        "host/accept.rs",
+        "host/admission.rs",
+        "host/approach.rs",
+        "host/bindings.rs",
+        "host/delivery.rs",
         "host/frames.rs",
         "host/grants.rs",
+        "host/lane1.rs",
+        "host/movement.rs",
+        "host/ops.rs",
+        "host/pacing.rs",
         "host/peer_view.rs",
+        "host/read.rs",
         "host/receipts.rs",
         "host/records.rs",
+        "host/reconnect.rs",
+        "host/replication.rs",
         "host/resolve.rs",
+        "host/transfer.rs",
         "host/tests/mod.rs",
     ] {
         assert!(paths.contains(&required), "{required} is in the walk");
@@ -278,14 +291,27 @@ fn host_production_children_import_explicitly() {
     let sources = walk_sources(&src_root());
     let paths: Vec<&str> = sources.iter().map(|source| source.path.as_str()).collect();
     for required in [
+        "host/accept.rs",
+        "host/admission.rs",
         "host/ai.rs",
+        "host/approach.rs",
+        "host/bindings.rs",
+        "host/delivery.rs",
         "host/frames.rs",
         "host/grants.rs",
+        "host/lane1.rs",
+        "host/movement.rs",
+        "host/ops.rs",
+        "host/pacing.rs",
         "host/pages.rs",
         "host/peer_view.rs",
+        "host/read.rs",
         "host/receipts.rs",
         "host/records.rs",
+        "host/reconnect.rs",
+        "host/replication.rs",
         "host/resolve.rs",
+        "host/transfer.rs",
     ] {
         assert!(paths.contains(&required), "{required} is in the walk");
     }

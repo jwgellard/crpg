@@ -2,7 +2,7 @@
 //! branches they cover): host actions, the operator's mode request and
 //! `awaiting_orders`, public API only. (The A-1 tail order for peer commands
 //! is the unit test `command_tail_acknowledges_even_when_the_record_fails` in
-//! `src/host.rs`; later parts add the pause, v3 and timer cases.)
+//! `src/host/tests/`; later parts add the pause, v3 and timer cases.)
 //!
 //! Oracles are independent of the host: a test-owned mirror `HistoryWorld`
 //! loaded from the same JSON and driven with the same sim calls (acknowledged
@@ -609,7 +609,7 @@ fn host_action_returns_the_outcome_and_records_its_events() {
 /// First failure wins for `host_action`, at every adjacent pair: Closed, then
 /// CaptureFull, then the sim's refusal. (The last step, the sim refusing a
 /// validated action as `Invariant`, cannot be built through the public API:
-/// `validate_action` runs the same checks; `src/host.rs` has a unit test.)
+/// `validate_action` runs the same checks; `src/host/tests/` has a unit test.)
 #[test]
 fn host_action_precedence() {
     let mut rig = Rig::new(&tb3_value());

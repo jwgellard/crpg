@@ -1,5 +1,5 @@
 //! T141e acceptance suite (`tasks/T141.md`, tests E1 to E4; E5 is the unit test
-//! in `src/host.rs`): v3 timing, public API only.
+//! in `src/host/tests/`): v3 timing, public API only.
 //!
 //! The client is the D54 client: a `ReassemblyPoolV3` gate feeding a
 //! `ReplicaWorldV3`, never the v1/v2 receiver. Oracles are independent of the
