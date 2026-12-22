@@ -57,6 +57,7 @@ pub(crate) fn schema_file_for(document: &Document) -> &'static str {
         Document::CampaignLock(_) => "campaign-lock.schema.json",
         Document::AssetsLock(_) => "assets-lock.schema.json",
         Document::Ui(_) => "ui.schema.json",
+        Document::Actions(_) => "actions.schema.json",
     }
 }
 

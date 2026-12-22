@@ -147,7 +147,7 @@ Command-specific traps (validate/migrate/T013/lock/LLM trials) moved to
 - A new generated schema is one change with its stem arm: `is_schema_stem`
   must accept it in the same commit that adds the file, because
   `tests/stems_and_props.rs::every_generated_stem_and_plan` reads
-  `generated_schemas()` and pins the set at the 24 current stems. Never keep a
+  `generated_schemas()` and pins the set at the 25 current stems. Never keep a
   second literal list of stems.
 - The generated schemas are read-only bytes here. `plan` is the one exception:
   `crates/crpg-cli/schemas/plan.schema.json` is hand-written source data,
@@ -202,4 +202,5 @@ Command-specific traps (validate/migrate/T013/lock/LLM trials) moved to
 - 2026-11-01 (UTC) · opencode-go/deepseek-v4.1-flash + T146 · Added invariant 9 so playable combat chooses only from `legal_actions`, performs only through `perform_action`, and shares demo's printer and the adapter's bind glue instead of growing a second rules or presentation path.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059b · Added invariant 10 so a plan has exactly one writer: the check/stage/back-up/install commit whose reverse-journal rollback is the guarantee T059d's `apply` reports on, with no per-run stage name and no automatic sweep of a leftover `.crpgc-apply`.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059c · Added the stem/`plan`/`new prop` working rules: a generated schema and its stem arm ship together, the plan schema is hand-written source data pinned byte-exact with its `.gitattributes` LF rule, and `new prop` keeps `new`'s explicit-identity grammar.
+- 2026-12-22 (UTC) · claude-code/sonnet-5.6 (implementer) + T189 · Added the generated `actions` stem (`crpg.actions/1`) to `crpgc schema`, so the pinned stem count is now 25.
 """

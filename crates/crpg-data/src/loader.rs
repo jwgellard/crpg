@@ -243,6 +243,7 @@ fn check_layout(documents: &BTreeMap<SourcePath, Document>) -> Result<(), DataEr
             Document::Encounter(_) => family(p, "encounters/"),
             Document::Effect(_) => family(p, "effects/"),
             Document::Ui(_) => family(p, "ui/"),
+            Document::Actions(_) => family(p, "actions/"),
             Document::Locale(locale) => {
                 locale_shape(p)
                     && p.strip_prefix("locale/")

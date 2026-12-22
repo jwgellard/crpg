@@ -593,6 +593,9 @@ pub enum Document {
     /// Ruleset-described player UI (presentation only).
     #[serde(rename = "crpg.ui/1")]
     Ui(crate::UiDocument),
+    /// One package's declared actions, checks, operations and triggers.
+    #[serde(rename = "crpg.actions/1")]
+    Actions(crate::ActionsDocument),
 }
 
 /// Decodes one current-tagged value with strict typed rules and lock checks.
@@ -637,6 +640,7 @@ pub(crate) fn validate_local(document: &Document) -> Result<(), DataError> {
         | Document::Encounter(_)
         | Document::Effect(_) => crate::combat::validate_combat_local(document),
         Document::Ui(ui) => crate::ui::validate_ui_local(ui),
+        Document::Actions(actions) => crate::actions::validate_actions_local(actions),
         Document::Campaign(campaign) => validate_campaign_local(campaign),
         _ => Ok(()),
     }

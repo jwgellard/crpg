@@ -1113,6 +1113,10 @@ fn diagnostic_hints() {
             DiagnosticCode::NotExecuted,
             "remove the value, or keep it for a later engine version",
         ),
+        (
+            DiagnosticCode::DuplicateNamespace,
+            "set the namespace of one of the two documents to another name",
+        ),
     ];
     for (code, expected) in some {
         let hint = diagnostic_hint(code).expect("has a hint");

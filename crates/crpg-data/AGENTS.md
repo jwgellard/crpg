@@ -616,3 +616,27 @@ table, sorted once. Seven codes join `DiagnosticCode` after T186's three.
 
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free (implementer) + T187a · Added the executable-set surface, the `kind_word`/`EXECUTABLE_SET` trap, the row-deletion ownership rule and the matcher-shape traps so later page or wiring work extends the one table rather than adding parallel checks.
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T188 · Added the content limits surface, put limits first in the loader order line and recorded the untrusted-map trap so callers cannot read or parse a document before the whole-input check.
+
+## Package actions document (T189)
+
+Public module `actions` (re-exported at the root) holds `ActionsDocument`
+(`crpg.actions/1`, `Document::Actions`, with `declares`), `OperationSignature`
+(with `action_signature`), `OperationTarget` and `TriggerDeclaration`.
+`DiagnosticCode::DuplicateNamespace` follows `ContentLimit`. Twenty-three
+families, 25 schemas. Architecture:
+[crpg-data](../../docs/architecture/crpg-data.md); contract:
+[T189](../../tasks/T189.md).
+
+- Layout families gain `actions/` (shared `family` predicate, so
+  `campaign_document_path` follows). The document has no `id`, `slug`, `name`
+  or `ObjectKind`.
+- Single-document rules live in `actions::validate_actions_local` and are
+  read-time `Malformed`; only rules across documents belong in `validate`.
+- **Trap:** declare handlers' change sets and Lua entry points only as
+  optional-missing fields (T189 Reading 6), so no tag or migration edge is
+  needed.
+- `validate_runnable`'s `unknown_action` reads only the first document, in key
+  order, of a namespace; do not merge the declarations of several. Trigger ids
+  are not callable.
+
+- 2026-12-22 (UTC) · claude-code/sonnet-5.6 (implementer) + T189 · Added the actions document surface, the new family and schema counts and the optional-missing trap for later handler fields.

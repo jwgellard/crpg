@@ -368,6 +368,7 @@ fn lexical_read_and_layout_order_and_illegal_placements() {
         ("locale/en.json", "locale/nested/en.json"),
         ("creatures/creature.json", "items/creature.json"),
         ("variables/campaign_state.json", "variables/other.json"),
+        ("worlds/world.json", "actions/world.json"),
     ] {
         let mut files = support::fixture_files();
         files.insert(path(new), files[&path(old)].clone());
