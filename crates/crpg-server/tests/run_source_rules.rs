@@ -206,6 +206,71 @@ fn source_scan_covers_the_tree() {
     assert_eq!(unique.len(), sources.len(), "walk paths are unique");
 }
 
+/// T177 B-1, B-6: `host.rs` ends with its test-module declaration, so the
+/// fence cuts only those two lines and never the rest of the file.
+#[test]
+fn host_rs_declares_its_tests_last() {
+    let text = fs::read_to_string(src_root().join("host.rs")).expect("reads host.rs");
+    let lines: Vec<&str> = text.lines().collect();
+    let non_blank: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .map(|(index, _)| index)
+        .collect();
+    let count = non_blank.len();
+    assert!(count >= 2, "host.rs has its test declarations");
+    assert_eq!(
+        lines[non_blank[count - 2]].trim(),
+        "#[cfg(test)]",
+        "the second-to-last non-blank line is the test-module guard"
+    );
+    assert_eq!(
+        lines[non_blank[count - 1]].trim(),
+        "mod tests;",
+        "the last non-blank line declares the test module"
+    );
+    let trailing_blanks = lines.len() - 1 - non_blank[count - 1];
+    let cutoff = lines.len() - 2 - trailing_blanks;
+    let shipped = shipped(&text);
+    let cut = if shipped.is_empty() {
+        0
+    } else {
+        shipped.split('\n').count()
+    };
+    assert_eq!(
+        cut, cutoff,
+        "shipped() cuts only the two test declarations at the end"
+    );
+}
+
+/// T177 B-6: the recursive source walk reaches every file the host split
+/// added, including the test group files two levels below `src/`.
+#[test]
+fn host_split_files_are_in_the_fence() {
+    let sources = walk_sources(&src_root());
+    let paths: Vec<&str> = sources.iter().map(|source| source.path.as_str()).collect();
+    for required in [
+        "host/frames.rs",
+        "host/grants.rs",
+        "host/peer_view.rs",
+        "host/receipts.rs",
+        "host/records.rs",
+        "host/resolve.rs",
+        "host/tests/mod.rs",
+    ] {
+        assert!(paths.contains(&required), "{required} is in the walk");
+    }
+    let groups = paths
+        .iter()
+        .filter(|path| path.starts_with("host/tests/g"))
+        .count();
+    assert!(
+        groups >= 20,
+        "the walk reaches the 20 host test group files, found {groups}"
+    );
+}
+
 /// T174 B-2: recursion, the `rs` extension filter and `/`-separated paths.
 #[test]
 fn walk_descends_into_nested_directories() {

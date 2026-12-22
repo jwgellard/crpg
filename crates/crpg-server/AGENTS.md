@@ -713,6 +713,23 @@ git diff --check
   pass calls `HistoryWorld::run_script`, never hands the interpreter a
   `&mut World` directly, and its faults are reports, never retried.
 
+### Where the host's code lives (F0d-1)
+
+- `src/host/frames.rs`: frame encoding, staging commits and egress pacing helpers.
+- `src/host/grants.rs`: grant normalization, narrowing tests, lookup and entity mapping.
+- `src/host/peer_view.rs`: `PeerView` projection and widening ops over one peer's grants.
+- `src/host/receipts.rs`: receipt codes, throttle accounting and retry-cache helpers.
+- `src/host/records.rs`: host record and captured outcome builders.
+- `src/host/resolve.rs`: intent resolution, authority checks and lane-1 reset helpers.
+- Unit tests live in `src/host/tests/` as one group file per test group; shared
+  helpers are `pub(super)` and imported in `tests/mod.rs`.
+- Every new child file begins with `//! …` then `use super::*;`; moved items
+  widen only to `pub(super)`, never `pub(crate)` (except the four `grants`
+  helpers that `quic.rs` imports through `host.rs`'s `pub(crate) use`).
+- `#[cfg(test)] mod tests;` must stay the last item of `host.rs`: the source
+  fence cuts the file at that declaration, so declaring it earlier would drop
+  the rest of `host.rs` from the scan.
+
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T022 · Opened the crate contract with the host invariants, the D20 dependency boundary, the gate list and the traps found while implementing T022, so later transport and persistence tasks start from the as-built rules.
@@ -753,3 +770,4 @@ git diff --check
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166e · Recorded the turn-based approach surface (`Host::approach_intents`) and the trap that it is one `DeclareMove` plus a host-action strike, never both in one command record, so the crate contract names the turn-based walk-up path without widening `legal_intents`.
 - 2026-12-03 (UTC) · opencode/deepseek-v4.1-flash-free + T168b · Recorded the event-page surface (`MAX_PAGE_RUNS`, `PageTrigger`, `PageRun`, the four `Host` calls), the approved `crpg-script` edge, and the trap that passes ride in the two operation tails, rebinding follows every load, and the cap is per pass, so later commit paths cannot strand a death or a due holder.
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T176 · Added the `--unbound-pages` flag, the `pages` stage, the `pages=unbound` start-line token and the quest-only stopgap warning to the binary surface, and named `Host::quest_count` in the T168b items, so later tasks and F0l know what the guard does and what it removes.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T177 · Documented the host split's six child files and `host/tests/` layout, the `use super::*;` convention, the `pub(super)`-only widening rule and the last-item fence trap, so later F0d splits and test moves follow the same structure.
