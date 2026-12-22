@@ -10,8 +10,9 @@
 use crate::inventory::{escape_segment, object_occurrences};
 use crate::validation::{push, push_warning};
 use crate::{
-    id_namespace, is_engine_namespace, Campaign, Diagnostic, DiagnosticCode, Document, Encounter,
-    LoadedCampaign, NodeBody, ObjectKind, PlayerSlot, SourcePath, Trigger, EXECUTABLE_SET,
+    id_namespace, is_engine_namespace, ActionsDocument, Campaign, Diagnostic, DiagnosticCode,
+    Document, Encounter, LoadedCampaign, NodeBody, ObjectKind, PlayerSlot, SourcePath, Trigger,
+    EXECUTABLE_SET,
 };
 use crpg_core::Ulid;
 use serde_json::Value;
@@ -477,6 +478,16 @@ pub fn validate_runnable(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
         }
     }
 
+    // T189 B-4: per namespace, the first actions document in key order.
+    let mut packages: BTreeMap<&str, &ActionsDocument> = BTreeMap::new();
+    for document in campaign.documents.values() {
+        if let Document::Actions(actions) = document {
+            packages
+                .entry(actions.namespace.as_str())
+                .or_insert(actions);
+        }
+    }
+
     // B-3: pages are `crpg.triggers/1` graphs.
     for (path, document) in &campaign.documents {
         let Document::Triggers(triggers) = document else {
@@ -553,8 +564,16 @@ pub fn validate_runnable(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                     _ => None,
                 };
                 if let Some((id, declared)) = declared {
-                    let known = declared.contains(&id.as_str())
-                        || id_namespace(id).is_some_and(is_engine_namespace);
+                    let namespace = id_namespace(id);
+                    // A package's namespace is known id by id; its kind is
+                    // the compiler's to check.
+                    let known = match namespace.and_then(|namespace| packages.get(namespace)) {
+                        Some(package) => package.declares(id),
+                        None => {
+                            declared.contains(&id.as_str())
+                                || namespace.is_some_and(is_engine_namespace)
+                        }
+                    };
                     if !known {
                         push(
                             &mut out,

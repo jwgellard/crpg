@@ -148,6 +148,8 @@ pub enum DiagnosticCode {
     SeveralStartEncounters,
     /// The document set crossed a content limit before parsing.
     ContentLimit,
+    /// Two actions documents declare one namespace.
+    DuplicateNamespace,
 }
 
 impl DiagnosticCode {
@@ -210,6 +212,7 @@ impl DiagnosticCode {
             Self::NotExecuted => "not_executed",
             Self::SeveralStartEncounters => "several_start_encounters",
             Self::ContentLimit => "content_limit",
+            Self::DuplicateNamespace => "duplicate_namespace",
         }
     }
 }
@@ -351,6 +354,7 @@ pub fn campaign_document_path(value: &str) -> Result<Option<SourcePath>, DataErr
         || family(value, "encounters/")
         || family(value, "effects/")
         || family(value, "ui/")
+        || family(value, "actions/")
         || area_file(value, "area.json")
         || area_file(value, "placements.json")
         || area_file(value, "triggers.json")
@@ -1722,6 +1726,31 @@ fn walk_ui(tables: &Tables, docs: &BTreeMap<SourcePath, Document>, out: &mut Vec
     }
 }
 
+/// Reports every actions document after the first that declares one namespace,
+/// naming the first in key order (T189 B-3).
+fn walk_namespaces(docs: &BTreeMap<SourcePath, Document>, out: &mut Vec<Diagnostic>) {
+    let mut first: BTreeMap<&str, &SourcePath> = BTreeMap::new();
+    for (path, document) in docs {
+        let Document::Actions(actions) = document else {
+            continue;
+        };
+        let namespace = actions.namespace.as_str();
+        match first.get(namespace) {
+            Some(first_path) => push(
+                out,
+                path,
+                "/namespace".into(),
+                DiagnosticCode::DuplicateNamespace,
+                format!("namespace {namespace} is also declared by {first_path}"),
+                Some("set this document's namespace to another name"),
+            ),
+            None => {
+                first.insert(namespace, path);
+            }
+        }
+    }
+}
+
 /// Reports a player slot whose first-resolved placement has an item or prop prefab.
 ///
 /// A dangling or wrong-kind entry, or a placement whose prefab does not
@@ -2122,6 +2151,8 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                 }
             }
             Document::CampaignLock(_) | Document::AssetsLock(_) => {}
+            // No identity or reference: `walk_namespaces` is its only rule.
+            Document::Actions(_) => {}
             Document::Ui(v) => {
                 for (pointer, key) in ui_locale_keys(v) {
                     locale_refs.push((path.clone(), pointer, key.to_string()));
@@ -2198,6 +2229,7 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     walk_seats(&tables, docs, &mut out);
     walk_combat(&tables, docs, &mut out);
     walk_ui(&tables, docs, &mut out);
+    walk_namespaces(docs, &mut out);
 
     // Slugs are unique within kind: earliest (path, pointer) wins.
     slugs.sort_by(|a, b| (&a.2, &a.3).cmp(&(&b.2, &b.3)));

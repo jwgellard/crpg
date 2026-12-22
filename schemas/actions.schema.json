@@ -1,0 +1,218 @@
+{
+  "$defs": {
+    "ActionParameter": {
+      "additionalProperties": false,
+      "description": "Declarative action parameter.",
+      "properties": {
+        "name": {
+          "description": "Argument name.",
+          "type": "string"
+        },
+        "required": {
+          "description": "Whether the caller must supply this argument.",
+          "type": "boolean"
+        },
+        "value_type": {
+          "$ref": "#/$defs/ValueType",
+          "description": "Accepted category."
+        }
+      },
+      "required": [
+        "name",
+        "value_type",
+        "required"
+      ],
+      "type": "object"
+    },
+    "ActionSignature": {
+      "additionalProperties": false,
+      "description": "Schema-able declaration of an action's parameter surface.",
+      "properties": {
+        "action_id": {
+          "description": "Symbolic action vocabulary key.",
+          "type": "string"
+        },
+        "parameters": {
+          "description": "Parameters in declaration order.",
+          "items": {
+            "$ref": "#/$defs/ActionParameter"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "action_id",
+        "parameters"
+      ],
+      "type": "object"
+    },
+    "OperationSignature": {
+      "additionalProperties": false,
+      "description": "A declared operation (A1.1): its id, target rule and typed parameters.",
+      "properties": {
+        "action_id": {
+          "description": "The operation id, `<namespace>.<name>`.",
+          "type": "string"
+        },
+        "parameters": {
+          "description": "Parameters in declaration order.",
+          "items": {
+            "$ref": "#/$defs/ActionParameter"
+          },
+          "type": "array"
+        },
+        "target": {
+          "$ref": "#/$defs/OperationTarget",
+          "description": "Whether a target entity is asked for."
+        }
+      },
+      "required": [
+        "action_id",
+        "target",
+        "parameters"
+      ],
+      "type": "object"
+    },
+    "OperationTarget": {
+      "description": "Whether an operation takes a target entity.",
+      "oneOf": [
+        {
+          "const": "none",
+          "description": "No target is asked for.",
+          "type": "string"
+        },
+        {
+          "const": "optional",
+          "description": "A target may be given.",
+          "type": "string"
+        },
+        {
+          "const": "required",
+          "description": "A target must be given.",
+          "type": "string"
+        }
+      ]
+    },
+    "TriggerDeclaration": {
+      "additionalProperties": false,
+      "description": "A declared custom trigger id (`Trigger::Custom { id }`).",
+      "properties": {
+        "trigger_id": {
+          "description": "The trigger id, `<namespace>.<name>`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trigger_id"
+      ],
+      "type": "object"
+    },
+    "ValueType": {
+      "description": "Declarative value category; containers hold tagged heterogeneous values.",
+      "oneOf": [
+        {
+          "const": "bool",
+          "description": "Boolean.",
+          "type": "string"
+        },
+        {
+          "const": "integer",
+          "description": "Signed integer.",
+          "type": "string"
+        },
+        {
+          "const": "unsigned",
+          "description": "Unsigned integer.",
+          "type": "string"
+        },
+        {
+          "const": "fixed",
+          "description": "Fixed-point value.",
+          "type": "string"
+        },
+        {
+          "const": "text",
+          "description": "Text.",
+          "type": "string"
+        },
+        {
+          "const": "object_ref",
+          "description": "Authored-object reference.",
+          "type": "string"
+        },
+        {
+          "const": "list",
+          "description": "Ordered tagged values.",
+          "type": "string"
+        },
+        {
+          "const": "map",
+          "description": "Named tagged values.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "description": "One package's declared extension surface: `crpg.actions/1` (ADR-0039 X5).",
+      "properties": {
+        "_note": {
+          "description": "Preserved author annotation.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "actions": {
+          "description": "Page actions, in authored order.",
+          "items": {
+            "$ref": "#/$defs/ActionSignature"
+          },
+          "type": "array"
+        },
+        "checks": {
+          "description": "Page checks, in authored order.",
+          "items": {
+            "$ref": "#/$defs/ActionSignature"
+          },
+          "type": "array"
+        },
+        "namespace": {
+          "description": "The package's namespace (A1.1 part, not an engine namespace).",
+          "type": "string"
+        },
+        "operations": {
+          "description": "Operations, in authored order.",
+          "items": {
+            "$ref": "#/$defs/OperationSignature"
+          },
+          "type": "array"
+        },
+        "schema": {
+          "const": "crpg.actions/1",
+          "type": "string"
+        },
+        "triggers": {
+          "description": "Custom trigger ids, in authored order.",
+          "items": {
+            "$ref": "#/$defs/TriggerDeclaration"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema",
+        "namespace",
+        "actions",
+        "checks",
+        "operations",
+        "triggers"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "ActionsDocument"
+}

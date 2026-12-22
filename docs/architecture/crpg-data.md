@@ -882,3 +882,63 @@ with `&CAMPAIGN_LIMITS`.
   every limit loads; only exceeding fails.
 
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T188 · Documented the content limits surface, its four A3.1 numbers and why they hold, the whole-input limits phase and per-path precedence.
+
+## Package actions document (T189)
+
+ADR-0039 X5 and row F13a add one document family, `crpg.actions/1`, at
+`actions/<name>.json`: a package's declared extension surface in its own
+namespace. Module `actions` holds `ActionsDocument` (`_note`, `namespace`,
+`actions`, `checks`, `operations`, `triggers`), `OperationSignature`
+(`action_id`, `target`, `parameters`), `OperationTarget` (`none`, `optional`,
+`required`) and `TriggerDeclaration` (`trigger_id`). It is declarations only:
+no handler and no code. The registry now holds 23 families and the generator
+writes 25 schemas, including `actions.schema.json`; this supersedes the counts
+in the sections above.
+
+The readings behind the shape:
+
+1. It is a `Document` variant, not an identified object: no `id`, `slug`,
+   `name` or `ObjectKind` (like `crpg.locale/1` and the locks), so it loads,
+   migrates, lays out and digests like any other campaign document and adds
+   nothing to the index, introspection or the editor's kind tables. One
+   document declares one namespace; a campaign may hold several documents with
+   different namespaces.
+2. Ids follow A1.1 and stay in the package's namespace (A1.2): every declared
+   action, check, operation and trigger id passes `is_operation_id` and its
+   namespace is the document's. The namespace passes `is_id_part` and is not an
+   engine namespace.
+3. Single-document rules are read-time `Malformed`, first failure wins:
+   namespace grammar, engine namespace, more than 1024 entries in a list, each
+   id's grammar then namespace (lists in the order `actions`, `checks`,
+   `operations`, `triggers`), a repeated id, then the signature checks. The
+   cross-document rule is `validate`'s: every document after the first in key
+   order with one namespace is `duplicate_namespace`, naming the first.
+4. Signatures reuse `ActionSignature` and are checked by
+   `ActionSignatureStore::new`, so `validate_call` takes them unchanged
+   (`OperationSignature::action_signature` for operations). One id is declared
+   once across actions, checks and operations; trigger ids are a separate list,
+   since a trigger is not called.
+5. An operation also declares its target rule, because a form and an offer
+   need to know whether a target is asked for.
+6. A handler's declared change set (A1.4) and a Lua handler's entry point (F15)
+   are not here. Each may join `OperationSignature` later as an
+   optional-missing field at `crpg.actions/1` (D32c). Custom trigger payloads
+   likewise.
+7. `validate_runnable`'s `unknown_action` is per declared id: an id whose
+   namespace a document declares (the first in key order) is known only if that
+   document declares it in one of the three signature lists. Its kind is left
+   to `compile`. Other ids follow the T187 rules.
+8. Custom triggers stay `unsupported_trigger` while `custom` is not in
+   `EXECUTABLE_SET.triggers`; the row that runs them adds the check that the id
+   is declared.
+9. An actions document is a campaign document, so the 16 MiB content limit
+   bounds it. The declaration-bundle format (`read_action_signatures`) is
+   unchanged, has no campaign path and keeps its own identity rules.
+10. `loader` and `campaign_document_path` share `family(path, "actions/")`.
+11. The document is authoritative, so A3.1's digest covers it.
+12. F13's host build will build an `ActionsDocument` from its registry and
+    write it with `write_document`; F15 declares Lua actions, checks and
+    operations here; `crpg-game` (F0j-2) reads `operations` into the operation
+    table and `actions`/`checks` into the page vocabulary.
+
+- 2026-12-22 (UTC) · claude-code/sonnet-5.6 (implementer) + T189 · Documented the `crpg.actions/1` shape, the readings behind it and the new family and schema counts.

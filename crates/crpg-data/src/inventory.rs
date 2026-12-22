@@ -1347,6 +1347,8 @@ pub(crate) fn reference_occurrences(
             }
             Document::Effect(_) => {}
             Document::Ui(v) => inventory_ui(&mut out, path, v),
+            // Declarations hold no typed reference.
+            Document::Actions(_) => {}
             Document::CampaignLock(_) | Document::AssetsLock(_) => {}
         }
     }

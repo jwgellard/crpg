@@ -1522,6 +1522,8 @@ fn document_path_classifier_shares_the_loader_layout() {
         "areas/start/triggers.json",
         "areas/deep/nest/area.json",
         "locale/en.json",
+        "actions/mygame.json",
+        "actions/sub/x.json",
     ] {
         assert_eq!(
             campaign_document_path(accepted)

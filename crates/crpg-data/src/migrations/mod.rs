@@ -73,11 +73,12 @@ macro_rules! define_registry {
     };
 }
 
-// Twenty-two families sorted by schema type, including both locks. Item,
+// Twenty-three families sorted by schema type, including both locks. Item,
 // ruleset, ability and quest families have advanced past version 1; the effect
 // family and all others start at version 1 with no edges.
 define_registry! {
     "crpg.ability" => 2, edges: &[Edge { from: 1, to: 2, step: ability::v1_to_v2 }];
+    "crpg.actions" => 1, edges: &[];
     "crpg.area" => 1, edges: &[];
     "crpg.assets-lock" => 1, edges: &[];
     "crpg.campaign" => 1, edges: &[];
@@ -103,7 +104,7 @@ define_registry! {
 
 /// Exposes the immutable production registry's document families.
 ///
-/// Returns twenty-two entries sorted by schema type, including both locks, with
+/// Returns twenty-three entries sorted by schema type, including both locks, with
 /// names such as `crpg.item` carrying no slash or version suffix.
 pub fn schema_versions() -> &'static [SchemaVersion] {
     VERSIONS
@@ -350,8 +351,8 @@ mod tests {
 
     #[test]
     fn production_registry_is_sorted_twenty_with_item_ruleset_ability_two() {
-        assert_eq!(VERSIONS.len(), 22);
-        assert_eq!(REGISTRY.len(), 22);
+        assert_eq!(VERSIONS.len(), 23);
+        assert_eq!(REGISTRY.len(), 23);
         let names: Vec<&str> = VERSIONS.iter().map(|entry| entry.schema_type).collect();
         let mut sorted = names.clone();
         sorted.sort();

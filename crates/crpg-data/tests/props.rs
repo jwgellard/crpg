@@ -254,14 +254,14 @@ fn prop_slugs_are_per_kind() {
 #[test]
 fn counts_and_prop_schema() {
     let versions = schema_versions();
-    assert_eq!(versions.len(), 22);
+    assert_eq!(versions.len(), 23);
     assert!(versions.contains(&SchemaVersion {
         schema_type: "crpg.prop",
         current: 1,
     }));
 
     let schemas = generated_schemas().unwrap();
-    assert_eq!(schemas.len(), 24);
+    assert_eq!(schemas.len(), 25);
     let parse = |name: &str| -> Value { serde_json::from_slice(&schemas[name]).unwrap() };
     let prop_schema = parse("prop.schema.json");
     assert_eq!(
