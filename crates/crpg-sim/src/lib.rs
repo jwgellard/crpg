@@ -14,7 +14,8 @@
 //! nothing here reads as finished. The `preview` module holds the exact
 //! counting layer of the read-only action preview (T143).
 
-// T097: the unit-test fixtures are included with `#[path]`, so the crate
+// T097: the unit-test fixtures are included with `#[path]` (`combat/tests.rs`
+// and `history/tests.rs` both name `../../tests/support/mod.rs`), so the crate
 // names itself the way an integration test does.
 #[cfg(test)]
 extern crate self as crpg_sim;

@@ -134,3 +134,332 @@ fn the_real_tree_keeps_the_guards_honest() {
         assert!(!files.is_empty(), "walk for {name} is empty");
     }
 }
+
+#[test]
+fn combat_module_walk_sees_every_child() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    assert!(
+        !src.join("combat.rs").exists(),
+        "src/combat.rs still exists"
+    );
+    let included = module_files(&src, "combat", TestFiles::Include);
+    assert_eq!(
+        paths(&included),
+        [
+            "combat/convert.rs",
+            "combat/definition.rs",
+            "combat/entry.rs",
+            "combat/error.rs",
+            "combat/mod.rs",
+            "combat/plan.rs",
+            "combat/resolve.rs",
+            "combat/rounds.rs",
+            "combat/start.rs",
+            "combat/tests.rs",
+            "combat/view.rs",
+        ]
+    );
+    for file in &included {
+        assert!(!file.text.is_empty(), "{} is empty", file.path);
+    }
+    let excluded = module_files(&src, "combat", TestFiles::Exclude);
+    assert_eq!(
+        paths(&excluded),
+        [
+            "combat/convert.rs",
+            "combat/definition.rs",
+            "combat/entry.rs",
+            "combat/error.rs",
+            "combat/mod.rs",
+            "combat/plan.rs",
+            "combat/resolve.rs",
+            "combat/rounds.rs",
+            "combat/start.rs",
+            "combat/view.rs",
+        ]
+    );
+
+    let declarations: &[(&str, &str, &[&str])] = &[
+        ("combat/mod.rs", "struct", &["Combatant", "Folds"]),
+        (
+            "combat/definition.rs",
+            "const",
+            &[
+                "MAX_COMBATANTS",
+                "MAX_COMBAT_STATS",
+                "MAX_LEGAL_ACTIONS",
+                "COMBAT_ROLL_STREAM",
+                "COMBAT_ROLL_TAG",
+                "EFFECT_SOURCE_KIND",
+                "COMBAT_BONUS_MOD_TYPE",
+                "BONUS_SOURCE_KIND",
+                "DERIVED_PRECONDITION",
+                "RT_CLOCK_MAX",
+            ],
+        ),
+        (
+            "combat/definition.rs",
+            "enum",
+            &[
+                "EncounterMode",
+                "IntFormula",
+                "Side",
+                "AbilityDefense",
+                "EffectAim",
+                "EffectTarget",
+                "EffectOp",
+                "EngageRule",
+                "EffectsOnExit",
+                "CombatAction",
+            ],
+        ),
+        (
+            "combat/definition.rs",
+            "struct",
+            &[
+                "EncounterClock",
+                "StandingOrder",
+                "DerivedStat",
+                "InitiativeRule",
+                "AttachedEffect",
+                "EffectModifier",
+                "EffectDefinition",
+                "PoolTemplate",
+                "AbilityDefinition",
+                "CombatDefinition",
+                "EffectDefinitionRepr",
+                "CombatDefinitionRepr",
+                "Lifecycle",
+                "CombatState",
+                "PlacementAndArea",
+                "EncounterSpec",
+                "ParticipantResult",
+                "EncounterSummary",
+                "ActionOutcome",
+            ],
+        ),
+        (
+            "combat/definition.rs",
+            "fn",
+            &[
+                "is_turn_based",
+                "is_false",
+                "side_for",
+                "side_of",
+                "opposed",
+                "fight_is_live",
+                "live_sides",
+                "engagement_due",
+                "ability_is_legacy",
+                "vectors_are_legacy",
+                "definition_is_legacy",
+                "policy_to_text",
+                "policy_from_text",
+                "is_suspend",
+                "lifecycle_is_default",
+            ],
+        ),
+        (
+            "combat/error.rs",
+            "enum",
+            &["CombatError", "LegalActionsError"],
+        ),
+        (
+            "combat/rounds.rs",
+            "struct",
+            &["TransitionFacts", "TickFacts"],
+        ),
+        ("combat/rounds.rs", "enum", &["TickEvent"]),
+        (
+            "combat/rounds.rs",
+            "fn",
+            &[
+                "tb_round_start",
+                "advance_tracked",
+                "set_terminal",
+                "alive_ids",
+                "request_mode",
+                "deliver_clock_advance",
+                "rt_round_start",
+                "switch_to_real_time",
+                "switch_to_turn_based",
+                "rt_running",
+                "clock_stage",
+                "execution_stage",
+                "end_encounter",
+            ],
+        ),
+        ("combat/start.rs", "struct", &["StartFacts", "MemberSeat"]),
+        ("combat/start.rs", "enum", &["Source"]),
+        (
+            "combat/start.rs",
+            "fn",
+            &[
+                "start_encounter",
+                "start_encounter_in_mode",
+                "start_encounter_tracked",
+                "start_encounter_in_mode_tracked",
+                "start_encounter_with_members",
+                "start_encounter_with_members_tracked",
+                "derived_failure",
+                "check_entry",
+                "check_ruleset",
+                "check_stats_and_tags",
+            ],
+        ),
+        ("combat/convert.rs", "struct", &["CreatureStats"]),
+        (
+            "combat/convert.rs",
+            "fn",
+            &[
+                "map_outcome",
+                "convert_refresh",
+                "read_creature_stats",
+                "map_policy",
+                "convert_formula",
+                "formula_expr",
+                "int_definitions",
+                "base_block",
+                "query_int",
+            ],
+        ),
+        (
+            "combat/entry.rs",
+            "fn",
+            &[
+                "enter_combatant",
+                "exit_record",
+                "join_encounter",
+                "leave_encounter",
+                "leave_encounter_tracked",
+            ],
+        ),
+        (
+            "combat/view.rs",
+            "fn",
+            &[
+                "ability_entry",
+                "effect_entry",
+                "pool_balance",
+                "spend_pool",
+                "rebuild_modifier",
+                "view_modifiers",
+                "combatant_tags",
+                "bonus_modifiers",
+            ],
+        ),
+        ("combat/plan.rs", "struct", &["ActionPlan"]),
+        ("combat/plan.rs", "enum", &["Admission"]),
+        (
+            "combat/plan.rs",
+            "fn",
+            &[
+                "action_plan",
+                "validate_action",
+                "admit",
+                "range_stage",
+                "legal_actions",
+            ],
+        ),
+        (
+            "combat/resolve.rs",
+            "fn",
+            &[
+                "perform_action",
+                "perform_action_tracked",
+                "resolve_use",
+                "damage_for",
+                "spend_costs",
+                "attach_effect",
+            ],
+        ),
+        (
+            "combat/tests.rs",
+            "mod",
+            &[
+                "support",
+                "rt_refresh_tests",
+                "surface_tests",
+                "draw_tests",
+                "join_leave_facts_tests",
+            ],
+        ),
+    ];
+
+    let declares = |text: &str, kind: &str, name: &str| -> bool {
+        text.lines().any(|line| {
+            let rest = line
+                .strip_prefix("pub(crate) ")
+                .or_else(|| line.strip_prefix("pub(super) "))
+                .or_else(|| line.strip_prefix("pub "))
+                .unwrap_or(line);
+            let Some(after_kind) = rest.strip_prefix(kind).and_then(|s| s.strip_prefix(' ')) else {
+                return false;
+            };
+            let Some(after_name) = after_kind.strip_prefix(name) else {
+                return false;
+            };
+            after_name
+                .chars()
+                .next()
+                .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_'))
+        })
+    };
+
+    for (file, kind, names) in declarations {
+        for name in *names {
+            for other in &included {
+                let declared = declares(&other.text, kind, name);
+                if other.path == *file {
+                    assert!(declared, "{kind} {name} must be declared in {file}");
+                } else {
+                    assert!(
+                        !declared,
+                        "{kind} {name} is declared in {} as well as {file}",
+                        other.path
+                    );
+                }
+            }
+        }
+    }
+
+    let impl_needles: &[(&str, &[&str])] = &[
+        ("combat/mod.rs", &["impl Combatant {"]),
+        (
+            "combat/definition.rs",
+            &[
+                "impl EngageRule {",
+                "impl Serialize for EffectDefinition {",
+                "Deserialize<'de> for EffectDefinition {",
+                "impl Serialize for CombatDefinition {",
+                "Deserialize<'de> for CombatDefinition {",
+            ],
+        ),
+        (
+            "combat/error.rs",
+            &[
+                "Display for CombatError {",
+                "Error for CombatError {}",
+                "Display for LegalActionsError {",
+                "Error for LegalActionsError {",
+            ],
+        ),
+    ];
+
+    for (file, needles) in impl_needles {
+        for needle in *needles {
+            for other in &included {
+                let found = other.text.contains(needle);
+                if other.path == *file {
+                    assert!(found, "{needle:?} must appear in {file}");
+                } else {
+                    assert!(
+                        !found,
+                        "{needle:?} appears in {} as well as {file}",
+                        other.path
+                    );
+                }
+            }
+        }
+    }
+}
