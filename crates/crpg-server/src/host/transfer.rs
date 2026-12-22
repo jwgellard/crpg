@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crpg_core::EntityId;
 use crpg_net::codec_transfer;
-use crpg_net::protocol::NetId;
+use crpg_net::protocol::{NetId, ReceiptStatus};
 use crpg_net::protocol_transfer::{TransferId, TransferUp};
 use crpg_net::protocol_v3::ReceiptStatus as ReceiptV3;
 use crpg_net::transfer_v3;
@@ -12,8 +12,8 @@ use crpg_net::transfer_v3;
 use super::frames::commit_v3_stage;
 use super::receipts::trusted_status;
 use super::{
-    DisclosureGrants, Host, HostError, PeerHandle, ReceiptStatus, SnapshotCause,
-    TransferDisposition, TransferRefusal,
+    DisclosureGrants, Host, HostError, PeerHandle, SnapshotCause, TransferDisposition,
+    TransferRefusal,
 };
 
 impl Host {

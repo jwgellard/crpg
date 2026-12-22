@@ -84,8 +84,8 @@ the two outbox bounds are private in `src/host_v4.rs`.
 
 T037c's additive `host` items: `POLICY_SAMPLE_REFRESH_TICKS` and
 `Host::take_samples`. The sample queue, the lane-1 egress it counts toward
-and the two projection helpers are private in `src/host/frames.rs` and
-`src/host_v4.rs`.
+and the two projection helpers are private in `src/host/frames.rs`,
+`src/host/lane1.rs` (`project_tick_samples`) and `src/host_v4.rs`.
 
 T037d's additive `host` items: `MoveAdmission` and
 `Host::{ingest_move, take_move_receipts}`. The lane-1 state (`MoveLane`,
@@ -785,3 +785,4 @@ production child file imports by name from the defining module (no glob).
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T177 · Documented the host split's six child files and `host/tests/` layout, the `use super::*;` convention, the `pub(super)`-only widening rule and the last-item fence trap, so later F0d splits and test moves follow the same structure.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T207 · Replaced the six production `host/` children's globs with explicit imports, trimmed the 17 names from `host.rs`, restored the tests' five missing imports and documented the `host_production_children_import_explicitly` guard, so production child imports no longer depend on the parent's import block and a glob cannot return.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T178 · Pointed the host-code section at the architecture file map, stated the new-method placement, `pub(super)`-only and explicit-import rules, and re-pointed the moved items to their new child files, so the crate contract matches the completed host split.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + T178 review fix · Named `src/host/lane1.rs` beside the other homes of the sample projection helpers, because the review found `project_tick_samples` had moved there and the sentence still omitted it.
