@@ -1,6 +1,16 @@
 //! Intent resolution, authority checks and lane-1 reset helpers (F0d-1: moved out of `host.rs`, text unchanged).
 
-use super::*;
+use crpg_core::{EntityId, Fx16_16};
+use crpg_net::protocol::{IntentBody, NetId};
+use crpg_net::protocol_v3::{IntentBody as IntentBodyV3, RejectionCode as CodeV3};
+use crpg_net::protocol_v4::IntentBody as IntentBodyV4;
+use crpg_sim::{validate_action, CombatAction, CombatError, World};
+
+use crate::host_v3::{sim_mode, V3Session};
+use crate::host_v4::MoveLane;
+
+use super::grants::lookup;
+use super::{DisclosureGrants, Frame, Intent, Resolved, Session, HOST_UNBOUND_AREA};
 
 /// §3 step 5: resolve actor/target through the peer's live map, disclosure
 /// and control; `None` is the single public `NotAuthorized`.

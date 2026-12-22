@@ -1,6 +1,18 @@
 //! Grant normalization, narrowing tests, lookup and entity mapping (F0d-1: moved out of `host.rs`, text unchanged).
 
-use super::*;
+use std::collections::BTreeMap;
+
+use crpg_core::EntityId;
+use crpg_net::interest::InterestView;
+use crpg_net::protocol::NetId;
+use crpg_sim::World;
+
+use crate::host_v3::key_of;
+
+use super::{
+    ControlGrant, DisclosureGrants, EntityDisclosure, FactGrants, HostError,
+    MAX_CONTROLLED_PER_PEER, MAX_GRANT_IDENTITIES, MAX_MAPPED_PER_PEER,
+};
 
 /// A fact-grant vector within its bound, sorted by entity, with no entity
 /// twice (C-1, C-4).

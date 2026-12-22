@@ -271,6 +271,83 @@ fn host_split_files_are_in_the_fence() {
     );
 }
 
+/// T207 B-1: no shipped `use` statement in a production child of `host/`
+/// contains a glob. `host/tests/` is skipped; the test modules keep theirs.
+#[test]
+fn host_production_children_import_explicitly() {
+    let sources = walk_sources(&src_root());
+    let paths: Vec<&str> = sources.iter().map(|source| source.path.as_str()).collect();
+    for required in [
+        "host/ai.rs",
+        "host/frames.rs",
+        "host/grants.rs",
+        "host/pages.rs",
+        "host/peer_view.rs",
+        "host/receipts.rs",
+        "host/records.rs",
+        "host/resolve.rs",
+    ] {
+        assert!(paths.contains(&required), "{required} is in the walk");
+    }
+    assert_eq!(host_glob_use_violations(&sources), Vec::<String>::new());
+    let synthetic = [source("host/synthetic.rs", "use super::{*, Host};")];
+    let reported = host_glob_use_violations(&synthetic);
+    assert!(
+        !reported.is_empty(),
+        "the check reports a synthetic glob import"
+    );
+    assert!(
+        reported[0].contains("host/synthetic.rs"),
+        "the failure names the file: {reported:?}"
+    );
+}
+
+/// Every `use` statement in `code`, from its `use` keyword through its `;`.
+fn use_statements(code: &str) -> Vec<&str> {
+    let bytes = code.as_bytes();
+    let mut statements = Vec::new();
+    let mut search = 0;
+    while let Some(offset) = code[search..].find("use") {
+        let start = search + offset;
+        let after = start + 3;
+        let before_ok = start == 0 || !is_ident_byte(bytes[start - 1]);
+        let after_ok = after == bytes.len() || !is_ident_byte(bytes[after]);
+        if before_ok && after_ok {
+            if let Some(end) = code[start..].find(';') {
+                statements.push(&code[start..start + end + 1]);
+                search = start + end + 1;
+                continue;
+            }
+        }
+        search = start + 3;
+    }
+    statements
+}
+
+fn is_ident_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+/// One message per production `host/` `use` statement that contains `*`.
+fn host_glob_use_violations(sources: &[Source]) -> Vec<String> {
+    let mut violations = Vec::new();
+    for source in sources {
+        if !source.path.starts_with("host/") || source.path.starts_with("host/tests/") {
+            continue;
+        }
+        let code = shipped(&source.text);
+        for statement in use_statements(&code) {
+            if statement.contains('*') {
+                violations.push(format!(
+                    "{}: use statement contains a glob: {statement}",
+                    source.path
+                ));
+            }
+        }
+    }
+    violations
+}
+
 /// T174 B-2: recursion, the `rs` extension filter and `/`-separated paths.
 #[test]
 fn walk_descends_into_nested_directories() {

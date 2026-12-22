@@ -39,10 +39,10 @@ use crpg_net::facts_v3::{
     clock_op, host_facts_op, project_page, project_snapshot_v3, EncounterGrants, HostGrants,
     HostInput,
 };
-use crpg_net::interest::{EntityKey, InterestView};
+use crpg_net::interest::EntityKey;
 use crpg_net::movement_v4;
 use crpg_net::movement_v4::{MoveBody, MoveDown, MoveOutcome as MoveVerdict, MoveReceipt};
-use crpg_net::positions_v4::{project_page_v4, project_samples, project_snapshot_v4, PositionView};
+use crpg_net::positions_v4::{project_page_v4, project_snapshot_v4, PositionView};
 use crpg_net::projection_v2::{project_events, EventCandidate};
 use crpg_net::projection_v3::{
     project_events as project_events_v3, EventCandidate as EventCandidateV3,
@@ -53,21 +53,18 @@ use crpg_net::projection_v4::{
 use crpg_net::protocol::{
     self, IntentBody, IntentFrame, NetId, ReceiptStatus, RejectionCode, LANE_COMBAT, MAX_DELTA_OPS,
     MAX_INTENT_FRAME_BYTES, MAX_VISIBLE_ENTITIES, POLICY_OBSERVED_TICK_WINDOW, POLICY_PROOF_PEERS,
-    POLICY_RETRY_CACHE_BYTES_PER_PEER_LANE, POLICY_RETRY_CACHE_PER_PEER_LANE, SEQ_LAST,
+    SEQ_LAST,
 };
 use crpg_net::protocol_resume::{
     ConnectionFence, LaneProgress, ResumeAccepted, ResumeDown, ResumeProof, ResumeRejected,
     ResumeRejection, ResumeRequest, ResumeResult, ResumeTicket,
 };
-use crpg_net::protocol_transfer::{
-    CancelReason, HealthFact, SnapshotBody, SnapshotEntity, TransferDown, TransferId, TransferUp,
-    TurnFact,
-};
+use crpg_net::protocol_transfer::{CancelReason, TransferDown, TransferId, TransferUp};
 use crpg_net::protocol_v2;
 use crpg_net::protocol_v3::{
     AutoPauseToggles, AutoPauseTrigger, DeltaFrame as DeltaFrameV3, DeltaOp as DeltaOpV3,
-    IntentBody as IntentBodyV3, IntentFrame as IntentFrameV3, PauseReason, PauseRights,
-    ReceiptStatus as ReceiptV3, RejectionCode as CodeV3, POLICY_CLOCK_HEARTBEAT_TICKS,
+    IntentFrame as IntentFrameV3, PauseReason, PauseRights, ReceiptStatus as ReceiptV3,
+    RejectionCode as CodeV3, POLICY_CLOCK_HEARTBEAT_TICKS,
 };
 use crpg_net::protocol_v4::{
     DeltaFrame as DeltaFrameV4, DeltaOp as DeltaOpV4, IntentBody as IntentBodyV4,
@@ -79,21 +76,18 @@ use crpg_net::transfer_v3;
 use crpg_sim::{
     history_hash, legal_actions, validate_action, validate_move, CombatAction, CombatError,
     EncounterMode, HistoryEnvelope, HistoryError, HistoryEvent, HistoryWorld, LegalActionsError,
-    MoveError, MoveOutcome, MoveRoute, NavRevision, RouteTag, World, MAX_HISTORY_EVENTS,
-    MAX_HISTORY_PAGE,
+    MoveError, MoveOutcome, MoveRoute, NavRevision, RouteTag, MAX_HISTORY_EVENTS, MAX_HISTORY_PAGE,
 };
 
 use crate::capture::{
-    host_record_len, record_len, CaptureEntry, CapturedHealth, CapturedOutcome, CapturedRecord,
-    CapturedTurn, CapturedView, HostOp, HostRecord, MAX_CAPTURE_BYTES, MAX_CAPTURE_PAGE,
-    MAX_CAPTURE_RECORDS, MAX_CAPTURE_RECORD_BYTES, MAX_DELIVERY_BYTES_PER_COMMAND_PEER,
-    MAX_DELIVERY_OPS_PER_COMMAND, MAX_HOST_RECORD_BYTES, MAX_HOST_RECORD_EVENTS,
-    MAX_NEW_EVENTS_PER_COMMAND_RT,
+    host_record_len, record_len, CaptureEntry, CapturedHealth, CapturedRecord, CapturedView,
+    HostOp, HostRecord, MAX_CAPTURE_BYTES, MAX_CAPTURE_PAGE, MAX_CAPTURE_RECORDS,
+    MAX_CAPTURE_RECORD_BYTES, MAX_DELIVERY_BYTES_PER_COMMAND_PEER, MAX_DELIVERY_OPS_PER_COMMAND,
+    MAX_HOST_RECORD_BYTES, MAX_HOST_RECORD_EVENTS, MAX_NEW_EVENTS_PER_COMMAND_RT,
 };
-use crate::checkpoint::{check_host_record, CheckpointError};
+use crate::checkpoint::CheckpointError;
 use crate::host_v3::{
-    host_facts_image, key_of, net_mode, outbox_fits, read_world, sim_mode, Gate, OutboxEntry,
-    PagePlan, Throttle, V3Session, V3Stage,
+    host_facts_image, key_of, outbox_fits, read_world, Gate, PagePlan, V3Session, V3Stage,
 };
 use crate::host_v4::{
     outbox_fits_v4, position_rows, MoveCacheEntry, MoveLane, MoveSlot, V4State,

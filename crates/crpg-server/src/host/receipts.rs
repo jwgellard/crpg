@@ -1,6 +1,18 @@
 //! Receipt codes, throttle accounting and retry-cache helpers (F0d-1: moved out of `host.rs`, text unchanged).
 
-use super::*;
+use crpg_net::protocol::{
+    ReceiptStatus, RejectionCode, LANE_COMBAT, POLICY_RETRY_CACHE_BYTES_PER_PEER_LANE,
+    POLICY_RETRY_CACHE_PER_PEER_LANE,
+};
+use crpg_net::protocol_v3::{
+    DeltaOp as DeltaOpV3, ReceiptStatus as ReceiptV3, RejectionCode as CodeV3,
+};
+use crpg_net::{protocol, protocol_v2};
+use crpg_sim::CombatError;
+
+use crate::host_v3::Gate;
+
+use super::{CacheEntry, Session};
 
 pub(super) fn receipt_op(
     epoch: [u8; 16],
