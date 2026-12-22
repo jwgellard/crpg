@@ -1,6 +1,21 @@
 //! `PeerView` projection and widening ops over one peer's grants (F0d-1: moved out of `host.rs`, text unchanged).
 
-use super::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+use crpg_core::EntityId;
+use crpg_net::projection_v2::EventCandidate;
+use crpg_net::projection_v3::EventCandidate as EventCandidateV3;
+use crpg_net::protocol::NetId;
+use crpg_net::protocol_transfer::{HealthFact, SnapshotBody, SnapshotEntity, TurnFact};
+use crpg_net::{protocol, protocol_v2};
+use crpg_sim::{HistoryEvent, World};
+
+use crate::capture::{CapturedHealth, CapturedTurn};
+use crate::host_v3::net_mode;
+
+use super::frames::{health_op, turn_op};
+use super::grants::lookup;
+use super::{DisclosureGrants, EntityDisclosure};
 
 /// One peer's disclosure facts, borrowed for projection.
 pub(super) struct PeerView<'a> {

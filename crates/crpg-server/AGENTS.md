@@ -723,9 +723,13 @@ git diff --check
 - `src/host/resolve.rs`: intent resolution, authority checks and lane-1 reset helpers.
 - Unit tests live in `src/host/tests/` as one group file per test group; shared
   helpers are `pub(super)` and imported in `tests/mod.rs`.
-- Every new child file begins with `//! …` then `use super::*;`; moved items
-  widen only to `pub(super)`, never `pub(crate)` (except the four `grants`
-  helpers that `quic.rs` imports through `host.rs`'s `pub(crate) use`).
+- Every new child file begins with `//! …`; production files under `src/host/`
+  import by name from the defining module, test modules may glob
+  (`use super::*;`), and `host_production_children_import_explicitly` in
+  `tests/run_source_rules.rs` rejects a glob in any production child's `use`
+  statement. Moved items widen only to `pub(super)`, never `pub(crate)` (except
+  the four `grants` helpers that `quic.rs` imports through `host.rs`'s
+  `pub(crate) use`).
 - `#[cfg(test)] mod tests;` must stay the last item of `host.rs`: the source
   fence cuts the file at that declaration, so declaring it earlier would drop
   the rest of `host.rs` from the scan.
@@ -771,3 +775,4 @@ git diff --check
 - 2026-12-03 (UTC) · opencode/deepseek-v4.1-flash-free + T168b · Recorded the event-page surface (`MAX_PAGE_RUNS`, `PageTrigger`, `PageRun`, the four `Host` calls), the approved `crpg-script` edge, and the trap that passes ride in the two operation tails, rebinding follows every load, and the cap is per pass, so later commit paths cannot strand a death or a due holder.
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T176 · Added the `--unbound-pages` flag, the `pages` stage, the `pages=unbound` start-line token and the quest-only stopgap warning to the binary surface, and named `Host::quest_count` in the T168b items, so later tasks and F0l know what the guard does and what it removes.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T177 · Documented the host split's six child files and `host/tests/` layout, the `use super::*;` convention, the `pub(super)`-only widening rule and the last-item fence trap, so later F0d splits and test moves follow the same structure.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T207 · Replaced the six production `host/` children's globs with explicit imports, trimmed the 17 names from `host.rs`, restored the tests' five missing imports and documented the `host_production_children_import_explicitly` guard, so production child imports no longer depend on the parent's import block and a glob cannot return.

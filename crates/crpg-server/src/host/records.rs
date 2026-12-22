@@ -1,6 +1,16 @@
 //! Host record and captured outcome builders (F0d-1: moved out of `host.rs`, text unchanged).
 
-use super::*;
+use std::collections::BTreeSet;
+
+use crpg_core::EntityId;
+use crpg_sim::{CombatAction, HistoryEnvelope, HistoryEvent, World};
+
+use crate::capture::{
+    CapturedOutcome, HostOp, HostRecord, MAX_HOST_RECORD_BYTES, MAX_HOST_RECORD_EVENTS,
+};
+use crate::checkpoint::check_host_record;
+
+use super::HostError;
 
 /// The entities whose state an accepted command may change: actor, target,
 /// and the incoming active head.

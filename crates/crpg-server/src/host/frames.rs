@@ -1,6 +1,19 @@
 //! Frame encoding, staging commits and egress pacing helpers (F0d-1: moved out of `host.rs`, text unchanged).
 
-use super::*;
+use crpg_net::codec::CodecError;
+use crpg_net::movement_v4;
+use crpg_net::positions_v4::project_samples;
+use crpg_net::protocol::{RejectionCode, LANE_COMBAT};
+use crpg_net::protocol_v3::RejectionCode as CodeV3;
+use crpg_net::sim::QueueCaps;
+use crpg_net::{codec, codec_v2, protocol, protocol_v2};
+use crpg_sim::World;
+
+use crate::capture::{CapturedHealth, CapturedTurn};
+use crate::host_v3::{OutboxEntry, Throttle, V3Stage};
+use crate::host_v4::position_rows;
+
+use super::{DisclosureGrants, HostError, LoggedFrame, ProtocolSelection, Session};
 
 /// The identity codec-to-receipt map (§3 step 1).
 pub(super) fn map_codec(error: CodecError) -> RejectionCode {

@@ -2,6 +2,10 @@
 
 use super::*;
 
+use crate::host_v3::{OutboxEntry, Throttle};
+use crpg_net::protocol_transfer::{HealthFact, TurnFact};
+use crpg_net::protocol_v3::IntentBody as IntentBodyV3;
+
 mod g00_basics;
 mod g01_session_defence;
 mod g02_read_api;
