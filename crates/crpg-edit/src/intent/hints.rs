@@ -148,5 +148,26 @@ pub(crate) fn diagnostic_hint(code: DiagnosticCode) -> Option<&'static str> {
         DiagnosticCode::ImplicitSeatPlan => {
             Some("set players on the campaign to choose what each player controls")
         }
+        DiagnosticCode::UnsupportedTrigger => {
+            Some("set the page's trigger to a death or a quest-state change")
+        }
+        DiagnosticCode::MissingSubject => {
+            Some("set the page's subject: the creature or quest it is about")
+        }
+        DiagnosticCode::UnsupportedNode => {
+            Some("remove the step, or replace it with an action, check or wait")
+        }
+        DiagnosticCode::UnknownAction => {
+            Some("set the call to an action the engine or a declared package provides")
+        }
+        DiagnosticCode::MixedAreaEncounter => {
+            Some("move every participant into one area, or remove the others")
+        }
+        DiagnosticCode::SeveralStartEncounters => Some(
+            "set an engage trigger on every entry-area encounter but the one that opens the game",
+        ),
+        DiagnosticCode::NotExecuted => {
+            Some("remove the value, or keep it for a later engine version")
+        }
     }
 }

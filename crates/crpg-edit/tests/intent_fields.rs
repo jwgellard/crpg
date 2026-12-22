@@ -1084,6 +1084,34 @@ fn diagnostic_hints() {
             DiagnosticCode::ImplicitSeatPlan,
             "set players on the campaign to choose what each player controls",
         ),
+        (
+            DiagnosticCode::UnsupportedTrigger,
+            "set the page's trigger to a death or a quest-state change",
+        ),
+        (
+            DiagnosticCode::MissingSubject,
+            "set the page's subject: the creature or quest it is about",
+        ),
+        (
+            DiagnosticCode::UnsupportedNode,
+            "remove the step, or replace it with an action, check or wait",
+        ),
+        (
+            DiagnosticCode::UnknownAction,
+            "set the call to an action the engine or a declared package provides",
+        ),
+        (
+            DiagnosticCode::MixedAreaEncounter,
+            "move every participant into one area, or remove the others",
+        ),
+        (
+            DiagnosticCode::SeveralStartEncounters,
+            "set an engage trigger on every entry-area encounter but the one that opens the game",
+        ),
+        (
+            DiagnosticCode::NotExecuted,
+            "remove the value, or keep it for a later engine version",
+        ),
     ];
     for (code, expected) in some {
         let hint = diagnostic_hint(code).expect("has a hint");
