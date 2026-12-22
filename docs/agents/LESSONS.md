@@ -17,6 +17,7 @@ This file keeps one line per lesson with ID, evidence, and promotion.
 | L11 | Check free disk space at session start: stale slot `target/debug/incremental` dirs can fill the disk mid-session, so delete incrementals not written today (never touching running builds) before dispatching cargo work. | Session 121: 0.8 GB free; slot target dirs held 79 GB and 41 GB, about 39 GB of it stale incremental; deleting incrementals not written today plus the main checkout's `target` freed 17 GB. | `not yet promoted` |
 | L12 | A brief's owns list must hold bare paths, one per line; any parenthetical after a path makes `verify_task.py` scope fail. | T167b, again T053a this session. | `not yet promoted` |
 | L13 | `oc.py run --role tests` verifies against the task's implement brief, so the two-keys file shows as unowned; rerun `verify_task.py <ID> --brief <tests brief> --base <impl commit>`, which passes. | T053a this session. | `not yet promoted` |
+| L14 | Two Rust slots building at once can exhaust this machine's 24 GB; Claude Code then reaps the background `oc.py` shells ("system is running low on memory") and the OpenCode worker dies mid-run with no result record. Dispatch Rust runs and verifies with `CARGO_BUILD_JOBS=6`; after a reap, read the slot (committed work survives, e.g. T187a's two commits) and verify or resume with the same slug, never `--fresh` over committed steps. | S131: T177 and T187a reaped together at 17:23; T176 on 2026-12-18 likely the same. | `not yet promoted` |
 
 ## Agent log
 
@@ -33,3 +34,4 @@ This file keeps one line per lesson with ID, evidence, and promotion.
 - 2026-11-01 (UTC) · opencode-go/muse-spark-1.3-contributor + S28-bookkeeping · Appended L9 (check a task file does not exist before writing it), from the session 28 `tasks/T144.md` overwrite restored from git.
 - 2026-11-08 (UTC) · claude-code/haiku-5.5 (bookkeeper) + S44-bookkeeping · Appended L10, the owned-crate-only clippy gap in verify_task, from T148 attempt 1's `large_enum_variant` failure in `crpg-edit`.
 - 2026-12-02 (UTC) · opencode-go/muse-spark-1.3-contributor + S121-bookkeeping · Appended L11 (check free space at session start), L12 (bare-path owns lists) and L13 (re-verify two-keys files with their tests brief), from the session 121 facts.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S131 · Appended L14 (memory reap of parallel Rust slots; cap cargo jobs, resume from committed steps), from T177 and T187a stopping together.
