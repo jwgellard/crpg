@@ -1072,6 +1072,18 @@ fn diagnostic_hints() {
             DiagnosticCode::InvalidActionCall,
             "set the call's quest and state to object ids, as quest.set and quest.is declare",
         ),
+        (
+            DiagnosticCode::SeatNotCreature,
+            "set the slot's placement to a placed creature",
+        ),
+        (
+            DiagnosticCode::MissingSeatPlan,
+            "set players on the campaign to the slots and the creatures each controls",
+        ),
+        (
+            DiagnosticCode::ImplicitSeatPlan,
+            "set players on the campaign to choose what each player controls",
+        ),
     ];
     for (code, expected) in some {
         let hint = diagnostic_hint(code).expect("has a hint");

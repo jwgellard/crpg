@@ -1742,6 +1742,7 @@ fn compile_variable(ctx: &CompileCtx<'_>, create: &CreateOp) -> Result<Built, Op
         value_type,
         default,
         scope: VariableScope::Campaign,
+        replicated: None,
     };
     let command = match existing {
         Some(_) => EditCommand::InsertValue {

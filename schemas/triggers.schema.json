@@ -945,6 +945,13 @@
           "description": "Symbolic variable name.",
           "type": "string"
         },
+        "replicated": {
+          "description": "Whether the declared value replicates to seats as a declared fact\n(ADR-0039 A1.10); absent means false.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "scope": {
           "$ref": "#/$defs/VariableScope",
           "description": "Owning scope."

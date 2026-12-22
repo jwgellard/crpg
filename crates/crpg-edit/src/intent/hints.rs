@@ -141,5 +141,12 @@ pub(crate) fn diagnostic_hint(code: DiagnosticCode) -> Option<&'static str> {
         DiagnosticCode::InvalidActionCall => {
             Some("set the call's quest and state to object ids, as quest.set and quest.is declare")
         }
+        DiagnosticCode::SeatNotCreature => Some("set the slot's placement to a placed creature"),
+        DiagnosticCode::MissingSeatPlan => {
+            Some("set players on the campaign to the slots and the creatures each controls")
+        }
+        DiagnosticCode::ImplicitSeatPlan => {
+            Some("set players on the campaign to choose what each player controls")
+        }
     }
 }

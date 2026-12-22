@@ -38,7 +38,31 @@ pub struct Campaign {
     pub requires: Vec<PackageRequirement>,
     /// Starting world, area and placement.
     pub entry: EntryPoint,
+    /// Player slots and the creature placements each controls (ADR-0039
+    /// A3.5); absent means the implicit seat plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub players: Option<Vec<PlayerSlot>>,
 }
+
+/// One slot of the authored seat plan (ADR-0039 A3.5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PlayerSlot {
+    /// Slot name: 1–32 bytes of `[a-z0-9]+(-[a-z0-9]+)*`, unique in the list.
+    pub slot: String,
+    /// Creature placements this slot controls, in authored order; 0..=1024,
+    /// and no placement in two slots.
+    #[schemars(with = "Vec<crate::schema::UlidText>")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_PLACEMENT)))]
+    pub controls: Vec<Ulid>,
+}
+
+/// Most slots in `Campaign.players`.
+pub const MAX_PLAYER_SLOTS: usize = 64;
+/// Most placements one slot controls.
+pub const MAX_SLOT_PLACEMENTS: usize = 1024;
+/// Most bytes of a slot name.
+pub const MAX_SLOT_ID_BYTES: usize = 32;
 
 /// Authored-object references defining the campaign entry point.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -613,8 +637,63 @@ pub(crate) fn validate_local(document: &Document) -> Result<(), DataError> {
         | Document::Encounter(_)
         | Document::Effect(_) => crate::combat::validate_combat_local(document),
         Document::Ui(ui) => crate::ui::validate_ui_local(ui),
+        Document::Campaign(campaign) => validate_campaign_local(campaign),
         _ => Ok(()),
     }
+}
+
+/// Whether `slot` is 1..=`MAX_SLOT_ID_BYTES` bytes of `[a-z0-9]+(-[a-z0-9]+)*`.
+fn slot_name_ok(slot: &str) -> bool {
+    !slot.is_empty()
+        && slot.len() <= MAX_SLOT_ID_BYTES
+        && slot.split('-').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
+}
+
+/// Single-document seat-plan rules (T186 B-3): first failure wins, per slot in order.
+fn validate_campaign_local(campaign: &Campaign) -> Result<(), DataError> {
+    let Some(players) = &campaign.players else {
+        return Ok(());
+    };
+    let bad = |message: String| -> Result<(), DataError> { Err(crate::error::malformed(message)) };
+    if players.is_empty() {
+        return bad("campaign players must list at least one slot".into());
+    }
+    if players.len() > MAX_PLAYER_SLOTS {
+        return bad(format!(
+            "campaign players lists more than {MAX_PLAYER_SLOTS} slots"
+        ));
+    }
+    let mut names: BTreeSet<&str> = BTreeSet::new();
+    let mut owners: BTreeMap<Ulid, &str> = BTreeMap::new();
+    for player in players {
+        let slot = player.slot.as_str();
+        if !slot_name_ok(slot) {
+            return bad(format!(
+                "player slot {slot:?} must be 1-32 bytes of a-z and 0-9 joined by single hyphens"
+            ));
+        }
+        if !names.insert(slot) {
+            return bad(format!("player slot {slot:?} appears twice"));
+        }
+        if player.controls.len() > MAX_SLOT_PLACEMENTS {
+            return bad(format!(
+                "player slot {slot:?} controls more than {MAX_SLOT_PLACEMENTS} placements"
+            ));
+        }
+        for placement in &player.controls {
+            if let Some(first) = owners.insert(*placement, slot) {
+                return bad(format!(
+                    "placement {placement} is controlled by player slots {first:?} and {slot:?}"
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn exact_body_keys<'de, D: serde::Deserializer<'de>>(

@@ -82,6 +82,31 @@
       ],
       "type": "object"
     },
+    "PlayerSlot": {
+      "additionalProperties": false,
+      "description": "One slot of the authored seat plan (ADR-0039 A3.5).",
+      "properties": {
+        "controls": {
+          "description": "Creature placements this slot controls, in authored order; 0..=1024,\nand no placement in two slots.",
+          "items": {
+            "$ref": "#/$defs/UlidText"
+          },
+          "type": "array",
+          "x-ref-kinds": [
+            "placement"
+          ]
+        },
+        "slot": {
+          "description": "Slot name: 1–32 bytes of `[a-z0-9]+(-[a-z0-9]+)*`, unique in the list.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slot",
+        "controls"
+      ],
+      "type": "object"
+    },
     "RequirementText": {
       "description": "Semantic version requirement string; semver 1.x parsing and prerelease matching are authoritative.",
       "type": "string"
@@ -129,6 +154,16 @@
         "package": {
           "$ref": "#/$defs/PackageId",
           "description": "Immutable publication coordinate."
+        },
+        "players": {
+          "description": "Player slots and the creature placements each controls (ADR-0039\nA3.5); absent means the implicit seat plan.",
+          "items": {
+            "$ref": "#/$defs/PlayerSlot"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "requires": {
           "description": "Flat dependency requirements, retaining authored order.",

@@ -10,7 +10,7 @@ T010, [T011a](../../tasks/T011a.md) and [T012](../../tasks/T012.md).
 
 Public modules `types`, `ir`, `document`, `canonical`, `package`, `loader`,
 `schema`, `error`, `validation`, `migrations`, `introspection`,
-`action_signatures` (T029a), `pointer_edit` (T058a) re-export their
+`action_signatures` (T029a), `pointer_edit` (T058a), `runnable` (T186) re-export their
 public items at the root. T010 lists every required model, field and variant.
 Operations are `read_document`, `write_document`, `canonical_json`,
 `generated_schemas`, `resolve_packages`, `asset_digest`, `assets_lock_digest`,
@@ -46,7 +46,8 @@ prescribed accessors. Do not extend the surface casually.
   `creature_persistence`, `late_join`, `effects_on_exit`, `movement` and its
   `measure`, encounter `respawns` and `engage`, the prefab `model` of
   creature, item and prop, a placement's `tags`, a `death` trigger's `subject`
-  and a `quest_state_change` trigger's `quest` and `state`) may
+  a `quest_state_change` trigger's `quest` and `state`, the campaign's `players`
+  and a variable declaration's `replicated`) may
   be missing; other nullable fields
   need a required-nullable serde helper and matching schema required annotation.
 - A field may join a family at its current version, with no tag change and no
@@ -542,3 +543,39 @@ meaning here.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T103a · Added `JsonValue`, `parse_json` and `ObjectKind::word`/`from_word` to the surface list, so the one public plan reader and the one kind table are named where agents look for them.
 
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T059a · Added `asset_digest` to the surface list as the one hash of source asset bytes, beside `assets_lock_digest`, which now calls it; never add a second BLAKE3 hash of bytes.
+
+## Seat plan and replication flag (T186)
+
+`Campaign.players: Option<Vec<PlayerSlot>>` (`PlayerSlot { slot, controls }`,
+the constants `MAX_PLAYER_SLOTS` 64, `MAX_SLOT_PLACEMENTS` 1024 and
+`MAX_SLOT_ID_BYTES` 32) and `VarDecl.replicated: Option<bool>` (with
+`is_replicated`) are optional-missing at the current tags, so no migration edge
+and every existing document re-encodes byte for byte. The member is `slot`, not
+`id`/`slug`: the closed schema walk skips those two names.
+
+- Read-time (`validate_campaign_local`, `Malformed`), first failure wins, per
+  slot in authored order, never rule by rule: list not empty, at most 64 slots,
+  then per slot the name grammar `[a-z0-9]+(-[a-z0-9]+)*` in 1..=32 bytes,
+  name unique, at most 1024 `controls`, and no placement listed twice anywhere.
+  An empty `controls` is allowed (D87: a seat may start with no creature).
+- `validate`: each `controls` entry is a generic reference in the private
+  inventory's one list (`what` `"player slot placement"`), so dangling and
+  wrong-kind use the existing codes; `seat_not_creature` (Error) reports an
+  entry whose placement's prefab is an item or a prop, and stays silent for a
+  dangling placement or prefab.
+- New public module `runnable` (re-exported): `SeatPlan` (`Authored`,
+  `Implicit { encounter }`, `Missing`), `placement_area`, `entry_area_encounters`,
+  `start_encounter`, `seat_plan` and `validate_runnable`. The seat encounter is
+  the first entry-area encounter whose `engage` is `None` (`Some([])` means
+  never), else the first entry-area encounter; "first" is document key order
+  and an encounter's area is that of its first participant's placement.
+  Codes: `seat_not_creature` (`validate`), `missing_seat_plan` (Error) and
+  `implicit_seat_plan` (Warning), both from `validate_runnable` at the
+  manifest's `/players`.
+- Trap: never put a runnable finding in `validate`. The Godot bridge, `crpgc
+  play`, `demo` and `combat replay`, and testkit's loaders refuse on any
+  `validate` finding, warnings included, and `implicit_seat_plan` fires on every
+  shipped campaign. Add new "can the engine run this" findings to
+  `validate_runnable`.
+
+- 2026-12-18 (UTC) · claude-code/sonnet-5.5 (implementer) + T186 · Recorded the seat-plan surface, the optional-missing members, the read-time and `validate` rules and the trap that runnable findings never go in `validate`, so the next change to either keeps the callers that refuse on any finding working.

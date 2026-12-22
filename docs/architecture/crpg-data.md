@@ -719,3 +719,40 @@ It is pure: no filesystem, clock, environment or state, and callers own the
 read of the bytes. It adds no schema, document, migration or fixture.
 
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T059a · Added `asset_digest` beside `assets_lock_digest` and recorded that the lock digest now reuses it, so an imported asset's hash and the assets-lock digest are one hash.
+
+## Seat plan and replication flag (T186)
+
+ADR-0039 A3.5 and A1.10 add two optional members at the current tags (D32c):
+`Campaign.players` (`Option<Vec<PlayerSlot>>`, each slot `{ slot, controls }`)
+and `VarDecl.replicated` (`Option<bool>`; `is_replicated` is true only for
+`Some(true)`). Both skip serialising when `None`, so every existing document
+re-encodes to its own bytes and no tag or migration edge changes. The flag is
+`Option<bool>` rather than a skip-if-false `bool` so an authored `false` is
+kept and an editor `set` then `remove` at the pointer reverts cleanly. What a
+flag means on a world, graph or local declaration is later work (F0g, F4).
+
+Single-document rules are read-time `Malformed` (list not empty, at most 64
+slots, slot grammar and length, unique slots, at most 1024 controls, no
+placement in two slots), checked per slot in authored order so the first
+failure wins; an empty `controls` is allowed (D87). Cross-document rules are
+`validate`'s: each `controls` entry is a typed reference in the private
+inventory's one reference list (so introspection lists the edge), and a
+placement whose prefab is an item or prop is `seat_not_creature`.
+
+The seat source is one public rule, module `runnable`: the manifest is the
+first campaign document in key order; a placement's area is the `area` of the
+first placements document that lists it; an encounter's area is its first
+participant's; the start encounter is the first entry-area encounter whose
+`engage` is absent; and `seat_plan` is `Authored` when `players` is present,
+else `Implicit` on the start encounter (or the first entry-area encounter) or
+`Missing`. Data names the encounter, not the side: the side rule needs the
+ruleset and creature factions and belongs to `crpg-game`.
+
+`validate_runnable` is a separate pass, not part of `validate`. Several callers
+treat any `validate` finding, warnings included, as failure (the Godot open,
+`crpgc play`/`demo`/`combat replay`, testkit loaders), and `implicit_seat_plan`
+fires on every shipped campaign; a second pass breaks none of them and still
+lives in `crpg-data`, where the editor can read it without linking `crpg-game`.
+Both seat findings sit at the manifest's `/players`, where the fix goes.
+
+- 2026-12-18 (UTC) · claude-code/sonnet-5.5 (implementer) + T186 · Documented the seat plan and replication flag, the readings that shape them and why the runnable findings are a separate pass from `validate`.

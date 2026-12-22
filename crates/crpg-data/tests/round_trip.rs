@@ -96,6 +96,7 @@ fn documents(
             value_type,
             default: value.clone(),
             scope: scopes[i % scopes.len()].clone(),
+            replicated: None,
         })
         .collect();
     let bodies = [

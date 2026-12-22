@@ -233,6 +233,7 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
             "encounter" => &["_note", "respawns", "engage"],
             "creature" | "item" | "prop" => &["_note", "model"],
             "placement" => &["_note", "tags"],
+            "campaign" => &["_note", "players"],
             _ => &["_note"],
         };
         for key in shape["properties"]
