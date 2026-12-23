@@ -1,0 +1,104 @@
+{
+  "area": "0000000000000000000000000D",
+  "graphs": [
+    {
+      "edges": [
+        {
+          "from": "0000000000000000000000P001",
+          "port": {
+            "kind": "next"
+          },
+          "to": "0000000000000000000000P002"
+        }
+      ],
+      "entry": {
+        "kind": "death",
+        "subject": {
+          "kind": "placement",
+          "target": "0000000000000000000000000F"
+        }
+      },
+      "id": "0000000000000000000000P000",
+      "locals": [],
+      "name": "fixture.page-goblin",
+      "nodes": [
+        {
+          "body": {
+            "call": {
+              "action_id": "quest.set",
+              "args": {
+                "quest": {
+                  "type": "object_ref",
+                  "value": "0000000000000000000000Q000"
+                },
+                "state": {
+                  "type": "object_ref",
+                  "value": "0000000000000000000000Q001"
+                }
+              }
+            },
+            "kind": "action"
+          },
+          "id": "0000000000000000000000P001"
+        },
+        {
+          "body": {
+            "call": {
+              "action_id": "quest.set",
+              "args": {
+                "quest": {
+                  "type": "object_ref",
+                  "value": "0000000000000000000000Q000"
+                },
+                "state": {
+                  "type": "object_ref",
+                  "value": "0000000000000000000000Q002"
+                }
+              }
+            },
+            "kind": "action"
+          },
+          "id": "0000000000000000000000P002"
+        }
+      ],
+      "slug": "goblin-dies",
+      "start": "0000000000000000000000P001"
+    },
+    {
+      "edges": [],
+      "entry": {
+        "kind": "death",
+        "subject": {
+          "kind": "any"
+        }
+      },
+      "id": "0000000000000000000000P100",
+      "locals": [],
+      "name": "fixture.page-any",
+      "nodes": [
+        {
+          "body": {
+            "call": {
+              "action_id": "quest.set",
+              "args": {
+                "quest": {
+                  "type": "object_ref",
+                  "value": "0000000000000000000000Q100"
+                },
+                "state": {
+                  "type": "object_ref",
+                  "value": "0000000000000000000000Q101"
+                }
+              }
+            },
+            "kind": "action"
+          },
+          "id": "0000000000000000000000P101"
+        }
+      ],
+      "slug": "anything-dies",
+      "start": "0000000000000000000000P101"
+    }
+  ],
+  "schema": "crpg.triggers/1"
+}

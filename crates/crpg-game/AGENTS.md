@@ -44,8 +44,26 @@ python -m unittest discover -s tools/lint -p "test_*.py"
   `tests/reexports.rs` names only `campaign_document_path`, `CampaignLimits`,
   `CAMPAIGN_LIMITS`, `DataError` and `ENGINE_VERSION`, so it does not catch
   every removal.
+- **`in_content_digest` is exhaustive.** Its `match` names all 23 `Document`
+  variants with no `_` arm; `Locale`, `AssetsLock`, `Ui` and `CampaignLock`
+  are the excluded four (Reading 6). A new variant must be decided there and
+  in the `src/digest.rs` unit test.
+- **Compile reports all findings in stage order and never sorts or drops
+  them.** `Compiled.findings` is `validate` then `validate_runnable`; stage
+  4's findings append after them when they refuse (B-4). Compile's own
+  refusals reuse existing `crpg-data` diagnostic codes (Reading 4) and must
+  not re-implement a `crpg-data` rule; entry consistency is the check
+  `crpg-data` does not make (Reading 5).
+- **`src/` tests read fixtures with `include_bytes!`.** `tests/source_guard.rs`
+  scans `src/` including `#[cfg(test)]` modules, so unit tests never use
+  `std::fs`/`std::io`/`File::`; integration fixtures are read from disk only by
+  `tests/support/mod.rs` (C13, G2). The two fixtures directories are byte
+  copies of the originals, `.gitattributes` included (Reading 18).
+- **`GameDefinition` and `PageSet` are built only by `compile`** through
+  crate-private constructors; keep their fields private and add no mutator.
 
 ## Agent log
 
 - 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T193a · Opened the file with the gate list and the no-I/O, determinism, no-testkit-edge, no-new-dependency, call-don't-copy, immutable-definition and durable-digest rules for the crate.
 - 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + T193a review fix · Corrected the testkit-rule reason (the server edge is allowed, not yet present) and narrowed what `tests/reexports.rs` pins, as the Claude reviewer found.
+- 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193b · Added the T193b traps: exhaustive digest kinds, finding order and reuse of diagnostic codes, `include_bytes!` in `src/` tests, and crate-private constructors for the immutable definition.

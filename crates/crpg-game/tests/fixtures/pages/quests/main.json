@@ -1,0 +1,27 @@
+{
+  "entry": "0000000000000000000000Q001",
+  "id": "0000000000000000000000Q000",
+  "name": "fixture.quest-main",
+  "schema": "crpg.quest/2",
+  "slug": "main",
+  "states": [
+    {
+      "id": "0000000000000000000000Q001",
+      "name": "fixture.quest-main-started",
+      "on_enter": [],
+      "terminal": false,
+      "transitions": [
+        {
+          "target": "0000000000000000000000Q002"
+        }
+      ]
+    },
+    {
+      "id": "0000000000000000000000Q002",
+      "name": "fixture.quest-main-completed",
+      "on_enter": [],
+      "terminal": true,
+      "transitions": []
+    }
+  ]
+}
