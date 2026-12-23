@@ -41,6 +41,7 @@ use crate::continuation::{ContinuationError, OpenDialogue, QuestProgress, Script
 use crate::creature::CreatureState;
 use crate::event::SimEvent;
 use crate::movement::{load_failure, Mover, NavRevision};
+use crate::operation::{Store, StoreSet};
 use crate::store::ComponentStore;
 use crate::timeline::{InitiativeKey, Timeline};
 use crate::transform::Transform;
@@ -1481,9 +1482,43 @@ impl World {
     }
 }
 
+impl World {
+    /// The first store of [`Store::ALL`] that `declared` does not hold and
+    /// whose field differs between `self` and `staged` (A1.4).
+    ///
+    /// Compares each of the fifteen stores by `==`, in `Store::ALL` order,
+    /// skipping the declared ones; the drained event queue is never compared.
+    /// A new `World` field joins `Store` and this match in the same change.
+    pub(crate) fn undeclared_change(&self, staged: &World, declared: StoreSet) -> Option<Store> {
+        Store::ALL
+            .into_iter()
+            .filter(|store| !declared.contains(*store))
+            .find(|store| match store {
+                Store::Entities => self.entities != staged.entities,
+                Store::Transforms => self.transforms != staged.transforms,
+                Store::Timeline => self.timeline != staged.timeline,
+                Store::Rng => self.rng != staged.rng,
+                Store::Tick => self.tick != staged.tick,
+                Store::Combatants => self.combatants != staged.combatants,
+                Store::Combat => self.combat != staged.combat,
+                Store::Interners => self.interners != staged.interners,
+                Store::Area => self.area != staged.area,
+                Store::Creatures => self.creatures != staged.creatures,
+                Store::Movers => self.movers != staged.movers,
+                Store::Nav => self.nav != staged.nav,
+                Store::Continuations => self.continuations != staged.continuations,
+                Store::Dialogues => self.dialogues != staged.dialogues,
+                Store::Quests => self.quests != staged.quests,
+            })
+    }
+}
+
 impl Default for World {
     /// `new(0)`: for tests and tooling that need a world but own no seed.
     fn default() -> Self {
         Self::new(0)
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -3,8 +3,10 @@
 //! T182b holds the vocabulary and A1.3 steps 1 and 2: the [`Operation`], the
 //! stores and scopes a handler declares, the handler's context type, and the
 //! [`OperationRegistry`] with its faults and [`OperationRegistry::admit`].
-//! Staged apply (steps 4–7) is T182c's; the built-in handlers are T182d's and
-//! T182e's. Nothing here mutates a [`World`].
+//! T182c adds the context's unit budget and [`Applied`]; the staged apply of
+//! steps 4–7 is `HistoryWorld::apply_operation` in `history/apply.rs`, because
+//! it needs the wrapper's private fields. The built-in handlers are T182d's and
+//! T182e's. Nothing in this module mutates a [`World`] itself.
 
 mod context;
 mod registry;
@@ -16,7 +18,7 @@ use std::fmt;
 use crpg_core::EntityId;
 use crpg_data::{ActionCall, DataValue, SignatureError};
 
-use crate::combat::CombatError;
+use crate::combat::{ActionOutcome, CombatError};
 use crate::history::HistoryError;
 
 pub use self::context::{OperationContext, Scope, Store, StoreSet};
@@ -48,6 +50,15 @@ impl Operation {
             args: self.args.clone(),
         }
     }
+}
+
+/// What an applied operation returns.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Applied {
+    /// A combat built-in: `perform_action`'s value (T182d).
+    Combat(Option<ActionOutcome>),
+    /// Any other operation; it journaled one `HistoryEvent::Operation`.
+    Done,
 }
 
 /// A handler's own refusal (steps 4 and 5).

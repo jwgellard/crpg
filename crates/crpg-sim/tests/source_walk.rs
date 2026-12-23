@@ -631,12 +631,13 @@ fn history_production_imports_are_explicit() {
         paths(&files),
         [
             "history.rs",
+            "history/apply.rs",
             "history/de.rs",
             "history/event.rs",
             "history/journal.rs",
             "history/world.rs",
         ],
-        "the production walk must hold the five history files"
+        "the production walk must hold the six history files"
     );
     let violations = glob_import_violations(&files);
     assert!(

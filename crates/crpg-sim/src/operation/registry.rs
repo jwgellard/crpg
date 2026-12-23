@@ -149,24 +149,37 @@ impl OperationRegistry {
     /// `MAX_OPERATION_CALL_BYTES` (`CallTooLarge`); the handler's target rule
     /// (`Target`). Nothing else is read.
     pub fn admit(&self, operation: &Operation) -> Result<(), OperationRefusal> {
+        self.check(operation).map(|_| ())
+    }
+
+    /// Steps 1–2 as [`admit`](Self::admit) runs them; on success, the handler
+    /// and the canonical call text `apply_operation` journals (T182c).
+    pub(crate) fn check(
+        &self,
+        operation: &Operation,
+    ) -> Result<(&OperationHandler, String), OperationRefusal> {
         if !is_operation_id(&operation.id) {
             return Err(OperationRefusal::BadOperationId);
         }
         let Some(handler) = self.entries.get(&operation.id) else {
             return Err(OperationRefusal::UnknownOperation);
         };
-        let call = self
+        let bytes = self
             .store
             .write_call(self.store.identity(), &operation.call())
             .map_err(OperationRefusal::Arguments)?;
-        if call.len() > MAX_OPERATION_CALL_BYTES {
+        if bytes.len() > MAX_OPERATION_CALL_BYTES {
             return Err(OperationRefusal::CallTooLarge);
         }
         match (handler.target, operation.target) {
             (TargetRule::Forbidden, Some(_)) | (TargetRule::Required, None) => {
                 Err(OperationRefusal::Target)
             }
-            _ => Ok(()),
+            _ => {
+                let call = String::from_utf8(bytes)
+                    .expect("canonical call text is UTF-8: it is serde_json output");
+                Ok((handler, call))
+            }
         }
     }
 }

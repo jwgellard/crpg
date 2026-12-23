@@ -65,7 +65,7 @@ pub use movement::{
     COORD_LIMIT_RAW, MAX_ROUTE_LENGTH_RAW, MAX_ROUTE_POINTS,
 };
 pub use operation::{
-    HandlerBinding, HandlerRefusal, Operation, OperationContext, OperationHandler,
+    Applied, HandlerBinding, HandlerRefusal, Operation, OperationContext, OperationHandler,
     OperationRefusal, OperationRegistry, RegistryError, Scope, Store, StoreSet, TargetRule,
     MAX_OPERATION_UNITS,
 };

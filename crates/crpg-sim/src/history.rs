@@ -46,6 +46,7 @@ use crate::combat::{ActionOutcome, TransitionFacts};
 use crate::event::SimEvent;
 use crate::world::World;
 
+mod apply;
 mod de;
 mod event;
 mod journal;
