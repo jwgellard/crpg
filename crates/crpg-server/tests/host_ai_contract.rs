@@ -6,6 +6,9 @@
 //! are the session 77 erratum (call 3 strike, call 4 strike, call 5 EndTurn,
 //! B health 988, A pool 16).
 
+mod support;
+use support::{a, b, c, eid, grants_with, history_of, movement_edits, rt3_value, tb3_value};
+
 use crpg_ai::{Decision, SideId, Sides, AI_ROUTE_TAG};
 use crpg_core::{EntityId, Fx16_16, Ulid};
 use crpg_nav::{bake_box, NavMesh, NavRect};
@@ -14,8 +17,8 @@ use crpg_net::protocol::{IntentBody, IntentFrame, NetId, ReceiptStatus, LANE_COM
 use crpg_net::protocol_v3::PauseReason;
 use crpg_server::checkpoint::load_checkpoint;
 use crpg_server::host::{
-    AiBudget, AiReport, AiStep, ControlGrant, DisclosureGrants, EntityDisclosure, Host, HostConfig,
-    HostError, PeerHandle, ProtocolSelection, HOST_ROUTE_TAG, MVP_AI_BUDGET,
+    AiBudget, AiReport, AiStep, ControlGrant, DisclosureGrants, Host, HostConfig, HostError,
+    PeerHandle, ProtocolSelection, HOST_ROUTE_TAG, MVP_AI_BUDGET,
 };
 use crpg_sim::{
     history_hash, legal_actions, CombatAction, CombatError, HistoryWorld, LegalActionsError,
@@ -23,24 +26,10 @@ use crpg_sim::{
 };
 use serde_json::{json, Value};
 
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
-
 // ---------------------------------------------------------------------------
 // Identities and geometry.
 // ---------------------------------------------------------------------------
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
 fn e7() -> EntityId {
     eid(7)
 }
@@ -74,54 +63,6 @@ fn rect(x0: i32, z0: i32, x1: i32, z1: i32) -> NavRect {
 // ---------------------------------------------------------------------------
 // Fixtures (in-memory edits of the saved-game JSON).
 // ---------------------------------------------------------------------------
-
-fn tb3_value() -> Value {
-    serde_json::from_str(FIXTURE).expect("fixture parses")
-}
-
-fn tb3c_value() -> Value {
-    let mut value = tb3_value();
-    value["version"] = json!(2);
-    value["world"]["combat"]["clock"] = json!({"round_ticks": 4, "elapsed": 0});
-    value
-}
-
-fn rt3_value() -> Value {
-    let mut value = tb3c_value();
-    value["world"]["combat"]["mode"] = json!("real_time");
-    value["world"]["combat"]["active"] = Value::Null;
-    for entry in value["world"]["timeline"].as_array_mut().expect("timeline") {
-        entry[0] = json!(0);
-    }
-    value
-}
-
-/// The movement edits of `host_nav.rs`: three movers at 1 m per tick with a
-/// 10 m step, their mirrors, and the one-unit-per-10 m rule.
-fn movement_edits(mut value: Value) -> Value {
-    value["world"]["movers"] = json!([
-        [{"index": 0, "generation": 1},
-         {"position": [65536, 0, 65536], "speed": 65536, "step": 655360}],
-        [{"index": 1, "generation": 1},
-         {"position": [196608, 0, 65536], "speed": 65536, "step": 655360}],
-        [{"index": 2, "generation": 1},
-         {"position": [65536, 0, 327680], "speed": 65536, "step": 655360}]
-    ]);
-    value["world"]["transforms"] = json!([
-        [{"index": 0, "generation": 1},
-         {"position": [1.0, 0.0, 1.0], "velocity": [0.0, 0.0, 0.0]}],
-        [{"index": 1, "generation": 1},
-         {"position": [3.0, 0.0, 1.0], "velocity": [0.0, 0.0, 0.0]}],
-        [{"index": 2, "generation": 1},
-         {"position": [1.0, 0.0, 5.0], "velocity": [0.0, 0.0, 0.0]}]
-    ]);
-    value["world"]["combat"]["definition"]["movement"] = json!({
-        "measure": "euclidean",
-        "pool": "000000000000000000000000JY",
-        "step_cost": 1
-    });
-    value
-}
 
 fn set_ability_range(value: &mut Value, range: u64) {
     let abilities = value["world"]["combat"]["definition"]["abilities"]
@@ -265,15 +206,6 @@ fn report(steps: Vec<AiStep>, capped: bool) -> Result<AiReport, HostError> {
 // Rig: one host and its mirror authority.
 // ---------------------------------------------------------------------------
 
-fn history_of(value: &Value) -> HistoryWorld {
-    let mut history: HistoryWorld =
-        serde_json::from_value(value.clone()).expect("fixture loads through validated serde");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
-}
-
 fn config() -> HostConfig {
     HostConfig {
         protocol: ProtocolSelection::V2,
@@ -281,31 +213,8 @@ fn config() -> HostConfig {
     }
 }
 
-fn disclosure(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
 fn full_grants(entities: &[EntityId]) -> DisclosureGrants {
-    DisclosureGrants {
-        entities: entities.iter().copied().map(disclosure).collect(),
-        abilities: Vec::new(),
-        encounters: Vec::new(),
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
+    grants_with(entities, Vec::new(), Vec::new())
 }
 
 fn control(actors: &[EntityId]) -> ControlGrant {

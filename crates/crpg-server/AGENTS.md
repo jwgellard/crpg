@@ -290,6 +290,11 @@ git diff --check
   silent drift. To regenerate, author the same documents in a throwaway test
   inside a crate that may depend on `crpg-data` (never commit that test
   outside its own task), and review the diff like a golden.
+- **Shared test fixtures live in `tests/support/mod.rs` (T179).** Integration
+  test files import them by name (`use support::{a, b, eid};`), never
+  `use support::*;`; change a value there only if every user should see it,
+  and remember the quic rig (`tests/support/quic_host_rig.rs`) keeps its own
+  copies and does not use the module.
 - **`views` are not a replica.** They prove the first command's permitted
   post-state survived later mutations; replica convergence is proved through
   delivery bytes against the independent oracle.
@@ -786,3 +791,4 @@ production child file imports by name from the defining module (no glob).
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T207 · Replaced the six production `host/` children's globs with explicit imports, trimmed the 17 names from `host.rs`, restored the tests' five missing imports and documented the `host_production_children_import_explicitly` guard, so production child imports no longer depend on the parent's import block and a glob cannot return.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T178 · Pointed the host-code section at the architecture file map, stated the new-method placement, `pub(super)`-only and explicit-import rules, and re-pointed the moved items to their new child files, so the crate contract matches the completed host split.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + T178 review fix · Named `src/host/lane1.rs` beside the other homes of the sample projection helpers, because the review found `project_tick_samples` had moved there and the sentence still omitted it.
+- 2026-12-23 (UTC) · opencode/deepseek-v4.1-flash-free + T179 step 1 · Added the shared-test-fixtures trap naming `tests/support/mod.rs`, named imports, and the quic rig's separate copies, so later fixture edits and tests go to the one module and do not assume the rig shares it.
