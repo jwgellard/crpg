@@ -1,6 +1,6 @@
 # Decision D90: two contracts (T209, T182)
 
-Status: **open** (session 135, 2026-12-23).
+Status: **answered 2026-12-23** (session 135).
 
 - **T209** (ADR-0039 row S2, added by the manager before F0b as the ADR
   allows; `crpg-sim`; Claude Opus architect). A move-only split of
@@ -65,8 +65,12 @@ Recommendation: **A, 4 KiB** (raising it later is one constant and a test).
   row, but that row is in `crpg-data` and only fires once pages run on rest,
   so its owner becomes **F0i** (the page bridge).
 
-## Answers
-(pending)
+## Answers (2026-12-23)
+- Q1: **approved**, both contracts.
+- Q2: **A**, a save holding an operation event is version 4.
+- Q3: **A**, 4 KiB per call.
+- Minor questions and ADR notes: recommendations taken (no objection).
 
 ## Agent log
 - 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + S135 · Drafted the approval questions for the T209 and T182 contracts, with the writers' open questions explained plainly and the minor ones and ADR notes bundled with recommendations.
+- 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + D90 · Recorded the user's answers: both contracts approved, Q2 and Q3 as recommended.
