@@ -28,6 +28,7 @@ pub mod event;
 pub mod hash;
 pub mod history;
 pub mod movement;
+pub mod operation;
 pub mod preview;
 pub mod store;
 pub mod tick;
@@ -62,6 +63,11 @@ pub use movement::{
     validate_move, validate_route, within_range, ActiveRoute, CancelReason, Measure, MoveError,
     MoveOutcome, MoveRoute, MovementFact, Mover, NavRevision, RouteTag, TurnMovement,
     COORD_LIMIT_RAW, MAX_ROUTE_LENGTH_RAW, MAX_ROUTE_POINTS,
+};
+pub use operation::{
+    HandlerBinding, HandlerRefusal, Operation, OperationContext, OperationHandler,
+    OperationRefusal, OperationRegistry, RegistryError, Scope, Store, StoreSet, TargetRule,
+    MAX_OPERATION_UNITS,
 };
 pub use preview::{
     preview_action, ActionPreview, OutcomeOdds, PreviewCount, PreviewError, PreviewPart,

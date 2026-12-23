@@ -131,6 +131,22 @@ Two sources feed it (`ViewSource`): a combatant's (its health, attributes and ta
 
 A check (`roll_check`, `RecordCheck`, `CheckError`) resolves dice plus bonus stats against a difficulty for one record through `crpg-rules`' `resolve` on the named stream `CHECK_ROLL_STREAM` (`"check.roll"`), never `COMBAT_ROLL_STREAM` (Reading 12; the stream name is a durable id once saves and replays carry it). Bonus stats become synthetic `Roll` modifiers from `bonus_modifiers`, the view is the resolution context, and `Against::Dc` uses the record's own entity. Only the `check.roll` entry of `World.rng`'s stream map is created and advanced; every other stream, the interners, events and combat state stay unchanged, and a refusal leaves the world byte-identical with no stream created.
 
+## Operations (T182, ADR-0039 A1.1–A1.6)
+
+An `Operation` is a namespaced id (`<namespace>.<name>`, A1.1), an actor, an optional target and typed arguments. One `OperationRegistry` holds the engine's built-ins and a game's declared operations, is built once with `OperationRegistry::new(bundle, signatures, handlers)` and never changed. It is passed by reference to each call and held by neither `World` nor `HistoryWorld`, so neither shape nor hash changes (Reading 13). T182b ships the vocabulary and A1.3 steps 1–2; staged apply (steps 4–7, T182c), the combat built-ins (T182d) and `rest.take` (T182e) extend it. Steps 3 (authority) and 8 (publication) are the host's (F0e).
+
+**The registry** owns one `crpg_data::ActionSignatureStore` built from the caller's bundle id and signatures, plus a map from id to `OperationHandler` (target rule, declared `StoreSet`, a `precondition` on the live world and a `run` on the staged clone; function pointers, Reading 5). `crpg_script::ActionBindings` is not reused because `crpg-sim` has no `crpg-script` edge; the registry copies its fail-closed shape (Reading 4). `new` refuses a bad set with one typed `RegistryError` per fault, first failure in this order: too many operations, an id outside the grammar, an engine-namespace id (`crpg_data::ENGINE_NAMESPACES`), a duplicate id, a handler without a signature, a signature without a handler, then the signature store's own error. Within one fault the lexically first id is reported, signatures before handlers. `identity`, `signature` and `ids` (lexical, built-ins included) read the store.
+
+**Steps 1–2** are `admit`, read-only, first failure wins: the id grammar (`is_operation_id`, before any lookup because `validate_call` accepts any id of 1–128 bytes, Reading 3); a registered handler; the call written by the store's `write_call` under the store's own identity (`Arguments`); the call text within `MAX_OPERATION_CALL_BYTES` (`CallTooLarge`, the bound `HistoryEvent::Operation` keeps); then the target rule (`Target`). `OperationRefusal::step` names the A1.3 step (1, 2, 4, 5, 6 or 7); `apply_operation` re-runs steps 1–2 with the same answer.
+
+**Stores and scopes** (Reading 7): `Store` is one entry per `World` field except the drained event queue, in field order; `scope` is Campaign for `Quests`, Encounter for `Timeline`, `Combatants` and `Combat`, Area for the rest. `StoreSet` is a 15-bit set of them; T182c's step-6 check compares only stores a handler did not declare. `OperationContext` holds the staged world and a unit budget (`MAX_OPERATION_UNITS`, Reading 6): `read` and `stage` each cost one unit and are refused as `Budget` without running their closure when none is left.
+
+| File | Holds |
+|---|---|
+| `src/operation/mod.rs` | `Operation`, `HandlerRefusal`, `OperationRefusal`, `MAX_OPERATION_UNITS`, the re-exports |
+| `src/operation/context.rs` | `Store`, `Scope`, `StoreSet`, `OperationContext` |
+| `src/operation/registry.rs` | `TargetRule`, `OperationHandler`, `HandlerBinding`, `OperationRegistry` with `admit`, `RegistryError` |
+
 ## Today versus planned
 
 | Exists (T007–T008a) | Planned (owner) |
@@ -584,3 +600,4 @@ A creature's **side** is its faction (`Side::Faction`); a creature with no facti
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181c · Added the check paragraph to the rules-view section (Reading 12): `roll_check` resolves on `CHECK_ROLL_STREAM` only and a refusal changes nothing, so saves that carry the durable stream id stay understood.
 - 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T209 · Added "The history module (S2)": the six-file map of `src/history.rs` and `src/history/` and the three split rules (private-field structs in the parent, only `pub(super)` widens, explicit imports guarded), so the move-only split has one authoritative map.
 - 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T182a · Extended "History v2" with version 4, the `Operation` payload, its two bounds and the `max(version, required)` upgrade, and the loader's version-4 rule, so the journal format is recorded before its first producer (T182c).
+- 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T182b · Added the "Operations (T182, ADR-0039 A1.1–A1.6)" section: the registry, its fault order, steps 1–2 and the stores and scopes, so T182c–e extend one recorded shape.
