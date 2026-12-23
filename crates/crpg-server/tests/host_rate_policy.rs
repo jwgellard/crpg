@@ -8,13 +8,15 @@
 //! milli-tokens: a bucket gains `elapsed_ms × per_sec` and spends 1,000 per
 //! token. Rows R1 to R4 own this file, one `#[test]` each.
 
-use crpg_core::{EntityId, Ulid};
+mod support;
+use support::{a, b, c, grants_with};
+
+use crpg_core::Ulid;
 use crpg_net::protocol::{ReceiptStatus, RejectionCode};
 use crpg_server::host::{
-    ControlGrant, DisclosureGrants, EntityDisclosure, Host, HostConfig, IngestDisposition,
-    PeerHandle, ProtocolSelection,
+    ControlGrant, DisclosureGrants, Host, HostConfig, IngestDisposition, PeerHandle,
+    ProtocolSelection,
 };
-use serde_json::json;
 
 const V2: ProtocolSelection = ProtocolSelection::V2;
 
@@ -32,49 +34,12 @@ fn k_plus() -> Vec<u8> {
     vec![0xAB; 4_097]
 }
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
-fn strike() -> Ulid {
-    Ulid::from_u128(603)
-}
-fn smite() -> Ulid {
-    Ulid::from_u128(604)
-}
-
-fn full(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
 fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![full(a()), full(b()), full(c())],
-        abilities: vec![strike(), smite()],
-        encounters: vec![Ulid::from_u128(601)],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
+    grants_with(
+        &[a(), b(), c()],
+        vec![Ulid::from_u128(603), Ulid::from_u128(604)],
+        vec![Ulid::from_u128(601)],
+    )
 }
 fn all_actors() -> ControlGrant {
     ControlGrant {

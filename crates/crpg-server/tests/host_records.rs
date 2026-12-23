@@ -13,7 +13,10 @@
 //!   is real-time capable while turn-based.
 //! - `RT3`: `TB3c` in real-time mode, no active head, every timeline key 0.
 
-use crpg_core::{EntityId, Ulid};
+mod support;
+use support::{a, b, c, eid, full_grants, history_of, rt3_value, tb3_value, tb3c_value};
+
+use crpg_core::Ulid;
 use crpg_net::codec_v2;
 use crpg_net::protocol::{self, IntentBody, IntentFrame, NetId, ReceiptStatus, LANE_COMBAT};
 use crpg_net::protocol_v2::{self, DeltaOp};
@@ -25,33 +28,19 @@ use crpg_server::checkpoint::{
     load_checkpoint, CheckpointError, CHECKPOINT_VERSION, CHECKPOINT_VERSION_HOST_RECORDS,
 };
 use crpg_server::host::{
-    AdmissionResult, ControlGrant, DisclosureGrants, EntityDisclosure, Host, HostConfig, HostError,
-    IngestDisposition, PeerHandle, ProtocolSelection,
+    AdmissionResult, ControlGrant, Host, HostConfig, HostError, IngestDisposition, PeerHandle,
+    ProtocolSelection,
 };
 use crpg_sim::{
     history_hash, CombatAction, EncounterMode, HistoryEnvelope, HistoryEvent, HistoryWorld,
 };
 use serde::Serialize;
-use serde_json::{json, Value};
-
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
+use serde_json::Value;
 
 // ---------------------------------------------------------------------------
 // Identities and fixtures.
 // ---------------------------------------------------------------------------
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
 fn strike() -> Ulid {
     Ulid::from_u128(603)
 }
@@ -61,69 +50,8 @@ fn smite() -> Ulid {
 fn whiff() -> Ulid {
     Ulid::from_u128(605)
 }
-fn encounter() -> Ulid {
-    Ulid::from_u128(601)
-}
 fn n(raw: u64) -> NetId {
     NetId::new(raw).expect("nonzero")
-}
-
-fn tb3_value() -> Value {
-    serde_json::from_str(FIXTURE).expect("fixture parses")
-}
-
-fn tb3c_value() -> Value {
-    let mut value = tb3_value();
-    value["version"] = json!(2);
-    value["world"]["combat"]["clock"] = json!({"round_ticks": 4, "elapsed": 0});
-    value
-}
-
-fn rt3_value() -> Value {
-    let mut value = tb3c_value();
-    value["world"]["combat"]["mode"] = json!("real_time");
-    value["world"]["combat"]["active"] = Value::Null;
-    for entry in value["world"]["timeline"].as_array_mut().expect("timeline") {
-        entry[0] = json!(0);
-    }
-    value
-}
-
-/// The authority from `value`, its four start envelopes acknowledged.
-fn history_of(value: &Value) -> HistoryWorld {
-    let mut history: HistoryWorld =
-        serde_json::from_value(value.clone()).expect("fixture loads through validated serde");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
-}
-
-fn full(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
-fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![full(a()), full(b()), full(c())],
-        abilities: vec![strike(), smite(), whiff()],
-        encounters: vec![encounter()],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
 }
 
 fn all_actors() -> ControlGrant {

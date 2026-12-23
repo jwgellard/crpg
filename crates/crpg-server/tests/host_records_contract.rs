@@ -14,6 +14,9 @@
 //! clock; `RT3` is `TB3c` in real-time mode with no active head and every
 //! timeline key 0.
 
+mod support;
+use support::{a, b, c, full_grants};
+
 use crpg_core::{EntityId, Ulid};
 use crpg_net::codec;
 use crpg_net::codec_v2;
@@ -28,8 +31,7 @@ use crpg_server::checkpoint::{
     load_checkpoint, CheckpointError, CHECKPOINT_VERSION, CHECKPOINT_VERSION_HOST_RECORDS,
 };
 use crpg_server::host::{
-    ControlGrant, DisclosureGrants, EntityDisclosure, Host, HostConfig, HostError,
-    IngestDisposition, PeerHandle, ProtocolSelection,
+    ControlGrant, Host, HostConfig, HostError, IngestDisposition, PeerHandle, ProtocolSelection,
 };
 use crpg_sim::{
     history_hash, CombatAction, EncounterMode, HistoryEnvelope, HistoryEvent, HistoryWorld,
@@ -45,18 +47,6 @@ const V2: ProtocolSelection = ProtocolSelection::V2;
 // Identities.
 // ---------------------------------------------------------------------------
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
 fn strike() -> Ulid {
     Ulid::from_u128(603)
 }
@@ -71,33 +61,6 @@ fn encounter() -> Ulid {
 }
 fn n(raw: u64) -> NetId {
     NetId::new(raw).expect("nonzero")
-}
-
-fn full(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
-fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![full(a()), full(b()), full(c())],
-        abilities: vec![strike(), smite(), whiff()],
-        encounters: vec![encounter()],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
 }
 
 fn all_actors() -> ControlGrant {
