@@ -704,7 +704,9 @@ AI_STUB_SRC = (
     "//! for non-combat, and (later) influence-map tactical positioning.\n"
 )
 
-LINTED_CRATES = ("crpg-core", "crpg-rules", "crpg-sim", "crpg-nav", "crpg-ai")
+LINTED_CRATES = (
+    "crpg-core", "crpg-rules", "crpg-sim", "crpg-nav", "crpg-ai", "crpg-game",
+)
 
 
 def make_workspace(root, crates, sources=None):
@@ -781,6 +783,43 @@ class TestAiScope(LintCase):
         self.assert_clean("crpg-ai", AI_STUB_SRC, "the crpg-ai stub should pass")
 
 
+class TestGameScope(LintCase):
+    """crpg-game gets the f64 ban and every `both` rule; f32 spatial passes."""
+
+    ROWS = [
+        (HASHMAP_SRC, ["no-hashmap"]),
+        (HASHSET_SRC, ["no-hashset"]),
+        (WALLCLOCK_SRC, ["no-wallclock"]),
+        (THREAD_SRC, ["no-thread"]),
+        (RNG_SRC, ["no-external-rng"]),
+        (FLOAT_SRC, ["no-f64"]),
+        (FLOAT_SIM_F64_SRC, ["no-f64"]),
+        (FLOAT_LITERAL_SRC, ["no-f64"]),
+        (DOCTEST_SRC, ["no-hashmap", "no-f64"]),
+    ]
+
+    def test_game_bans(self):
+        for src, expected in self.ROWS:
+            with self.subTest(expected=expected, src=src.strip()[:40]):
+                code, rules = self.lint_one("crpg-game", src)
+                self.assertEqual(code, 1)
+                for rule in expected:
+                    self.assertIn(rule, rules)
+
+    def test_game_f32_spatial_passes(self):
+        for src in (
+            FLOAT_SIM_F32_SRC,
+            FLOAT_UNDERSCORE_LITERAL_SRC,
+            UNSUFFIXED_FLOAT_SRC,
+            CLEAN_SRC,
+            DOC_PROSE_SRC,
+        ):
+            with self.subTest(src=src.strip()[:40]):
+                self.assert_clean(
+                    "crpg-game", src, "f32 and clean source should pass in crpg-game",
+                )
+
+
 class TestCrateCoverage(LintCase):
     """A linted crate that vanishes from a workspace root is a failure (N4)."""
 
@@ -855,7 +894,7 @@ class TestScopeIsPinned(unittest.TestCase):
         spec.loader.exec_module(module)
         self.assertEqual(
             module.CRATES,
-            ["crpg-core", "crpg-rules", "crpg-sim", "crpg-nav", "crpg-ai"],
+            ["crpg-core", "crpg-rules", "crpg-sim", "crpg-nav", "crpg-ai", "crpg-game"],
         )
         self.assertEqual(
             module.NO_FLOAT_CRATES,
