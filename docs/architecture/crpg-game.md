@@ -31,8 +31,8 @@ The T193a skeleton only: `src/lib.rs` re-exports, from `crpg-data`,
 `campaign_document_path`, `CampaignLimits`, `CAMPAIGN_LIMITS`, `SourcePath`,
 `Digest`, `DataError`, `Diagnostic`, `DiagnosticCode` and `Severity`, and
 defines `ENGINE_VERSION` (this build's `CARGO_PKG_VERSION`). There is no
-`build.rs` and no binary. Tests: `tests/reexports.rs` (the re-exports and the
-limits' values) and `tests/source_guard.rs` (no I/O names in `src/`).
+`build.rs` and no binary. Tests: `tests/reexports.rs` (five of the re-exports,
+by name, and the limits' values) and `tests/source_guard.rs` (no I/O names in `src/`).
 
 ## What is planned
 
@@ -63,3 +63,4 @@ edge): a caller copies the four same-named fields (`file_bytes`, `entries`,
 ## Agent log
 
 - 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T193a · Opened the doc with the crate's place below the server, the re-exports that exist today, the planned compile and callers, and what consumers inherit.
+- 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + T193a review fix · Narrowed the description of `tests/reexports.rs` to the five names it pins, as the Claude reviewer found.
