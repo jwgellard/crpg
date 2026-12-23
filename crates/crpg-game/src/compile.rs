@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crpg_data::{
-    Campaign, DataError, Diagnostic, DiagnosticCode, Document, LoadedCampaign, Severity, SourcePath,
+    Campaign, Creature, DataError, Diagnostic, DiagnosticCode, Document, LoadedCampaign,
+    OverrideValue, Severity, SourcePath, StatKindWire,
 };
 use crpg_script::{
     campaign_interpreter, campaign_placement_facts, CampaignPagesError, PageVocabulary,
@@ -13,6 +14,10 @@ use crpg_script::{
 
 use crate::definition::{Entry, GameDefinition, GameIdentity, PageSet};
 use crate::digest::content_digest;
+use crate::placed::build_placed;
+use crate::presentation::Presentation;
+use crate::relations::Relations;
+use crate::seats::Seats;
 
 /// A compiled campaign and the warnings that did not refuse it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,7 +107,8 @@ pub fn compile(
 
     // Stage 4: compile's own whole-definition checks.
     let (manifest_path, manifest) = manifest(&loaded);
-    let checks = entry_findings(&loaded, &manifest_path, manifest);
+    let mut checks = entry_findings(&loaded, &manifest_path, manifest);
+    checks.extend(override_findings(&loaded));
     if !checks.is_empty() {
         findings.extend(checks);
         return Err(CompileError::Invalid(findings));
@@ -153,6 +159,10 @@ pub fn compile(
     let subjects = SubjectIndex::new(campaign_placement_facts(&loaded))
         .expect("stage 5 verified the subject facts");
     let page_set = PageSet::new(pages, quests, subjects);
+    let placed = build_placed(&loaded);
+    let relations = Relations::from_loaded(&loaded);
+    let seats = Seats::from_loaded(&loaded, &placed);
+    let presentation = Presentation::from_loaded(&loaded, &placed);
     let manifest = manifest.clone();
     let definition = GameDefinition::new(
         identity,
@@ -162,6 +172,10 @@ pub fn compile(
         page_set,
         entry,
         area_bounds,
+        placed,
+        relations,
+        seats,
+        presentation,
     );
     Ok(Compiled {
         definition,
@@ -231,6 +245,130 @@ fn entry_findings(
             ),
             suggested_fix: Some("set entry.spawn to a placement in the entry area".to_owned()),
         });
+    }
+    out
+}
+
+/// Escapes one RFC 6901 reference token for a diagnostic pointer.
+fn escape_segment(segment: &str) -> String {
+    let mut out = String::with_capacity(segment.len());
+    for c in segment.chars() {
+        match c {
+            '~' => out.push_str("~0"),
+            '/' => out.push_str("~1"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Stage 4's stat override checks: P-2 absent stats, then P-3 unusable
+/// values.
+fn override_findings(loaded: &LoadedCampaign) -> Vec<Diagnostic> {
+    let mut prefabs: BTreeMap<crpg_core::Ulid, &Creature> = BTreeMap::new();
+    for document in loaded.documents.values() {
+        if let Document::Creature(creature) = document {
+            prefabs.entry(creature.id).or_insert(creature);
+        }
+    }
+    let mut out = Vec::new();
+    // P-2: a stat override must name a stat the prefab has.
+    for (path, document) in &loaded.documents {
+        let Document::Placements(placements) = document else {
+            continue;
+        };
+        for (i, placement) in placements.placements.iter().enumerate() {
+            let Some(prefab) = prefabs.get(&placement.prefab) else {
+                continue;
+            };
+            for key in placement.overrides.keys() {
+                let Ok(tokens) = crpg_data::pointer_tokens(key) else {
+                    continue;
+                };
+                if tokens.len() != 2 || tokens[0] != "stats" {
+                    continue;
+                }
+                let stat = &tokens[1];
+                if !prefab.stats.contains_key(stat) {
+                    out.push(Diagnostic {
+                        file: Some(path.clone()),
+                        pointer: format!("/placements/{i}/overrides/{}", escape_segment(key)),
+                        severity: Severity::Error,
+                        code: DiagnosticCode::UnknownOverrideField,
+                        message: format!(
+                            "override {key} names stat {stat}, which creature {} does not have",
+                            placement.prefab
+                        ),
+                        suggested_fix: Some(
+                            "override a stat the creature has, or add the stat to the creature"
+                                .to_owned(),
+                        ),
+                    });
+                }
+            }
+        }
+    }
+    // P-3: an existing stat override must be usable by every ruleset that
+    // declares it; the first ruleset that cannot use it is reported.
+    for (path, document) in &loaded.documents {
+        let Document::Placements(placements) = document else {
+            continue;
+        };
+        for (i, placement) in placements.placements.iter().enumerate() {
+            let Some(prefab) = prefabs.get(&placement.prefab) else {
+                continue;
+            };
+            for (key, value) in &placement.overrides {
+                let Ok(tokens) = crpg_data::pointer_tokens(key) else {
+                    continue;
+                };
+                if tokens.len() != 2 || tokens[0] != "stats" {
+                    continue;
+                }
+                let stat = &tokens[1];
+                if !prefab.stats.contains_key(stat) {
+                    continue;
+                }
+                let OverrideValue::Integer(v) = value else {
+                    continue;
+                };
+                let v = *v;
+                for ruleset_document in loaded.documents.values() {
+                    let Document::Ruleset(ruleset) = ruleset_document else {
+                        continue;
+                    };
+                    let declares = ruleset.stats.iter().any(|declaration| {
+                        declaration.name == *stat
+                            && declaration.derived.is_none()
+                            && matches!(declaration.kind, StatKindWire::Int)
+                    });
+                    if !declares {
+                        continue;
+                    }
+                    let unusable = v % 65536 != 0 || (*stat == ruleset.health_stat && v <= 0);
+                    if unusable {
+                        out.push(Diagnostic {
+                            file: Some(path.clone()),
+                            pointer: format!(
+                                "/placements/{i}/overrides/{}",
+                                escape_segment(key)
+                            ),
+                            severity: Severity::Error,
+                            code: DiagnosticCode::InvalidStatValue,
+                            message: format!(
+                                "override {key} gives {stat} the value {v}, which ruleset {} cannot use",
+                                ruleset.id
+                            ),
+                            suggested_fix: Some(
+                                "use a whole-number stat value; health must be positive"
+                                    .to_owned(),
+                            ),
+                        });
+                        break;
+                    }
+                }
+            }
+        }
     }
     out
 }

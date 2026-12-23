@@ -8,6 +8,10 @@
 mod compile;
 mod definition;
 mod digest;
+mod placed;
+mod presentation;
+mod relations;
+mod seats;
 
 pub use compile::{compile, CompileError, Compiled};
 pub use crpg_data::{
@@ -17,6 +21,10 @@ pub use crpg_data::{
 pub use crpg_script::CampaignPagesError;
 pub use definition::{Entry, GameDefinition, GameIdentity, PageSet};
 pub use digest::CONTENT_DIGEST_TAG;
+pub use placed::{PlacedCreature, SpecTables};
+pub use presentation::Presentation;
+pub use relations::{Relations, HOSTILE_BELOW};
+pub use seats::{Seat, Seats, IMPLICIT_SLOT};
 
 /// This build's engine version text: what hosts pass to `compile`.
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");

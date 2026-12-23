@@ -3,8 +3,16 @@
 use std::collections::BTreeMap;
 
 use crpg_core::Ulid;
-use crpg_data::{Bounds, Campaign, Digest, EventGraph, LoadedCampaign, Quest, Transform, VarDecl};
+use crpg_data::{
+    Bounds, Campaign, Digest, Document, EventGraph, LoadedCampaign, Quest, Transform, VarDecl,
+};
 use crpg_script::SubjectIndex;
+use crpg_sim::CreatureSpec;
+
+use crate::placed::{PlacedCreature, SpecTables};
+use crate::presentation::Presentation;
+use crate::relations::Relations;
+use crate::seats::Seats;
 
 /// The definition's identity: campaign, version text and content digest.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,11 +83,16 @@ pub struct GameDefinition {
     pages: PageSet,
     entry: Entry,
     area_bounds: BTreeMap<Ulid, Bounds>,
+    placed: BTreeMap<Ulid, PlacedCreature>,
+    relations: Relations,
+    seats: Seats,
+    presentation: Presentation,
 }
 
 impl GameDefinition {
     /// Builds a definition from its compiled parts; crate-private so only
     /// `compile` constructs one.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         identity: GameIdentity,
         campaign: LoadedCampaign,
@@ -88,6 +101,10 @@ impl GameDefinition {
         pages: PageSet,
         entry: Entry,
         area_bounds: BTreeMap<Ulid, Bounds>,
+        placed: BTreeMap<Ulid, PlacedCreature>,
+        relations: Relations,
+        seats: Seats,
+        presentation: Presentation,
     ) -> Self {
         Self {
             identity,
@@ -97,6 +114,10 @@ impl GameDefinition {
             pages,
             entry,
             area_bounds,
+            placed,
+            relations,
+            seats,
+            presentation,
         }
     }
 
@@ -133,5 +154,55 @@ impl GameDefinition {
     /// Every area's authored bounds by area identity.
     pub fn area_bounds(&self) -> &BTreeMap<Ulid, Bounds> {
         &self.area_bounds
+    }
+
+    /// Every creature placement with its overrides applied, by placement id.
+    pub fn placed_creatures(&self) -> &BTreeMap<Ulid, PlacedCreature> {
+        &self.placed
+    }
+
+    /// One placed creature by placement id.
+    pub fn placed_creature(&self, placement: Ulid) -> Option<&PlacedCreature> {
+        self.placed.get(&placement)
+    }
+
+    /// `None` unless `placement` is a creature placement and `ruleset` a
+    /// ruleset.
+    pub fn creature_spec(&self, placement: Ulid, ruleset: Ulid) -> Option<CreatureSpec<'_>> {
+        let placed = self.placed.get(&placement)?;
+        let ruleset = self
+            .campaign
+            .documents
+            .values()
+            .find_map(|document| match document {
+                Document::Ruleset(value) if value.id == ruleset => Some(value),
+                _ => None,
+            })?;
+        Some(CreatureSpec {
+            ruleset,
+            placement: placed.placement(),
+            area: placed.area(),
+            creature: placed.creature(),
+        })
+    }
+
+    /// The document lookups one encounter spec borrows.
+    pub fn spec_tables(&self) -> SpecTables<'_> {
+        SpecTables::new(&self.campaign, &self.placed)
+    }
+
+    /// The faction relation table.
+    pub fn relations(&self) -> &Relations {
+        &self.relations
+    }
+
+    /// The seat plan.
+    pub fn seats(&self) -> &Seats {
+        &self.seats
+    }
+
+    /// The presentation tables.
+    pub fn presentation(&self) -> &Presentation {
+        &self.presentation
     }
 }

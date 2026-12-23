@@ -10,9 +10,13 @@ use std::fs;
 use std::path::Path;
 use std::str::FromStr;
 
-use crpg_core::{Fx16_16, Ulid};
-use crpg_data::{Bounds, Document, LoadedCampaign, SourcePath, Transform};
-use crpg_game::{campaign_document_path, compile, Compiled, ENGINE_VERSION};
+use crpg_core::{EntityId, Fx16_16, Ulid};
+use crpg_data::{
+    Bounds, Document, EncounterParticipant, Faction, LoadedCampaign, OverrideValue, Placement,
+    Prop, SourcePath, Transform,
+};
+use crpg_game::{campaign_document_path, compile, Compiled, GameDefinition, ENGINE_VERSION};
+use crpg_sim::World;
 
 /// The notation's `u(n)`: `Ulid::from_u128(n)`.
 pub fn u(n: u128) -> Ulid {
@@ -116,4 +120,153 @@ pub fn start_bounds() -> Bounds {
         min: [Fx16_16::ZERO; 3],
         max: [Fx16_16::from_raw(65_536); 3],
     }
+}
+
+/// `start(def)`: `World::new(7)` after starting encounter N from `def`.
+pub fn start(definition: &GameDefinition) -> World {
+    let tables = definition.spec_tables();
+    let spec = tables.encounter(u(21)).expect("fixture encounter exists");
+    let mut world = World::new(7);
+    crpg_sim::start_encounter(&mut world, &spec).expect("fixture encounter starts");
+    world
+}
+
+/// `ent(w, p)`: the combatant entity whose placement is `p`.
+pub fn ent(world: &World, placement: Ulid) -> EntityId {
+    world
+        .combatants()
+        .iter()
+        .find(|(_, combatant)| combatant.placement() == placement)
+        .map(|(id, _)| id)
+        .expect("fixture combatant exists")
+}
+
+/// Sets one override on the placement at `index` in `placements.json`.
+pub fn set_override(
+    files: &mut BTreeMap<SourcePath, Vec<u8>>,
+    index: usize,
+    key: &str,
+    value: OverrideValue,
+) {
+    edit(files, "areas/start/placements.json", |document| {
+        let Document::Placements(placements) = document else {
+            panic!("expected placements document");
+        };
+        placements.placements[index]
+            .overrides
+            .insert(key.to_owned(), value);
+    });
+}
+
+/// Adds Q2's placement `u(102)` to D's placements document only.
+pub fn add_second_hero_placement(files: &mut BTreeMap<SourcePath, Vec<u8>>) {
+    edit(files, "areas/start/placements.json", |document| {
+        let Document::Placements(placements) = document else {
+            panic!("expected placements document");
+        };
+        placements.placements.push(Placement {
+            id: u(102),
+            slug: "second-hero-spawn".to_owned(),
+            name: "fixture.hero-spawn".to_owned(),
+            note: None,
+            prefab: u(16),
+            transform: authored_transform(),
+            overrides: BTreeMap::new(),
+            tags: Vec::new(),
+        });
+    });
+}
+
+/// Adds Q2's placement `u(102)` and its N participant (initiative 8).
+pub fn add_second_hero(files: &mut BTreeMap<SourcePath, Vec<u8>>) {
+    add_second_hero_placement(files);
+    edit(files, "encounters/first-blood.json", |document| {
+        let Document::Encounter(encounter) = document else {
+            panic!("expected encounter document");
+        };
+        encounter.participants.push(EncounterParticipant {
+            placement: u(102),
+            initiative: 8,
+        });
+    });
+}
+
+/// Adds factions R `u(103)` and S `u(104)` with empty relations and their
+/// locale strings.
+pub fn add_factions(files: &mut BTreeMap<SourcePath, Vec<u8>>) {
+    put(
+        files,
+        "factions/red.json",
+        &Document::Faction(Faction {
+            id: u(103),
+            slug: "red".to_owned(),
+            name: "fixture.red".to_owned(),
+            note: None,
+            relations: Vec::new(),
+        }),
+    );
+    put(
+        files,
+        "factions/blue.json",
+        &Document::Faction(Faction {
+            id: u(104),
+            slug: "blue".to_owned(),
+            name: "fixture.blue".to_owned(),
+            note: None,
+            relations: Vec::new(),
+        }),
+    );
+    edit(files, "locale/en.json", |document| {
+        let Document::Locale(locale) = document else {
+            panic!("expected locale document");
+        };
+        locale
+            .strings
+            .insert("fixture.red".to_owned(), "Red".to_owned());
+        locale
+            .strings
+            .insert("fixture.blue".to_owned(), "Blue".to_owned());
+    });
+}
+
+/// Adds prop prefab `u(107)` and its D placement `u(106)` with locale strings.
+pub fn add_prop(files: &mut BTreeMap<SourcePath, Vec<u8>>) {
+    put(
+        files,
+        "props/crate.json",
+        &Document::Prop(Prop {
+            id: u(107),
+            slug: "crate".to_owned(),
+            name: "fixture.crate".to_owned(),
+            note: None,
+            tags: Vec::new(),
+            model: None,
+        }),
+    );
+    edit(files, "areas/start/placements.json", |document| {
+        let Document::Placements(placements) = document else {
+            panic!("expected placements document");
+        };
+        placements.placements.push(Placement {
+            id: u(106),
+            slug: "crate-spot".to_owned(),
+            name: "fixture.crate-spot".to_owned(),
+            note: None,
+            prefab: u(107),
+            transform: authored_transform(),
+            overrides: BTreeMap::new(),
+            tags: Vec::new(),
+        });
+    });
+    edit(files, "locale/en.json", |document| {
+        let Document::Locale(locale) = document else {
+            panic!("expected locale document");
+        };
+        locale
+            .strings
+            .insert("fixture.crate".to_owned(), "Crate".to_owned());
+        locale
+            .strings
+            .insert("fixture.crate-spot".to_owned(), "Crate Spot".to_owned());
+    });
 }
