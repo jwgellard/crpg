@@ -55,6 +55,7 @@ pub use hash::state_hash;
 pub use history::{
     history_hash, HistoryEnvelope, HistoryError, HistoryEvent, HistoryWorld, HISTORY_VERSION,
     MAX_HISTORY_BYTES, MAX_HISTORY_EVENTS, MAX_HISTORY_PAGE, MAX_HISTORY_STRING_BYTES,
+    MAX_OPERATION_CALL_BYTES,
 };
 pub use movement::{
     perform_move, point_at, route_cost, route_length, route_measure, seg_len, snap, to_f32,

@@ -63,6 +63,9 @@ operations on `HistoryWorld`, `HistoryError::Script` and
 The T181 rules-view surface (ADR-0039 A1.8) adds `record_view`, `RulesView`,
 `RulesViewError`, `roll_check`, `RecordCheck`, `CheckError` and
 `CHECK_ROLL_STREAM`.
+The T182a operation-event surface (ADR-0039 A1.6) adds `HistoryEvent::Operation
+{ id, actor, target, call }` and `MAX_OPERATION_CALL_BYTES`, and `HISTORY_VERSION`
+is now 4 (1, 2 and 3 are still read).
 
 - `World::new(seed)`, `spawn(meta) -> EntityId`, `despawn(id) -> bool`,
   `contains`, `len`, `is_empty`, `ids`, `tick` (getter only),
@@ -137,10 +140,11 @@ The T181 rules-view surface (ADR-0039 A1.8) adds `record_view`, `RulesView`,
   `EncounterEnded`; explicit release, RT order setting, `Stop` and
   `request_mode` journal nothing. The wrapper `version` is 1 until the first
   `commit` whose staged world holds a clock or whose events include a v2
-  variant, then 2 for good, and 3 from the first committed `Moved` (T036c;
-  `commit` is its only writer); the loader rejects a version-1 wrapper
-  holding a v2 event or a clock, a version below 3 holding a `Moved`, and any
-  version other than 1, 2 or 3. A history change that moves a `history_v2` or `history_v1`
+  variant, then 2 for good, 3 from the first committed `Moved` (T036c) and 4 from the first committed
+  `Operation` (T182a; `commit` is its only writer and takes
+  `max(version, required)`); the loader rejects a version-1 wrapper
+  holding a v2 event or a clock, a version below 3 holding a `Moved`, a version
+  below 4 holding an `Operation`, and any version other than 1, 2, 3 or 4. A history change that moves a `history_v2` or `history_v1`
   golden is a stop, not a re-bless. `read_after` pages at
   most 256 envelopes with `StaleCursor`/`FutureCursor` errors and inert
   reads; `acknowledge` is monotonic and idempotent with no slow-peer cursor.
@@ -352,6 +356,8 @@ ignored: it is the shrunk counterexample, and losing it loses the regression.
 
 ## Known traps
 
+- **`HISTORY_VERSION` is 4, and eleven tests pin it (T182a).** Six assert the newest version and five assert that the next unwritten version is unknown; a new version edits exactly those lines (the A-7 table of `tasks/T182.md`) and nothing else in those files. The loader's v3 rule compares with `HISTORY_VERSION_V3`, never `HISTORY_VERSION`, and `commit` upgrades by `max(version, required)`: a literal 3 in either place refuses or lowers a real save.
+- **An operation event is bounded twice (T182a).** The decoder reads `id` (64 bytes) and `call` (`MAX_OPERATION_CALL_BYTES`) through `BoundedText` and `commit`'s strings stage refuses an oversized one as `StringLimit`, before the count stage. The `call` text comes from `crpg-data`'s `write_call`; nothing under `src/history/` may contain `serde_json::to_` (the T8 guard), so never re-encode a call here. Nothing in `crpg-sim` builds an `Operation` event yet (T182c does).
 - **`engagement_due` is read-only: the host, not the sim, requests the mode
   (T157c).** It never starts a fight or changes a mode; a host runs it after a
   successful real-time tick and makes its own `request_mode`. A new trigger
@@ -801,3 +807,4 @@ Design: [`docs/architecture/crpg-sim.md`](../../docs/architecture/crpg-sim.md), 
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181b · Added the record-view public names and traps for the scratch interner, the caller-supplied ruleset and the S0b banned substrings in `rules_view.rs`, so the new child is not bypassed or named after ruleset content.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181c · Added `roll_check`, `RecordCheck`, `CheckError` and `CHECK_ROLL_STREAM` to the public surface and the trap that a check draws only on `CHECK_ROLL_STREAM`, so a later check never touches `combat.roll`.
 - 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T209 · Added the History module layout section and named `history_production_imports_are_explicit`, so a new history event variant or child file goes to the right file and keeps explicit imports and the encoding-site guard.
+- 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T182a · Added `HistoryEvent::Operation`, `MAX_OPERATION_CALL_BYTES` and history version 4 to the public API and the version statement, and two traps (the eleven version pins and the literal-3 trap, the twice-bounded operation strings), so a later version bump edits only the pinned lines.

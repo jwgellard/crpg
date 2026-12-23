@@ -20,13 +20,13 @@ mod source_walk;
 
 use proptest::prelude::*;
 
-use crpg_core::EntityId;
+use crpg_core::{EntityId, Fx16_16};
 use support::Fixture;
 
 use crate::combat::{CombatAction, EncounterSpec};
 use crate::history::{
     envelope_len, HistoryEnvelope, HistoryError, HistoryEvent, HistoryWorld, ENCODINGS,
-    MAX_HISTORY_BYTES, MAX_HISTORY_EVENTS, MAX_HISTORY_STRING_BYTES,
+    MAX_HISTORY_BYTES, MAX_HISTORY_EVENTS, MAX_HISTORY_STRING_BYTES, MAX_OPERATION_CALL_BYTES,
 };
 use crate::world::EntityMeta;
 
@@ -747,6 +747,202 @@ fn commit_check_order_and_rollback() {
     assert_j1(&history);
     assert_eq!(snapshot(&capped), before_cap);
     assert_eq!(capped.pending.len(), MAX_HISTORY_EVENTS);
+}
+
+/// One `Operation` event over live entities of `history`, with the given id
+/// and call.
+fn operation_event(history: &HistoryWorld, id: &str, call: String) -> HistoryEvent {
+    HistoryEvent::Operation {
+        id: id.to_owned(),
+        actor: live_id(history, 0),
+        target: None,
+        call,
+    }
+}
+
+/// A two-point `Moved` event over a live entity of `history`.
+fn moved_event(history: &HistoryWorld) -> HistoryEvent {
+    HistoryEvent::Moved {
+        entity: live_id(history, 0),
+        points: vec![
+            [
+                Fx16_16::from_int(0),
+                Fx16_16::from_int(0),
+                Fx16_16::from_int(0),
+            ],
+            [
+                Fx16_16::from_int(1),
+                Fx16_16::from_int(0),
+                Fx16_16::from_int(0),
+            ],
+        ],
+    }
+}
+
+/// Commits `events` on a clone of the live world, as an operation would.
+fn commit_events(
+    history: &mut HistoryWorld,
+    events: Vec<HistoryEvent>,
+) -> Result<(), HistoryError> {
+    let world = history.world.clone();
+    let tick = world.tick();
+    history.commit(world, events, tick)
+}
+
+/// E5 (A-3): operation strings are bounded at commit, before the count stage.
+#[test]
+fn operation_strings_are_bounded_at_commit() {
+    let (mut history, _) = started(1);
+    let before = snapshot(&history);
+    let long_call = operation_event(
+        &history,
+        "rest.take",
+        "c".repeat(MAX_OPERATION_CALL_BYTES + 1),
+    );
+    assert_eq!(
+        commit_events(&mut history, vec![long_call]),
+        Err(HistoryError::StringLimit)
+    );
+    assert_eq!(snapshot(&history), before, "nothing was committed");
+    let long_id = format!("{}.{}", "a".repeat(32), "b".repeat(32));
+    assert_eq!(long_id.len(), 65);
+    let long_id = operation_event(&history, &long_id, "x".to_owned());
+    assert_eq!(
+        commit_events(&mut history, vec![long_id]),
+        Err(HistoryError::StringLimit)
+    );
+    assert_eq!(snapshot(&history), before, "nothing was committed");
+
+    // The exact bounds commit.
+    let max_id = format!("{}.{}", "a".repeat(31), "b".repeat(32));
+    let fits = operation_event(&history, &max_id, "c".repeat(MAX_OPERATION_CALL_BYTES));
+    commit_events(&mut history, vec![fits]).expect("the exact bounds commit");
+
+    // On a full journal the strings stage still runs before the count stage.
+    let mut capped = cap_base();
+    let before_cap = snapshot(&capped);
+    let long_call = operation_event(
+        &capped,
+        "rest.take",
+        "c".repeat(MAX_OPERATION_CALL_BYTES + 1),
+    );
+    assert_eq!(
+        commit_events(&mut capped, vec![long_call]),
+        Err(HistoryError::StringLimit)
+    );
+    assert_eq!(snapshot(&capped), before_cap, "nothing was committed");
+    let fine = operation_event(&capped, "rest.take", "x".to_owned());
+    assert_eq!(
+        commit_events(&mut capped, vec![fine]),
+        Err(HistoryError::EventLimit),
+        "a valid operation meets the count stage"
+    );
+}
+
+/// E6 (A-4): the first committed `Operation` upgrades to 4, for good.
+#[test]
+fn operation_commit_upgrades_to_4_and_sticks() {
+    let mut history = HistoryWorld::new(1);
+    history.spawn(EntityMeta {}).expect("spawn");
+    assert_eq!(history.version(), 1);
+    let operation = operation_event(&history, "rest.take", "x".to_owned());
+    commit_events(&mut history, vec![operation]).expect("a valid operation commits");
+    assert_eq!(history.version(), 4);
+    let moved = moved_event(&history);
+    commit_events(&mut history, vec![moved]).expect("a move commits");
+    assert_eq!(history.version(), 4, "a later v3 event never lowers it");
+    commit_events(&mut history, vec![HistoryEvent::RoundStarted { round: 1 }])
+        .expect("a round start commits");
+    assert_eq!(history.version(), 4, "a later v2 event never lowers it");
+
+    // A wrapper at 2 upgrades straight to 4.
+    let mut at_two = HistoryWorld::new(1);
+    at_two.spawn(EntityMeta {}).expect("spawn");
+    commit_events(&mut at_two, vec![HistoryEvent::RoundStarted { round: 1 }])
+        .expect("a round start commits");
+    assert_eq!(at_two.version(), 2);
+    let operation = operation_event(&at_two, "rest.take", "x".to_owned());
+    commit_events(&mut at_two, vec![operation]).expect("a valid operation commits");
+    assert_eq!(at_two.version(), 4);
+
+    // A wrapper at 3 upgrades to 4.
+    let mut at_three = HistoryWorld::new(1);
+    at_three.spawn(EntityMeta {}).expect("spawn");
+    let moved = moved_event(&at_three);
+    commit_events(&mut at_three, vec![moved]).expect("a move commits");
+    assert_eq!(at_three.version(), 3);
+    let operation = operation_event(&at_three, "rest.take", "x".to_owned());
+    commit_events(&mut at_three, vec![operation]).expect("a valid operation commits");
+    assert_eq!(at_three.version(), 4);
+
+    // A rejected commit leaves the version, from 2 and from 1.
+    let mut still_two = HistoryWorld::new(1);
+    still_two.spawn(EntityMeta {}).expect("spawn");
+    commit_events(
+        &mut still_two,
+        vec![HistoryEvent::RoundStarted { round: 1 }],
+    )
+    .expect("a round start commits");
+    let rejected = operation_event(
+        &still_two,
+        "rest.take",
+        "c".repeat(MAX_OPERATION_CALL_BYTES + 1),
+    );
+    assert_eq!(
+        commit_events(&mut still_two, vec![rejected]),
+        Err(HistoryError::StringLimit)
+    );
+    assert_eq!(still_two.version(), 2, "a rejected commit never upgrades");
+    let mut fresh = HistoryWorld::new(1);
+    fresh.spawn(EntityMeta {}).expect("spawn");
+    let rejected = operation_event(
+        &fresh,
+        "rest.take",
+        "c".repeat(MAX_OPERATION_CALL_BYTES + 1),
+    );
+    assert_eq!(
+        commit_events(&mut fresh, vec![rejected]),
+        Err(HistoryError::StringLimit)
+    );
+    assert_eq!(fresh.version(), 1);
+}
+
+/// E8 (A-5): `Operation` and `Moved` reload at version 4 only, and the v3
+/// rule reports first.
+#[test]
+fn operation_and_moved_reload_at_4_only() {
+    let mut history = HistoryWorld::new(1);
+    history.spawn(EntityMeta {}).expect("spawn");
+    let operation = operation_event(&history, "rest.take", "x".to_owned());
+    commit_events(&mut history, vec![operation]).expect("a valid operation commits");
+    let moved = moved_event(&history);
+    commit_events(&mut history, vec![moved]).expect("a move commits");
+    assert_eq!(history.version(), 4);
+
+    let bytes = snapshot(&history);
+    let loaded: HistoryWorld = serde_json::from_slice(&bytes).expect("version 4 reloads");
+    assert_eq!(loaded.version(), 4);
+    assert_eq!(
+        snapshot(&loaded),
+        bytes,
+        "the reload re-serializes the same"
+    );
+
+    let value = serde_json::to_value(&history).expect("the wrapper serializes");
+    let at = |version: u64| {
+        let mut forged = value.clone();
+        forged["version"] = serde_json::Value::from(version);
+        serde_json::from_value::<HistoryWorld>(forged)
+            .expect_err("a forged version below 4 must fail")
+            .to_string()
+    };
+    assert!(at(3).contains("history journal holds an operation event below version 4"));
+    for version in [2, 1] {
+        assert!(
+            at(version).contains("history journal holds a v3 event below version 3"),
+            "version {version}"
+        );
+    }
 }
 
 /// T4: per-operation encoding counts on single-event and zero-event paths.

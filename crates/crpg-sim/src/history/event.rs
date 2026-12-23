@@ -17,7 +17,8 @@ use crate::movement::MoveError;
 /// richer variants carry only symbolic outcome strings, reported damage,
 /// widened rounds, modes and entity references — never rolls, margins, DCs,
 /// or interned handles. The last five variants are version 2 (T138b and
-/// T139c, ADR-0029 N5); records never make a wrapper version 2 (T139 D12). Serializes with adjacent `type`/`value` tags in snake
+/// T139c, ADR-0029 N5); records never make a wrapper version 2 (T139 D12).
+/// `Moved` is version 3 and `Operation` is version 4. Serializes with adjacent `type`/`value` tags in snake
 /// case; deserialization requires `type` before `value` and rejects the
 /// reverse order before decoding the value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -105,6 +106,19 @@ pub enum HistoryEvent {
         /// The route walked, start first; 2 to 64 points.
         points: Vec<[Fx16_16; 3]>,
     },
+    /// One non-combat operation (ADR-0039 A1.6); version 4. A replay re-runs
+    /// the handler from these fields; no handler output is kept.
+    Operation {
+        /// The operation id, `<namespace>.<name>`, at most 64 bytes (A1.1).
+        id: String,
+        /// The operation's actor.
+        actor: EntityId,
+        /// The operation's target, if any.
+        target: Option<EntityId>,
+        /// The canonical call text `write_call` produced for this operation,
+        /// at most `MAX_OPERATION_CALL_BYTES` bytes.
+        call: String,
+    },
 }
 
 impl HistoryEvent {
@@ -123,6 +137,11 @@ impl HistoryEvent {
     /// Whether this is the version 3 variant (T036c, ADR-0036 W4).
     pub(super) fn is_v3(&self) -> bool {
         matches!(self, Self::Moved { .. })
+    }
+
+    /// Whether this is the version 4 variant (ADR-0039 A1.6).
+    pub(super) fn is_v4(&self) -> bool {
+        matches!(self, Self::Operation { .. })
     }
 }
 
@@ -177,7 +196,9 @@ pub enum HistoryError {
     /// An emitting operation would retain more than one MiB of canonical
     /// envelope bytes.
     ByteLimit,
-    /// A history string payload exceeds 256 UTF-8 bytes.
+    /// A history string payload exceeds its bound: 256 bytes for an outcome,
+    /// 64 for an operation id, `MAX_OPERATION_CALL_BYTES` for an operation
+    /// call.
     StringLimit,
     /// The staged movement operation failed; nothing was committed (T036).
     Move(MoveError),

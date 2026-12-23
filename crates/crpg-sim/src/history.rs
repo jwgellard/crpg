@@ -61,12 +61,16 @@ pub const MAX_HISTORY_BYTES: usize = 1_048_576;
 pub const MAX_HISTORY_PAGE: usize = 256;
 /// Maximum UTF-8 bytes in one retained history string payload.
 pub const MAX_HISTORY_STRING_BYTES: usize = 256;
-/// The newest history wrapper version this build writes; 1 and 2 are still read.
-pub const HISTORY_VERSION: u32 = 3;
+/// The newest history wrapper version this build writes; 1, 2 and 3 are still read.
+pub const HISTORY_VERSION: u32 = 4;
 /// The version a new wrapper starts at (T138 D16): it upgrades lazily.
 const HISTORY_VERSION_V1: u32 = 1;
 /// The version an RT-capable commit or a v2 event upgrades a wrapper to (T138 D16).
 const HISTORY_VERSION_V2: u32 = 2;
+/// The version the first committed `Moved` upgrades a wrapper to (T036c).
+const HISTORY_VERSION_V3: u32 = 3;
+/// Most canonical call bytes one `HistoryEvent::Operation` retains (ADR-0039 A1.6).
+pub const MAX_OPERATION_CALL_BYTES: usize = 4_096;
 
 /// The retained journal plus its derived canonical byte total (T097).
 ///
@@ -95,7 +99,7 @@ struct Journal {
 /// after acknowledgement.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct HistoryWorld {
-    /// The wrapper version, 1, 2 or 3 (T138 D16, T036c); first for canonical order.
+    /// The wrapper version, 1, 2, 3 or 4 (T138 D16, T036c, T182a); first for canonical order.
     version: u32,
     /// The privately owned authoritative world.
     world: World,
