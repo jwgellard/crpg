@@ -9,6 +9,9 @@
 //! `advance`, `take_delivery_entries` then `acknowledge_delivery` through the
 //! last, `acknowledge_captures(last_capture())`).
 
+mod support;
+use support::{a, b, c, full_grants, history_of, tb3_value};
+
 use std::cell::RefCell;
 use std::num::{NonZeroU64, NonZeroUsize};
 use std::rc::Rc;
@@ -24,87 +27,25 @@ use crpg_net::protocol_v3::{PauseReason, PauseRights};
 use crpg_net::transfer_v3;
 use crpg_net::transport::Transport;
 use crpg_server::host::{
-    AdvanceReport, ControlGrant, DisclosureGrants, EntityDisclosure, EntityFactGrant, FactGrants,
-    GrantUpdate, Host, HostConfig, HostError, IngestDisposition, PeerHandle, ProtocolSelection,
-    TransferState, DEFAULT_HOST_GRANTS, MAX_PEERS,
+    AdvanceReport, ControlGrant, EntityFactGrant, FactGrants, GrantUpdate, Host, HostConfig,
+    HostError, IngestDisposition, PeerHandle, ProtocolSelection, TransferState,
+    DEFAULT_HOST_GRANTS, MAX_PEERS,
 };
 use crpg_server::run::{
     AiHook, CycleReport, HostLoop, Hosting, LinkError, LinkStats, LocalClient, LocalError,
     LocalHost, LoopError, StepReport, MAX_RETIRED_RECORDS, TICK_PERIOD_MS,
 };
-use crpg_sim::{CombatAction, HistoryWorld};
-use serde_json::{json, Value};
-
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
+use crpg_sim::CombatAction;
 
 // ---------------------------------------------------------------------------
 // Identities and fixtures (copied from `host_pause.rs`).
 // ---------------------------------------------------------------------------
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
 fn strike() -> Ulid {
     Ulid::from_u128(603)
 }
-fn smite() -> Ulid {
-    Ulid::from_u128(604)
-}
-fn whiff() -> Ulid {
-    Ulid::from_u128(605)
-}
 fn n(raw: u64) -> NetId {
     NetId::new(raw).expect("nonzero")
-}
-
-fn tb3_value() -> Value {
-    serde_json::from_str(FIXTURE).expect("fixture parses")
-}
-
-/// The authority from `value`, its four start envelopes acknowledged.
-fn history_of(value: &Value) -> HistoryWorld {
-    let mut history: HistoryWorld =
-        serde_json::from_value(value.clone()).expect("fixture loads through validated serde");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
-}
-
-fn full(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
-fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![full(a()), full(b()), full(c())],
-        abilities: vec![strike(), smite(), whiff()],
-        encounters: vec![Ulid::from_u128(601)],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
 }
 
 fn control(actors: &[EntityId]) -> ControlGrant {
