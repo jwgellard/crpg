@@ -5,6 +5,9 @@
 //! `host_v3_session.rs` (`:56-468`). Every deadline is driven by the test's
 //! `now_ms`; no test sleeps.
 
+mod support;
+use support::{a, b, c, fixture, full, full_grants, history_of as history_of_v3, tb3_value};
+
 use crpg_core::{EntityId, Ulid};
 use crpg_net::codec;
 use crpg_net::codec_transfer;
@@ -22,18 +25,13 @@ use crpg_net::protocol_transfer::{
 use crpg_net::protocol_v2::{self, DeltaOp};
 use crpg_server::checkpoint::load_checkpoint;
 use crpg_server::host::{
-    ControlGrant, DisclosureGrants, EntityDisclosure, GrantUpdate, Host, HostConfig, HostError,
-    IngestDisposition, PeerHandle, ProtocolSelection, ResumeAnswer, TransferState,
-    POLICY_RECONNECT_GRACE_MS,
+    ControlGrant, DisclosureGrants, GrantUpdate, Host, HostConfig, HostError, IngestDisposition,
+    PeerHandle, ProtocolSelection, ResumeAnswer, TransferState, POLICY_RECONNECT_GRACE_MS,
 };
-use crpg_sim::HistoryWorld;
-use serde_json::json;
 
 // ---------------------------------------------------------------------------
 // Fixture identities and grants (from host_transfer.rs:42-204).
 // ---------------------------------------------------------------------------
-
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
 
 const V1: ProtocolSelection = ProtocolSelection::V1;
 const V2: ProtocolSelection = ProtocolSelection::V2;
@@ -54,20 +52,6 @@ macro_rules! both_versions {
     };
 }
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
-
 fn strike() -> Ulid {
     Ulid::from_u128(603)
 }
@@ -82,43 +66,6 @@ fn n(raw: u64) -> NetId {
     NetId::new(raw).expect("nonzero")
 }
 
-fn fixture() -> HistoryWorld {
-    let mut history: HistoryWorld =
-        serde_json::from_str(FIXTURE).expect("fixture loads through validated serde");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
-}
-
-fn full(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
-fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![full(a()), full(b()), full(c())],
-        abilities: vec![strike(), Ulid::from_u128(604), whiff()],
-        encounters: vec![encounter()],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
-}
-
-/// Full grants with B not present (`B_hidden`).
 fn hide_b(mut grants: DisclosureGrants) -> DisclosureGrants {
     grants.entities[1].present = false;
     grants
@@ -488,19 +435,6 @@ use crpg_net::protocol_v3::{DeltaFrame as DeltaFrameV3, PauseRights};
 use crpg_net::replica_v3::ReplicaWorldV3;
 use crpg_net::transfer_v3;
 use crpg_server::host::{EntityFactGrant, FactGrants, DEFAULT_HOST_GRANTS};
-
-fn tb3_value() -> serde_json::Value {
-    serde_json::from_str(FIXTURE).expect("fixture parses")
-}
-
-fn history_of_v3(value: &serde_json::Value) -> HistoryWorld {
-    let mut history: HistoryWorld =
-        serde_json::from_value(value.clone()).expect("fixture loads through validated serde");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
-}
 
 fn config_v2() -> HostConfig {
     HostConfig {

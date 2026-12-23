@@ -26,6 +26,9 @@
 //! Tests write only under `CARGO_TARGET_TMPDIR/crpg-server/host_save/`, one
 //! directory per test, removed and recreated first.
 
+mod support;
+use support::{eid, fixture, full_grants};
+
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -44,8 +47,7 @@ use crpg_persist::{
 use crpg_server::capture::CapturedRecord;
 use crpg_server::checkpoint::CheckpointError;
 use crpg_server::host::{
-    ControlGrant, DisclosureGrants, EntityDisclosure, Host, HostConfig, IngestDisposition,
-    PeerHandle, ProtocolSelection,
+    ControlGrant, Host, HostConfig, IngestDisposition, PeerHandle, ProtocolSelection,
 };
 use crpg_server::save::{
     decode_host_save, encode_host_save, load_host_file, save_host_file, LoadedSave, SaveError,
@@ -53,9 +55,6 @@ use crpg_server::save::{
     MAX_HOST_SAVE_HEADER_BYTES, MAX_VERSION_TEXT_BYTES,
 };
 use crpg_sim::{history_hash, CombatAction, HistoryWorld};
-use serde_json::json;
-
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
 
 const V1: ProtocolSelection = ProtocolSelection::V1;
 const V2: ProtocolSelection = ProtocolSelection::V2;
@@ -81,10 +80,6 @@ macro_rules! both_versions {
 // Fixture identities and operator facts.
 // ---------------------------------------------------------------------------
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-
 /// The entity behind replica id 1/2/3 (A/B/C, indices 0/1/2).
 fn entity(replica: u64) -> EntityId {
     eid(u32::try_from(replica - 1).expect("small replica id"))
@@ -96,48 +91,6 @@ fn whiff() -> Ulid {
 
 fn n(raw: u64) -> NetId {
     NetId::new(raw).expect("nonzero")
-}
-
-/// The fixture authority after the embedding acknowledged its start
-/// envelopes (the pre-wrap choreography of `host_capture.rs`).
-fn fixture() -> HistoryWorld {
-    let mut history: HistoryWorld =
-        serde_json::from_str(FIXTURE).expect("fixture loads through validated serde");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
-}
-
-fn full(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
-fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![full(eid(0)), full(eid(1)), full(eid(2))],
-        abilities: vec![
-            Ulid::from_u128(603),
-            Ulid::from_u128(604),
-            Ulid::from_u128(605),
-        ],
-        encounters: vec![Ulid::from_u128(601)],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
 }
 
 fn all_actors() -> ControlGrant {

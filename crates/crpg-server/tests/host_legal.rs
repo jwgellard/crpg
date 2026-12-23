@@ -1,30 +1,22 @@
 //! T047a contract tests: `legal_intents` and `replica_id` (two-keys suite).
 
+mod support;
+use support::full_grants;
+use support::{a, b, c, eid, fixture, full};
+
 use crpg_core::{EntityId, Ulid};
 use crpg_net::protocol::{
     IntentBody, NetId, ReceiptStatus, RejectionCode, LANE_COMBAT, MAX_INTENT_FRAME_BYTES,
 };
 use crpg_server::host::{
-    ControlGrant, DisclosureGrants, EntityDisclosure, Host, HostConfig, HostError,
-    IngestDisposition, LegalIntent, PeerHandle, ProtocolSelection,
+    ControlGrant, DisclosureGrants, Host, HostConfig, HostError, IngestDisposition, LegalIntent,
+    PeerHandle, ProtocolSelection,
 };
 use crpg_sim::{legal_actions, CombatAction, HistoryWorld};
 
 const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
 const V2: ProtocolSelection = ProtocolSelection::V2;
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(serde_json::json!({"index": index, "generation": 1})).expect("eid")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
 fn strike() -> Ulid {
     Ulid::from_u128(603)
 }
@@ -39,36 +31,6 @@ fn encounter() -> Ulid {
 }
 fn n(raw: u64) -> NetId {
     NetId::new(raw).expect("nonzero")
-}
-fn fixture() -> HistoryWorld {
-    let mut h: HistoryWorld = serde_json::from_str(FIXTURE).expect("fixture");
-    h.acknowledge(h.last_sequence()).expect("ack");
-    h
-}
-fn full(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![full(a()), full(b()), full(c())],
-        abilities: vec![strike(), smite(), whiff()],
-        encounters: vec![encounter()],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
 }
 fn control(actors: &[EntityId]) -> ControlGrant {
     ControlGrant {

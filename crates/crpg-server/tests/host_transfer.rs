@@ -11,6 +11,9 @@
 //! `take_delivery_entries`, `transfer_state`, and the complete-state snapshot
 //! (authority hash, executions, last capture, capture watermark).
 
+mod support;
+use support::{a, b, c, eid, fixture, full, full_grants};
+
 use std::collections::BTreeMap;
 
 use crpg_core::{EntityId, Ulid};
@@ -36,11 +39,6 @@ use crpg_server::host::{
     PumpSummary, TransferDisposition, TransferRefusal, TransferState, MAX_CONTROLLED_PER_PEER,
     MAX_PEERS,
 };
-use crpg_sim::HistoryWorld;
-use serde_json::json;
-
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
-
 const V1: ProtocolSelection = ProtocolSelection::V1;
 const V2: ProtocolSelection = ProtocolSelection::V2;
 
@@ -65,68 +63,15 @@ macro_rules! both_versions {
 // Fixture identities and grants.
 // ---------------------------------------------------------------------------
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
-
 fn strike() -> Ulid {
     Ulid::from_u128(603)
 }
 fn whiff() -> Ulid {
     Ulid::from_u128(605)
 }
-fn encounter() -> Ulid {
-    Ulid::from_u128(601)
-}
 
 fn n(raw: u64) -> NetId {
     NetId::new(raw).expect("nonzero")
-}
-
-fn fixture() -> HistoryWorld {
-    let mut history: HistoryWorld =
-        serde_json::from_str(FIXTURE).expect("fixture loads through validated serde");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
-}
-
-fn full(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
-fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![full(a()), full(b()), full(c())],
-        abilities: vec![strike(), Ulid::from_u128(604), whiff()],
-        encounters: vec![encounter()],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
 }
 
 /// Presence plus health plus turn state only: no action/turn/death facts.

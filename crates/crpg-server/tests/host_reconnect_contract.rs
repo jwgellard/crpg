@@ -11,6 +11,9 @@
 //! (the deterministic `server_tick` and the known after-strike chunk) rather
 //! than against any digest.
 
+mod support;
+use support::{a, b, c, fixture, full_grants};
+
 use crpg_core::{EntityId, Ulid};
 use crpg_net::codec_transfer;
 use crpg_net::codec_v2;
@@ -21,14 +24,10 @@ use crpg_net::protocol_resume::{
 };
 use crpg_net::protocol_transfer::{BeginTransfer, CancelReason, TransferDown, TransferId};
 use crpg_server::host::{
-    ControlGrant, DeliveryEntry, DeliveryKind, DisclosureGrants, EntityDisclosure, Host,
-    HostConfig, HostError, IngestDisposition, PeerHandle, ProtocolSelection, ResumeAnswer,
-    TransferState,
+    ControlGrant, DeliveryEntry, DeliveryKind, DisclosureGrants, Host, HostConfig, HostError,
+    IngestDisposition, PeerHandle, ProtocolSelection, ResumeAnswer, TransferState,
 };
-use crpg_sim::HistoryWorld;
-use serde_json::json;
 
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
 const V2: ProtocolSelection = ProtocolSelection::V2;
 
 /// Own fixture values: a different incarnation than the contract's worked
@@ -48,62 +47,12 @@ const PROOF_B: [u8; 32] = [0x9E; 32];
 // rest of the crate: it is the only available authority).
 // ---------------------------------------------------------------------------
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
-
 fn strike() -> Ulid {
     Ulid::from_u128(603)
 }
 
 fn n(raw: u64) -> NetId {
     NetId::new(raw).expect("nonzero")
-}
-
-fn fixture() -> HistoryWorld {
-    let mut history: HistoryWorld =
-        serde_json::from_str(FIXTURE).expect("fixture loads through validated serde");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
-}
-
-fn full(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
-fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![full(a()), full(b()), full(c())],
-        abilities: vec![strike(), Ulid::from_u128(604), Ulid::from_u128(605)],
-        encounters: vec![Ulid::from_u128(601)],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
 }
 
 fn control(actors: &[EntityId]) -> ControlGrant {

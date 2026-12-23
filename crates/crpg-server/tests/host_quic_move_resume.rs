@@ -14,6 +14,9 @@
 #[path = "support/quic_host_rig.rs"]
 mod rig;
 
+mod support;
+use support::{a, b, c, grants_with, history_of, mv3rt_value};
+
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
@@ -34,36 +37,20 @@ use crpg_net_quic::{
     QuicServer, ServerConfig, ServerLimits, Welcome, MOVEMENT_WIRE_VERSION,
 };
 use crpg_server::host::{
-    ControlGrant, DisclosureGrants, EntityDisclosure, EntityFactGrant, FactGrants, Host,
-    MoveAdmission, PeerHandle, TransferDisposition, DEFAULT_HOST_GRANTS,
+    ControlGrant, DisclosureGrants, EntityFactGrant, FactGrants, Host, MoveAdmission, PeerHandle,
+    TransferDisposition, DEFAULT_HOST_GRANTS,
 };
 use crpg_server::quic::{
     Fence, FenceCause, HelloDecision, HelloOutcome, HostCall, InvitationId, Lane1Call, Lane1Trace,
     QuicHost, QuicPumpReport, Rejection, ResumeOutcome, ResumeReport, V4Invitation,
 };
-use crpg_sim::HistoryWorld;
-use serde_json::{json, Value};
 
 use rig::*;
-
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
 
 // ---------------------------------------------------------------------------
 // Identities, geometry and fixtures (`MV3rt`, `M10`; as `tests/host_lane1.rs`).
 // ---------------------------------------------------------------------------
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
 fn n(raw: u64) -> NetId {
     NetId::new(raw).expect("nonzero")
 }
@@ -81,87 +68,12 @@ fn m10() -> NavMesh {
     bake_box(Fx16_16::ZERO, rect(0, 0, 10, 10), &[]).expect("bakes")
 }
 
-fn tb3c_value() -> Value {
-    let mut value: Value = serde_json::from_str(FIXTURE).expect("fixture parses");
-    value["version"] = json!(2);
-    value["world"]["combat"]["clock"] = json!({"round_ticks": 4, "elapsed": 0});
-    value
-}
-
-fn rt3_value() -> Value {
-    let mut value = tb3c_value();
-    value["world"]["combat"]["mode"] = json!("real_time");
-    value["world"]["combat"]["active"] = Value::Null;
-    for entry in value["world"]["timeline"].as_array_mut().expect("timeline") {
-        entry[0] = json!(0);
-    }
-    value
-}
-
-fn movement_edits(mut value: Value) -> Value {
-    value["world"]["movers"] = json!([
-        [{"index": 0, "generation": 1},
-         {"position": [65536, 0, 65536], "speed": 65536, "step": 655360}],
-        [{"index": 1, "generation": 1},
-         {"position": [196608, 0, 65536], "speed": 65536, "step": 655360}],
-        [{"index": 2, "generation": 1},
-         {"position": [65536, 0, 327680], "speed": 65536, "step": 655360}]
-    ]);
-    value["world"]["transforms"] = json!([
-        [{"index": 0, "generation": 1},
-         {"position": [1.0, 0.0, 1.0], "velocity": [0.0, 0.0, 0.0]}],
-        [{"index": 1, "generation": 1},
-         {"position": [3.0, 0.0, 1.0], "velocity": [0.0, 0.0, 0.0]}],
-        [{"index": 2, "generation": 1},
-         {"position": [1.0, 0.0, 5.0], "velocity": [0.0, 0.0, 0.0]}]
-    ]);
-    value["world"]["combat"]["definition"]["movement"] = json!({
-        "measure": "euclidean",
-        "pool": "000000000000000000000000JY",
-        "step_cost": 1
-    });
-    value
-}
-
-fn mv3rt_value() -> Value {
-    movement_edits(rt3_value())
-}
-
-/// The authority from `value`, its four start envelopes acknowledged.
-fn history_of(value: &Value) -> HistoryWorld {
-    let mut history: HistoryWorld =
-        serde_json::from_value(value.clone()).expect("fixture loads through validated serde");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
-}
-
-fn disclosure(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
 fn full_grants(entities: &[EntityId]) -> DisclosureGrants {
-    DisclosureGrants {
-        entities: entities.iter().copied().map(disclosure).collect(),
-        abilities: vec![Ulid::from_u128(603), Ulid::from_u128(604)],
-        encounters: vec![Ulid::from_u128(601)],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
+    grants_with(
+        entities,
+        vec![Ulid::from_u128(603), Ulid::from_u128(604)],
+        vec![Ulid::from_u128(601)],
+    )
 }
 
 fn all_fact_flags(entity: EntityId) -> EntityFactGrant {

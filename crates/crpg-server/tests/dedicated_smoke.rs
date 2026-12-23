@@ -12,6 +12,9 @@
 //! that panics `"deadline"` after `rig::DEADLINE` of real time, never an oracle
 //! (`tasks/T041.md`, Reading 16). No credential byte appears in any message.
 
+mod support;
+use support::{history_of, mv3rt_value};
+
 #[path = "support/quic_host_rig.rs"]
 mod rig;
 
@@ -651,68 +654,6 @@ use crpg_server::host::{
     DeliveryKind, EntityFactGrant, FactGrants, Host, PeerHandle, TransferDisposition,
     DEFAULT_HOST_GRANTS,
 };
-
-const MOVEMENT_FIXTURE: &str = include_str!("fixtures/three_combatants.json");
-
-/// `host_quic_move.rs`'s `tb3c_value`: the three-combatant fixture, version 2,
-/// a four-tick round clock.
-fn tb3c_value() -> Value {
-    let mut value: Value = serde_json::from_str(MOVEMENT_FIXTURE).expect("fixture parses");
-    value["version"] = json!(2);
-    value["world"]["combat"]["clock"] = json!({"round_ticks": 4, "elapsed": 0});
-    value
-}
-
-/// `tb3c_value` in real time with every timeline entry at tick 0.
-fn rt3_value() -> Value {
-    let mut value = tb3c_value();
-    value["world"]["combat"]["mode"] = json!("real_time");
-    value["world"]["combat"]["active"] = Value::Null;
-    for entry in value["world"]["timeline"].as_array_mut().expect("timeline") {
-        entry[0] = json!(0);
-    }
-    value
-}
-
-/// The movers, transforms and movement definition of `MV3rt`.
-fn movement_edits(mut value: Value) -> Value {
-    value["world"]["movers"] = json!([
-        [{"index": 0, "generation": 1},
-         {"position": [65536, 0, 65536], "speed": 65536, "step": 655360}],
-        [{"index": 1, "generation": 1},
-         {"position": [196608, 0, 65536], "speed": 65536, "step": 655360}],
-        [{"index": 2, "generation": 1},
-         {"position": [65536, 0, 327680], "speed": 65536, "step": 655360}]
-    ]);
-    value["world"]["transforms"] = json!([
-        [{"index": 0, "generation": 1},
-         {"position": [1.0, 0.0, 1.0], "velocity": [0.0, 0.0, 0.0]}],
-        [{"index": 1, "generation": 1},
-         {"position": [3.0, 0.0, 1.0], "velocity": [0.0, 0.0, 0.0]}],
-        [{"index": 2, "generation": 1},
-         {"position": [1.0, 0.0, 5.0], "velocity": [0.0, 0.0, 0.0]}]
-    ]);
-    value["world"]["combat"]["definition"]["movement"] = json!({
-        "measure": "euclidean",
-        "pool": "000000000000000000000000JY",
-        "step_cost": 1
-    });
-    value
-}
-
-fn mv3rt_value() -> Value {
-    movement_edits(rt3_value())
-}
-
-/// The authority from `value`, its four start envelopes acknowledged.
-fn history_of(value: &Value) -> HistoryWorld {
-    let mut history: HistoryWorld =
-        serde_json::from_value(value.clone()).expect("fixture loads through validated serde");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
-}
 
 /// A raw wire point `[x, y, z]`.
 fn pt(x: i32, y: i32, z: i32) -> Point {

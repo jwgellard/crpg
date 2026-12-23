@@ -12,6 +12,9 @@
 //! Pages and quests are built from JSON by inference (Reading 12): no test
 //! here names a `crpg_data` type, and the crate keeps no `crpg-data` edge.
 
+mod support;
+use support::{a, b, c, eid, full_grants, rt3_value, tb3_value};
+
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -29,9 +32,9 @@ use crpg_script::{
 use crpg_server::capture::{CaptureEntry, HostOp, HostRecord, MAX_CAPTURE_PAGE};
 use crpg_server::checkpoint::load_checkpoint;
 use crpg_server::host::{
-    AdmissionResult, ControlGrant, DisclosureGrants, EntityDisclosure, FactGrants, Host,
-    HostConfig, HostError, HostSettings, IngestDisposition, PageRun, PageTrigger, PeerHandle,
-    ProtocolSelection, TransferDisposition, MAX_PAGE_RUNS,
+    AdmissionResult, ControlGrant, FactGrants, Host, HostConfig, HostError, HostSettings,
+    IngestDisposition, PageRun, PageTrigger, PeerHandle, ProtocolSelection, TransferDisposition,
+    MAX_PAGE_RUNS,
 };
 use crpg_server::save::{load_host_file, save_host_file, SaveIdentity};
 use crpg_sim::{CombatAction, HistoryEvent, HistoryWorld};
@@ -49,18 +52,6 @@ fn ulid(n: u128) -> Ulid {
     Ulid::from_u128(n)
 }
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
 fn holder() -> EntityId {
     eid(3)
 }
@@ -70,9 +61,6 @@ fn strike() -> Ulid {
 }
 fn smite() -> Ulid {
     ulid(604)
-}
-fn whiff() -> Ulid {
-    ulid(605)
 }
 fn net(raw: u64) -> NetId {
     NetId::new(raw).expect("nonzero")
@@ -84,22 +72,6 @@ fn use_ability(actor: EntityId, ability: Ulid, target: EntityId) -> CombatAction
         ability,
         target,
     }
-}
-
-fn tb3_value() -> Value {
-    serde_json::from_str(include_str!("fixtures/three_combatants.json")).expect("fixture parses")
-}
-
-fn rt3_value() -> Value {
-    let mut value = tb3_value();
-    value["version"] = json!(2);
-    value["world"]["combat"]["clock"] = json!({"round_ticks": 4, "elapsed": 0});
-    value["world"]["combat"]["mode"] = json!("real_time");
-    value["world"]["combat"]["active"] = Value::Null;
-    for entry in value["world"]["timeline"].as_array_mut().expect("timeline") {
-        entry[0] = json!(0);
-    }
-    value
 }
 
 /// The fixture history, optionally with `Q` in `S`, its start envelopes
@@ -307,33 +279,6 @@ fn run(
 // ---------------------------------------------------------------------------
 // Peers.
 // ---------------------------------------------------------------------------
-
-fn full(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
-fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![full(a()), full(b()), full(c())],
-        abilities: vec![strike(), smite(), whiff()],
-        encounters: vec![ulid(601)],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
-}
 
 fn control(actors: &[EntityId]) -> ControlGrant {
     ControlGrant {
