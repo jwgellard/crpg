@@ -16,11 +16,12 @@ crpg-core, crpg-rules, crpg-nav and crpg-ai only:
     integers and Fx16_16 only, ADR-0036 V1; AI decisions feed the
     authoritative simulation, so AI gets the same ban)
 
-crpg-sim only:
+crpg-sim and crpg-game only:
   - f64 (E006-A: spatial positions are f32 per spec 2.4, outside the rules
     path; f64 has no legitimate sim use. Unsuffixed literals stay allowed in
     sim — they infer to f32 at f32-typed sites. Everything a rule reads is
-    Fx16_16 or an integer, enforced one layer down in crpg-rules.)
+    Fx16_16 or an integer, enforced one layer down in crpg-rules. crpg-game
+    builds what the authoritative simulation runs, ADR-0039 A3.2.)
 
 What counts as code:
 
@@ -67,6 +68,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 CRATES = ["crpg-core", "crpg-rules", "crpg-sim", "crpg-nav", "crpg-ai"]
 # Crates under the full float ban (no-float-crates scope).
 NO_FLOAT_CRATES = ("crpg-core", "crpg-rules", "crpg-nav", "crpg-ai")
+# Crates under the f64 ban only (no-f64-crates scope; f32 spatial only).
+NO_F64_CRATES = ("crpg-sim", "crpg-game")
 
 # (crate name, rule name, regex)
 RULES = [
@@ -272,7 +275,7 @@ def check_file(crate_name, path):
         applies = ("both",)
         if crate_name in NO_FLOAT_CRATES:
             applies = ("both", "no-float-crates")
-        elif crate_name == "crpg-sim":
+        elif crate_name in NO_F64_CRATES:
             applies = ("both", "no-f64-crates")
         for scope, rule_name, pattern in RULES:
             if scope not in applies:
