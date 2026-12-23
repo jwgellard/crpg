@@ -1,0 +1,18 @@
+[package]
+name = "crpg-game"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+# T193 (ADR-0039 A3.2, row F0j-1; edges approved at H-dep with T193).
+# Internal path crates only, default features, no external crate.
+[dependencies]
+# Ulid and Fx16_16 (the stat override's raw value).
+crpg-core = { path = "../crpg-core" }
+# Documents, load_campaign, validate, validate_runnable, seat_plan,
+# asset_digest, pointer_tokens; the re-exported classifier and limits.
+crpg-data = { path = "../crpg-data" }
+# EncounterSpec, CreatureSpec, PlacementAndArea, Side: what specs are.
+crpg-sim = { path = "../crpg-sim" }
+# campaign_interpreter, SubjectIndex, PageVocabulary: judging the pages.
+crpg-script = { path = "../crpg-script" }
