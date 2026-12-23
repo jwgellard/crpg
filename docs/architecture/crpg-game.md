@@ -47,8 +47,8 @@ Tests: `tests/reexports.rs` (five of the re-exports, by name, and the limits'
 values), `tests/source_guard.rs` (no I/O names in `src/`), `tests/compile.rs`
 (C1–C13 over byte-copied fixtures `tests/fixtures/basic` and
 `tests/fixtures/pages`, read from disk only by `tests/support/mod.rs`) and the
-unit test in `src/digest.rs` covering all 23 document kinds through
-`include_bytes!`.
+unit test in `src/digest.rs` covering all 23 document kinds (through
+`include_bytes!` where a fixture file exists, a struct literal otherwise).
 
 ## Compile stages
 
@@ -165,3 +165,4 @@ edge): a caller copies the four same-named fields (`file_bytes`, `entries`,
 - 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T193a · Opened the doc with the crate's place below the server, the re-exports that exist today, the planned compile and callers, and what consumers inherit.
 - 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + T193a review fix · Narrowed the description of `tests/reexports.rs` to the five names it pins, as the Claude reviewer found.
 - 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193b · Added the module table, the compile stages, the immutable definition and the framed content digest, and recorded the T193b fixtures and tests.
+- 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + T193b review fix · Corrected how the digest unit test builds its 23 kinds (nine are struct literals, not `include_bytes!`), as the Claude reviewer found.
