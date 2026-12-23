@@ -1,6 +1,6 @@
 //! `HistoryWorld`'s typed transactional operations and its `Default` impl (S2: moved out of `history.rs`, text unchanged).
 
-use crpg_core::{EntityId, Fx16_16, Tick, Ulid};
+use crpg_core::{EntityId, Tick, Ulid};
 
 use crate::combat::{
     join_encounter as join_encounter_free, leave_encounter_tracked, perform_action_tracked,
@@ -20,8 +20,8 @@ use crate::world::{EntityMeta, World};
 use super::event::{HistoryEnvelope, HistoryError, HistoryEvent};
 use super::{
     envelope_len, is_valid_outcome, push_lead, push_transition, resolved_event, translate_legacy,
-    Journal, HISTORY_VERSION, HISTORY_VERSION_V1, HISTORY_VERSION_V2, MAX_HISTORY_BYTES,
-    MAX_HISTORY_EVENTS, MAX_HISTORY_PAGE, MAX_HISTORY_STRING_BYTES,
+    HistoryWorld, Journal, HISTORY_VERSION, HISTORY_VERSION_V1, HISTORY_VERSION_V2,
+    MAX_HISTORY_BYTES, MAX_HISTORY_EVENTS, MAX_HISTORY_PAGE, MAX_HISTORY_STRING_BYTES,
 };
 
 impl HistoryWorld {

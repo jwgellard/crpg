@@ -44,20 +44,10 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crpg_core::{EntityId, Fx16_16, Tick, Ulid};
 use crpg_rules::Outcome;
 
-use crate::combat::{
-    join_encounter as join_encounter_free, leave_encounter_tracked, perform_action_tracked,
-    start_encounter_in_mode_tracked, start_encounter_with_members_tracked, ActionOutcome,
-    CombatAction, EncounterMode, EncounterSpec, EncounterSummary, TickEvent, TransitionFacts,
-};
-use crate::continuation::{OpenDialogue, ScriptContinuation};
-use crate::creature::{CreatureSpec, CreatureState, Entrant};
+use crate::combat::{ActionOutcome, EncounterMode, TransitionFacts};
 use crate::event::SimEvent;
-use crate::movement::{
-    perform_move as perform_move_free, write_mirror, MoveOutcome, MoveRoute, MovementFact, Mover,
-    NavRevision, RouteTag, MAX_ROUTE_POINTS,
-};
-use crate::transform::Transform;
-use crate::world::{EntityMeta, World};
+use crate::movement::MAX_ROUTE_POINTS;
+use crate::world::World;
 
 mod event;
 mod journal;
