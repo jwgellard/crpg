@@ -182,6 +182,64 @@ fn operation_event_decode_faults() {
     );
 }
 
+/// The adjacent-tagged text of one operation payload with already-encoded
+/// JSON string literals for `id` and `call`.
+fn escaped_payload(id: &str, actor: &str, target: &str, call: &str) -> String {
+    format!(
+        "{{\"type\":\"operation\",\"value\":{{\"id\":{id},\"actor\":{actor},\"target\":{target},\"call\":{call}}}}}"
+    )
+}
+
+/// A-2 (review fix): bounds hold when serde_json decodes an escaped string
+/// through `BoundedText::visit_str`, including an escaped call at the bound.
+#[test]
+fn operation_event_bounds_hold_through_escapes() {
+    let (a, _) = ids();
+    let actor = j(a);
+
+    // A 65-byte decoded id containing a JSON escape.
+    let long_id = format!("{}.\\{}", "a".repeat(31), "b".repeat(32));
+    assert_eq!(long_id.len(), 65);
+    let text = escaped_payload(
+        &serde_json::to_string(&long_id).expect("the id encodes"),
+        &actor,
+        "null",
+        "\"x\"",
+    );
+    assert!(decode_error(&text).contains("history operation id exceeds 64 bytes"));
+
+    // A call of one byte over the bound containing a JSON escape.
+    let long_call = format!("\\{}", "c".repeat(MAX_OPERATION_CALL_BYTES));
+    assert_eq!(long_call.len(), MAX_OPERATION_CALL_BYTES + 1);
+    let text = escaped_payload(
+        "\"rest.take\"",
+        &actor,
+        "null",
+        &serde_json::to_string(&long_call).expect("the call encodes"),
+    );
+    assert!(decode_error(&text).contains("history operation call exceeds its bound"));
+
+    // An escaped call of exactly the bound decoded bytes decodes.
+    let max_call = format!("\\{}", "c".repeat(MAX_OPERATION_CALL_BYTES - 1));
+    assert_eq!(max_call.len(), MAX_OPERATION_CALL_BYTES);
+    let text = escaped_payload(
+        "\"rest.take\"",
+        &actor,
+        "null",
+        &serde_json::to_string(&max_call).expect("the call encodes"),
+    );
+    let event: HistoryEvent = serde_json::from_str(&text).expect("the escaped bound decodes");
+    assert_eq!(
+        event,
+        HistoryEvent::Operation {
+            id: "rest.take".to_owned(),
+            actor: a,
+            target: None,
+            call: max_call,
+        }
+    );
+}
+
 /// The JSON of a fresh wrapper holding exactly E1's event, at `version`.
 fn wrapper_with_operation(version: u64) -> Value {
     let (a, _) = ids();

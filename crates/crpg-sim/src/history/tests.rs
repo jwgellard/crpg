@@ -907,6 +907,26 @@ fn operation_commit_upgrades_to_4_and_sticks() {
     assert_eq!(fresh.version(), 1);
 }
 
+/// A-4 (review fix): a single commit holding a `Moved` and a valid `Operation`
+/// upgrades a fresh wrapper to 4, and the `is_v4` branch wins over `is_v3`.
+#[test]
+fn operation_and_moved_in_one_commit_upgrade_to_4() {
+    for operation_first in [false, true] {
+        let mut history = HistoryWorld::new(1);
+        history.spawn(EntityMeta {}).expect("spawn");
+        assert_eq!(history.version(), 1);
+        let operation = operation_event(&history, "rest.take", "x".to_owned());
+        let moved = moved_event(&history);
+        let events = if operation_first {
+            vec![operation, moved]
+        } else {
+            vec![moved, operation]
+        };
+        commit_events(&mut history, events).expect("the mixed batch commits");
+        assert_eq!(history.version(), 4, "operation first: {operation_first}");
+    }
+}
+
 /// E8 (A-5): `Operation` and `Moved` reload at version 4 only, and the v3
 /// rule reports first.
 #[test]

@@ -99,7 +99,9 @@ struct Journal {
 /// after acknowledgement.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct HistoryWorld {
-    /// The wrapper version, 1, 2, 3 or 4 (T138 D16, T036c, T182a); first for canonical order.
+    /// The wrapper version, 1, 2, 3 or 4: 2 from the first RT-capable commit
+    /// (D16), 3 from the first committed `Moved` (T036c), 4 from the first
+    /// committed `Operation` (T182a); first for canonical order.
     version: u32,
     /// The privately owned authoritative world.
     world: World,
