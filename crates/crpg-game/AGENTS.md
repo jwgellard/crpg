@@ -61,9 +61,24 @@ python -m unittest discover -s tools/lint -p "test_*.py"
   copies of the originals, `.gitattributes` included (Reading 18).
 - **`GameDefinition` and `PageSet` are built only by `compile`** through
   crate-private constructors; keep their fields private and add no mutator.
+- **A spec keys creatures by placement id, never by prefab.** `SpecTables`
+  keys each creature placement's effective creature by the placement's own
+  id and gives the spec a placement copy whose `prefab` is that id, because
+  two placements of one prefab with different overrides must not share one
+  `EncounterSpec.creatures` entry. — 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c.
+- **Overrides are replace-only.** Compile applies `/stats/<k>` (an existing
+  key) and `/faction`; a stat the prefab lacks or a value a declaring ruleset
+  cannot use is refused in stage 4, never silently ignored or added. — 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c.
+- **Relations are first-wins.** The relation table keeps the first relation
+  from A to B in document key, authored order; later duplicates wait for a
+  future `crpg-data` check. — 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c.
+- **Never take sides from display text.** Sides come from effective factions
+  and `Relations`; `Presentation` names and sides are display only and must
+  not drive grants, hostility or simulation rules. — 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c.
 
 ## Agent log
 
 - 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T193a · Opened the file with the gate list and the no-I/O, determinism, no-testkit-edge, no-new-dependency, call-don't-copy, immutable-definition and durable-digest rules for the crate.
 - 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + T193a review fix · Corrected the testkit-rule reason (the server edge is allowed, not yet present) and narrowed what `tests/reexports.rs` pins, as the Claude reviewer found.
 - 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193b · Added the T193b traps: exhaustive digest kinds, finding order and reuse of diagnostic codes, `include_bytes!` in `src/` tests, and crate-private constructors for the immutable definition.
+- 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c · Added the four T193c traps (specs keyed by placement id, replace-only overrides, first-wins relations, never taking sides from display text) so later host and sim work keeps the definition's authority.
