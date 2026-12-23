@@ -39,7 +39,7 @@ use std::cell::Cell;
 use std::fmt;
 
 use serde::de::{DeserializeSeed, Error as DeError, MapAccess, SeqAccess, Visitor};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crpg_core::{EntityId, Fx16_16, Tick, Ulid};
 use crpg_rules::Outcome;
@@ -47,18 +47,22 @@ use crpg_rules::Outcome;
 use crate::combat::{
     join_encounter as join_encounter_free, leave_encounter_tracked, perform_action_tracked,
     start_encounter_in_mode_tracked, start_encounter_with_members_tracked, ActionOutcome,
-    CombatAction, CombatError, EncounterMode, EncounterSpec, EncounterSummary, TickEvent,
-    TransitionFacts,
+    CombatAction, EncounterMode, EncounterSpec, EncounterSummary, TickEvent, TransitionFacts,
 };
-use crate::continuation::{ContinuationError, OpenDialogue, ScriptContinuation};
+use crate::continuation::{OpenDialogue, ScriptContinuation};
 use crate::creature::{CreatureSpec, CreatureState, Entrant};
 use crate::event::SimEvent;
 use crate::movement::{
-    perform_move as perform_move_free, write_mirror, MoveError, MoveOutcome, MoveRoute,
-    MovementFact, Mover, NavRevision, RouteTag, MAX_ROUTE_POINTS,
+    perform_move as perform_move_free, write_mirror, MoveOutcome, MoveRoute, MovementFact, Mover,
+    NavRevision, RouteTag, MAX_ROUTE_POINTS,
 };
 use crate::transform::Transform;
 use crate::world::{EntityMeta, World};
+
+mod event;
+mod journal;
+
+pub use self::event::{HistoryEnvelope, HistoryError, HistoryEvent};
 
 /// Maximum envelopes retained in one history journal.
 pub const MAX_HISTORY_EVENTS: usize = 4096;
@@ -74,137 +78,6 @@ pub const HISTORY_VERSION: u32 = 3;
 const HISTORY_VERSION_V1: u32 = 1;
 /// The version an RT-capable commit or a v2 event upgrades a wrapper to (T138 D16).
 const HISTORY_VERSION_V2: u32 = 2;
-
-/// One authoritative history fact, in the wrapper's own terms.
-///
-/// A separate sim-owned, core-closed vocabulary (T020, ADR-0017): structural
-/// and death facts mirror the drained legacy queue one-for-one while the
-/// richer variants carry only symbolic outcome strings, reported damage,
-/// widened rounds, modes and entity references — never rolls, margins, DCs,
-/// or interned handles. The last five variants are version 2 (T138b and
-/// T139c, ADR-0029 N5); records never make a wrapper version 2 (T139 D12). Serializes with adjacent `type`/`value` tags in snake
-/// case; deserialization requires `type` before `value` and rejects the
-/// reverse order before decoding the value.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "type", content = "value", rename_all = "snake_case")]
-pub enum HistoryEvent {
-    /// The wrapper spawned this entity.
-    Spawned {
-        /// The minted entity.
-        entity: EntityId,
-    },
-    /// The wrapper despawned this entity.
-    Despawned {
-        /// The removed entity.
-        entity: EntityId,
-    },
-    /// Combat killed this entity, translated from the drained legacy queue.
-    Died {
-        /// The combatant whose health reached zero.
-        entity: EntityId,
-    },
-    /// One accepted ability use resolved, including legal failure.
-    ActionResolved {
-        /// The acting combatant.
-        actor: EntityId,
-        /// The targeted combatant.
-        target: EntityId,
-        /// The ability that was used.
-        ability: Ulid,
-        /// The symbolic outcome: `critical_success`, `success`, `failure`,
-        /// `critical_failure`, or `custom:<n>` with decimal `n` and no
-        /// leading zeros.
-        outcome: String,
-        /// The reported flat damage applied (zero on failure or unmapped
-        /// outcomes; possibly overkill, never an inferred health delta).
-        damage: u32,
-    },
-    /// One logical turn actually started, as observed by the controller
-    /// branch that refreshed it.
-    TurnStarted {
-        /// The incoming turn head.
-        actor: EntityId,
-        /// The combat round widened from the persisted `u32` counter.
-        round: u64,
-    },
-    /// The first transition to terminal, never an explicit release.
-    EncounterEnded {
-        /// The naturally completed encounter.
-        encounter: Ulid,
-        /// The closing combat round widened from the persisted counter.
-        round: u64,
-    },
-    /// A round started in RT (ADR-0029 T6, D10).
-    RoundStarted {
-        /// The new round, widened from the persisted `u32`.
-        round: u64,
-    },
-    /// A pending mode applied at a round boundary (ADR-0029 T10).
-    ModeChanged {
-        /// The mode now in force.
-        mode: EncounterMode,
-        /// The round the switch started, widened.
-        round: u64,
-    },
-    /// A due order failed validation and was cleared (ADR-0029 T7, D11). An
-    /// `OutOfRange` failure is not journaled: that order stays due (ADR-0036
-    /// X3).
-    OrderEnded {
-        /// The combatant whose order ended.
-        actor: EntityId,
-    },
-    /// A record-holding creature joined a live encounter (T139).
-    Joined {
-        /// The entrant.
-        entity: EntityId,
-    },
-    /// A combatant left a live encounter without despawning (T139).
-    Left {
-        /// The leaver.
-        entity: EntityId,
-    },
-    /// A turn-based move (ADR-0036 W4); version 3.
-    Moved {
-        /// The creature that moved.
-        entity: EntityId,
-        /// The route walked, start first; 2 to 64 points.
-        points: Vec<[Fx16_16; 3]>,
-    },
-}
-
-impl HistoryEvent {
-    /// Whether this is one of the five version 2 variants (T138b, T139c).
-    fn is_v2(&self) -> bool {
-        matches!(
-            self,
-            Self::RoundStarted { .. }
-                | Self::ModeChanged { .. }
-                | Self::OrderEnded { .. }
-                | Self::Joined { .. }
-                | Self::Left { .. }
-        )
-    }
-
-    /// Whether this is the version 3 variant (T036c, ADR-0036 W4).
-    fn is_v3(&self) -> bool {
-        matches!(self, Self::Moved { .. })
-    }
-}
-
-/// One journaled event: its payload plus the coordinates that order it.
-///
-/// Field order is the canonical serialization order: tick, then sequence,
-/// then payload. Deserialization is manual so duplicate keys fail instead
-/// of silently keeping the last value; field order stays free on input.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct HistoryEnvelope {
-    /// The authoritative tick the operation ran under.
-    pub tick: Tick,
-    /// The journal sequence, assigned on commit from `1` upward.
-    pub seq: u64,
-    /// The event itself.
-    pub payload: HistoryEvent,
-}
 
 impl<'de> Deserialize<'de> for HistoryEnvelope {
     /// Decodes one envelope, rejecting duplicate, unknown, or missing keys.
@@ -268,84 +141,6 @@ impl<'de> Visitor<'de> for EnvelopeVisitor {
     }
 }
 
-/// Every history failure.
-///
-/// Gameplay errors arrive first as [`HistoryError::Combat`], which delegates
-/// `Display` and `source`; every other display is `<VariantName> at
-/// history`, without payloads or source.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HistoryError {
-    /// The staged gameplay operation failed; nothing was committed.
-    Combat(CombatError),
-    /// A read page asked for zero or more than 256 envelopes.
-    InvalidPageLimit {
-        /// The rejected page size.
-        limit: usize,
-    },
-    /// A read named a sequence at or below the acknowledgement watermark.
-    StaleCursor {
-        /// The requested sequence.
-        requested: u64,
-        /// The acknowledgement watermark.
-        acknowledged: u64,
-    },
-    /// A read or acknowledgement named a sequence past the last issued one.
-    FutureCursor {
-        /// The requested sequence.
-        requested: u64,
-        /// The last issued sequence.
-        last: u64,
-    },
-    /// An emitting operation found no issuable sequence left; zero-event
-    /// operations still succeed at exhaustion.
-    SequenceExhausted,
-    /// An emitting operation would retain more than 4096 envelopes.
-    EventLimit,
-    /// An emitting operation would retain more than one MiB of canonical
-    /// envelope bytes.
-    ByteLimit,
-    /// A history string payload exceeds 256 UTF-8 bytes.
-    StringLimit,
-    /// The staged movement operation failed; nothing was committed (T036).
-    Move(MoveError),
-    /// A script-state operation was refused; nothing was committed (T052).
-    Script(ContinuationError),
-    /// A script batch changed more than script state; nothing was
-    /// committed (T168).
-    NotScriptChange,
-}
-
-impl fmt::Display for HistoryError {
-    /// Renders the combat delegate or `<VariantName> at history`.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Combat(error) => write!(f, "{error}"),
-            Self::Move(error) => write!(f, "{error}"),
-            Self::Script(error) => write!(f, "{error}"),
-            Self::InvalidPageLimit { .. } => write!(f, "InvalidPageLimit at history"),
-            Self::StaleCursor { .. } => write!(f, "StaleCursor at history"),
-            Self::FutureCursor { .. } => write!(f, "FutureCursor at history"),
-            Self::SequenceExhausted => write!(f, "SequenceExhausted at history"),
-            Self::EventLimit => write!(f, "EventLimit at history"),
-            Self::ByteLimit => write!(f, "ByteLimit at history"),
-            Self::StringLimit => write!(f, "StringLimit at history"),
-            Self::NotScriptChange => write!(f, "NotScriptChange at history"),
-        }
-    }
-}
-
-impl std::error::Error for HistoryError {
-    /// The staged combat error, when this failure wraps one.
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Combat(error) => Some(error),
-            Self::Move(error) => Some(error),
-            Self::Script(error) => Some(error),
-            _ => None,
-        }
-    }
-}
-
 /// The retained journal plus its derived canonical byte total (T097).
 ///
 /// The total is the checked sum of [`envelope_len`] over [`envelopes`], cached
@@ -361,89 +156,6 @@ struct Journal {
     envelopes: Vec<HistoryEnvelope>,
     /// The derived canonical byte total; never serialized.
     bytes: usize,
-}
-
-impl Journal {
-    /// An empty journal with a zero byte total.
-    fn new() -> Self {
-        Self {
-            envelopes: Vec::new(),
-            bytes: 0,
-        }
-    }
-
-    /// A loaded journal carrying the canonical byte total the loader computed.
-    fn from_loaded(envelopes: Vec<HistoryEnvelope>, bytes: usize) -> Self {
-        Self { envelopes, bytes }
-    }
-
-    /// The retained envelopes, oldest first.
-    fn as_slice(&self) -> &[HistoryEnvelope] {
-        &self.envelopes
-    }
-
-    /// The number of retained envelopes.
-    fn len(&self) -> usize {
-        self.envelopes.len()
-    }
-
-    /// The cached canonical byte total.
-    fn bytes(&self) -> usize {
-        self.bytes
-    }
-
-    /// Appends `envelopes`, adopting `total` as the new FULL byte total.
-    ///
-    /// `total` is the post-append total, not a delta: the caller has already
-    /// added the new envelopes' canonical lengths to [`bytes`](Self::bytes).
-    fn append(&mut self, envelopes: Vec<HistoryEnvelope>, total: usize) {
-        debug_assert!(
-            total >= self.bytes,
-            "a full byte total only grows on append"
-        );
-        self.envelopes.extend(envelopes);
-        self.bytes = total;
-    }
-
-    /// Drops the first `count` envelopes, subtracting their canonical bytes.
-    ///
-    /// Emptying the journal resets the total to zero without encoding
-    /// anything: every retained envelope is already in the cache.
-    fn drain_prefix(&mut self, count: usize) {
-        debug_assert!(
-            count <= self.envelopes.len(),
-            "a drained prefix stays inside the journal"
-        );
-        if count == self.envelopes.len() {
-            self.envelopes.clear();
-            self.bytes = 0;
-            return;
-        }
-        let mut removed: usize = 0;
-        for envelope in &self.envelopes[..count] {
-            removed = removed.saturating_add(envelope_len(envelope));
-        }
-        self.bytes = self.bytes.saturating_sub(removed);
-        self.envelopes.drain(..count);
-    }
-}
-
-impl fmt::Debug for Journal {
-    /// Delegates to the envelope sequence, so `Debug` output is unchanged.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(&self.envelopes, f)
-    }
-}
-
-impl Serialize for Journal {
-    /// Writes exactly the retained envelope sequence; the byte cache is not
-    /// persisted.
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        self.envelopes.serialize(serializer)
-    }
 }
 
 /// The opt-in authoritative history wrapper: one privately owned [`World`](crate::World)
