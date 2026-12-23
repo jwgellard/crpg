@@ -5,10 +5,18 @@
 //! the CLI and tests share. This crate does no I/O: the walker is
 //! `crpg-persist`'s, and callers pass it the classifier and limits below.
 
+mod compile;
+mod definition;
+mod digest;
+
+pub use compile::{compile, CompileError, Compiled};
 pub use crpg_data::{
     campaign_document_path, CampaignLimits, DataError, Diagnostic, DiagnosticCode, Digest,
     Severity, SourcePath, CAMPAIGN_LIMITS,
 };
+pub use crpg_script::CampaignPagesError;
+pub use definition::{Entry, GameDefinition, GameIdentity, PageSet};
+pub use digest::CONTENT_DIGEST_TAG;
 
 /// This build's engine version text: what hosts pass to `compile`.
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
