@@ -503,8 +503,11 @@ class TestIoFreeCrates(TreeCase):
         )
 
     def test_every_io_free_crate_is_banned_every_io_crate(self):
-        """Pins both lists: all five crates, all eight banned names."""
-        for crate in ("crpg-core", "crpg-data", "crpg-rules", "crpg-sim", "crpg-net"):
+        """Pins both lists: all seven crates, all eight banned names."""
+        for crate in (
+            "crpg-core", "crpg-data", "crpg-rules", "crpg-sim", "crpg-net",
+            "crpg-script", "crpg-game",
+        ):
             for io in IO_CRATE_NAMES:
                 with self.subTest(crate=crate, io=io):
                     violations = self.all_violations({
@@ -514,6 +517,15 @@ class TestIoFreeCrates(TreeCase):
                         f"VIOLATION {crate} -> {io} (io-free, dependencies)",
                         violations,
                     )
+
+    def test_game_with_renamed_tokio_dev_dependency_fails(self):
+        """`rt = { package = "tokio" }` in crpg-game's dev-dependencies is tokio."""
+        violations = self.all_violations({
+            "crpg-game": {"dev-dependencies": [("rt", "tokio")]},
+        })
+        self.assertIn(
+            "VIOLATION crpg-game -> tokio (io-free, dev-dependencies)", violations
+        )
 
     def test_net_quic_may_name_every_io_crate(self):
         self.assertEqual(self.all_violations({
@@ -525,6 +537,48 @@ class TestIoFreeCrates(TreeCase):
         self.assertEqual(self.all_violations({
             "crpg-server": {"dependencies": ["tokio"]},
         }), [])
+
+
+class TestGameRow(TreeCase):
+    """ADR-0039 A3.2 (T193): crpg-game's allowed-edges row."""
+
+    ROW = {"crpg-core", "crpg-data", "crpg-rules", "crpg-sim", "crpg-script"}
+
+    def test_game_row_is_exact(self):
+        self.assertEqual(deps.ALLOWED["crpg-game"], (self.ROW, set()))
+
+    def test_game_may_depend_on_its_row(self):
+        self.assertEqual(self.all_violations({
+            "crpg-core": [],
+            "crpg-data": ["crpg-core"],
+            "crpg-rules": ["crpg-core", "crpg-data"],
+            "crpg-sim": ["crpg-core", "crpg-data", "crpg-rules"],
+            "crpg-script": ["crpg-core", "crpg-data", "crpg-rules", "crpg-sim"],
+            "crpg-game": sorted(self.ROW),
+        }), [])
+
+    def test_game_may_not_depend_outside_its_row(self):
+        for other in (
+            "crpg-nav", "crpg-ai", "crpg-net", "crpg-net-quic", "crpg-persist",
+            "crpg-server", "crpg-edit", "crpg-cli", "crpg-testkit",
+        ):
+            with self.subTest(other=other):
+                violations = self.all_violations({
+                    other: [],
+                    "crpg-game": [other],
+                })
+                self.assertIn(
+                    f"VIOLATION crpg-game -> {other} (allowed-edges, dependencies)",
+                    violations,
+                )
+        violations = self.all_violations({
+            "crpg-testkit": [],
+            "crpg-game": {"dev-dependencies": ["crpg-testkit"]},
+        })
+        self.assertIn(
+            "VIOLATION crpg-game -> crpg-testkit (allowed-edges, dev-dependencies)",
+            violations,
+        )
 
 
 if __name__ == "__main__":

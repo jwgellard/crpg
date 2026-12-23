@@ -861,6 +861,25 @@ class TestScopeIsPinned(unittest.TestCase):
             module.NO_FLOAT_CRATES,
             ("crpg-core", "crpg-rules", "crpg-nav", "crpg-ai"),
         )
+        self.assertEqual(module.NO_F64_CRATES, ("crpg-sim", "crpg-game"))
+
+    def test_f64_scope_is_read_by_name(self):
+        """`check_file` reads NO_F64_CRATES, not a hard-coded crate name."""
+        spec = importlib.util.spec_from_file_location("determinism", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        original = module.NO_F64_CRATES
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "lib.rs"
+            path.write_text(FLOAT_SIM_F64_SRC, encoding="utf-8")
+            module.NO_F64_CRATES = ("crpg-zzz",)
+            try:
+                rules = [rule for _, rule, _ in module.check_file("crpg-zzz", path)]
+            finally:
+                module.NO_F64_CRATES = original
+            self.assertIn("no-f64", rules)
+            rules = [rule for _, rule, _ in module.check_file("crpg-zzz", path)]
+            self.assertNotIn("no-f64", rules)
 
     def test_repository_passes(self):
         proc = run_lint(REPO)

@@ -10,9 +10,10 @@ Checks six things:
     legal in cargo and does not break the build; an upward dev edge is still
     caught by the layering check.
   - **godot.** Only `crpg-godot` may depend on it, in any section.
-  - **I/O-free crates.** `crpg-core`, `crpg-data`, `crpg-rules`, `crpg-sim`
-    and `crpg-net` may not name tokio, quinn, quinn-proto, quinn-udp, rustls,
-    ring, mio or socket2 in any section (ADR-0024).
+  - **I/O-free crates.** `crpg-core`, `crpg-data`, `crpg-rules`, `crpg-sim`,
+    `crpg-net`, `crpg-script` and `crpg-game` may not name tokio, quinn,
+    quinn-proto, quinn-udp, rustls, ring, mio or socket2 in any section
+    (ADR-0024).
   - **unsafe.** Only `crpg-godot` may use it. Every other crate root must carry
     `#![forbid(unsafe_code)]`.
   - **Build scripts.** Any `build.rs` at a crate root, and any non-workspace
@@ -50,6 +51,8 @@ ALLOWED: dict[str, tuple[set[str] | None, set[str]]] = {
     "crpg-sim":       ({"crpg-core", "crpg-data", "crpg-rules"}, set()),
     "crpg-nav":       ({"crpg-core"}, set()),
     "crpg-script":    ({"crpg-core", "crpg-data", "crpg-rules", "crpg-sim"}, set()),
+    # ADR-0039 A3.2 (T193): the game definition; I/O-free, below the server.
+    "crpg-game":      ({"crpg-core", "crpg-data", "crpg-rules", "crpg-sim", "crpg-script"}, set()),
     "crpg-ai":        ({"crpg-core", "crpg-rules", "crpg-sim", "crpg-nav"}, set()),
     "crpg-net":       ({"crpg-core", "crpg-data", "crpg-sim"}, set()),
     # T023s/ADR-0024: the real QUIC transport. It sees only crpg-net's public
@@ -78,7 +81,12 @@ GODOT_CRATE = "crpg-godot"
 # A direct manifest entry for any of these, in any section (target tables
 # included, renamed entries resolved), is a violation. Transitive edges are
 # covered by the ALLOWED table: none of these crates may reach crpg-net-quic.
-IO_FREE_CRATES = {"crpg-core", "crpg-data", "crpg-rules", "crpg-sim", "crpg-net"}
+# crpg-script and crpg-game join so the property holds across crpg-game's whole
+# row (ADR-0039 A3.2).
+IO_FREE_CRATES = {
+    "crpg-core", "crpg-data", "crpg-rules", "crpg-sim", "crpg-net",
+    "crpg-script", "crpg-game",
+}
 IO_CRATES = {"tokio", "quinn", "quinn-proto", "quinn-udp", "rustls", "ring", "mio", "socket2"}
 
 # Sections of a Cargo.toml that create an import. A dev-dependency is still an
