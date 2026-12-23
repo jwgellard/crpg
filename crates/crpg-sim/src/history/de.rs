@@ -7,6 +7,7 @@ use serde::de::{DeserializeSeed, Error as DeError, MapAccess, SeqAccess, Visitor
 use serde::{Deserialize, Deserializer};
 
 use crpg_core::{EntityId, Fx16_16, Tick, Ulid};
+use crpg_data::{is_operation_id, MAX_OPERATION_ID_BYTES};
 
 use crate::combat::EncounterMode;
 use crate::movement::MAX_ROUTE_POINTS;
@@ -15,7 +16,8 @@ use crate::world::World;
 use super::event::{HistoryEnvelope, HistoryEvent};
 use super::{
     is_valid_outcome, HistoryWorld, Journal, HISTORY_VERSION, HISTORY_VERSION_V1,
-    HISTORY_VERSION_V2, MAX_HISTORY_BYTES, MAX_HISTORY_EVENTS, MAX_HISTORY_STRING_BYTES,
+    HISTORY_VERSION_V2, HISTORY_VERSION_V3, MAX_HISTORY_BYTES, MAX_HISTORY_EVENTS,
+    MAX_HISTORY_STRING_BYTES, MAX_OPERATION_CALL_BYTES,
 };
 
 impl<'de> Deserialize<'de> for HistoryEnvelope {
@@ -726,6 +728,164 @@ impl<'de> Visitor<'de> for MovedVisitor {
     }
 }
 
+/// One bounded history text seed: its byte length is checked before the
+/// string is kept, with the caller's failure text (T182a).
+struct BoundedText {
+    /// The most bytes the text may hold.
+    limit: usize,
+    /// The failure text for a longer string.
+    message: &'static str,
+}
+
+impl<'de> DeserializeSeed<'de> for BoundedText {
+    type Value = String;
+
+    fn deserialize<D>(self, deserializer: D) -> Result<String, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_str(self)
+    }
+}
+
+impl Visitor<'_> for BoundedText {
+    type Value = String;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "a history string of at most {} bytes",
+            self.limit
+        )
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<String, E>
+    where
+        E: DeError,
+    {
+        if value.len() > self.limit {
+            return Err(E::custom(self.message));
+        }
+        Ok(value.to_owned())
+    }
+
+    fn visit_borrowed_str<E>(self, value: &str) -> Result<String, E>
+    where
+        E: DeError,
+    {
+        if value.len() > self.limit {
+            return Err(E::custom(self.message));
+        }
+        Ok(value.to_owned())
+    }
+
+    fn visit_string<E>(self, value: String) -> Result<String, E>
+    where
+        E: DeError,
+    {
+        if value.len() > self.limit {
+            return Err(E::custom(self.message));
+        }
+        Ok(value)
+    }
+}
+
+/// The decoded `operation` payload (version 4).
+///
+/// Deserialization is manual so a duplicate key fails instead of silently
+/// keeping the last value. The id and the call decode through
+/// [`BoundedText`], so an oversized string fails while its field decodes,
+/// before any retained copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct OperationFields {
+    /// The operation id, at most 64 bytes.
+    id: String,
+    /// The operation's actor.
+    actor: EntityId,
+    /// The operation's target, if any.
+    target: Option<EntityId>,
+    /// The canonical call text, at most `MAX_OPERATION_CALL_BYTES` bytes.
+    call: String,
+}
+
+impl<'de> Deserialize<'de> for OperationFields {
+    /// Decodes one payload, rejecting duplicate/unknown/missing keys.
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_map(OperationVisitor)
+    }
+}
+
+/// The [`OperationFields`] map visitor: duplicate-rejecting, order-free.
+struct OperationVisitor;
+
+impl<'de> Visitor<'de> for OperationVisitor {
+    type Value = OperationFields;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("an `operation` payload with `id`, `actor`, `target` and `call`")
+    }
+
+    fn visit_map<A>(self, mut map: A) -> Result<OperationFields, A::Error>
+    where
+        A: MapAccess<'de>,
+    {
+        let mut id: Option<String> = None;
+        let mut actor: Option<EntityId> = None;
+        let mut target: Option<Option<EntityId>> = None;
+        let mut call: Option<String> = None;
+        while let Some(key) = map.next_key::<String>()? {
+            match key.as_str() {
+                "id" => {
+                    if id.is_some() {
+                        return Err(A::Error::custom("duplicate history payload field `id`"));
+                    }
+                    id = Some(map.next_value_seed(BoundedText {
+                        limit: MAX_OPERATION_ID_BYTES,
+                        message: "history operation id exceeds 64 bytes",
+                    })?);
+                }
+                "actor" => {
+                    if actor.is_some() {
+                        return Err(A::Error::custom("duplicate history payload field `actor`"));
+                    }
+                    actor = Some(map.next_value()?);
+                }
+                "target" => {
+                    if target.is_some() {
+                        return Err(A::Error::custom("duplicate history payload field `target`"));
+                    }
+                    target = Some(map.next_value()?);
+                }
+                "call" => {
+                    if call.is_some() {
+                        return Err(A::Error::custom("duplicate history payload field `call`"));
+                    }
+                    call = Some(map.next_value_seed(BoundedText {
+                        limit: MAX_OPERATION_CALL_BYTES,
+                        message: "history operation call exceeds its bound",
+                    })?);
+                }
+                _ => {
+                    return Err(A::Error::custom("unknown history payload field"));
+                }
+            }
+        }
+        let id = id.ok_or_else(|| A::Error::custom("history payload misses `id`"))?;
+        let actor = actor.ok_or_else(|| A::Error::custom("history payload misses `actor`"))?;
+        let target = target.ok_or_else(|| A::Error::custom("history payload misses `target`"))?;
+        let call = call.ok_or_else(|| A::Error::custom("history payload misses `call`"))?;
+        Ok(OperationFields {
+            id,
+            actor,
+            target,
+            call,
+        })
+    }
+}
+
 impl<'de> Deserialize<'de> for HistoryEvent {
     /// Decodes one adjacent-tagged payload, requiring `type` before `value`.
     ///
@@ -864,6 +1024,18 @@ impl<'de> Visitor<'de> for PayloadVisitor {
                     points: fields.points.0,
                 }
             }
+            "operation" => {
+                let fields: OperationFields = map.next_value()?;
+                if !is_operation_id(&fields.id) {
+                    return Err(A::Error::custom("history operation id breaks the grammar"));
+                }
+                HistoryEvent::Operation {
+                    id: fields.id,
+                    actor: fields.actor,
+                    target: fields.target,
+                    call: fields.call,
+                }
+            }
             _ => return Err(A::Error::custom("unknown history event type")),
         };
         if map.next_key::<String>()?.is_some() {
@@ -966,6 +1138,7 @@ impl<'de> Visitor<'de> for WrapperVisitor {
             pending.ok_or_else(|| A::Error::custom("history wrapper misses `pending`"))?;
         if version != HISTORY_VERSION_V1
             && version != HISTORY_VERSION_V2
+            && version != HISTORY_VERSION_V3
             && version != HISTORY_VERSION
         {
             return Err(A::Error::custom("unknown history version"));
@@ -987,7 +1160,7 @@ impl<'de> Visitor<'de> for WrapperVisitor {
                 ));
             }
         }
-        if version < HISTORY_VERSION
+        if version < HISTORY_VERSION_V3
             && pending
                 .as_slice()
                 .iter()
@@ -995,6 +1168,16 @@ impl<'de> Visitor<'de> for WrapperVisitor {
         {
             return Err(A::Error::custom(
                 "history journal holds a v3 event below version 3",
+            ));
+        }
+        if version < HISTORY_VERSION
+            && pending
+                .as_slice()
+                .iter()
+                .any(|envelope| envelope.payload.is_v4())
+        {
+            return Err(A::Error::custom(
+                "history journal holds an operation event below version 4",
             ));
         }
         if next_seq == 0 {

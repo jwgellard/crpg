@@ -39,7 +39,8 @@ impl PeerView<'_> {
 
     /// Maps one history fact to a per-field projection candidate. Any
     /// missing field or grant is `None`/`false`. The five version 2 events
-    /// are withheld (`None`) until T140/T141 give them a wire form.
+    /// and the operation event are withheld (`None`); v1–v4 sessions never
+    /// carry an operation event (ADR-0039 A1.10).
     pub(super) fn candidate(&self, event: &HistoryEvent) -> Option<EventCandidate> {
         match event {
             HistoryEvent::Spawned { entity } => Some(EventCandidate::Spawned {
@@ -97,7 +98,8 @@ impl PeerView<'_> {
             | HistoryEvent::OrderEnded { .. }
             | HistoryEvent::Joined { .. }
             | HistoryEvent::Left { .. }
-            | HistoryEvent::Moved { .. } => None,
+            | HistoryEvent::Moved { .. }
+            | HistoryEvent::Operation { .. } => None,
         }
     }
 

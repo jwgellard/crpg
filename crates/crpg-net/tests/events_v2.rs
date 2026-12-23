@@ -1741,6 +1741,9 @@ fn candidate_for(
         HistoryEvent::Moved { .. } => {
             panic!("the TB fixture journals no v3 event")
         }
+        HistoryEvent::Operation { .. } => {
+            panic!("the TB fixture journals no operation event")
+        }
     }
 }
 

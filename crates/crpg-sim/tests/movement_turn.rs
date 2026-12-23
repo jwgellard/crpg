@@ -793,7 +793,7 @@ fn c5_version_rules_on_load() {
             "version {version}"
         );
     }
-    for version in [0, 4] {
+    for version in [0, 5] {
         assert_eq!(
             load(version).expect_err("unknown version"),
             "unknown history version",
@@ -1135,7 +1135,7 @@ fn display_and_source_of_the_move_errors() {
     let history = HistoryError::Move(wrapped);
     assert_eq!(history.to_string(), "NoEncounter at combat");
     assert!(history.source().is_some());
-    assert_eq!(HISTORY_VERSION, 3);
+    assert_eq!(HISTORY_VERSION, 4);
 }
 
 #[test]

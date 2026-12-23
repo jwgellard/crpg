@@ -1,6 +1,7 @@
 //! `HistoryWorld`'s typed transactional operations and its `Default` impl (S2: moved out of `history.rs`, text unchanged).
 
 use crpg_core::{EntityId, Tick, Ulid};
+use crpg_data::{is_operation_id, MAX_OPERATION_ID_BYTES};
 
 use crate::combat::{
     join_encounter as join_encounter_free, leave_encounter_tracked, perform_action_tracked,
@@ -21,7 +22,8 @@ use super::event::{HistoryEnvelope, HistoryError, HistoryEvent};
 use super::{
     envelope_len, is_valid_outcome, push_lead, push_transition, resolved_event, translate_legacy,
     HistoryWorld, Journal, HISTORY_VERSION, HISTORY_VERSION_V1, HISTORY_VERSION_V2,
-    MAX_HISTORY_BYTES, MAX_HISTORY_EVENTS, MAX_HISTORY_PAGE, MAX_HISTORY_STRING_BYTES,
+    HISTORY_VERSION_V3, MAX_HISTORY_BYTES, MAX_HISTORY_EVENTS, MAX_HISTORY_PAGE,
+    MAX_HISTORY_STRING_BYTES, MAX_OPERATION_CALL_BYTES,
 };
 
 impl HistoryWorld {
@@ -145,7 +147,8 @@ impl HistoryWorld {
     }
 
     /// The wrapper version: 1 until the first RT-capable commit, then 2 (D16);
-    /// 3 from the first committed `Moved` (T036c).
+    /// 3 from the first committed `Moved` (T036c); 4 from the first committed
+    /// `Operation` (T182a).
     pub fn version(&self) -> u32 {
         self.version
     }
@@ -783,6 +786,15 @@ impl HistoryWorld {
                     "the controller maps only the symbolic outcome vocabulary"
                 );
             }
+            if let HistoryEvent::Operation { id, call, .. } = event {
+                if id.len() > MAX_OPERATION_ID_BYTES || call.len() > MAX_OPERATION_CALL_BYTES {
+                    return Err(HistoryError::StringLimit);
+                }
+                debug_assert!(
+                    is_operation_id(id),
+                    "an operation event carries a grammar-checked id"
+                );
+            }
         }
         let count = events.len() as u64;
         let end = self
@@ -815,17 +827,22 @@ impl HistoryWorld {
             seq = seq.checked_add(1).ok_or(HistoryError::SequenceExhausted)?;
         }
         // D16: the first commit that stages an RT-capable encounter or
-        // journals a v2 event upgrades the wrapper to 2, and the first that
-        // journals a v3 event (`Moved`) to 3, for good. Rejected commits
-        // returned above, so a failed operation never upgrades.
-        if envelopes.iter().any(|envelope| envelope.payload.is_v3()) {
-            self.version = HISTORY_VERSION;
-        } else if self.version < HISTORY_VERSION_V2
-            && (world.combat().is_some_and(|state| state.clock.is_some())
-                || envelopes.iter().any(|envelope| envelope.payload.is_v2()))
+        // journals a v2 event upgrades the wrapper to 2, the first that
+        // journals a v3 event (`Moved`) to 3 and the first that journals a v4
+        // event (`Operation`) to 4, for good. Rejected commits returned
+        // above, so a failed operation never upgrades.
+        let required = if envelopes.iter().any(|envelope| envelope.payload.is_v4()) {
+            HISTORY_VERSION
+        } else if envelopes.iter().any(|envelope| envelope.payload.is_v3()) {
+            HISTORY_VERSION_V3
+        } else if world.combat().is_some_and(|state| state.clock.is_some())
+            || envelopes.iter().any(|envelope| envelope.payload.is_v2())
         {
-            self.version = HISTORY_VERSION_V2;
-        }
+            HISTORY_VERSION_V2
+        } else {
+            HISTORY_VERSION_V1
+        };
+        self.version = self.version.max(required);
         self.world = world;
         self.pending.append(envelopes, bytes);
         self.next_seq = end;

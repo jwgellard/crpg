@@ -644,7 +644,7 @@ fn history_tb(fx: &Fixture) -> (HistoryWorld, EntityId, EntityId) {
 
 #[test]
 fn c5_history_v3_journal_and_version_b_h1_b_c5() {
-    assert_eq!(HISTORY_VERSION, 3);
+    assert_eq!(HISTORY_VERSION, 4);
     assert_eq!(HistoryWorld::new(0).version(), 1);
 
     let fx = move_fixture();
@@ -733,8 +733,8 @@ fn c5_history_loader_versions_b_h2() {
             "version {forged}: {err}"
         );
     }
-    // 0 and 4 are unknown versions.
-    for forged in [0, 4] {
+    // 0 and 5 are unknown versions.
+    for forged in [0, 5] {
         let mut edited = value.clone();
         edited["version"] = json!(forged);
         let err = serde_json::from_value::<HistoryWorld>(edited)
