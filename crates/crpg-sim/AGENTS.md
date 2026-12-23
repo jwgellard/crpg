@@ -482,6 +482,24 @@ read every `combat/*.rs` and `lib.rs` by substring `contains`, so banned words
 such as `ward`, `focus`, `heavy`, `might`, `strike`, `guile`, `goblin`, `2d6`
 and `1d6` fail inside ordinary words too (`forward`, `toward`, `awkward`).
 
+### History module layout (S2)
+
+History code lives in `src/history.rs` and its `src/history/` children: the
+map is in `docs/architecture/crpg-sim.md` ("The history module (S2)"). `event.rs`
+holds `HistoryEvent`, `HistoryEnvelope` and `HistoryError`; `journal.rs` holds
+`Journal`'s impls; `world.rs` holds `HistoryWorld`'s typed operations and
+`commit`; `de.rs` holds the hand-written decoders, visitors and
+`validate_journal`. A new event variant is its enum arm and version predicate
+in `event.rs`, its field struct and visitor plus a `PayloadVisitor` arm in
+`de.rs`, and its commit check in `world.rs`'s `commit`. The T8 guard in
+`history/tests.rs` counts exactly three `serde_json::to_` encoding sites
+(`envelope_len`, `history_hash` and `visit_seq`), so no new text under
+`src/history/` may contain `serde_json::to_`, `std::thread_local` or another
+`thread_local!`. A private item another history file uses widens with
+`pub(super)` only — never `pub(crate)` — and every production history file
+imports by name from the defining module; the guard
+`tests/source_walk.rs::history_production_imports_are_explicit` enforces this.
+
 ## Compatibility with B1 shapes (T017b, specified before source)
 
 The B1 data shapes replace authored `Ruleset.action_pool` with
@@ -782,3 +800,4 @@ Design: [`docs/architecture/crpg-sim.md`](../../docs/architecture/crpg-sim.md), 
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181a · Added the trap that every rules view goes through `entity_view`, so the extraction stays the one view assembly.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181b · Added the record-view public names and traps for the scratch interner, the caller-supplied ruleset and the S0b banned substrings in `rules_view.rs`, so the new child is not bypassed or named after ruleset content.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181c · Added `roll_check`, `RecordCheck`, `CheckError` and `CHECK_ROLL_STREAM` to the public surface and the trap that a check draws only on `CHECK_ROLL_STREAM`, so a later check never touches `combat.roll`.
+- 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T209 · Added the History module layout section and named `history_production_imports_are_explicit`, so a new history event variant or child file goes to the right file and keeps explicit imports and the encoding-site guard.
