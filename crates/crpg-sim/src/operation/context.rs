@@ -2,7 +2,7 @@
 
 use crpg_core::EntityId;
 
-use crate::operation::HandlerRefusal;
+use crate::operation::{HandlerRefusal, MAX_OPERATION_UNITS};
 use crate::world::World;
 
 /// One store of an area `World`: one per field except the drained event
@@ -114,14 +114,35 @@ impl StoreSet {
 
 /// What a running handler reads and stages through (A1.3 step 5).
 ///
-/// T182b defines the type and its unit accounting; T182c adds the constructor
-/// and the sticky exhaustion flag.
+/// Only `apply_operation` builds one, over its single staged clone, so a
+/// handler cannot reach the live world. Each `read` and `stage` costs one unit
+/// of the [`MAX_OPERATION_UNITS`] budget; the first call past it is refused
+/// and exhaustion is sticky (T182c P-1).
 #[derive(Debug)]
 pub struct OperationContext<'w> {
     world: &'w mut World,
     actor: EntityId,
     target: Option<EntityId>,
     units_left: u32,
+    exhausted: bool,
+}
+
+impl<'w> OperationContext<'w> {
+    /// A fresh context over the staged world with `MAX_OPERATION_UNITS` left.
+    pub(crate) fn new(world: &'w mut World, actor: EntityId, target: Option<EntityId>) -> Self {
+        Self {
+            world,
+            actor,
+            target,
+            units_left: MAX_OPERATION_UNITS,
+            exhausted: false,
+        }
+    }
+
+    /// Whether a call was ever refused for want of a unit; sticky.
+    pub(crate) fn exhausted(&self) -> bool {
+        self.exhausted
+    }
 }
 
 impl OperationContext<'_> {
@@ -157,14 +178,17 @@ impl OperationContext<'_> {
         Ok(change(self.world))
     }
 
-    /// Takes one unit or refuses.
+    /// Takes one unit, or marks the budget exhausted and refuses.
     fn spend(&mut self) -> Result<(), HandlerRefusal> {
         match self.units_left.checked_sub(1) {
             Some(left) => {
                 self.units_left = left;
                 Ok(())
             }
-            None => Err(HandlerRefusal::Budget),
+            None => {
+                self.exhausted = true;
+                Err(HandlerRefusal::Budget)
+            }
         }
     }
 }
