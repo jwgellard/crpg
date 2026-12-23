@@ -66,6 +66,11 @@ The T181 rules-view surface (ADR-0039 A1.8) adds `record_view`, `RulesView`,
 The T182a operation-event surface (ADR-0039 A1.6) adds `HistoryEvent::Operation
 { id, actor, target, call }` and `MAX_OPERATION_CALL_BYTES`, and `HISTORY_VERSION`
 is now 4 (1, 2 and 3 are still read).
+The T182b operation surface (ADR-0039 A1.1–A1.3 steps 1–2) adds `Operation`,
+`OperationRegistry`, `RegistryError`, `HandlerBinding`, `OperationHandler`,
+`TargetRule`, `OperationContext`, `Store`, `StoreSet`, `Scope`,
+`HandlerRefusal`, `OperationRefusal` and `MAX_OPERATION_UNITS` (module
+`operation`); `OperationRegistry::admit` runs steps 1 and 2 read-only.
 
 - `World::new(seed)`, `spawn(meta) -> EntityId`, `despawn(id) -> bool`,
   `contains`, `len`, `is_empty`, `ids`, `tick` (getter only),
@@ -358,6 +363,7 @@ ignored: it is the shrunk counterexample, and losing it loses the regression.
 
 - **`HISTORY_VERSION` is 4, and eleven tests pin it (T182a).** Six assert the newest version and five assert that the next unwritten version is unknown; a new version edits exactly those lines (the A-7 table of `tasks/T182.md`) and nothing else in those files. The loader's v3 rule compares with `HISTORY_VERSION_V3`, never `HISTORY_VERSION`, and `commit` upgrades by `max(version, required)`: a literal 3 in either place refuses or lowers a real save.
 - **An operation event is bounded twice (T182a).** The decoder reads `id` (64 bytes) and `call` (`MAX_OPERATION_CALL_BYTES`) through `BoundedText` and `commit`'s strings stage refuses an oversized one as `StringLimit`, before the count stage. The `call` text comes from `crpg-data`'s `write_call`; nothing under `src/history/` may contain `serde_json::to_` (the T8 guard), so never re-encode a call here. Nothing in `crpg-sim` builds an `Operation` event yet (T182c does).
+- **An operation's id is grammar-checked before any lookup (T182b).** `admit` calls `crpg_data::is_operation_id` first because `validate_call` accepts any id of 1–128 bytes; the registry validates every call against its own store's `identity()`, never a caller's. The registry is passed by reference and is stored in neither `World` nor `HistoryWorld`. A new operation never adds a `CombatAction`, host `Intent` or `World` field (ADR-0039 A0 (b)). `OperationContext` has no constructor until T182c; a handler stages only through its context and declares every store it changes. Combat built-ins (T182d) journal no `Operation` event.
 - **`engagement_due` is read-only: the host, not the sim, requests the mode
   (T157c).** It never starts a fight or changes a mode; a host runs it after a
   successful real-time tick and makes its own `request_mode`. A new trigger
@@ -808,3 +814,4 @@ Design: [`docs/architecture/crpg-sim.md`](../../docs/architecture/crpg-sim.md), 
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181c · Added `roll_check`, `RecordCheck`, `CheckError` and `CHECK_ROLL_STREAM` to the public surface and the trap that a check draws only on `CHECK_ROLL_STREAM`, so a later check never touches `combat.roll`.
 - 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T209 · Added the History module layout section and named `history_production_imports_are_explicit`, so a new history event variant or child file goes to the right file and keeps explicit imports and the encoding-site guard.
 - 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T182a · Added `HistoryEvent::Operation`, `MAX_OPERATION_CALL_BYTES` and history version 4 to the public API and the version statement, and two traps (the eleven version pins and the literal-3 trap, the twice-bounded operation strings), so a later version bump edits only the pinned lines.
+- 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T182b · Added the operation public names and the id-grammar, no-new-field and context traps, so a later operation keeps the registry the one path.
