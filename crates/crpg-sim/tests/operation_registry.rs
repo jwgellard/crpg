@@ -266,6 +266,60 @@ fn each_registry_fault_has_its_own_error() {
             id: "game.b".into()
         }
     );
+
+    // Two faults at once: the earlier G-2 stage wins.
+    // (a) TooManyOperations before a bad id.
+    let mut too_many = (0..n + 1)
+        .map(|i| format!("game.n{i:04}"))
+        .collect::<Vec<_>>();
+    too_many[0] = "Game.bad".to_owned();
+    let signatures = too_many.iter().map(|id| sig(id, vec![])).collect();
+    let bindings = too_many.iter().map(|id| forbidden(id)).collect();
+    assert_eq!(
+        reg(signatures, bindings).unwrap_err(),
+        RegistryError::TooManyOperations
+    );
+    // (b) signature ids before handler ids, within grammar and namespace; and
+    // grammar before namespace across both lists.
+    assert_eq!(
+        reg(vec![sig("Bad.z", vec![])], vec![forbidden("Bad.a")]).unwrap_err(),
+        RegistryError::BadOperationId { id: "Bad.z".into() }
+    );
+    assert_eq!(
+        reg(vec![sig("rest.z", vec![])], vec![forbidden("rest.a")]).unwrap_err(),
+        RegistryError::EngineNamespace {
+            id: "rest.z".into()
+        }
+    );
+    assert_eq!(
+        reg(vec![sig("rest.a", vec![])], vec![forbidden("Bad.a")]).unwrap_err(),
+        RegistryError::BadOperationId { id: "Bad.a".into() }
+    );
+    // (c) pairing faults before the signature store's own refusal.
+    let duplicate_params = vec![param("x", ValueType::Text), param("x", ValueType::Text)];
+    assert_eq!(
+        reg(
+            vec![
+                sig("game.a", duplicate_params.clone()),
+                sig("game.b", vec![])
+            ],
+            vec![forbidden("game.a")]
+        )
+        .unwrap_err(),
+        RegistryError::SignatureWithoutHandler {
+            id: "game.b".into()
+        }
+    );
+    assert_eq!(
+        reg(
+            vec![sig("game.a", duplicate_params)],
+            vec![forbidden("game.a"), forbidden("game.b")]
+        )
+        .unwrap_err(),
+        RegistryError::HandlerWithoutSignature {
+            id: "game.b".into()
+        }
+    );
 }
 
 #[test]
@@ -378,6 +432,12 @@ fn registry_accessors() {
     let build = || reg(vec![sig("test.ping", vec![])], vec![forbidden("test.ping")]).unwrap();
     assert_eq!(build().identity(), build().identity());
     assert_eq!(build().identity().bundle, u(900));
+    let oracle =
+        ActionSignatureStore::new(u(900), vec![sig("test.ping", vec![])]).expect("oracle store");
+    assert_eq!(build().identity(), oracle.identity());
+    let other = reg(vec![sig("test.pong", vec![])], vec![forbidden("test.pong")]).unwrap();
+    assert_eq!(build().identity().bundle, other.identity().bundle);
+    assert_ne!(build().identity().revision, other.identity().revision);
     assert_eq!(
         build().signature("test.ping"),
         Some(&sig("test.ping", vec![]))
@@ -489,6 +549,11 @@ fn refusal_steps_and_texts() {
         assert_eq!(error.to_string(), format!("{name} at operation_registry"));
         let source = std::error::Error::source(&error);
         assert_eq!(source.is_some(), name == "Signature", "{name}");
+        let expected = match &error {
+            RegistryError::Signature(e) => Some(e.to_string()),
+            _ => None,
+        };
+        assert_eq!(source.map(ToString::to_string), expected, "{name}");
     }
 
     let cases = [
@@ -534,6 +599,14 @@ fn refusal_steps_and_texts() {
             wraps,
             "{name}"
         );
+        let source = std::error::Error::source(&refusal).map(ToString::to_string);
+        let expected = match &refusal {
+            OperationRefusal::Arguments(e) => Some(e.to_string()),
+            OperationRefusal::Precondition(r) | OperationRefusal::Run(r) => Some(r.to_string()),
+            OperationRefusal::Commit(e) => Some(e.to_string()),
+            _ => None,
+        };
+        assert_eq!(source, expected, "{name}");
     }
     assert_eq!(
         OperationRefusal::Budget.to_string(),
