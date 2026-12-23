@@ -356,6 +356,37 @@ already computes to `Journal::from_loaded` rather than re-encoding. A
 `#[cfg(test)]` `thread_local!` `ENCODINGS` counter makes that cost a test
 count, never a wall clock.
 
+### The history module (S2)
+
+`src/history.rs` keeps its private-field types and the journal-free helpers,
+and the rest of the module lives in `src/history/` (T209, ADR-0039 row S2,
+move-only). The module map:
+
+| File | Holds |
+|---|---|
+| `history.rs` | Module doc, the history constants, `Journal` and `HistoryWorld` (definitions only), `history_hash`, the event translators (`translate_legacy`, `resolved_event`, `push_lead`, `push_transition`, `outcome_text`, `is_valid_outcome`), the test-only `ENCODINGS` counter and `envelope_len`, and `mod tests;` |
+| `history/event.rs` | `HistoryEvent` with its `is_v2` / `is_v3` version predicates, `HistoryEnvelope`, `HistoryError` with its `Display` and `Error` impls |
+| `history/journal.rs` | `impl Journal` (its seven methods), `impl Debug for Journal` and `impl Serialize for Journal` |
+| `history/world.rs` | `impl HistoryWorld` (all 41 typed transactional operations, including `commit`) and `impl Default for HistoryWorld` |
+| `history/de.rs` | The hand-written decoders and bounded visitors for `HistoryEnvelope`, `HistoryEvent` and `HistoryWorld`, and `validate_journal` |
+| `history/tests.rs` | Crate-private unit tests and fixtures (not production code) |
+
+Three rules keep the split mechanical:
+
+- **Private-field structs stay in the parent.** `Journal` and `HistoryWorld`
+  keep their definitions in `history.rs`; a child sees its parent's private
+  fields, so neither struct moves or widens.
+- **Only `pub(super)` widens.** An item another child or the parent uses
+  widens with `pub(super)` only, never `pub(crate)`; public items keep their
+  visibility and crate-private items stay crate-private. Each child starts
+  with its `//!` header, a blank line and explicit `use` statements naming the
+  defining module (external crates by crate path, other crate modules by
+  `crate::…`, a sibling by `super::<child>::Name`, an item of `history.rs` by
+  `super::Name`).
+- **Imports are explicit.** No production file of `history` globs;
+  `history.rs`'s re-export of the event vocabulary is a named list, guarded
+  by `tests/source_walk.rs::history_production_imports_are_explicit`.
+
 ## Shared read-only combat legality (T028)
 
 `combat` exposes the pure admission check as `validate_action(&World,
@@ -550,3 +581,4 @@ A creature's **side** is its faction (`Side::Faction`); a creature with no facti
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181a · Named `entity_view` in the `view.rs` row and recorded that the action plan builds through it, so readers find the single rules-view builder after the extraction.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181b · Added the `rules_view.rs` row and the "Rules view of a record" section with the three view parts, the two sources and Readings 3, 6, 7, 8 and 13, so the public record view has one documented shape.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181c · Added the check paragraph to the rules-view section (Reading 12): `roll_check` resolves on `CHECK_ROLL_STREAM` only and a refusal changes nothing, so saves that carry the durable stream id stay understood.
+- 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T209 · Added "The history module (S2)": the six-file map of `src/history.rs` and `src/history/` and the three split rules (private-field structs in the parent, only `pub(super)` widens, explicit imports guarded), so the move-only split has one authoritative map.

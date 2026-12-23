@@ -622,3 +622,33 @@ fn combat_production_imports_are_explicit() {
     assert_eq!(hits[0].0, "combat/synthetic.rs");
     assert_eq!(hits[0].1, "use super::*;");
 }
+
+#[test]
+fn history_production_imports_are_explicit() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let files = module_files(&src, "history", TestFiles::Exclude);
+    assert_eq!(
+        paths(&files),
+        [
+            "history.rs",
+            "history/de.rs",
+            "history/event.rs",
+            "history/journal.rs",
+            "history/world.rs",
+        ],
+        "the production walk must hold the five history files"
+    );
+    let violations = glob_import_violations(&files);
+    assert!(
+        violations.is_empty(),
+        "glob imports in history production files: {violations:?}"
+    );
+    let synthetic = [SourceFile {
+        path: "history/synthetic.rs".to_string(),
+        text: "use super::*;\n".to_string(),
+    }];
+    let hits = glob_import_violations(&synthetic);
+    assert_eq!(hits.len(), 1, "a synthetic glob must be reported: {hits:?}");
+    assert_eq!(hits[0].0, "history/synthetic.rs");
+    assert_eq!(hits[0].1, "use super::*;");
+}
