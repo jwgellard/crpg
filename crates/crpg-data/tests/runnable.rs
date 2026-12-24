@@ -8,10 +8,10 @@ use crpg_data::{
     id_namespace, is_engine_namespace, is_id_part, is_operation_id, load_campaign,
     not_executed_findings, page_actions, page_checks, validate, validate_runnable, ActionCall,
     Area, Condition, DataValue, Diagnostic, DiagnosticCode, Document, Encounter,
-    EncounterParticipant, EventGraph, ExecutableSet, LoadedCampaign, Node, NodeBody,
-    NotExecutedRow, ObjectKind, OverrideValue, Prop, Quest, QuestState, Severity, SourcePath,
-    StatKindWire, Subject, Trigger, TriggersDocument, ValueType, VarDecl, VariableScope,
-    ENGINE_NAMESPACES, EXECUTABLE_SET, NOT_EXECUTED, QUEST_IS, QUEST_SET,
+    EncounterParticipant, EventGraph, ExecutableSet, Faction, FactionRelation, Item,
+    LoadedCampaign, Node, NodeBody, NotExecutedRow, ObjectKind, OverrideValue, Prop, Quest,
+    QuestState, Severity, SourcePath, StatKindWire, Subject, Trigger, TriggersDocument, ValueType,
+    VarDecl, VariableScope, ENGINE_NAMESPACES, EXECUTABLE_SET, NOT_EXECUTED, QUEST_IS, QUEST_SET,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -731,6 +731,256 @@ fn assert_single_warning(
     );
 }
 
+fn fixture_with_item_placement() -> LoadedCampaign {
+    let mut b = fixture_b();
+    b.documents.insert(
+        path("items/potion.json"),
+        Document::Item(Item {
+            id: id(50),
+            slug: "potion".into(),
+            name: "fixture.hero".into(),
+            note: None,
+            stats: BTreeMap::new(),
+            tags: vec![],
+            model: None,
+        }),
+    );
+    let mut placement = placements_mut(&mut b, "areas/start/placements.json").placements[0].clone();
+    placement.id = id(51);
+    placement.slug = "item-spawn".into();
+    placement.name = "fixture.hero-spawn".into();
+    placement.prefab = id(50);
+    placements_mut(&mut b, "areas/start/placements.json")
+        .placements
+        .push(placement);
+    b
+}
+
+/// R1 (B-5).
+#[test]
+fn placement_faction_override_no_longer_warns() {
+    let mut b = fixture_b();
+    placements_mut(&mut b, "areas/start/placements.json").placements[0]
+        .overrides
+        .insert("/faction".into(), OverrideValue::Null);
+    assert!(not_executed(validate_runnable(&b)).is_empty());
+}
+
+/// R2 (B-7).
+#[test]
+fn stats_row_matches_item_placements_only() {
+    // (a) Creature placement: no warning.
+    let mut b = fixture_b();
+    placements_mut(&mut b, "areas/start/placements.json").placements[0]
+        .overrides
+        .insert("/stats/health".into(), OverrideValue::Integer(655360));
+    let found = not_executed(validate_runnable(&b));
+    assert!(found.is_empty(), "{found:?}");
+    assert!(found.iter().all(|d| !d.message.contains("stat override")));
+
+    // (b) Item placement: exactly the stat and prefab warnings, in pointer order.
+    let mut b = fixture_with_item_placement();
+    placements_mut(&mut b, "areas/start/placements.json").placements[2]
+        .overrides
+        .insert("/stats/health".into(), OverrideValue::Integer(655360));
+    assert_eq!(
+        not_executed(validate_runnable(&b)),
+        vec![
+            Diagnostic {
+                file: Some(path("areas/start/placements.json")),
+                pointer: "/placements/2/overrides/~1stats~1health".into(),
+                severity: Severity::Warning,
+                code: DiagnosticCode::NotExecuted,
+                message: "no run time applies a placement's stat override; owner: F0j-1".into(),
+                suggested_fix: Some("keep it for a later engine version, or remove it".into()),
+            },
+            Diagnostic {
+                file: Some(path("areas/start/placements.json")),
+                pointer: "/placements/2/prefab".into(),
+                severity: Severity::Warning,
+                code: DiagnosticCode::NotExecuted,
+                message: "a placed item creates no entity; owner: F3".into(),
+                suggested_fix: Some("keep it for a later engine version, or remove it".into()),
+            },
+        ]
+    );
+
+    // (c) The creature override adds nothing to the item fixture's two findings.
+    placements_mut(&mut b, "areas/start/placements.json").placements[0]
+        .overrides
+        .insert("/stats/health".into(), OverrideValue::Integer(655360));
+    let found = not_executed(validate_runnable(&b));
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert_eq!(
+        found.iter().map(|d| d.pointer.as_str()).collect::<Vec<_>>(),
+        vec![
+            "/placements/2/overrides/~1stats~1health",
+            "/placements/2/prefab",
+        ]
+    );
+}
+
+/// R3 (B-6).
+#[test]
+fn placement_prefab_in_condition() {
+    let rows = |pattern: &'static str, condition: Condition| {
+        [NotExecutedRow {
+            family: "crpg.placements",
+            pattern,
+            condition,
+            status: "s",
+            owner: "T",
+        }]
+    };
+    let pointers =
+        |found: Vec<Diagnostic>| -> Vec<String> { found.into_iter().map(|d| d.pointer).collect() };
+
+    const CREATURE_KINDS: &[ObjectKind] = &[ObjectKind::Creature];
+    const ITEM_KINDS: &[ObjectKind] = &[ObjectKind::Item];
+    const PROP_KINDS: &[ObjectKind] = &[ObjectKind::Prop];
+    const ITEM_AND_CREATURE_KINDS: &[ObjectKind] = &[ObjectKind::Item, ObjectKind::Creature];
+
+    let mut b = fixture_with_item_placement();
+    for index in [0, 2] {
+        placements_mut(&mut b, "areas/start/placements.json").placements[index]
+            .overrides
+            .insert("/stats/health".into(), OverrideValue::Integer(655360));
+    }
+    let pattern = "/placements/*/overrides/~1stats~1*";
+    let item_row = rows(pattern, Condition::PlacementPrefabIn(ITEM_KINDS));
+    assert_eq!(
+        pointers(not_executed_findings(&b, &item_row)),
+        vec!["/placements/2/overrides/~1stats~1health"]
+    );
+    let creature_row = rows(pattern, Condition::PlacementPrefabIn(CREATURE_KINDS));
+    assert_eq!(
+        pointers(not_executed_findings(&b, &creature_row)),
+        vec!["/placements/0/overrides/~1stats~1health"]
+    );
+    let both_row = rows(
+        pattern,
+        Condition::PlacementPrefabIn(ITEM_AND_CREATURE_KINDS),
+    );
+    assert_eq!(
+        pointers(not_executed_findings(&b, &both_row)),
+        vec![
+            "/placements/0/overrides/~1stats~1health",
+            "/placements/2/overrides/~1stats~1health",
+        ]
+    );
+    let prop_row = rows(pattern, Condition::PlacementPrefabIn(PROP_KINDS));
+    assert!(not_executed_findings(&b, &prop_row).is_empty());
+
+    // Dangling prefab never matches any kind.
+    let mut dangling = fixture_with_item_placement();
+    let placements = placements_mut(&mut dangling, "areas/start/placements.json");
+    placements.placements[2].prefab = id(999);
+    placements.placements[2]
+        .overrides
+        .insert("/stats/x".into(), OverrideValue::Integer(0));
+    for kinds in [CREATURE_KINDS, ITEM_KINDS, PROP_KINDS] {
+        let row = rows(
+            "/placements/2/overrides/~1stats~1*",
+            Condition::PlacementPrefabIn(kinds),
+        );
+        assert!(not_executed_findings(&dangling, &row).is_empty());
+    }
+
+    // A duplicated id resolves by first occurrence: creature first, prop later.
+    let mut b = fixture_b();
+    let mut duplicate = match b.documents.get(&path("creatures/hero.json")).unwrap() {
+        Document::Creature(creature) => creature.clone(),
+        _ => panic!("creature"),
+    };
+    duplicate.id = id(46);
+    b.documents
+        .insert(path("creatures/zz-dup.json"), Document::Creature(duplicate));
+    b.documents.insert(
+        path("props/dup.json"),
+        Document::Prop(Prop {
+            id: id(46),
+            slug: "dup".into(),
+            name: "fixture.hero".into(),
+            note: None,
+            tags: vec![],
+            model: None,
+        }),
+    );
+    {
+        let placements = placements_mut(&mut b, "areas/start/placements.json");
+        placements.placements[0].prefab = id(46);
+        placements.placements[0]
+            .overrides
+            .insert("/stats/x".into(), OverrideValue::Integer(0));
+    }
+    let dup_pattern = "/placements/0/overrides/~1stats~1*";
+    let creature_only = rows(dup_pattern, Condition::PlacementPrefabIn(CREATURE_KINDS));
+    assert_eq!(
+        pointers(not_executed_findings(&b, &creature_only)),
+        vec!["/placements/0/overrides/~1stats~1x"]
+    );
+    for kinds in [ITEM_KINDS, PROP_KINDS] {
+        let row = rows(dup_pattern, Condition::PlacementPrefabIn(kinds));
+        assert!(not_executed_findings(&b, &row).is_empty());
+    }
+
+    // Outside `/placements/<i>`: placements `/area` and area `/neighbours`.
+    let all_kinds =
+        Condition::PlacementPrefabIn(&[ObjectKind::Creature, ObjectKind::Item, ObjectKind::Prop]);
+    let area_row = rows("/area", all_kinds);
+    assert!(not_executed_findings(&fixture_b(), &area_row).is_empty());
+    let mut b = fixture_b();
+    area_mut(&mut b, "areas/start/area.json")
+        .neighbours
+        .push(id(13));
+    let neighbours_row = [NotExecutedRow {
+        family: "crpg.area",
+        pattern: "/neighbours",
+        condition: all_kinds,
+        status: "s",
+        owner: "T",
+    }];
+    assert!(not_executed_findings(&b, &neighbours_row).is_empty());
+}
+
+/// R6 (B-4).
+#[test]
+fn faction_relations_row_owner() {
+    let mut b = fixture_b();
+    b.documents.insert(
+        path("factions/red.json"),
+        Document::Faction(Faction {
+            id: id(60),
+            slug: "red".into(),
+            name: "fixture.hero".into(),
+            note: None,
+            relations: vec![FactionRelation {
+                faction: id(60),
+                disposition: 0,
+            }],
+        }),
+    );
+    assert_single_warning(
+        &b,
+        "factions/red.json",
+        "/relations",
+        "no run time reads faction relations yet; owner: F0l",
+    );
+
+    let mut b = fixture_b();
+    b.documents.insert(
+        path("factions/red.json"),
+        Document::Faction(Faction {
+            id: id(60),
+            slug: "red".into(),
+            name: "fixture.hero".into(),
+            note: None,
+            relations: Vec::new(),
+        }),
+    );
+    assert!(not_executed(validate_runnable(&b)).is_empty());
+}
+
 /// S7 (B-6).
 #[test]
 fn not_executed_conditions() {
@@ -744,18 +994,6 @@ fn not_executed_conditions() {
         "areas/start/placements.json",
         "/placements/0/overrides/~1model",
         "no client loads a placement's model override; owner: none",
-    );
-
-    // Row 2: placement stat override (prefix token).
-    let mut b = fixture_b();
-    placements_mut(&mut b, "areas/start/placements.json").placements[0]
-        .overrides
-        .insert("/stats/health".into(), OverrideValue::Integer(655360));
-    assert_single_warning(
-        &b,
-        "areas/start/placements.json",
-        "/placements/0/overrides/~1stats~1health",
-        "no run time applies a placement's stat override; owner: F0j-1",
     );
 
     // Row 10: world/graph variable scope (In).
@@ -1037,11 +1275,11 @@ const CAMP: Condition = Condition::In(&["\"campaign\""]);
 const AREA_SCOPE: Condition = Condition::In(&["\"area\""]);
 const ITEM: Condition = Condition::RefersTo(&[crpg_data::ObjectKind::Item]);
 const PROP: Condition = Condition::RefersTo(&[crpg_data::ObjectKind::Prop]);
+const ITEM_PREFAB: Condition = Condition::PlacementPrefabIn(&[crpg_data::ObjectKind::Item]);
 
 #[rustfmt::skip]
-const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 35] = [
-    NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1faction", condition: P, status: "no run time applies a placement's faction override", owner: "F0j-1" },
-    NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1stats~1*", condition: P, status: "no run time applies a placement's stat override", owner: "F0j-1" },
+const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 34] = [
+    NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1stats~1*", condition: ITEM_PREFAB, status: "no run time applies a placement's stat override", owner: "F0j-1" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1inventory", condition: P, status: "no run time reads a placement's inventory override", owner: "F3" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1model", condition: P, status: "no client loads a placement's model override", owner: "none" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/prefab", condition: ITEM, status: "a placed item creates no entity", owner: "F3" },
@@ -1073,14 +1311,14 @@ const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 35] = [
     NotExecutedRow { family: "crpg.quest", pattern: "/states/*/on_enter", condition: NE, status: "no run time runs a quest state's on_enter calls", owner: "F8" },
     NotExecutedRow { family: "crpg.quest", pattern: "/states/*/terminal", condition: Condition::In(&["true"]), status: "no run time reads terminal; only validation does", owner: "T057" },
     NotExecutedRow { family: "crpg.locale", pattern: "", condition: Condition::AfterFirst, status: "only one locale is read", owner: "none" },
-    NotExecutedRow { family: "crpg.faction", pattern: "/relations", condition: NE, status: "no run time reads faction relations yet", owner: "F0r" },
+    NotExecutedRow { family: "crpg.faction", pattern: "/relations", condition: NE, status: "no run time reads faction relations yet", owner: "F0l" },
     NotExecutedRow { family: "crpg.ui", pattern: "", condition: P, status: "no client draws the ruleset UI document yet", owner: "F9" },
 ];
 
 /// S8 (B-8).
 #[test]
 fn table_is_the_contract() {
-    assert_eq!(NOT_EXECUTED.len(), 35);
+    assert_eq!(NOT_EXECUTED.len(), 34);
     assert_eq!(NOT_EXECUTED, EXPECTED_NOT_EXECUTED.as_slice());
 }
 /// S9 (Reading 9).
@@ -1104,10 +1342,10 @@ fn deleting_a_row_removes_only_its_warning() {
         .iter()
         .copied()
         .enumerate()
-        .filter(|(i, _)| *i != 3)
+        .filter(|(i, _)| *i != 2)
         .map(|(_, row)| row)
         .collect();
-    assert_eq!(without_row4.len(), 34);
+    assert_eq!(without_row4.len(), 33);
     let remaining = not_executed_findings(&b, &without_row4);
     assert_eq!(remaining.len(), 1, "{remaining:?}");
     assert_eq!(
