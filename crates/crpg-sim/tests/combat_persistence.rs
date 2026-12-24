@@ -364,6 +364,7 @@ fn despawn_transitions_stay_reloadable() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     start_encounter(&mut world, &spec).expect("a second encounter starts");
     assert_eq!(world.combat().expect("combat").round, 0);
@@ -473,6 +474,7 @@ fn spec_of<'a>(fixture: &'a Fixture, bundle: &'a support::SpecBundle<'a>) -> Enc
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     }
 }
 

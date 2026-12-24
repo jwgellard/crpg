@@ -738,6 +738,7 @@ pub(crate) fn start_encounter_with_members_tracked(
         initiative: initiative_rule,
         movement: turn_movement,
         engage,
+        hostility: spec.hostility.cloned().unwrap_or_default(),
     };
 
     // T139 B11: the lifecycle rules this encounter runs under.

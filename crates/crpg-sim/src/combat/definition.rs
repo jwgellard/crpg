@@ -189,13 +189,134 @@ pub fn side_of(world: &World, entity: EntityId) -> Option<Side> {
         .map(|record| side_for(record.faction, entity))
 }
 
-/// Two different entities, both with a side, on different sides (S-A3).
+/// The engine's hostility threshold (ADR-0039 A3.6): a disposition below it is hostile.
+pub const HOSTILE_BELOW: i32 = 0;
+
+/// One encounter's pairwise hostility predicate (ADR-0039 A3.6, F0r).
+///
+/// Authored faction dispositions, `(from, to) -> disposition`. A faction
+/// regards another as hostile when it has no disposition to it or the
+/// disposition is below [`HOSTILE_BELOW`]. Two different sides are opposed
+/// when either regards the other as hostile; an `Alone` side is opposed to
+/// every other side; one side is never opposed to itself. The empty table
+/// (the default) opposes every two different sides. Serialized as a list of
+/// `{from, to, disposition}` objects, strictly ascending by `(from, to)`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Hostility {
+    dispositions: BTreeMap<(Ulid, Ulid), i32>,
+}
+
+impl Hostility {
+    /// The table of `(from, to, disposition)` entries; the first entry for a
+    /// `(from, to)` pair in iteration order counts, later ones are ignored.
+    pub fn new(entries: impl IntoIterator<Item = (Ulid, Ulid, i32)>) -> Self {
+        let mut dispositions = BTreeMap::new();
+        for (from, to, disposition) in entries {
+            dispositions.entry((from, to)).or_insert(disposition);
+        }
+        Self { dispositions }
+    }
+
+    /// Whether the table holds no disposition.
+    pub fn is_empty(&self) -> bool {
+        self.dispositions.is_empty()
+    }
+
+    /// The disposition from `from` to `to`, if any.
+    pub fn disposition(&self, from: Ulid, to: Ulid) -> Option<i32> {
+        self.dispositions.get(&(from, to)).copied()
+    }
+
+    /// `true` when `from` has no disposition to `to` or it is below [`HOSTILE_BELOW`].
+    pub fn regards_hostile(&self, from: Ulid, to: Ulid) -> bool {
+        match self.disposition(from, to) {
+            None => true,
+            Some(disposition) => disposition < HOSTILE_BELOW,
+        }
+    }
+
+    /// `false` for one side; for two factions, either regards the other as
+    /// hostile; `true` for every other pair of different sides.
+    pub fn opposed(&self, a: Side, b: Side) -> bool {
+        a != b
+            && match (a, b) {
+                (Side::Faction(x), Side::Faction(y)) => {
+                    self.regards_hostile(x, y) || self.regards_hostile(y, x)
+                }
+                _ => true,
+            }
+    }
+}
+
+/// One wire entry of a [`Hostility`].
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DispositionWire {
+    from: Ulid,
+    to: Ulid,
+    disposition: i32,
+}
+
+/// The decode refusal of an unordered [`Hostility`] list.
+const HOSTILITY_ORDER: &str = "hostility entries must be strictly ascending by (from, to)";
+
+impl Serialize for Hostility {
+    /// Writes the entries as a list of `{from, to, disposition}` objects in
+    /// map order, ascending by `(from, to)`; the empty table is `[]`.
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.collect_seq(self.dispositions.iter().map(|(&(from, to), &disposition)| {
+            DispositionWire {
+                from,
+                to,
+                disposition,
+            }
+        }))
+    }
+}
+
+impl<'de> Deserialize<'de> for Hostility {
+    /// Reads the list `Serialize` writes and refuses, never normalizes, a
+    /// duplicate, reversed or unsorted one.
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let wire = Vec::<DispositionWire>::deserialize(deserializer)?;
+        if !wire
+            .windows(2)
+            .all(|pair| (pair[0].from, pair[0].to) < (pair[1].from, pair[1].to))
+        {
+            return Err(serde::de::Error::custom(HOSTILITY_ORDER));
+        }
+        Ok(Self {
+            dispositions: wire
+                .into_iter()
+                .map(|entry| ((entry.from, entry.to), entry.disposition))
+                .collect(),
+        })
+    }
+}
+
+/// Whether two sides are opposed under the active encounter's table; with no
+/// encounter, whether they differ (ADR-0039 A3.6).
+fn sides_opposed(world: &World, a: Side, b: Side) -> bool {
+    match world.combat() {
+        Some(state) => state.definition.hostility.opposed(a, b),
+        None => a != b,
+    }
+}
+
+/// Two different entities, both with a side, whose sides are opposed under the
+/// encounter's predicate (S-A3, ADR-0039 A3.6).
 pub fn opposed(world: &World, a: EntityId, b: EntityId) -> bool {
     if a == b {
         return false;
     }
     match (side_of(world, a), side_of(world, b)) {
-        (Some(side_a), Some(side_b)) => side_a != side_b,
+        (Some(side_a), Some(side_b)) => sides_opposed(world, side_a, side_b),
         _ => false,
     }
 }
@@ -429,6 +550,9 @@ pub struct CombatDefinition {
     /// The encounter's resolved engagement rules, authored order (T157c S-C1).
     /// Serialized only when non-empty.
     pub engage: Vec<EngageRule>,
+    /// The encounter's hostility predicate (ADR-0039 A3.6). Serialized only
+    /// when non-empty.
+    pub hostility: Hostility,
 }
 
 /// One resolved engagement rule (T157c S-C1). Serialized as
@@ -524,6 +648,7 @@ pub(super) fn definition_is_legacy(definition: &CombatDefinition) -> bool {
         && definition.initiative.is_none()
         && definition.movement.is_none()
         && definition.engage.is_empty()
+        && definition.hostility.is_empty()
 }
 
 fn policy_to_text(policy: StackingPolicy) -> &'static str {
@@ -619,6 +744,7 @@ impl Serialize for CombatDefinition {
                 + usize::from(self.initiative.is_some())
                 + usize::from(self.movement.is_some())
                 + usize::from(!self.engage.is_empty())
+                + usize::from(!self.hostility.is_empty())
         };
         let mut shape = serializer.serialize_struct("CombatDefinition", len)?;
         shape.serialize_field("encounter", &self.encounter)?;
@@ -651,6 +777,9 @@ impl Serialize for CombatDefinition {
             }
             if !self.engage.is_empty() {
                 shape.serialize_field("engage", &self.engage)?;
+            }
+            if !self.hostility.is_empty() {
+                shape.serialize_field("hostility", &self.hostility)?;
             }
         }
         shape.end()
@@ -689,6 +818,8 @@ struct CombatDefinitionRepr {
     movement: Option<TurnMovement>,
     #[serde(default)]
     engage: Vec<EngageRule>,
+    #[serde(default)]
+    hostility: Hostility,
 }
 
 impl<'de> Deserialize<'de> for CombatDefinition {
@@ -756,6 +887,7 @@ impl<'de> Deserialize<'de> for CombatDefinition {
                 initiative: repr.initiative,
                 movement: repr.movement,
                 engage: repr.engage,
+                hostility: repr.hostility,
             })
         } else {
             Ok(Self {
@@ -781,6 +913,7 @@ impl<'de> Deserialize<'de> for CombatDefinition {
                 initiative: repr.initiative,
                 movement: repr.movement,
                 engage: repr.engage,
+                hostility: repr.hostility,
             })
         }
     }
@@ -885,6 +1018,9 @@ pub struct EncounterSpec<'a> {
     pub creatures: &'a BTreeMap<Ulid, &'a AuthoredCreature>,
     /// Effect documents by identity.
     pub effects: &'a BTreeMap<Ulid, &'a AuthoredEffect>,
+    /// The encounter's hostility predicate (ADR-0039 A3.6); `None` is the
+    /// empty table, every two different sides opposed.
+    pub hostility: Option<&'a Hostility>,
 }
 
 /// Terminal per-participant result retained by [`end_encounter`] (never

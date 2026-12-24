@@ -16,6 +16,7 @@ fn spec_for<'a>(fixture: &'a Fixture, bundle: &'a support::SpecBundle<'a>) -> En
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     }
 }
 
