@@ -512,7 +512,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T195a | done (on the batch) | — | ADR-0039 F0e part a: Accepted evidence (crpg-server; kind C, S) |
 | T195b | done (on the batch) | — | ADR-0039 F0e part b: the one operation entry (crpg-server; kind C, S) |
 | T195c | done (on the batch) | — | ADR-0039 F0e part c: `Intent::Operation` and AT20 (crpg-server; kind C, S) |
-| T211 | draft (tasks/T211.md, Go first draft; needs a Claude pass, review and the user) | — | crpg-data follow-ups: duplicate faction relation refused (D91 Q2 A, T183 Reading 15); `/relations` not_executed owner F0r→F0l; `/faction` row deleted and `/stats/*` narrowed (T193c follow-up) (`crpg-data` + companions; kind C) |
+| T211 | approved (tasks/T211.md, D94; starts after T183f) | — | crpg-data follow-ups: duplicate faction relation refused (D91 Q2 A, T183 Reading 15); `/relations` not_executed owner F0r→F0l; `/faction` row deleted and `/stats/*` narrowed (T193c follow-up) (`crpg-data` + companions; kind C) |
 | T196 | open | — | ADR-0039 F0l: Host bootstrap (`crpg-server`; kind C, S; depends on F0e, F0j-2, F0k, F0r) |
 | T197 | open | — | ADR-0039 F0m-1: Godot embedding on the definition (`crpg-godot`; kind C; depends on F0l, F0k) |
 | T198 | open | — | ADR-0039 F0m-2: Godot single-player save and load through `attach` (`crpg-godot`; kind C; depends on F0m-1) |
@@ -943,3 +943,4 @@ Record it here, one line per week.
 - 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + S136 handover · Moved T182 to in progress (T182a unit on branch) and T193 to in progress (T193l merged to `master`), and added T210 for the stale authorbench schema count.
 - 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S140-edits · Replaced the T183 rows and updated T182/T193/T195 statuses and T195 parts to reflect the T183/T195 contracts' manager edits.
 - 2026-12-24 (UTC) · claude-code/opus-5.5 (manager) + S140 · Marked T195 and T195c done on the batch and added the T211 draft row for the crpg-data follow-ups the T183 and T193 contracts handed off.
+- 2026-12-24 (UTC) · claude-code/opus-5.5 (manager) + D94 · Marked T211 approved, starting after T183f, as the user approved its contract.
