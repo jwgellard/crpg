@@ -432,8 +432,19 @@ fn registry_accessors() {
     let build = || reg(vec![sig("test.ping", vec![])], vec![forbidden("test.ping")]).unwrap();
     assert_eq!(build().identity(), build().identity());
     assert_eq!(build().identity().bundle, u(900));
-    let oracle =
-        ActionSignatureStore::new(u(900), vec![sig("test.ping", vec![])]).expect("oracle store");
+    // T182d: the store also holds the engine's built-ins, so the oracle does.
+    let builtins = OperationRegistry::builtins();
+    let mut declared: Vec<ActionSignature> = builtins
+        .ids()
+        .map(|id| {
+            builtins
+                .signature(id)
+                .expect("a built-in signature")
+                .clone()
+        })
+        .collect();
+    declared.push(sig("test.ping", vec![]));
+    let oracle = ActionSignatureStore::new(u(900), declared).expect("oracle store");
     assert_eq!(build().identity(), oracle.identity());
     let other = reg(vec![sig("test.pong", vec![])], vec![forbidden("test.pong")]).unwrap();
     assert_eq!(build().identity().bundle, other.identity().bundle);

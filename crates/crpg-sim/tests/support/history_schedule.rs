@@ -20,8 +20,8 @@ use crpg_data::{
     Ability, Creature, Effect, Encounter, OutcomeTable as AuthoredOutcomeTable, Placement, Ruleset,
 };
 use crpg_sim::{
-    history_hash, CombatAction, EncounterSpec, HistoryEnvelope, HistoryEvent, HistoryWorld,
-    PlacementAndArea,
+    history_hash, ActionOutcome, CombatAction, EncounterSpec, HistoryEnvelope, HistoryError,
+    HistoryEvent, HistoryWorld, PlacementAndArea,
 };
 use serde_json::json;
 
@@ -258,6 +258,16 @@ pub struct GoldenRun {
 /// encounter, 12 despawn non-active, 13 despawn active (terminal), 14 tick,
 /// 15 read (inert), 16 acknowledge, 17 read (inert).
 pub fn run_golden_schedule() -> GoldenRun {
+    run_golden_schedule_with(HistoryWorld::perform_action)
+}
+
+/// How the schedule submits one combat action (C-7): the direct wrapper call
+/// or the same action through the operation path.
+pub type Submit =
+    fn(&mut HistoryWorld, &CombatAction) -> Result<Option<ActionOutcome>, HistoryError>;
+
+/// The schedule above with every combat submission going through `submit`.
+pub fn run_golden_schedule_with(submit: Submit) -> GoldenRun {
     let fixture = GoldenFixture::new();
     let mut abilities = BTreeMap::new();
     for (id, ability) in &fixture.abilities {
@@ -311,72 +321,76 @@ pub fn run_golden_schedule() -> GoldenRun {
     hashes.push(history_hash(&world));
 
     // Steps 2-3: non-ending probes from the active turn holder.
-    world
-        .perform_action(&CombatAction::UseAbility {
+    submit(
+        &mut world,
+        &CombatAction::UseAbility {
             actor: c,
             ability: fixture.ability,
             target: a,
-        })
-        .expect("step 2 probes")
-        .expect("attack");
+        },
+    )
+    .expect("step 2 probes")
+    .expect("attack");
     hashes.push(history_hash(&world));
-    world
-        .perform_action(&CombatAction::UseAbility {
+    submit(
+        &mut world,
+        &CombatAction::UseAbility {
             actor: c,
             ability: fixture.ability,
             target: b,
-        })
-        .expect("step 3 probes")
-        .expect("attack");
+        },
+    )
+    .expect("step 3 probes")
+    .expect("attack");
     hashes.push(history_hash(&world));
 
     // Step 4: end C's turn.
-    world
-        .perform_action(&CombatAction::EndTurn { actor: c })
-        .expect("step 4 ends");
+    submit(&mut world, &CombatAction::EndTurn { actor: c }).expect("step 4 ends");
     hashes.push(history_hash(&world));
 
     // Step 5: probe from B.
-    world
-        .perform_action(&CombatAction::UseAbility {
+    submit(
+        &mut world,
+        &CombatAction::UseAbility {
             actor: b,
             ability: fixture.ability,
             target: a,
-        })
-        .expect("step 5 probes")
-        .expect("attack");
+        },
+    )
+    .expect("step 5 probes")
+    .expect("attack");
     hashes.push(history_hash(&world));
 
     // Steps 6-7: end B, then end A into the empty timeline: round rollover.
-    world
-        .perform_action(&CombatAction::EndTurn { actor: b })
-        .expect("step 6 ends");
+    submit(&mut world, &CombatAction::EndTurn { actor: b }).expect("step 6 ends");
     hashes.push(history_hash(&world));
-    world
-        .perform_action(&CombatAction::EndTurn { actor: a })
-        .expect("step 7 ends");
+    submit(&mut world, &CombatAction::EndTurn { actor: a }).expect("step 7 ends");
     hashes.push(history_hash(&world));
 
     // Step 8: lethal C onto B — death plus the next turn.
-    world
-        .perform_action(&CombatAction::UseAbility {
+    submit(
+        &mut world,
+        &CombatAction::UseAbility {
             actor: c,
             ability: fixture.lethal,
             target: b,
-        })
-        .expect("step 8 kills")
-        .expect("attack");
+        },
+    )
+    .expect("step 8 kills")
+    .expect("attack");
     hashes.push(history_hash(&world));
 
     // Step 9: lethal A onto C — the natural end.
-    world
-        .perform_action(&CombatAction::UseAbility {
+    submit(
+        &mut world,
+        &CombatAction::UseAbility {
             actor: a,
             ability: fixture.lethal,
             target: c,
-        })
-        .expect("step 9 ends naturally")
-        .expect("attack");
+        },
+    )
+    .expect("step 9 ends naturally")
+    .expect("attack");
     hashes.push(history_hash(&world));
 
     // Step 10: release the terminal encounter.

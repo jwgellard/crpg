@@ -15,8 +15,8 @@
 
 use crpg_core::EntityId;
 use crpg_sim::{
-    history_hash, CombatAction, EncounterMode, HistoryEnvelope, HistoryWorld, MoveOutcome,
-    MoveRoute, NavRevision, RouteTag,
+    history_hash, ActionOutcome, CombatAction, EncounterMode, HistoryEnvelope, HistoryError,
+    HistoryWorld, MoveOutcome, MoveRoute, NavRevision, RouteTag,
 };
 
 use crate::movement_schedule::{move_fixture, p, pl, Point};
@@ -80,6 +80,16 @@ fn pool_106(world: &HistoryWorld, entity: EntityId) -> u32 {
 /// the turn-based encounter; 4 B moves (cost 4); 5 ticks; 6 ends B's turn; 7 A
 /// moves (cost 2); 8-10 tick.
 pub fn run_golden_schedule() -> GoldenRun {
+    run_golden_schedule_with(HistoryWorld::perform_action)
+}
+
+/// How the schedule submits one combat action (C-7): the direct wrapper call
+/// or the same action through the operation path.
+pub type Submit =
+    fn(&mut HistoryWorld, &CombatAction) -> Result<Option<ActionOutcome>, HistoryError>;
+
+/// The schedule above with every combat submission going through `submit`.
+pub fn run_golden_schedule_with(submit: Submit) -> GoldenRun {
     let fixture = move_fixture();
     let mut world = HistoryWorld::new_in_area(GOLDEN_SEED, fixture.area);
     let mut hashes = Vec::with_capacity(GOLDEN_STEPS);
@@ -133,9 +143,7 @@ pub fn run_golden_schedule() -> GoldenRun {
     record(&world);
 
     // Step 6: B ends its turn; A's turn starts.
-    world
-        .perform_action(&CombatAction::EndTurn { actor: b })
-        .expect("step 6 ends B's turn");
+    submit(&mut world, &CombatAction::EndTurn { actor: b }).expect("step 6 ends B's turn");
     record(&world);
 
     // Step 7: A moves 3 m = 2 steps (cost 2).
