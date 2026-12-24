@@ -44,10 +44,11 @@ pub use combat::{
     AbilityDefinition, ActionOutcome, AttachedEffect, CheckError, CombatAction, CombatDefinition,
     CombatError, CombatState, Combatant, DerivedStat, EffectAim, EffectDefinition, EffectModifier,
     EffectOp, EffectTarget, EffectsOnExit, EncounterClock, EncounterMode, EncounterSpec,
-    EncounterSummary, EngageRule, InitiativeRule, IntFormula, LegalActionsError, Lifecycle,
-    ParticipantResult, PlacementAndArea, PoolTemplate, RecordCheck, RulesView, RulesViewError,
-    Side, StandingOrder, CHECK_ROLL_STREAM, COMBAT_BONUS_MOD_TYPE, COMBAT_ROLL_STREAM,
-    COMBAT_ROLL_TAG, MAX_COMBATANTS, MAX_COMBAT_STATS, MAX_LEGAL_ACTIONS, RT_CLOCK_MAX,
+    EncounterSummary, EngageRule, Hostility, InitiativeRule, IntFormula, LegalActionsError,
+    Lifecycle, ParticipantResult, PlacementAndArea, PoolTemplate, RecordCheck, RulesView,
+    RulesViewError, Side, StandingOrder, CHECK_ROLL_STREAM, COMBAT_BONUS_MOD_TYPE,
+    COMBAT_ROLL_STREAM, COMBAT_ROLL_TAG, HOSTILE_BELOW, MAX_COMBATANTS, MAX_COMBAT_STATS,
+    MAX_LEGAL_ACTIONS, RT_CLOCK_MAX,
 };
 pub use continuation::{ContinuationError, OpenDialogue, QuestProgress, ScriptContinuation};
 pub use creature::{register_creature, CreatureSpec, CreatureState, Entrant, SuspendedEffect};

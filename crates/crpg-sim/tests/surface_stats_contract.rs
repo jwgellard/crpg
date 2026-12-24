@@ -33,6 +33,7 @@ fn try_start(fixture: &Fixture, seed: u64) -> (Result<(), CombatError>, Vec<u8>,
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(seed);
     let before = snapshot(&world);

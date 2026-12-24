@@ -307,6 +307,7 @@ impl Multi {
             placements: &placements,
             creatures: &creatures,
             effects: &effects,
+            hostility: None,
         };
         let mut world = World::new(seed);
         start_encounter(&mut world, &spec).expect("multi fixture starts");
@@ -699,6 +700,7 @@ fn invalid_inputs_roll_back() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut empty = World::new(5);
     let before = snapshot(&empty);
@@ -720,6 +722,7 @@ fn invalid_inputs_roll_back() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut empty = World::new(5);
     assert_eq!(
@@ -747,6 +750,7 @@ fn invalid_inputs_roll_back() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut empty = World::new(5);
     assert_eq!(
@@ -774,6 +778,7 @@ fn invalid_inputs_roll_back() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut empty = World::new(5);
     assert_eq!(
@@ -1081,6 +1086,7 @@ fn adapter_error_precedence_and_display() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     assert_eq!(
@@ -1106,6 +1112,7 @@ fn adapter_error_precedence_and_display() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     assert_eq!(
@@ -1163,6 +1170,7 @@ fn boundaries_largest_valid_first_invalid() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     start_encounter(&mut world, &spec).expect("duration 1 starts");
@@ -1180,6 +1188,7 @@ fn boundaries_largest_valid_first_invalid() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     assert_eq!(
@@ -1198,6 +1207,7 @@ fn boundaries_largest_valid_first_invalid() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     start_encounter(&mut world, &spec).expect("index 1 of 2d6 starts");
@@ -1215,6 +1225,7 @@ fn boundaries_largest_valid_first_invalid() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     assert_eq!(

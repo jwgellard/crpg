@@ -249,6 +249,7 @@ impl Fixture {
             placements: &placements,
             creatures: &creatures,
             effects: &effects,
+            hostility: None,
         };
         let before: Vec<EntityId> = world.combatants().iter().map(|(id, _)| id).collect();
         start_encounter(world, &spec).expect("the fixture starts");

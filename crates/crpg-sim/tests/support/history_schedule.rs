@@ -303,6 +303,7 @@ pub fn run_golden_schedule_with(submit: Submit) -> GoldenRun {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
 
     let mut world = HistoryWorld::new(GOLDEN_SEED);
@@ -402,6 +403,7 @@ pub fn run_golden_schedule_with(submit: Submit) -> GoldenRun {
     respawning.respawns = Some(true);
     let respawning_spec = EncounterSpec {
         encounter: &respawning,
+        hostility: None,
         ..spec
     };
     world

@@ -375,6 +375,7 @@ pub fn run_golden_schedule() -> GoldenRun {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
 
     let mut world = World::new(GOLDEN_SEED);

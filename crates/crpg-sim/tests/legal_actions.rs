@@ -147,6 +147,7 @@ fn start_in(fixture: &Fixture, world: &mut World) -> Vec<EntityId> {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let before: Vec<EntityId> = world.combatants().iter().map(|(id, _)| id).collect();
     start_encounter(world, &spec).expect("the fixture starts");
