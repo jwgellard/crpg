@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 
 use crpg_core::Ulid;
 use crpg_data::{
-    read_document, Document, FactionRelation, LocaleDocument, OverrideValue, PlayerSlot, SourcePath,
+    read_document, Diagnostic, DiagnosticCode, Document, FactionRelation, LocaleDocument,
+    OverrideValue, PlayerSlot, Severity, SourcePath,
 };
-use crpg_game::{Compiled, Seat};
+use crpg_game::{compile, CompileError, Compiled, Seat, ENGINE_VERSION};
 use crpg_sim::{state_hash, EntityMeta, Side, World};
 use support::{
     add_factions, add_prop, add_second_hero, edit, fixture, ok, put, set_override, start, u,
@@ -81,10 +82,30 @@ fn relation_table() {
     let relations = opposed.definition.relations();
     assert!(relations.opposed(Side::Faction(r), Side::Faction(s)));
 
-    let listed_twice = with_relations(vec![(s, 0), (s, -5)], Vec::new());
+    let mut files = fixture("basic");
+    add_factions(&mut files);
+    set_relations(&mut files, "factions/red.json", vec![(s, 0), (s, -5)]);
+    let Err(CompileError::Invalid(findings)) = compile(&files, ENGINE_VERSION) else {
+        panic!("duplicate relation must be refused");
+    };
+    let errors: Vec<Diagnostic> = findings
+        .into_iter()
+        .filter(|finding| finding.severity == Severity::Error)
+        .collect();
     assert_eq!(
-        listed_twice.definition.relations().disposition(r, s),
-        Some(0)
+        errors,
+        vec![Diagnostic {
+            file: Some(source_path("factions/red.json")),
+            pointer: "/relations/1/faction".into(),
+            severity: Severity::Error,
+            code: DiagnosticCode::DuplicateRelation,
+            message: format!(
+                "duplicate relation to faction {s} for faction {r} (first at /relations/0)"
+            ),
+            suggested_fix: Some(
+                "remove the later relation or keep only one relation to each other faction".into()
+            ),
+        }]
     );
 }
 
