@@ -295,6 +295,7 @@ impl Fixture {
             placements: &bundle.placements,
             creatures: &bundle.creatures,
             effects: &bundle.effects,
+            hostility: None,
         };
         let mut world = World::new(seed);
         start_encounter(&mut world, &spec).expect("the standard fixture starts");
