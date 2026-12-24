@@ -25,9 +25,9 @@ use crpg_sim::{
 };
 
 use super::{
-    AdmissionResult, Approach, CacheEntry, Frame, Host, HostError, IngestDisposition, Intent,
-    LoggedFrame, PeerHandle, ProtocolSelection, PumpSummary, Resolved, Session, StagedCommand,
-    Step,
+    Accepted, AdmissionResult, Approach, CacheEntry, Frame, Host, HostError, IngestDisposition,
+    Intent, LoggedFrame, PeerHandle, ProtocolSelection, PumpSummary, Resolved, Session,
+    StagedCommand, Step,
 };
 
 use super::frames::{encode_frame, map_codec, push_frames, V3_ENCODE};
@@ -480,20 +480,18 @@ impl Host {
                             moves_from: self.next_move_order,
                         },
                     );
-                    self.commit_accepted(peer, &frame, canonical, &action, None, before)?;
+                    self.commit_accepted(
+                        peer,
+                        &frame,
+                        canonical,
+                        &Accepted::from_combat(&action, None),
+                        before,
+                    )?;
                     return Ok(removed(seq, ReceiptStatus::Applied, false));
                 }
-                // The involved entities of a request that is no sim action are
-                // the requester and the head, as for `Stop`.
-                let evidence = match resolved.intent {
-                    Intent::Action(action) => action,
-                    _ => CombatAction::Stop {
-                        actor: resolved.actor,
-                    },
-                };
-                let outcome = match resolved.intent {
+                let accepted = match resolved.intent {
                     Intent::Action(action) => match self.history.perform_action(&action) {
-                        Ok(outcome) => outcome,
+                        Ok(outcome) => Accepted::from_combat(&action, outcome),
                         // Unreachable after validate_action; committed under
                         // the accepted reservation, which is a superset.
                         Err(HistoryError::Combat(error)) => {
@@ -514,7 +512,9 @@ impl Host {
                     // A mode request reserves the accepted class; the sim's
                     // refusal commits a rejection under that reservation (D-3).
                     Intent::Mode(mode) => match self.history.request_mode(mode) {
-                        Ok(()) => None,
+                        Ok(()) => Accepted::Control {
+                            actor: resolved.actor,
+                        },
                         Err(HistoryError::Combat(error)) => {
                             let code = refusal_code(v3, &error);
                             return self.reject(
@@ -535,7 +535,9 @@ impl Host {
                     Intent::Move(_) => {
                         let route = move_route.expect("a checked move keeps its route");
                         match self.history.perform_move(resolved.actor, &route) {
-                            Ok(_) => None,
+                            Ok(_) => Accepted::Control {
+                                actor: resolved.actor,
+                            },
                             Err(HistoryError::Move(MoveError::Combat(error))) => {
                                 let code = code(&error);
                                 return self.reject(
@@ -568,16 +570,20 @@ impl Host {
                         if self.paused.is_none() {
                             self.set_paused(PauseReason::Player);
                         }
-                        None
+                        Accepted::Control {
+                            actor: resolved.actor,
+                        }
                     }
                     Intent::Unpause => {
                         if self.paused.take().is_some() {
                             self.resume_timer();
                         }
-                        None
+                        Accepted::Control {
+                            actor: resolved.actor,
+                        }
                     }
                 };
-                self.commit_accepted(peer, &frame, canonical, &evidence, outcome, before)?;
+                self.commit_accepted(peer, &frame, canonical, &accepted, before)?;
                 // E-3 (T166e): the strike follows its move at once as a host
                 // action, with its own record, only when the move brought it
                 // into reach (D82b (a)). The entry cannot have survived the

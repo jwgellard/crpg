@@ -894,6 +894,50 @@ struct Resolved {
     intent: Intent,
 }
 
+/// One accepted command's evidence (ADR-0039 A1.5): what the accepted tail
+/// records. It replaces the synthetic `CombatAction::Stop` that stood in for
+/// pause, mode and move.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Accepted {
+    /// A combat built-in: its actor, its target (`UseAbility` only) and the
+    /// sim's returned outcome.
+    Combat {
+        actor: EntityId,
+        target: Option<EntityId>,
+        outcome: Option<crpg_sim::ActionOutcome>,
+    },
+    /// A closed control (A1.9): `Pause`, `Unpause`, `RequestMode` or a
+    /// lane-0 `DeclareMove`.
+    Control { actor: EntityId },
+}
+
+impl Accepted {
+    /// `Combat` for `action`: `UseAbility` keeps its target, `EndTurn` and
+    /// `Stop` have none.
+    fn from_combat(action: &CombatAction, outcome: Option<crpg_sim::ActionOutcome>) -> Self {
+        match *action {
+            CombatAction::UseAbility { actor, target, .. } => Accepted::Combat {
+                actor,
+                target: Some(target),
+                outcome,
+            },
+            CombatAction::EndTurn { actor } | CombatAction::Stop { actor } => Accepted::Combat {
+                actor,
+                target: None,
+                outcome,
+            },
+        }
+    }
+
+    /// The returned outcome: `Combat`'s, else `None`.
+    fn outcome(&self) -> Option<&crpg_sim::ActionOutcome> {
+        match self {
+            Accepted::Combat { outcome, .. } => outcome.as_ref(),
+            Accepted::Control { .. } => None,
+        }
+    }
+}
+
 /// What one operation decided for one v3 session's publication (D-9).
 #[derive(Debug)]
 enum V3Decision {

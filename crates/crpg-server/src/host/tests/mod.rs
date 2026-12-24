@@ -52,6 +52,7 @@ mod g16_grace_a;
 mod g17_grace_b;
 mod g18_move_round_survivors;
 mod g19_lane1_reset;
+mod g20_accepted_evidence;
 
 use self::g01_session_defence::{ack_all, eid, fixture_host, full_grants, hide_b};
 use self::g02_read_api::net;

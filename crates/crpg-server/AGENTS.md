@@ -720,6 +720,14 @@ git diff --check
   pass calls `HistoryWorld::run_script`, never hands the interpreter a
   `&mut World` directly, and its faults are reports, never retried.
 
+- **Accepted evidence is `Accepted`, never a synthetic `Stop` (T195a).**
+  `commit_accepted` and `capture_accepted` take `&Accepted` (`Combat { actor,
+  target, outcome }` or `Control { actor }`), built by `Accepted::from_combat`
+  for a combat action and as `Control` for `Pause`, `Unpause`, `RequestMode`
+  and a lane-0 `DeclareMove`. `involved_entities` and the captured outcome read
+  it; do not stand a `CombatAction::Stop` in for a control again, and give a
+  new kind of accepted command its own `Accepted` variant.
+
 ### Where the host's code lives (F0d-1)
 
 The full per-file map of `src/host.rs` and `src/host/` is in
@@ -792,3 +800,4 @@ production child file imports by name from the defining module (no glob).
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T178 · Pointed the host-code section at the architecture file map, stated the new-method placement, `pub(super)`-only and explicit-import rules, and re-pointed the moved items to their new child files, so the crate contract matches the completed host split.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + T178 review fix · Named `src/host/lane1.rs` beside the other homes of the sample projection helpers, because the review found `project_tick_samples` had moved there and the sentence still omitted it.
 - 2026-12-23 (UTC) · opencode/deepseek-v4.1-flash-free + T179 step 1 · Added the shared-test-fixtures trap naming `tests/support/mod.rs`, named imports, and the quic rig's separate copies, so later fixture edits and tests go to the one module and do not assume the rig shares it.
+- 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195a · Added the "Accepted evidence" trap (the accepted tail records one `Accepted` value; no synthetic `Stop` for a control), so a later commit path adds a variant instead of faking a combat action.

@@ -13,11 +13,11 @@ use crpg_net::protocol::{ReceiptStatus, LANE_COMBAT, MAX_DELTA_OPS};
 use crpg_net::protocol_v2;
 use crpg_net::protocol_v3::{DeltaFrame as DeltaFrameV3, ReceiptStatus as ReceiptV3};
 use crpg_net::protocol_v4::{DeltaFrame as DeltaFrameV4, DeltaOp as DeltaOpV4};
-use crpg_sim::{CombatAction, HistoryEnvelope, MAX_HISTORY_EVENTS, MAX_HISTORY_PAGE};
+use crpg_sim::{HistoryEnvelope, MAX_HISTORY_EVENTS, MAX_HISTORY_PAGE};
 
 use super::pages;
 use super::{
-    CacheEntry, Host, HostError, IntentHeader, LoggedFrame, PageTrigger, PeerHandle,
+    Accepted, CacheEntry, Host, HostError, IntentHeader, LoggedFrame, PageTrigger, PeerHandle,
     ProtocolSelection, Session, V3Decision, V3Outcome,
 };
 
@@ -38,14 +38,13 @@ impl Host {
         peer: PeerHandle,
         frame: &impl IntentHeader,
         canonical: Vec<u8>,
-        action: &CombatAction,
-        outcome: Option<crpg_sim::ActionOutcome>,
+        accepted: &Accepted,
         before: u64,
     ) -> Result<(), HostError> {
         let after = self.history.last_sequence();
         // Step 1 of the tail (S-3, A-1): auto-pause, then the turn timer.
         self.after_commit(before, after);
-        let result = self.capture_accepted(peer, frame, canonical, action, outcome, before, after);
+        let result = self.capture_accepted(peer, frame, canonical, accepted, before, after);
         // T168 B-2/B-5: the range's page events are read before the
         // acknowledgement, which is where the sim journal forgets them.
         let page_events = if self.pages.is_some() {
@@ -82,14 +81,12 @@ impl Host {
     /// Every v3 session's page is decided (read-only) before the record is
     /// built, so a fenced session contributes no view; nothing is delivered or
     /// appended unless the record is built (as for v1/v2 deliveries).
-    #[allow(clippy::too_many_arguments)]
     fn capture_accepted(
         &mut self,
         peer: PeerHandle,
         frame: &impl IntentHeader,
         canonical: Vec<u8>,
-        action: &CombatAction,
-        outcome: Option<crpg_sim::ActionOutcome>,
+        accepted: &Accepted,
         before: u64,
         after: u64,
     ) -> Result<(), HostError> {
@@ -108,11 +105,11 @@ impl Host {
         if events.len() as u64 != count {
             return Err(HostError::Invariant("captured range incomplete"));
         }
-        let captured_outcome = capture_outcome(outcome.as_ref(), &events)?;
+        let captured_outcome = capture_outcome(accepted.outcome(), &events)?;
         let world = self.history.world();
         let processed_tick = self.server_tick();
         let protocol = self.config.protocol;
-        let involved = involved_entities(world, action);
+        let involved = involved_entities(world, accepted);
 
         let mut deliveries: Vec<(PeerHandle, LoggedFrame)> = Vec::new();
         let mut views: Vec<CapturedView> = Vec::new();
