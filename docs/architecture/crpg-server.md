@@ -95,7 +95,7 @@ the thirteen area files, and each method lives in its area's file.
 | `src/host/operation.rs` | The one operation entry (ADR-0039 A1.3) | `OperationAuthority`, `OperationRejection`, `enter_operation` (steps 1–7, no tail), `as_performed` |
 | `src/host/pacing.rs` | Pause, settings and the turn timer | `engaged`, `settings`, `set_settings`, `paused`, `pause`, `unpause`, `advance`, `turn_timer_remaining_ms`, `timer_epoch`, `set_paused`, `resume_timer`, `disarm_timer`, `after_commit`, `auto_pause`, `observe_timer`, `expire_timer` |
 | `src/host/reconnect.rs` | Reconnect tickets, grace and resume | `issue_resume_ticket`, `begin_grace`, `grace_deadline`, `resume_peer`, `check_frame`, `sweep_graces`, `resumable_kind`, `plan_resume_snapshot`, `commit_resume_snapshot` |
-| `src/host/tests/` | Unit tests: `mod.rs` shared imports/helpers and `g00`–`g21` group files | the host unit-test groups |
+| `src/host/tests/` | Unit tests: `mod.rs` shared imports/helpers and `g00`–`g23` group files | the host unit-test groups |
 
 ## Module flow
 
@@ -1775,6 +1775,41 @@ authority`, `combat operation failed the entry`. No capture size limit changes
 here: no F0e path journals a handler `HistoryEvent::Operation` into a capture
 record, and F0h, the first producer, sizes them with F0g's wire bound.
 
+## The `Intent` vocabulary (T195c, ADR-0039 A1.9, AT20)
+
+The host `Intent` (private, `src/host.rs`) is exactly A1.9's four closed
+controls and one operation: `Operation(Operation)`, `Pause`, `Unpause`,
+`Mode(EncounterMode)` and `Move([Fx16_16; 3])`. Contract:
+[T195](../../tasks/T195.md) T195c. This is the host half of AT20; the v5
+intent body's half is F0g's.
+
+- **`Resolved` carries the mapped action.** `Resolved { actor, intent,
+  combat: Option<CombatAction> }`. The host cannot rebuild a `CombatAction`
+  from an `Operation` (`CombatVerb::action` is crate-private in `crpg-sim` and
+  `DataValue` needs a `crpg-data` edge the crate lacks), and classification and
+  the approach bookkeeping need the action. `combat` is `Some` exactly for a
+  mapped v1–v4 combat verb, and only `Resolved::combat(actor, action)` sets it:
+  it builds `Intent::Operation(action.to_operation())` from the same action,
+  so the two cannot disagree. `Resolved::control(actor, intent)` is `combat:
+  None` and never holds an `Operation`.
+- **Resolvers.** `resolve_action` (v1/v2) and `resolve_v3` (v3 and v4) build
+  `Resolved::combat` for `DeclareAction`, `EndTurn` and (v3/v4) `Stop`, and
+  `Resolved::control` for `Pause`, `Unpause`, `RequestMode` and `DeclareMove`.
+  Every check, its order and its refusal are as before.
+- **What `admit` reads.** Classification (`validate_action`, with both approach
+  rewrites) matches `combat: Some(action)`. The turn-based approach rewrite sets
+  `intent = Intent::Move(point)` and `combat = None`, so the existing
+  `DeclareMove` checks (pattern `intent: Intent::Move(..), ..`) run unchanged.
+  Execution matches `&resolved.intent`: `Intent::Operation(operation)` goes
+  through `enter_operation(Peer(peer), operation)` and `as_performed`, the four
+  controls as in T195a. The approach bookkeeping reads `resolved.combat`. No
+  `match` on `Intent` has a wildcard arm, so a new variant fails to compile at
+  every reader.
+- **Not `Copy`.** `Operation` owns its arguments, so `Intent` and `Resolved` are
+  `Clone` only; `Frame` stays `Copy`. No code, precedence, captured byte or
+  golden changes (AT1): a v1–v4 command still reaches the sim only at
+  execution, through the one entry.
+
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T022 · Opened the doc with the as-built host slice (modules, identity and delivery shape, edges, consumers) so later host, transport and persistence tasks extend one description rather than restating the T022 contract.
@@ -1820,3 +1855,4 @@ record, and F0h, the first producer, sizes them with F0g's wire bound.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T178 · Added the "File map" section (one row per `host.rs` and `host/` file, what it holds and its main methods) between "Where it sits" and "Module flow", so the host split's per-file ownership has one home.
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195a · Updated the `records.rs` row (`involved_entities` over `Accepted`) and the tests row (`g20`), and added "Accepted evidence" to "Module flow", so the doc records that the accepted tail's evidence is one `Accepted` value and no longer a synthetic `Stop`.
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195b · Added the `operation.rs` file-map row, updated the `g00`–`g21` tests row and the pump's execution step, and added "One operation entry (T195, ADR-0039 A1.3)" (steps 1–7 with no tail, callers reserve, v1–v4 checks first, step 3, refusal mapping, the three call sites, the registry and the errors table), so the doc records the one path from the host into the sim.
+- 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195c · Added "The `Intent` vocabulary (T195c, AT20)" (the five variants, `Resolved.combat`, both resolvers, what `admit` reads from each, and why `Intent` is not `Copy`) and updated the tests row to `g00`–`g23`, so the doc records the host half of AT20.

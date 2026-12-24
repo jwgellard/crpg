@@ -43,7 +43,7 @@ use crpg_net::resume::SessionFence;
 use crpg_net::sim::{QueueCaps, RateCaps, TokenBucket};
 use crpg_sim::{
     history_hash, CombatAction, CombatError, EncounterMode, HistoryWorld, MoveError, NavRevision,
-    OperationRegistry, RouteTag,
+    Operation, OperationRegistry, RouteTag,
 };
 
 use crate::capture::CaptureEntry;
@@ -873,11 +873,13 @@ impl IntentHeader for IntentFrame {
     }
 }
 
-/// What a resolved intent asks of the host (D-2).
-#[derive(Debug, Clone, Copy)]
+/// What a resolved intent asks of the host (D-2; ADR-0039 A1.9): one
+/// operation or one of the four closed controls.
+#[derive(Debug, Clone)]
 enum Intent {
-    /// A sim action, validated by `validate_action`.
-    Action(CombatAction),
+    /// One operation (A1.1): a v1–v4 combat verb mapped by
+    /// `CombatAction::to_operation` (A1.5); from F0h, a v5 operation.
+    Operation(Operation),
     /// `Pause`: needs the `pause` right.
     Pause,
     /// `Unpause`: needs the `unpause` right.
@@ -888,11 +890,36 @@ enum Intent {
     Move([Fx16_16; 3]),
 }
 
-/// An intent resolved against one session: the acting entity and the request.
-#[derive(Debug, Clone, Copy)]
+/// An intent resolved against one session: the acting entity, the request,
+/// and the v1–v4 combat action it was mapped from.
+#[derive(Debug, Clone)]
 struct Resolved {
     actor: EntityId,
     intent: Intent,
+    /// `Some` exactly for a mapped v1–v4 combat verb; classification and the
+    /// approach bookkeeping read it (Reading 11).
+    combat: Option<CombatAction>,
+}
+
+impl Resolved {
+    /// A v1–v4 combat verb: `Intent::Operation(action.to_operation())` with
+    /// `combat: Some(action)`. `actor` is the action's actor.
+    fn combat(actor: EntityId, action: CombatAction) -> Self {
+        Self {
+            actor,
+            intent: Intent::Operation(action.to_operation()),
+            combat: Some(action),
+        }
+    }
+
+    /// A control: `combat: None`; `intent` is never `Intent::Operation`.
+    fn control(actor: EntityId, intent: Intent) -> Self {
+        Self {
+            actor,
+            intent,
+            combat: None,
+        }
+    }
 }
 
 /// One accepted command's evidence (ADR-0039 A1.5): what the accepted tail
