@@ -188,7 +188,7 @@ impl GameDefinition {
 
     /// The document lookups one encounter spec borrows.
     pub fn spec_tables(&self) -> SpecTables<'_> {
-        SpecTables::new(&self.campaign, &self.placed)
+        SpecTables::new(&self.campaign, &self.placed, self.relations.hostility())
     }
 
     /// The faction relation table.

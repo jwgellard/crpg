@@ -180,10 +180,12 @@ encounters, abilities, outcome tables and effects map each document's id to
 it (first in key order); its placements map every placement id to a
 `PlacementAndArea` whose placement is the `keyed` copy for a creature
 placement and the authored placement otherwise; its creatures map only each
-creature placement's id to its effective creature. `encounter(id)` borrows
-those maps into an `EncounterSpec`, or `None` for no such encounter or an
-absent ruleset. Because the spec is keyed by placement id, two placements of
-one prefab with different overrides never collide; start reads
+creature placement's id to its effective creature; its `hostility` borrows
+the definition's `Relations::hostility()` table. `encounter(id)` borrows
+those maps into an `EncounterSpec` with `hostility: Some(self.hostility)`,
+or `None` for no such encounter or an absent ruleset. Because the spec is
+keyed by placement id, two placements of one prefab with different overrides
+never collide; start reads
 `placement.prefab` only for that lookup and stores neither it nor the
 creature's id. Records take the caller's ruleset: `creature_spec(placement,
 ruleset)` (P-5, Reading 11) is `None` unless both exist, and otherwise
@@ -191,15 +193,21 @@ carries the authored placement, its area and the effective creature.
 
 ## Relations
 
-`Relations` collects every `Document::Faction`'s relations in document key
-order and authored order into `(faction.id, relation.faction) →
-disposition`, keeping the first entry for a pair (P-6, Reading 12).
+`Relations` wraps `crpg_sim::Hostility`: `from_loaded` collects every
+`Document::Faction`'s relations in document key order and authored order into
+`(faction.id, relation.faction, disposition)` entries and builds the sim
+table with `Hostility::new`, whose first entry for a pair wins (P-6, Reading
+12, F-1). `disposition`, `regards_hostile` and `opposed` delegate to the
+sim's methods; `hostility()` exposes the table, and `HOSTILE_BELOW` is a
+re-export of `crpg_sim::HOSTILE_BELOW` (one threshold, F-3).
 `regards_hostile(a, b)` is true when the disposition is absent or below
 `HOSTILE_BELOW` (0). `opposed(a, b)` is false for one side, for two factions
 it is either side regarding the other hostile, and otherwise true, so an
 `Alone` side opposes every other side. With no relations this matches today's
-`side_a != side_b`. `crpg-sim` cannot name a `crpg-game` type; F0r carries
-the predicate into the sim and AI through its own carrier.
+`side_a != side_b`. Every spec built from the definition carries the
+definition's table in `EncounterSpec.hostility` (F-2), so a start from
+`GameDefinition::spec_tables()` honours the authored relations; a definition
+with no relations carries the empty table and starts byte-identically.
 
 ## Seats
 
@@ -251,3 +259,4 @@ edge): a caller copies the four same-named fields (`file_bytes`, `entries`,
 - 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193b · Added the module table, the compile stages, the immutable definition and the framed content digest, and recorded the T193b fixtures and tests.
 - 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + T193b review fix · Corrected how the digest unit test builds its 23 kinds (nine are struct literals, not `include_bytes!`), as the Claude reviewer found.
 - 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c · Added the four T193c modules, "Placed creatures and specs", "Relations", "Seats" and "Presentation", the stage-4 override refusals, and the definition's new fields and getters (Readings 8–14).
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T183f · Recorded that `Relations` wraps `crpg_sim::Hostility` with one re-exported threshold and that `SpecTables` carries the definition's table into every `EncounterSpec`, so specs honour authored relations.

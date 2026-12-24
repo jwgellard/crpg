@@ -8,7 +8,7 @@ use crpg_data::{
     pointer_tokens, Ability, Creature, Document, Effect, Encounter, LoadedCampaign, OutcomeTable,
     OverrideValue, Placement, Ruleset,
 };
-use crpg_sim::{EncounterSpec, PlacementAndArea};
+use crpg_sim::{EncounterSpec, Hostility, PlacementAndArea};
 
 /// One creature placement with its overrides applied (Reading 8).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,6 +116,7 @@ pub struct SpecTables<'a> {
     effects: BTreeMap<Ulid, &'a Effect>,
     placements: BTreeMap<Ulid, PlacementAndArea<'a>>,
     creatures: BTreeMap<Ulid, &'a Creature>,
+    hostility: &'a Hostility,
 }
 
 impl<'a> SpecTables<'a> {
@@ -124,6 +125,7 @@ impl<'a> SpecTables<'a> {
     pub(crate) fn new(
         loaded: &'a LoadedCampaign,
         placed: &'a BTreeMap<Ulid, PlacedCreature>,
+        hostility: &'a Hostility,
     ) -> Self {
         let mut rulesets = BTreeMap::new();
         let mut encounters = BTreeMap::new();
@@ -177,6 +179,7 @@ impl<'a> SpecTables<'a> {
             effects,
             placements,
             creatures,
+            hostility,
         }
     }
 
@@ -192,7 +195,7 @@ impl<'a> SpecTables<'a> {
             placements: &self.placements,
             creatures: &self.creatures,
             effects: &self.effects,
-            hostility: None,
+            hostility: Some(self.hostility),
         })
     }
 }
