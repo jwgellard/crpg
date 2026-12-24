@@ -68,6 +68,14 @@ The `broken_references` fixture with its 14-diagnostic canonical snapshot and
 the data-owned `expected.json` gate manifest pin the contract; T011b consumes
 both generically without a same-task CLI edit.
 
+- **Duplicate faction relations (T211a).** `walk_relations` scans every
+  `crpg.faction/1` document in lexical path order and its `relations` in
+  authored order, emitting `duplicate_relation` (`Error`) at the later
+  duplicate's `/relations/{i}/faction` and naming the first index. Duplicates
+  are judged by target `faction` alone, within one document only, and generic
+  reference findings stay independent.
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211a · Documented the `duplicate_relation` code and its per-faction duplicate scope beside the validation rules.
+
 ## Implementation notes
 
 `Trigger`, `NodeBody`, `Port`, and `DialogueBody` keep their derived

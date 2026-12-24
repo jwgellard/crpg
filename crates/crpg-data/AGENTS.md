@@ -640,3 +640,14 @@ families, 25 schemas. Architecture:
   are not callable.
 
 - 2026-12-22 (UTC) · claude-code/sonnet-5.6 (implementer) + T189 · Added the actions document surface, the new family and schema counts and the optional-missing trap for later handler fields.
+
+## Duplicate faction relations (T211a)
+
+`DiagnosticCode::DuplicateRelation` (`duplicate_relation`) follows `DuplicateNamespace`.
+`validate`'s `walk_relations` scans each `crpg.faction/1` document in lexical path
+order and its `relations` in authored order, emitting one `Error` at the later
+duplicate's `/relations/{i}/faction` naming the first index. The duplicate is
+judged by target `faction` alone (dispositions ignored) and within one document
+only; generic reference findings stay independent.
+
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211a · Recorded the `duplicate_relation` code and its per-faction duplicate rule so later validation work keeps one walker and scope.
