@@ -669,6 +669,8 @@ A1.5 **Combat moves first, behaviour-preserving.**
   This retires the synthetic `Stop` that stands in for pause, mode and move
   (`host.rs:2507–2512`; R2 F7).
 
+Dated note, 2026-12-24 (T195): that synthetic `Stop` is at `crates/crpg-server/src/host/admission.rs:486–493` since F0d-2.
+
 Test (AT1): every existing replay and hash golden passes byte-identical with
 every combat action entered as an operation, and the existing host and QUIC
 refusal suites pass unchanged. A golden that moves is a defect in the
@@ -1199,6 +1201,8 @@ makes standing change. They never come from display text
   `crpg-ai`'s `Sides::hostile` (`crpg-ai/src/sides.rs:79`) read one pairwise
   predicate, carried in by the encounter spec from the definition (F0r).
   The AI no longer needs a partition.
+
+Dated note, 2026-12-24 (T183): those cites are now `crates/crpg-sim/src/combat/definition.rs:169–201`.
 
 Test (AT14, F0r): a campaign with no relations behaves byte-identically to
 today (every golden); setting one relation to `disposition >= 0` in both
@@ -2229,3 +2233,4 @@ this section wins.
 - 2026-12-17 (UTC) · opencode/deepseek-v4.1-flash-free + T170-sp (ADR-0039 accepted) · Recorded the user's acceptance in the status paragraph and the one Supersession sentence so ADR-0039 is no longer read as pending; no other ADR-0039 text changed.
 - 2026-12-18 (UTC) · claude-code/opus-5.5 (manager) + D87 · Added the seven dated notes the user approved with the first eight contracts, and the answers to D87's product questions, so the follow-on contracts and this ADR agree without rewriting accepted text.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + D89 · Added three dated notes from the T181 contract and the user's D89 answers (the record view's names, durable RNG stream ids, rolling checks off the script path), so the F0a code and this ADR agree.
+- 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S140-edits · Added the T195 synthetic-Stop location and T183 updated combat citations from the contracts' manager edits.
