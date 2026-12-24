@@ -5,12 +5,12 @@
 //! binding, rate, frame cap, queue room) and are executed FIFO by
 //! [`Host::pump`], which runs the §3 pipeline per staged command:
 //! decode → session epoch → per-peer seq/cache → freshness → mapping /
-//! ownership / disclosure → *reservation* → execution through the public
-//! `HistoryWorld::perform_action` → commit. Every outcome is determined
-//! before any ledger mutates, worst-case room for that outcome class is
-//! checked without mutating, and only then is the outcome committed;
-//! reservation failure leaves the command staged (retryable head-of-line
-//! `QueueFull`).
+//! ownership / disclosure → *reservation* → execution through the one
+//! operation entry (`Host::enter_operation`, ADR-0039 A1.3) → commit. Every
+//! outcome is determined before any ledger mutates, worst-case room for that
+//! outcome class is checked without mutating, and only then is the outcome
+//! committed; reservation failure leaves the command staged (retryable
+//! head-of-line `QueueFull`).
 //!
 //! Each accepted command runs execute → capture → project → cache →
 //! acknowledge to completion before the next one starts, so the returned
@@ -43,7 +43,7 @@ use crpg_net::resume::SessionFence;
 use crpg_net::sim::{QueueCaps, RateCaps, TokenBucket};
 use crpg_sim::{
     history_hash, CombatAction, CombatError, EncounterMode, HistoryWorld, MoveError, NavRevision,
-    RouteTag,
+    OperationRegistry, RouteTag,
 };
 
 use crate::capture::CaptureEntry;
@@ -61,6 +61,7 @@ mod frames;
 mod grants;
 mod lane1;
 mod movement;
+mod operation;
 mod ops;
 mod pacing;
 mod pages;
@@ -909,6 +910,11 @@ enum Accepted {
     /// A closed control (A1.9): `Pause`, `Unpause`, `RequestMode` or a
     /// lane-0 `DeclareMove`.
     Control { actor: EntityId },
+    /// A non-combat operation (A1.6): it journaled one `HistoryEvent::Operation`.
+    Operation {
+        actor: EntityId,
+        target: Option<EntityId>,
+    },
 }
 
 impl Accepted {
@@ -933,7 +939,15 @@ impl Accepted {
     fn outcome(&self) -> Option<&crpg_sim::ActionOutcome> {
         match self {
             Accepted::Combat { outcome, .. } => outcome.as_ref(),
-            Accepted::Control { .. } => None,
+            Accepted::Control { .. } | Accepted::Operation { .. } => None,
+        }
+    }
+
+    /// The returned outcome by value: `Combat`'s, else `None`.
+    fn into_outcome(self) -> Option<crpg_sim::ActionOutcome> {
+        match self {
+            Accepted::Combat { outcome, .. } => outcome,
+            Accepted::Control { .. } | Accepted::Operation { .. } => None,
         }
     }
 }
@@ -1015,6 +1029,9 @@ struct Approach {
 pub struct Host {
     config: HostConfig,
     history: HistoryWorld,
+    /// The one operation registry (A1.2): built in `assemble`, never changed,
+    /// never saved.
+    registry: OperationRegistry,
     closed: bool,
     last_now_ms: u64,
     next_handle: u64,
@@ -1087,6 +1104,7 @@ impl Host {
         Self {
             config,
             history,
+            registry: OperationRegistry::builtins(),
             closed: false,
             last_now_ms: now_ms,
             next_handle: 1,

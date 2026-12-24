@@ -728,6 +728,20 @@ git diff --check
   it; do not stand a `CombatAction::Stop` in for a control again, and give a
   new kind of accepted command its own `Accepted` variant.
 
+- **One operation entry; the host never calls the sim directly (T195b).** The
+  host reaches the sim for any combat action or operation only through
+  `Host::enter_operation` (A1.3 steps 1–7; `g21`'s B8 pins that no production
+  file calls `.perform_action(` and only `operation.rs` calls
+  `.apply_operation(`). The entry runs no reservation and no tail: a new caller
+  reserves first, then runs one of the two tails (`commit_accepted` or
+  `complete_host_op`), so it adds no third. v1–v4 checks (decode, epoch, seq,
+  freshness, resolution, classification, reservation) stay before the entry and
+  every refusal maps back through `as_performed` to the `HistoryError` the
+  caller already matched. Controls (`Pause`, `Unpause`, `RequestMode`, lane-0
+  `DeclareMove`) never enter. Evidence is `Accepted` (no synthetic `Stop`);
+  `Intent` gets no sixth variant (ADR-0039 A0 (b)). The registry is built in
+  `assemble` and never replaced: no setter, never saved.
+
 ### Where the host's code lives (F0d-1)
 
 The full per-file map of `src/host.rs` and `src/host/` is in
@@ -801,3 +815,4 @@ production child file imports by name from the defining module (no glob).
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + T178 review fix · Named `src/host/lane1.rs` beside the other homes of the sample projection helpers, because the review found `project_tick_samples` had moved there and the sentence still omitted it.
 - 2026-12-23 (UTC) · opencode/deepseek-v4.1-flash-free + T179 step 1 · Added the shared-test-fixtures trap naming `tests/support/mod.rs`, named imports, and the quic rig's separate copies, so later fixture edits and tests go to the one module and do not assume the rig shares it.
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195a · Added the "Accepted evidence" trap (the accepted tail records one `Accepted` value; no synthetic `Stop` for a control), so a later commit path adds a variant instead of faking a combat action.
+- 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195b · Added the "One operation entry" trap (the host reaches the sim only through `enter_operation`, which runs no reservation and no tail; v1–v4 checks stay first and refusals map back through `as_performed`; controls never enter; no sixth `Intent`; the registry is never replaced), so a new commit path reuses the entry and one of the two tails.

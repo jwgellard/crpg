@@ -11,7 +11,8 @@
 //!   `crpg_sim::HistoryWorld` — peer bindings with per-session epochs,
 //!   per-entity disclosure and control grants, byte-level ingest, the FIFO
 //!   admission pump (decode → epoch → seq/cache → freshness → mapping →
-//!   reservation → `perform_action` → commit), per-peer delivery logs, and
+//!   reservation → the one operation entry (`Host::enter_operation`, ADR-0039
+//!   A1.3) → commit), per-peer delivery logs, and
 //!   shutdown.
 //! - [`capture`]: the bounded capture journal shapes — every accepted
 //!   command's returned outcome, exact history range, and permitted

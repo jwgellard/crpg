@@ -92,9 +92,10 @@ the thirteen area files, and each method lives in its area's file.
 | `src/host/transfer.rs` | Snapshot transfer ingest and retry-cache status | `ingest_transfer`, `cached_status`, `cached_status_v3` |
 | `src/host/ops.rs` | Trusted host operations, records and lifecycle | `tick`, `host_action`, `run_host_action`, `request_mode`, `request_mode_op`, `awaiting_orders`, `ai_due`, `is_real_time`, `reserve_host_record`, `complete_host_op`, `finish_host_operation`, `read_events`, `read_host_record`, `finish_host_op`, `save_checkpoint`, `shutdown` |
 | `src/host/movement.rs` | Navigation binding and trusted movement | `bind_nav_mesh`, `bind_area_bounds`, `nav_revision`, `place`, `move_to`, `halt`, `host_move`, `host_route` |
+| `src/host/operation.rs` | The one operation entry (ADR-0039 A1.3) | `OperationAuthority`, `OperationRejection`, `enter_operation` (steps 1–7, no tail), `as_performed` |
 | `src/host/pacing.rs` | Pause, settings and the turn timer | `engaged`, `settings`, `set_settings`, `paused`, `pause`, `unpause`, `advance`, `turn_timer_remaining_ms`, `timer_epoch`, `set_paused`, `resume_timer`, `disarm_timer`, `after_commit`, `auto_pause`, `observe_timer`, `expire_timer` |
 | `src/host/reconnect.rs` | Reconnect tickets, grace and resume | `issue_resume_ticket`, `begin_grace`, `grace_deadline`, `resume_peer`, `check_frame`, `sweep_graces`, `resumable_kind`, `plan_resume_snapshot`, `commit_resume_snapshot` |
-| `src/host/tests/` | Unit tests: `mod.rs` shared imports/helpers and `g00`–`g20` group files | the host unit-test groups |
+| `src/host/tests/` | Unit tests: `mod.rs` shared imports/helpers and `g00`–`g21` group files | the host unit-test groups |
 
 ## Module flow
 
@@ -105,7 +106,7 @@ the thirteen area files, and each method lives in its area's file.
   admission only (open → time → binding → rate → frame cap → queue room);
   `pump` drains the staged FIFO through decode → session epoch → per-peer
   seq/cache → freshness → mapping/control/disclosure → reservation →
-  `perform_action` → commit. Outcomes are determined first (gameplay class
+  the one operation entry (`enter_operation`, T195) → commit. Outcomes are determined first (gameplay class
   through sim's own `validate_action`), worst-case room for that class is
   checked without mutating, and only then is anything committed; a failed
   reservation leaves the head staged. Accepted commands run execute →
@@ -1701,6 +1702,79 @@ Clients see nothing new: no quest variant exists in `SimEvent`,
 session, and a zero-event pass after a command has no tail to publish.
 Exact contract: [T168](../../tasks/T168.md) T168b B-1 to B-12.
 
+## One operation entry (T195, ADR-0039 A1.3)
+
+The host reaches the sim for any combat action or operation through one
+private function, `Host::enter_operation(authority, &Operation)`
+(`src/host/operation.rs`). Contract: [T195](../../tasks/T195.md) T195b.
+
+- **Steps 1–7, no tail.** It runs the registry's id and argument checks
+  (`OperationRegistry::admit`, steps 1–2), authority (step 3), then
+  `HistoryWorld::apply_operation` (steps 4–7), and returns an `Accepted`
+  (`Combat` for a combat built-in, `Operation` for a handler operation). Step
+  8 is not in it: the caller runs one of the two existing tails,
+  `commit_accepted` (a peer command) or `complete_host_op` (a host operation),
+  so a publication fault stays a host fault and never a refusal, and page
+  passes keep riding in the same two tails. The ADR itself splits 7–8 from 1–6
+  for pages (A1.7), so step 8 cannot be one call for every caller.
+- **Callers reserve; the entry never does.** Reservation is host policy, not
+  an A1.3 step. `admit` keeps `accepted_room` after classification and
+  `run_host_action` keeps `reserve_host_record` first, so a full journal still
+  beats a combat refusal and every pump precedence is unchanged. The entry
+  checks only until step 7 commits, and it does not check `closed` (its
+  callers do). It writes no host field but through the history's own commit:
+  no ledger, cache, session, capture, `executions` or `last_combat_error`.
+- **v1–v4 checks stay first.** Decode, epoch, cache/seq, freshness,
+  resolution, `validate_action` classification (with both approach rewrites),
+  the `DeclareMove` checks and reservation run exactly where they ran. A
+  v1–v4 frame reaches the entry only at execution, where step 4 re-validates
+  on equal state and gives the same answer, so every code, precedence and
+  captured byte is today's.
+- **Step 3.** `Peer(p)` passes iff the host holds a session for `p` whose
+  control contains the operation's actor, else `OperationRejection::Authority`
+  (an unbound or graced handle is `Authority`, not `HostError::UnknownPeer`:
+  the entry returns only A1.3 refusals). `Server` (AI, turn timer, approach
+  strike; later pages) passes. Grants are disclosure, not authority: the
+  resolvers check them before the entry.
+- **Refusals map back.** A combat built-in refuses only with
+  `Precondition(Combat(e))`, `Run(Combat(e))` or `Commit(e)` once steps 1–3
+  pass. `as_performed` turns those into exactly the `HistoryError`
+  `HistoryWorld::perform_action` returns, so each call site keeps its match
+  arms; any other refusal of a mapped combat operation is `HostError::Invariant`
+  (never a new wire code). `HistoryWorld::commit` never returns
+  `HistoryError::Combat`, so `Commit(_)` lands in today's retryable arm.
+- **Three call sites.** The v1–v4 peer command (`Peer(peer)`), the approach's
+  order-clearing `Stop` (`Peer(peer)`; it enters but runs no tail, so it adds no
+  publication) and `run_host_action` (`Server`; its own `validate_action` call
+  is gone, step 4 is that call with the same error, after the same `Closed` and
+  `reserve_host_record` checks). `src/host/tests/g21_operation_entry.rs` pins
+  that no production file calls `.perform_action(` and only `operation.rs`
+  calls `.apply_operation(`.
+- **The registry** is a private `Host` field built by `OperationRegistry::
+  builtins()` in `assemble` (so `new`, `from_history` and `restore` all get
+  it), with no setter: A1.2's "built at start, never changed". It is never
+  saved, hashed or in a checkpoint. F0l builds the game's registry.
+- **Controls never enter.** `Pause`, `Unpause`, `RequestMode`, lane-0
+  `DeclareMove`, lane 1, `tick` and the movement calls stay outside the entry
+  (A1.9).
+
+| Fault | Entry result | `step()` |
+|---|---|---|
+| id breaks the grammar; unknown id | `Sim(BadOperationId)`; `Sim(UnknownOperation)` | 1 |
+| argument category, missing or extra argument; call too large; target rule | `Sim(Arguments(_))`; `Sim(CallTooLarge)`; `Sim(Target)` | 2 |
+| peer unbound or not controlling the actor | `Authority` | 3 |
+| handler precondition (`rest.in_encounter`, `rest.no_record`, a combat error) | `Sim(Precondition(_))` | 4 |
+| handler run; unit budget | `Sim(Run(_))`; `Sim(Budget)` | 5 |
+| undeclared store | `Sim(NotAllowedChange { .. })` | 6 |
+| history commit | `Sim(Commit(_))` | 7 |
+
+New `HostError::Invariant` texts, each for a refusal no combat built-in gives
+once steps 1–3 pass: `combat operation applied as another kind`, `combat
+built-in changed an undeclared store`, `resolved actor failed operation
+authority`, `combat operation failed the entry`. No capture size limit changes
+here: no F0e path journals a handler `HistoryEvent::Operation` into a capture
+record, and F0h, the first producer, sizes them with F0g's wire bound.
+
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T022 · Opened the doc with the as-built host slice (modules, identity and delivery shape, edges, consumers) so later host, transport and persistence tasks extend one description rather than restating the T022 contract.
@@ -1745,3 +1819,4 @@ Exact contract: [T168](../../tasks/T168.md) T168b B-1 to B-12.
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T176 · Added the `--unbound-pages` flag, the `pages` stage and the `pages=unbound` start-line token to "The dedicated binary (T040b)", named `Host::quest_count` beside `quest_state`, and added the interim pages guard paragraph (its quest-only evidence and F0l's removal), so the doc matches the stopgap the binary now ships.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T178 · Added the "File map" section (one row per `host.rs` and `host/` file, what it holds and its main methods) between "Where it sits" and "Module flow", so the host split's per-file ownership has one home.
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195a · Updated the `records.rs` row (`involved_entities` over `Accepted`) and the tests row (`g20`), and added "Accepted evidence" to "Module flow", so the doc records that the accepted tail's evidence is one `Accepted` value and no longer a synthetic `Stop`.
+- 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195b · Added the `operation.rs` file-map row, updated the `g00`–`g21` tests row and the pump's execution step, and added "One operation entry (T195, ADR-0039 A1.3)" (steps 1–7 with no tail, callers reserve, v1–v4 checks first, step 3, refusal mapping, the three call sites, the registry and the errors table), so the doc records the one path from the host into the sim.
