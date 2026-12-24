@@ -274,6 +274,7 @@ fn sim_fight(root: &Path, replay: &Replay) -> SimFight {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(replay.seed);
     crpg_sim::start_encounter(&mut world, &spec).expect("encounter starts");

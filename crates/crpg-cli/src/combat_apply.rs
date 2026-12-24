@@ -281,6 +281,7 @@ impl CombatAdapter {
             placements: &placements,
             creatures: &creatures,
             effects: &effects,
+            hostility: None,
         };
         crpg_sim::start_encounter(world, &spec).map_err(|error| format!("init failed: {error}"))?;
         let bound: Vec<(EntityId, Ulid)> = world

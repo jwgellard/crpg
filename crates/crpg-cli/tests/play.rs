@@ -338,6 +338,7 @@ fn direct_fight(root: &Path, seed: u64) -> DirectFight {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(seed);
     crpg_sim::start_encounter(&mut world, &spec).expect("encounter starts");
