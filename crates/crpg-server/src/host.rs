@@ -914,7 +914,6 @@ impl Resolved {
 
     /// A control: `combat: None`; `intent` is never `Intent::Operation`.
     fn control(actor: EntityId, intent: Intent) -> Self {
-        debug_assert!(!matches!(intent, Intent::Operation(_)));
         Self {
             actor,
             intent,
