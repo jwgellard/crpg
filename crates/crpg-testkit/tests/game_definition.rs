@@ -226,6 +226,7 @@ impl<'a> SpecParts<'a> {
             placements: &self.placements,
             creatures: &self.creatures,
             effects: &self.effects,
+            hostility: None,
         }
     }
 }
