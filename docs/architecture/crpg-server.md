@@ -79,7 +79,7 @@ the thirteen area files, and each method lives in its area's file.
 | `src/host/grants.rs` | Grant normalization, narrowing tests, lookup and entity mapping | `normalize_fact_grants`, `normalize_control`, `normalize_grants`, `lookup`, `is_narrowing`, `plan_map`, `id_map` |
 | `src/host/peer_view.rs` | `PeerView` projection and widening ops over one peer's grants | `candidate`, `candidate_v3`, `health_entries`, `turn`, `full_state_ops`, `snapshot_body`, `widening_ops` |
 | `src/host/receipts.rs` | Receipt codes, throttle accounting and retry-cache helpers | `receipt_op`, `receipt_gate`, `record_throttle`, `try_consume_failure`, `cache_insert`, `code`, `refusal_code`, `trusted_code`, `trusted_status`, `receipt_op_v3` |
-| `src/host/records.rs` | Host record and captured outcome builders | `involved_entities`, `build_host_record`, `capture_outcome` |
+| `src/host/records.rs` | Host record and captured outcome builders | `involved_entities` (over `Accepted`), `build_host_record`, `capture_outcome` |
 | `src/host/resolve.rs` | Intent resolution, authority checks and lane-1 reset helpers | `resolve_action`, `resolve_v3`, `resolve_move_actor`, `lane_of`, `lane_of_mut`, `reset_lane1`, `body_v3`, `approachable`, `legal_body` |
 | `src/host/read.rs` | Read-only session queries | `legal_intents`, `legal_orders`, `replica_id` |
 | `src/host/approach.rs` | Real-time and turn-based approach orders, intents and step | `approach_orders`, `approach_intents`, `turn_approach`, `approach`, `approach_step` |
@@ -94,7 +94,7 @@ the thirteen area files, and each method lives in its area's file.
 | `src/host/movement.rs` | Navigation binding and trusted movement | `bind_nav_mesh`, `bind_area_bounds`, `nav_revision`, `place`, `move_to`, `halt`, `host_move`, `host_route` |
 | `src/host/pacing.rs` | Pause, settings and the turn timer | `engaged`, `settings`, `set_settings`, `paused`, `pause`, `unpause`, `advance`, `turn_timer_remaining_ms`, `timer_epoch`, `set_paused`, `resume_timer`, `disarm_timer`, `after_commit`, `auto_pause`, `observe_timer`, `expire_timer` |
 | `src/host/reconnect.rs` | Reconnect tickets, grace and resume | `issue_resume_ticket`, `begin_grace`, `grace_deadline`, `resume_peer`, `check_frame`, `sweep_graces`, `resumable_kind`, `plan_resume_snapshot`, `commit_resume_snapshot` |
-| `src/host/tests/` | Unit tests: `mod.rs` shared imports/helpers and `g00`–`g19` group files | the host unit-test groups |
+| `src/host/tests/` | Unit tests: `mod.rs` shared imports/helpers and `g00`–`g20` group files | the host unit-test groups |
 
 ## Module flow
 
@@ -112,6 +112,19 @@ the thirteen area files, and each method lives in its area's file.
   capture → project → cache → acknowledge to completion before the next
   command. `take_delivery`/`acknowledge_delivery` expose each peer's
   idempotent, gapless delivery log; `shutdown` is an idempotent fence.
+- **Accepted evidence (T195a, ADR-0039 A1.5).** What the accepted tail records
+  is one private `Accepted` value (`src/host.rs`, beside `Resolved`), not a
+  `CombatAction`. `Combat { actor, target, outcome }` is a combat built-in:
+  `Accepted::from_combat` keeps the target for `UseAbility` only and carries
+  the sim's returned outcome. `Control { actor }` is a closed control (`Pause`,
+  `Unpause`, `RequestMode`, a lane-0 `DeclareMove`) and has no outcome. It
+  replaces the synthetic `CombatAction::Stop` that `admit` used as evidence for
+  those controls. `commit_accepted` and `capture_accepted` take `&Accepted`;
+  the capture reads `Accepted::outcome` for the captured outcome and
+  `involved_entities(world, &Accepted)` (actor, target when present, incoming
+  head) for the views, so every captured byte is what it was before. The
+  turn-based and real-time approach commits record `from_combat` of the
+  strike with no outcome, as before.
 - `capture` — the trusted evidence shapes and bounds. One `CapturedRecord`
   per accepted command: the returned outcome's symbolic fields, the exact
   `(history_start, history_end]` range with a clone of its envelopes taken
@@ -1731,3 +1744,4 @@ Exact contract: [T168](../../tasks/T168.md) T168b B-1 to B-12.
 - 2026-12-03 (UTC) · opencode/deepseek-v4.1-flash-free + T168b · Added "Event pages (T168)": the never-saved binding and run queue, the death bridge from the operation's journal range, the two tails, the per-pass cap, the bound-only reservations, save/load/replay, and the traps that a new commit path must reach a tail and a loaded host must rebind, so the doc describes the host's page passes as built.
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T176 · Added the `--unbound-pages` flag, the `pages` stage and the `pages=unbound` start-line token to "The dedicated binary (T040b)", named `Host::quest_count` beside `quest_state`, and added the interim pages guard paragraph (its quest-only evidence and F0l's removal), so the doc matches the stopgap the binary now ships.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T178 · Added the "File map" section (one row per `host.rs` and `host/` file, what it holds and its main methods) between "Where it sits" and "Module flow", so the host split's per-file ownership has one home.
+- 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195a · Updated the `records.rs` row (`involved_entities` over `Accepted`) and the tests row (`g20`), and added "Accepted evidence" to "Module flow", so the doc records that the accepted tail's evidence is one `Accepted` value and no longer a synthetic `Stop`.

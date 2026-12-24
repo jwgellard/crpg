@@ -208,8 +208,11 @@ fn command_tail_acknowledges_even_when_the_record_fails() {
             peer,
             &frame,
             Vec::new(),
-            &CombatAction::EndTurn { actor: eid(0) },
-            None,
+            &Accepted::Combat {
+                actor: eid(0),
+                target: None,
+                outcome: None,
+            },
             4,
         );
         assert_eq!(host.history.acknowledged(), after, "{turns} events");

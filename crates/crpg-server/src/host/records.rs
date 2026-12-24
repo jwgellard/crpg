@@ -3,26 +3,28 @@
 use std::collections::BTreeSet;
 
 use crpg_core::EntityId;
-use crpg_sim::{CombatAction, HistoryEnvelope, HistoryEvent, World};
+use crpg_sim::{HistoryEnvelope, HistoryEvent, World};
 
 use crate::capture::{
     CapturedOutcome, HostOp, HostRecord, MAX_HOST_RECORD_BYTES, MAX_HOST_RECORD_EVENTS,
 };
 use crate::checkpoint::check_host_record;
 
-use super::HostError;
+use super::{Accepted, HostError};
 
-/// The entities whose state an accepted command may change: actor, target,
-/// and the incoming active head.
-pub(super) fn involved_entities(world: &World, action: &CombatAction) -> BTreeSet<EntityId> {
+/// The entities whose state an accepted command may change: actor, target
+/// when present, and the incoming active head.
+pub(super) fn involved_entities(world: &World, accepted: &Accepted) -> BTreeSet<EntityId> {
     let mut involved = BTreeSet::new();
-    match *action {
-        CombatAction::UseAbility { actor, target, .. } => {
-            involved.insert(actor);
-            involved.insert(target);
+    match accepted {
+        Accepted::Combat { actor, target, .. } => {
+            involved.insert(*actor);
+            if let Some(target) = target {
+                involved.insert(*target);
+            }
         }
-        CombatAction::EndTurn { actor } | CombatAction::Stop { actor } => {
-            involved.insert(actor);
+        Accepted::Control { actor } => {
+            involved.insert(*actor);
         }
     }
     if let Some(active) = world.combat().and_then(|combat| combat.active) {
