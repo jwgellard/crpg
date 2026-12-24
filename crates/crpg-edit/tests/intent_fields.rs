@@ -1117,6 +1117,10 @@ fn diagnostic_hints() {
             DiagnosticCode::DuplicateNamespace,
             "set the namespace of one of the two documents to another name",
         ),
+        (
+            DiagnosticCode::DuplicateRelation,
+            "remove one of the two relations to the same faction",
+        ),
     ];
     for (code, expected) in some {
         let hint = diagnostic_hint(code).expect("has a hint");

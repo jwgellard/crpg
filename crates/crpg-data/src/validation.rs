@@ -150,6 +150,8 @@ pub enum DiagnosticCode {
     ContentLimit,
     /// Two actions documents declare one namespace.
     DuplicateNamespace,
+    /// A faction declares more than one relation to the same other faction.
+    DuplicateRelation,
 }
 
 impl DiagnosticCode {
@@ -213,6 +215,7 @@ impl DiagnosticCode {
             Self::SeveralStartEncounters => "several_start_encounters",
             Self::ContentLimit => "content_limit",
             Self::DuplicateNamespace => "duplicate_namespace",
+            Self::DuplicateRelation => "duplicate_relation",
         }
     }
 }
@@ -1751,6 +1754,34 @@ fn walk_namespaces(docs: &BTreeMap<SourcePath, Document>, out: &mut Vec<Diagnost
     }
 }
 
+/// Reports every faction relation after the first to one target faction (T211a).
+fn walk_relations(docs: &BTreeMap<SourcePath, Document>, out: &mut Vec<Diagnostic>) {
+    for (path, document) in docs {
+        let Document::Faction(faction) = document else {
+            continue;
+        };
+        let mut seen: BTreeMap<Ulid, usize> = BTreeMap::new();
+        for (i, relation) in faction.relations.iter().enumerate() {
+            match seen.get(&relation.faction) {
+                Some(first) => push(
+                    out,
+                    path,
+                    format!("/relations/{i}/faction"),
+                    DiagnosticCode::DuplicateRelation,
+                    format!(
+                        "duplicate relation to faction {} for faction {} (first at /relations/{first})",
+                        relation.faction, faction.id
+                    ),
+                    Some("remove the later relation or keep only one relation to each other faction"),
+                ),
+                None => {
+                    seen.insert(relation.faction, i);
+                }
+            }
+        }
+    }
+}
+
 /// Reports a player slot whose first-resolved placement has an item or prop prefab.
 ///
 /// A dangling or wrong-kind entry, or a placement whose prefab does not
@@ -2230,6 +2261,7 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     walk_combat(&tables, docs, &mut out);
     walk_ui(&tables, docs, &mut out);
     walk_namespaces(docs, &mut out);
+    walk_relations(docs, &mut out);
 
     // Slugs are unique within kind: earliest (path, pointer) wins.
     slugs.sort_by(|a, b| (&a.2, &a.3).cmp(&(&b.2, &b.3)));

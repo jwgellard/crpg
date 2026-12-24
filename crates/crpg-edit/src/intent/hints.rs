@@ -173,5 +173,8 @@ pub(crate) fn diagnostic_hint(code: DiagnosticCode) -> Option<&'static str> {
         DiagnosticCode::DuplicateNamespace => {
             Some("set the namespace of one of the two documents to another name")
         }
+        DiagnosticCode::DuplicateRelation => {
+            Some("remove one of the two relations to the same faction")
+        }
     }
 }

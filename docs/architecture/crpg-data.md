@@ -68,6 +68,14 @@ The `broken_references` fixture with its 14-diagnostic canonical snapshot and
 the data-owned `expected.json` gate manifest pin the contract; T011b consumes
 both generically without a same-task CLI edit.
 
+- **Duplicate faction relations (T211a).** `walk_relations` scans every
+  `crpg.faction/1` document in lexical path order and its `relations` in
+  authored order, emitting `duplicate_relation` (`Error`) at the later
+  duplicate's `/relations/{i}/faction` and naming the first index. Duplicates
+  are judged by target `faction` alone, within one document only, and generic
+  reference findings stay independent.
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211a · Documented the `duplicate_relation` code and its per-faction duplicate scope beside the validation rules.
+
 ## Implementation notes
 
 `Trigger`, `NodeBody`, `Port`, and `DialogueBody` keep their derived
@@ -764,7 +772,7 @@ surface: `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
 `MAX_ID_PART_BYTES`, `MAX_OPERATION_ID_BYTES`, `Trigger::kind_word`,
 `NodeBody::kind_word`, `id_namespace`, `is_engine_namespace`, `is_id_part` and
 `is_operation_id`. `runnable` adds `Condition`, `NotExecutedRow`,
-`NOT_EXECUTED` (35 rows) and `not_executed_findings`, and extends
+`NOT_EXECUTED` (34 rows) and `not_executed_findings`, and extends
 `validate_runnable` with the five positioned page and encounter errors, the
 `several_start_encounters` warning and the table warnings, sorted once. Seven
 `DiagnosticCode` variants join after T186's three.
@@ -804,11 +812,12 @@ surface: `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
   `(family, pattern, condition, status, owner)`. The matcher serializes each
   typed document of that family with `serde_json::to_value` (the current
   shape, the same root `validate`'s pointers use) and walks the pattern.
-- **Rows beyond A3.8's list (Reading 10).** Placement `/faction` and
-  `/stats/<k>` overrides (owner F0j-1), `Campaign`/`Area` variable declarations
-  (owners F0c-1 and F4), `Faction.relations` (F0r) and the whole `crpg.ui/1`
-  document (F9) have no reader at this merge. Tags and `Campaign.entry` are
-  deliberately absent.
+- **Rows beyond A3.8's list (Reading 10).** A placement's `/stats/<k>`
+  override on item placements (owner F0j-1; `PlacementPrefabIn` narrows the
+  row, as T193c applies creature `/stats/<k>` and `/faction` overrides),
+  `Campaign`/`Area` variable declarations (owners F0c-1 and F4),
+  `Faction.relations` (F0l) and the whole `crpg.ui/1` document (F9) have no
+  reader at this merge. Tags and `Campaign.entry` are deliberately absent.
 - **The `on`-written page (Reading 11).** T103 B-E3 writes a standalone graph
   with no `area`; row 30 warns on it. Whether `on` should stop writing
   standalone pages is Open question 1; T103 is unchanged.
@@ -833,7 +842,10 @@ array or object or a non-empty string; `In` and `NotIn` compare the value's
 compact JSON text (`serde_json::to_string`) against the row's texts; `RefersTo`
 parses a ULID string and resolves it through the first-occurrence table
 `validate` builds (`inventory::object_occurrences`); `AfterFirst` holds when
-the document is not the first of its family in key order. Every holding match
+the document is not the first of its family in key order; T211b's
+`PlacementPrefabIn` holds when the concrete pointer is under
+`/placements/<i>` and placement `i`'s root `prefab` resolves by first
+occurrence to one of its kinds. Every holding match
 emits one `not_executed` Warning at `(path, concrete escaped pointer)` with
 message `{status}; owner: {owner}` and the fix `keep it for a later engine
 version, or remove it`; two rows matching one pointer give two findings.
@@ -842,6 +854,7 @@ version, or remove it`; two rows matching one pointer give two findings.
 has code of its own, so the one-line deletion leaves no dead code behind.
 
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free (implementer) + T187a · Documented the executable set, id grammar, page and encounter runnable findings, the `not_executed` table, the matcher grammar and the rule that a wiring task never deletes its own row.
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211b · Recorded `PlacementPrefabIn`, the deleted placement `/faction` row, the item-only `/stats/*` row and the `F0l` owner on `Faction.relations`, reducing the table to 34 rows.
 
 ## Content limits (T188)
 

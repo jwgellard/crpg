@@ -47,6 +47,10 @@ pub enum Condition {
     RefersTo(&'static [ObjectKind]),
     /// The document is not the first of its family in key order (pattern "").
     AfterFirst,
+    /// The matched pointer is at or under `/placements/<i>` in a placements
+    /// document and that placement's `prefab` ULID names (first occurrence)
+    /// an object whose kind is in `kinds`.
+    PlacementPrefabIn(&'static [ObjectKind]),
 }
 
 /// One row of the `not_executed` table.
@@ -70,15 +74,8 @@ pub struct NotExecutedRow {
 pub const NOT_EXECUTED: &[NotExecutedRow] = &[
     NotExecutedRow {
         family: "crpg.placements",
-        pattern: "/placements/*/overrides/~1faction",
-        condition: Condition::Present,
-        status: "no run time applies a placement's faction override",
-        owner: "F0j-1",
-    },
-    NotExecutedRow {
-        family: "crpg.placements",
         pattern: "/placements/*/overrides/~1stats~1*",
-        condition: Condition::Present,
+        condition: Condition::PlacementPrefabIn(&[ObjectKind::Item]),
         status: "no run time applies a placement's stat override",
         owner: "F0j-1",
     },
@@ -304,7 +301,7 @@ pub const NOT_EXECUTED: &[NotExecutedRow] = &[
         pattern: "/relations",
         condition: Condition::NonEmpty,
         status: "no run time reads faction relations yet",
-        owner: "F0r",
+        owner: "F0l",
     },
     NotExecutedRow {
         family: "crpg.ui",
@@ -435,6 +432,7 @@ pub fn not_executed_findings(
                 row,
                 is_first,
                 first_occurrences: &first_occurrences,
+                document: value,
                 path,
                 out: &mut out,
             }
@@ -701,6 +699,7 @@ struct Walk<'a> {
     row: &'a NotExecutedRow,
     is_first: bool,
     first_occurrences: &'a BTreeMap<Ulid, ObjectKind>,
+    document: &'a Value,
     path: &'a SourcePath,
     out: &'a mut Vec<Diagnostic>,
 }
@@ -713,6 +712,8 @@ impl Walk<'_> {
                 value,
                 self.is_first,
                 self.first_occurrences,
+                self.document,
+                pointer,
             ) {
                 push_warning(
                     self.out,
@@ -771,6 +772,8 @@ fn condition_holds(
     value: &Value,
     is_first: bool,
     first_occurrences: &BTreeMap<Ulid, ObjectKind>,
+    document: &Value,
+    pointer: &str,
 ) -> bool {
     match condition {
         Condition::Present => true,
@@ -795,7 +798,49 @@ fn condition_holds(
             _ => false,
         },
         Condition::AfterFirst => !is_first,
+        Condition::PlacementPrefabIn(kinds) => {
+            placement_prefab_in(document, first_occurrences, kinds, pointer)
+        }
     }
+}
+
+/// True when `pointer` is under `/placements/<i>` and placement `i`'s prefab
+/// first occurs as one of `kinds` (B-6).
+fn placement_prefab_in(
+    document: &Value,
+    first_occurrences: &BTreeMap<Ulid, ObjectKind>,
+    kinds: &[ObjectKind],
+    pointer: &str,
+) -> bool {
+    let Some(rest) = pointer.strip_prefix('/') else {
+        return false;
+    };
+    let mut tokens = rest.split('/');
+    if tokens.next() != Some("placements") {
+        return false;
+    }
+    let Some(index_text) = tokens.next() else {
+        return false;
+    };
+    let canonical = index_text == "0"
+        || (!index_text.is_empty()
+            && !index_text.starts_with('0')
+            && index_text.bytes().all(|byte| byte.is_ascii_digit()));
+    if !canonical {
+        return false;
+    }
+    let Ok(index) = index_text.parse::<usize>() else {
+        return false;
+    };
+    document
+        .get("placements")
+        .and_then(Value::as_array)
+        .and_then(|placements| placements.get(index))
+        .and_then(|placement| placement.get("prefab"))
+        .and_then(Value::as_str)
+        .and_then(|text| text.parse::<Ulid>().ok())
+        .and_then(|id| first_occurrences.get(&id))
+        .is_some_and(|kind| kinds.contains(kind))
 }
 
 /// Compact JSON text used by `In` and `NotIn`.

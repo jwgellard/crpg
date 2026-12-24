@@ -592,7 +592,7 @@ Surface: `ir.rs` adds `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
 `MAX_ID_PART_BYTES`, `MAX_OPERATION_ID_BYTES`, `Trigger::kind_word`,
 `NodeBody::kind_word`, `id_namespace`, `is_engine_namespace`, `is_id_part` and
 `is_operation_id`. `runnable` adds `Condition`, `NotExecutedRow`,
-`NOT_EXECUTED` (35 rows) and `not_executed_findings`; `validate_runnable`
+`NOT_EXECUTED` (34 rows after T211b) and `not_executed_findings`; `validate_runnable`
 emits T186's seat findings plus B-3–B-7 page and encounter findings plus the
 table, sorted once. Seven codes join `DiagnosticCode` after T186's three.
 
@@ -640,3 +640,26 @@ families, 25 schemas. Architecture:
   are not callable.
 
 - 2026-12-22 (UTC) · claude-code/sonnet-5.6 (implementer) + T189 · Added the actions document surface, the new family and schema counts and the optional-missing trap for later handler fields.
+
+## Duplicate faction relations (T211a)
+
+`DiagnosticCode::DuplicateRelation` (`duplicate_relation`) follows `DuplicateNamespace`.
+`validate`'s `walk_relations` scans each `crpg.faction/1` document in lexical path
+order and its `relations` in authored order, emitting one `Error` at the later
+duplicate's `/relations/{i}/faction` naming the first index. The duplicate is
+judged by target `faction` alone (dispositions ignored) and within one document
+only; generic reference findings stay independent.
+
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211a · Recorded the `duplicate_relation` code and its per-faction duplicate rule so later validation work keeps one walker and scope.
+
+## Placement prefab condition and not_executed follow-ups (T211b)
+
+`Condition::PlacementPrefabIn(&'static [ObjectKind])` is true only when the
+matched pointer is under `/placements/<i>` and placement `i`'s serialized
+`prefab` resolves by first occurrence to one of the listed kinds. The
+`crpg.placements` `/placements/*/overrides/~1faction` row is deleted (T193c
+applies creature `/faction` overrides), the `/stats/*` row is narrowed to
+`Condition::PlacementPrefabIn(&[ObjectKind::Item])` so item placements keep
+the warning, and the `crpg.faction` `/relations` row owner is `F0l`.
+
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211b · Recorded the prefab-kind condition, the deleted placement faction row, the item-only stats row and the faction relations owner `F0l`.

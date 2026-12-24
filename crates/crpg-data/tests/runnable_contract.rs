@@ -7,10 +7,10 @@ use crpg_data::{
     id_namespace, is_engine_namespace, is_operation_id, load_campaign, not_executed_findings,
     page_actions, page_checks, validate, validate_runnable, ActionCall, Condition, DataValue,
     Diagnostic, DiagnosticCode, Document, Encounter, EncounterParticipant, EventGraph,
-    ExecutableSet, LoadedCampaign, Node, NodeBody, NotExecutedRow, ObjectKind, OverrideValue, Prop,
-    Quest, QuestState, Severity, SourcePath, StatKindWire, Subject, Trigger, TriggersDocument,
-    ValueType, VarDecl, VariableScope, ENGINE_NAMESPACES, EXECUTABLE_SET, NOT_EXECUTED, QUEST_IS,
-    QUEST_SET,
+    ExecutableSet, Item, LoadedCampaign, Node, NodeBody, NotExecutedRow, ObjectKind, OverrideValue,
+    Prop, Quest, QuestState, Severity, SourcePath, StatKindWire, Subject, Trigger,
+    TriggersDocument, ValueType, VarDecl, VariableScope, ENGINE_NAMESPACES, EXECUTABLE_SET,
+    NOT_EXECUTED, QUEST_IS, QUEST_SET,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -633,6 +633,83 @@ fn assert_warning(loaded: &LoadedCampaign, file: &str, pointer: &str, message: &
     );
 }
 
+fn fixture_with_item_placement() -> LoadedCampaign {
+    let mut b = fixture_b();
+    b.documents.insert(
+        path("items/potion.json"),
+        Document::Item(Item {
+            id: id(50),
+            slug: "potion".into(),
+            name: "fixture.hero".into(),
+            note: None,
+            stats: BTreeMap::new(),
+            tags: vec![],
+            model: None,
+        }),
+    );
+    let mut placement = placements_mut(&mut b).placements[0].clone();
+    placement.id = id(51);
+    placement.slug = "item-spawn".into();
+    placement.name = "fixture.hero-spawn".into();
+    placement.prefab = id(50);
+    placements_mut(&mut b).placements.push(placement);
+    b
+}
+
+/// R2 (B-7).
+#[test]
+fn stats_row_matches_item_placements_only() {
+    // (a) Creature placement: no warning.
+    let mut b = fixture_b();
+    placements_mut(&mut b).placements[0]
+        .overrides
+        .insert("/stats/health".into(), OverrideValue::Integer(655360));
+    let found = not_executed(&b);
+    assert!(found.is_empty(), "{found:?}");
+    assert!(found.iter().all(|d| !d.message.contains("stat override")));
+
+    // (b) Item placement: exactly the stat and prefab warnings, in pointer order.
+    let mut b = fixture_with_item_placement();
+    placements_mut(&mut b).placements[2]
+        .overrides
+        .insert("/stats/health".into(), OverrideValue::Integer(655360));
+    assert_eq!(
+        not_executed(&b),
+        vec![
+            Diagnostic {
+                file: Some(path("areas/start/placements.json")),
+                pointer: "/placements/2/overrides/~1stats~1health".into(),
+                severity: Severity::Warning,
+                code: DiagnosticCode::NotExecuted,
+                message: "no run time applies a placement's stat override; owner: F0j-1".into(),
+                suggested_fix: Some("keep it for a later engine version, or remove it".into()),
+            },
+            Diagnostic {
+                file: Some(path("areas/start/placements.json")),
+                pointer: "/placements/2/prefab".into(),
+                severity: Severity::Warning,
+                code: DiagnosticCode::NotExecuted,
+                message: "a placed item creates no entity; owner: F3".into(),
+                suggested_fix: Some("keep it for a later engine version, or remove it".into()),
+            },
+        ]
+    );
+
+    // (c) The creature override adds nothing to the item fixture's two findings.
+    placements_mut(&mut b).placements[0]
+        .overrides
+        .insert("/stats/health".into(), OverrideValue::Integer(655360));
+    let found = not_executed(&b);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert_eq!(
+        found.iter().map(|d| d.pointer.as_str()).collect::<Vec<_>>(),
+        vec![
+            "/placements/2/overrides/~1stats~1health",
+            "/placements/2/prefab",
+        ]
+    );
+}
+
 /// S7 (B-6), the eight cases the contract names.
 #[test]
 fn not_executed_conditions() {
@@ -645,17 +722,6 @@ fn not_executed_conditions() {
         "areas/start/placements.json",
         "/placements/0/overrides/~1model",
         "no client loads a placement's model override; owner: none",
-    );
-
-    let mut b = fixture_b();
-    placements_mut(&mut b).placements[0]
-        .overrides
-        .insert("/stats/health".into(), OverrideValue::Integer(655360));
-    assert_warning(
-        &b,
-        "areas/start/placements.json",
-        "/placements/0/overrides/~1stats~1health",
-        "no run time applies a placement's stat override; owner: F0j-1",
     );
 
     let mut b = fixture_b();
@@ -934,11 +1000,11 @@ const CAMP: Condition = Condition::In(&["\"campaign\""]);
 const AREA_SCOPE: Condition = Condition::In(&["\"area\""]);
 const ITEM: Condition = Condition::RefersTo(&[crpg_data::ObjectKind::Item]);
 const PROP: Condition = Condition::RefersTo(&[crpg_data::ObjectKind::Prop]);
+const ITEM_PREFAB: Condition = Condition::PlacementPrefabIn(&[crpg_data::ObjectKind::Item]);
 
 #[rustfmt::skip]
-const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 35] = [
-    NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1faction", condition: P, status: "no run time applies a placement's faction override", owner: "F0j-1" },
-    NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1stats~1*", condition: P, status: "no run time applies a placement's stat override", owner: "F0j-1" },
+const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 34] = [
+    NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1stats~1*", condition: ITEM_PREFAB, status: "no run time applies a placement's stat override", owner: "F0j-1" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1inventory", condition: P, status: "no run time reads a placement's inventory override", owner: "F3" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1model", condition: P, status: "no client loads a placement's model override", owner: "none" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/prefab", condition: ITEM, status: "a placed item creates no entity", owner: "F3" },
@@ -970,14 +1036,14 @@ const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 35] = [
     NotExecutedRow { family: "crpg.quest", pattern: "/states/*/on_enter", condition: NE, status: "no run time runs a quest state's on_enter calls", owner: "F8" },
     NotExecutedRow { family: "crpg.quest", pattern: "/states/*/terminal", condition: Condition::In(&["true"]), status: "no run time reads terminal; only validation does", owner: "T057" },
     NotExecutedRow { family: "crpg.locale", pattern: "", condition: Condition::AfterFirst, status: "only one locale is read", owner: "none" },
-    NotExecutedRow { family: "crpg.faction", pattern: "/relations", condition: NE, status: "no run time reads faction relations yet", owner: "F0r" },
+    NotExecutedRow { family: "crpg.faction", pattern: "/relations", condition: NE, status: "no run time reads faction relations yet", owner: "F0l" },
     NotExecutedRow { family: "crpg.ui", pattern: "", condition: P, status: "no client draws the ruleset UI document yet", owner: "F9" },
 ];
 
 /// S8 (B-8).
 #[test]
 fn table_is_the_contract() {
-    assert_eq!(NOT_EXECUTED.len(), 35);
+    assert_eq!(NOT_EXECUTED.len(), 34);
     assert_eq!(NOT_EXECUTED, EXPECTED_NOT_EXECUTED.as_slice());
 }
 /// S9, S10, S11.
@@ -995,7 +1061,7 @@ fn deletion_shipped_and_validate() {
         .iter()
         .copied()
         .enumerate()
-        .filter(|(i, _)| *i != 3)
+        .filter(|(i, _)| *i != 2)
         .map(|(_, r)| r)
         .collect();
     assert!(not_executed_findings(&b, &reduced).is_empty());

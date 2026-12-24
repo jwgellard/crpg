@@ -70,8 +70,9 @@ python -m unittest discover -s tools/lint -p "test_*.py"
   key) and `/faction`; a stat the prefab lacks or a value a declaring ruleset
   cannot use is refused in stage 4, never silently ignored or added. — 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c.
 - **Relations are first-wins.** The relation table keeps the first relation
-  from A to B in document key, authored order; later duplicates wait for a
-  future `crpg-data` check. — 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c.
+  from A to B in document key, authored order; `crpg-data` now refuses
+  duplicate relations as `duplicate_relation`, so `compile` accepts only clean
+  inputs while `Relations` remains first-wins. — 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c; 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211d.
 - **`Relations` wraps the sim's `Hostility` and specs carry it (T183f).** The
   faction disposition table is `crpg_sim::Hostility`;
   `crpg_game::HOSTILE_BELOW` is a re-export of `crpg_sim::HOSTILE_BELOW`,
@@ -89,3 +90,4 @@ python -m unittest discover -s tools/lint -p "test_*.py"
 - 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193b · Added the T193b traps: exhaustive digest kinds, finding order and reuse of diagnostic codes, `include_bytes!` in `src/` tests, and crate-private constructors for the immutable definition.
 - 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c · Added the four T193c traps (specs keyed by placement id, replace-only overrides, first-wins relations, never taking sides from display text) so later host and sim work keeps the definition's authority.
 - 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T183f · Added the trap that `Relations` wraps `crpg_sim::Hostility` with one re-exported threshold and `SpecTables` carries that table into every encounter spec.
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211d · Superseded the stale first-wins duplicate-relations wait clause: `crpg-data` now refuses duplicate relations as `duplicate_relation` while `Relations` remains first-wins, and the two old first-wins test blocks now pin the exact refusal.

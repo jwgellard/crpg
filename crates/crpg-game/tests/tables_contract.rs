@@ -10,8 +10,9 @@ use std::collections::BTreeMap;
 
 use crpg_core::{EntityId, Fx16_16, Ulid};
 use crpg_data::{
-    read_document, write_document, Document, EncounterParticipant, Faction, FactionRelation,
-    OverrideValue, Placement, PlayerSlot, Prop, SourcePath, Transform,
+    read_document, write_document, Diagnostic, DiagnosticCode, Document, EncounterParticipant,
+    Faction, FactionRelation, OverrideValue, Placement, PlayerSlot, Prop, Severity, SourcePath,
+    Transform,
 };
 use crpg_game::{
     compile, CompileError, Compiled, GameDefinition, Seat, ENGINE_VERSION, IMPLICIT_SLOT,
@@ -311,8 +312,10 @@ fn t1_relation_table() {
     assert!(!relations.regards_hostile(s, r));
     assert!(relations.opposed(faction(r), faction(s)));
 
-    // R listing S twice: the first relation in authored order wins.
-    let definition = relation_def(
+    // R listing S twice is refused as a duplicate relation (T211a/T211d).
+    let mut files = basic();
+    put_factions(
+        &mut files,
         vec![
             FactionRelation {
                 faction: s,
@@ -325,7 +328,26 @@ fn t1_relation_table() {
         ],
         Vec::new(),
     );
-    assert_eq!(definition.relations().disposition(r, s), Some(0));
+    let findings = invalid(&files);
+    let errors: Vec<Diagnostic> = findings
+        .into_iter()
+        .filter(|finding| finding.severity == Severity::Error)
+        .collect();
+    assert_eq!(
+        errors,
+        vec![Diagnostic {
+            file: Some(path("factions/red.json")),
+            pointer: "/relations/1/faction".into(),
+            severity: Severity::Error,
+            code: DiagnosticCode::DuplicateRelation,
+            message: format!(
+                "duplicate relation to faction {s} for faction {r} (first at /relations/0)"
+            ),
+            suggested_fix: Some(
+                "remove the later relation or keep only one relation to each other faction".into()
+            ),
+        }]
+    );
 }
 
 // --------------------------------------------------------------------- T2
