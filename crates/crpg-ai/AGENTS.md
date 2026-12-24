@@ -44,9 +44,13 @@ python -m unittest discover -s tools/lint -p "test_*.py"
   `host_route`'s `NavUnbound` → `AbsentEntity` → `NotMover` → `Nav`, and
   `decide`'s M-1 → M-9 first-failure order are observable behaviour. Reordering
   a check changes results.
-- **Hostility is the caller's table.** Sim has no sides; never add one here or
-  infer it from placement, generation or store order. An unlisted entity is
-  hostile to no one.
+- **Hostility is the sim's predicate, read through `Sides`.** Every entry
+  carries a sim `Side`, and `Sides::hostile` is `Hostility::opposed` on the
+  two sides. `Sides::of_encounter` reads the sim's own sides and the active
+  encounter's table; label tables (`Sides::new`, private synthetic factions
+  under the empty table) remain for hosts until F0l. Never infer a side from
+  placement, generation or store order. An unlisted entity is hostile to no
+  one.
 - **Literal expected values in tests come from the contract.** If correct code
   disagrees with one, stop and report it; never edit the expected value.
 - **One call is bounded:** one `legal_actions`, at most one `validate_action`
@@ -59,3 +63,4 @@ python -m unittest discover -s tools/lint -p "test_*.py"
 
 - 2026-11-15 (UTC) · opencode-go/deepseek-v4.1-flash + T056a · Opened the file with the integer-only, one-legality-source, read-only and refusal-order rules, the route-equals-`plan_route` and caller-supplied-`Sides` boundaries, and the bounded-call budget, so a later AI change extends the MVP rather than reinterpreting it.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166a · Added the shared-`walk` rule and extended the call bound to `approach_destination`, so the host's walk-up read cannot grow into a second decision or a forked walk.
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T183c · Entries now carry a sim `Side` and `hostile` is `Hostility::opposed`; `of_encounter` reads the sim's sides and the encounter's table, while label tables stay for hosts until F0l.

@@ -10,8 +10,9 @@
 //! the world and never calls a host operation; the host driver applies each
 //! [`Decision`] through its own trusted operations and revalidates.
 //!
-//! Hostility is caller-supplied ([`Sides`]): sim, rules and core know nothing
-//! of sides, so the driver hands the AI the table it built from authored data.
+//! Hostility is the sim's pairwise predicate ([`crpg_sim::Hostility`]), read
+//! through [`Sides`]: the host driver passes in the sides and the table it
+//! built or read from the encounter, and [`decide`] asks [`Sides::hostile`].
 //!
 //! A move is a destination the host will accept, checked with the host's own
 //! route ([`host_route`]) and the same movement validation the host runs.

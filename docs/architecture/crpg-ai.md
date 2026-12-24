@@ -24,10 +24,11 @@ its queries and paths). No external crate, no dev-dependency; `crpg-rules` is
 allowed by `tools/lint/deps.py` but not used. Sim, nav and rules never depend on
 this crate, so the AI is a leaf consumer of the simulation surface.
 
-Hostility is not in that surface: sim, rules and core have no sides, teams or
-allegiance, and `crpg-ai` may not read `crpg-data` where factions are authored.
-The host driver therefore builds a `Sides` table from authored data and passes
-it in (`tasks/T056.md` Reading 1).
+Hostility is the sim's pairwise predicate: `crpg-sim` keys sides by faction
+`Ulid` and carries the `Hostility` table, while `crpg-ai` may not read
+`crpg-data` where factions are authored. The host driver therefore passes a
+`Sides` table in (`tasks/T056.md` Reading 1), or reads the sim's own value
+with `Sides::of_encounter` (T183c, ADR-0039 A3.6).
 
 ## Data flow
 
@@ -52,10 +53,17 @@ is the caller's to handle, and a movement or navigation failure is an ordinary
 All modules are private; every public item is re-exported at the crate root.
 
 - `lib.rs`: crate docs and the `pub use` lines.
-- `sides`: `SideId`, `Sides`, `SidesError`. `Sides::new` sorts the entries by
-  ascending `EntityId` and reports the least entity listed twice; `side` is a
-  binary search; `hostile(a, b)` is both listed and different (so never
-  `hostile(e, e)`). An unlisted entity is hostile to no one.
+- `sides`: `SideId`, `Sides`, `SidesError`. Every `Sides` entry carries a sim
+  `Side`; `hostile(a, b)` is both listed and `Hostility::opposed` on the two
+  sides (so never `hostile(e, e)`). Entries are sorted by ascending
+  `EntityId` and each entity is listed at most once; `new` reports the least
+  entity listed twice and gives each label its own private synthetic faction
+  under the empty table, so labels differ exactly when the sides differ.
+  `side` is a binary search. `from_sides` takes sim sides and a table,
+  numbering the distinct sides as labels in ascending `Side` order.
+  `of_encounter(world)` lists every combatant (dead included) with
+  `crpg_sim::side_of` and copies the active encounter's table (empty when
+  there is none). An unlisted entity is hostile to no one.
 - `route`: `host_route`, `point_along`, `RouteError`, `AI_ROUTE_TAG`,
   `STANDOFF_MARGIN_RAW`, and the crate-private `measure_of`.
   - `host_route` is T037 A-5's computation: a bound revision, the actor, its
@@ -123,3 +131,4 @@ the AI's own computation. Nothing below the host may depend on this crate.
 
 - 2026-11-15 (UTC) · opencode-go/deepseek-v4.1-flash + T056a · Opened the doc with the crate's place in the graph, the caller-supplied `Sides` boundary, the host-owns-the-route data flow, the three modules as built, and the M-1..M-9 decision order.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166a · Recorded the private `walk` that `decide` and the new `approach_destination` share, and the host's approach as its consumer, so a later change extends one walk body rather than forking it.
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T183c · Described `Sides` carrying sim sides, `hostile` as `Hostility::opposed`, `from_sides` and `of_encounter` reading the sim's sides and table, and corrected the boundary paragraph.
