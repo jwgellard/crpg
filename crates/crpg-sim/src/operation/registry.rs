@@ -11,6 +11,7 @@ use crpg_data::{
 };
 
 use crate::history::MAX_OPERATION_CALL_BYTES;
+use crate::operation::builtins::{builtin_table, CombatVerb};
 use crate::operation::context::{OperationContext, StoreSet};
 use crate::operation::{HandlerRefusal, Operation, OperationRefusal};
 use crate::world::World;
@@ -49,11 +50,30 @@ pub struct HandlerBinding {
     pub handler: OperationHandler,
 }
 
+/// What one registered id runs: an engine combat built-in or a game's handler.
+#[derive(Debug, Clone)]
+pub(crate) enum Entry {
+    /// A combat built-in (T182d): `HistoryWorld::apply_combat`, no handler.
+    Combat(CombatVerb),
+    /// A trusted handler (Reading 5).
+    Handler(OperationHandler),
+}
+
+impl Entry {
+    /// The entry's target rule.
+    fn target_rule(&self) -> TargetRule {
+        match self {
+            Self::Combat(verb) => verb.target_rule(),
+            Self::Handler(handler) => handler.target,
+        }
+    }
+}
+
 /// The host's one registry (A1.2): built once, never changed.
 #[derive(Debug, Clone)]
 pub struct OperationRegistry {
     store: ActionSignatureStore,
-    entries: BTreeMap<String, OperationHandler>,
+    entries: BTreeMap<String, Entry>,
 }
 
 impl OperationRegistry {
@@ -68,13 +88,16 @@ impl OperationRegistry {
     /// lexically first handler id with no signature
     /// (`HandlerWithoutSignature`); the lexically first signature id with no
     /// handler (`SignatureWithoutHandler`); the signature store's own refusal
-    /// (`Signature`). The engine's built-ins join in T182d and T182e.
+    /// (`Signature`). The engine's built-ins (the three combat operations,
+    /// T182d) come first in the store and in the entries, count toward the
+    /// limit, and their namespaces are refused to the game.
     pub fn new(
         bundle: Ulid,
         signatures: Vec<ActionSignature>,
         handlers: Vec<HandlerBinding>,
     ) -> Result<Self, RegistryError> {
-        if signatures.len() > MAX_ACTION_SIGNATURES {
+        let builtins = builtin_table();
+        if builtins.len() + signatures.len() > MAX_ACTION_SIGNATURES {
             return Err(RegistryError::TooManyOperations);
         }
         let ids: Vec<&str> = signatures
@@ -117,13 +140,27 @@ impl OperationRegistry {
                 id: (*id).to_owned(),
             });
         }
+        let mut all_signatures = Vec::with_capacity(builtins.len() + signatures.len());
+        let mut entries = BTreeMap::new();
+        for (signature, entry) in builtins {
+            entries.insert(signature.action_id.clone(), entry);
+            all_signatures.push(signature);
+        }
+        all_signatures.extend(signatures);
         let store =
-            ActionSignatureStore::new(bundle, signatures).map_err(RegistryError::Signature)?;
-        let entries = handlers
-            .into_iter()
-            .map(|binding| (binding.id, binding.handler))
-            .collect();
+            ActionSignatureStore::new(bundle, all_signatures).map_err(RegistryError::Signature)?;
+        entries.extend(
+            handlers
+                .into_iter()
+                .map(|binding| (binding.id, Entry::Handler(binding.handler))),
+        );
         Ok(Self { store, entries })
+    }
+
+    /// `new(Ulid::from_u128(0), vec![], vec![])`: the built-ins alone.
+    pub fn builtins() -> Self {
+        Self::new(Ulid::from_u128(0), Vec::new(), Vec::new())
+            .expect("the built-ins alone are a valid registry")
     }
 
     /// The signature store's identity: the bundle id and the derived revision.
@@ -152,16 +189,16 @@ impl OperationRegistry {
         self.check(operation).map(|_| ())
     }
 
-    /// Steps 1–2 as [`admit`](Self::admit) runs them; on success, the handler
+    /// Steps 1–2 as [`admit`](Self::admit) runs them; on success, the entry
     /// and the canonical call text `apply_operation` journals (T182c).
     pub(crate) fn check(
         &self,
         operation: &Operation,
-    ) -> Result<(&OperationHandler, String), OperationRefusal> {
+    ) -> Result<(&Entry, String), OperationRefusal> {
         if !is_operation_id(&operation.id) {
             return Err(OperationRefusal::BadOperationId);
         }
-        let Some(handler) = self.entries.get(&operation.id) else {
+        let Some(entry) = self.entries.get(&operation.id) else {
             return Err(OperationRefusal::UnknownOperation);
         };
         let bytes = self
@@ -171,14 +208,14 @@ impl OperationRegistry {
         if bytes.len() > MAX_OPERATION_CALL_BYTES {
             return Err(OperationRefusal::CallTooLarge);
         }
-        match (handler.target, operation.target) {
+        match (entry.target_rule(), operation.target) {
             (TargetRule::Forbidden, Some(_)) | (TargetRule::Required, None) => {
                 Err(OperationRefusal::Target)
             }
             _ => {
                 let call = String::from_utf8(bytes)
                     .expect("canonical call text is UTF-8: it is serde_json output");
-                Ok((handler, call))
+                Ok((entry, call))
             }
         }
     }

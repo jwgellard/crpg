@@ -67,7 +67,7 @@ pub use movement::{
 pub use operation::{
     Applied, HandlerBinding, HandlerRefusal, Operation, OperationContext, OperationHandler,
     OperationRefusal, OperationRegistry, RegistryError, Scope, Store, StoreSet, TargetRule,
-    MAX_OPERATION_UNITS,
+    COMBAT_END_TURN, COMBAT_STOP, COMBAT_USE_ABILITY, MAX_OPERATION_UNITS,
 };
 pub use preview::{
     preview_action, ActionPreview, OutcomeOdds, PreviewCount, PreviewError, PreviewPart,

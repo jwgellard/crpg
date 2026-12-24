@@ -5,11 +5,15 @@
 //! [`OperationRegistry`] with its faults and [`OperationRegistry::admit`].
 //! T182c adds the context's unit budget and [`Applied`]; the staged apply of
 //! steps 4–7 is `HistoryWorld::apply_operation` in `history/apply.rs`, because
-//! it needs the wrapper's private fields. The built-in handlers are T182d's and
-//! T182e's. Nothing in this module mutates a [`World`] itself.
+//! it needs the wrapper's private fields. T182d adds the combat built-ins and
+//! the `CombatAction` adapter (`builtins.rs`); `rest.take` is T182e's. Nothing
+//! in this module mutates a world itself.
 
+mod builtins;
 mod context;
 mod registry;
+#[cfg(test)]
+mod tests;
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -21,10 +25,19 @@ use crpg_data::{ActionCall, DataValue, SignatureError};
 use crate::combat::{ActionOutcome, CombatError};
 use crate::history::HistoryError;
 
+pub(crate) use self::builtins::COMBAT_CHANGES;
 pub use self::context::{OperationContext, Scope, Store, StoreSet};
+pub(crate) use self::registry::Entry;
 pub use self::registry::{
     HandlerBinding, OperationHandler, OperationRegistry, RegistryError, TargetRule,
 };
+
+/// The combat built-in for `CombatAction::UseAbility`.
+pub const COMBAT_USE_ABILITY: &str = "combat.use_ability";
+/// The combat built-in for `CombatAction::EndTurn`.
+pub const COMBAT_END_TURN: &str = "combat.end_turn";
+/// The combat built-in for `CombatAction::Stop`.
+pub const COMBAT_STOP: &str = "combat.stop";
 
 /// One call's unit budget: D17's per-slice limit (ADR-0039 A1.3).
 pub const MAX_OPERATION_UNITS: u32 = 100_000;

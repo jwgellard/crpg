@@ -4,7 +4,7 @@ use crpg_core::{EntityId, Tick, Ulid};
 use crpg_data::{is_operation_id, MAX_OPERATION_ID_BYTES};
 
 use crate::combat::{
-    join_encounter as join_encounter_free, leave_encounter_tracked, perform_action_tracked,
+    join_encounter as join_encounter_free, leave_encounter_tracked,
     start_encounter_in_mode_tracked, start_encounter_with_members_tracked, ActionOutcome,
     CombatAction, EncounterMode, EncounterSpec, EncounterSummary, TickEvent,
 };
@@ -18,6 +18,7 @@ use crate::movement::{
 use crate::transform::Transform;
 use crate::world::{EntityMeta, World};
 
+use super::apply::CombatStop;
 use super::event::{HistoryEnvelope, HistoryError, HistoryEvent};
 use super::{
     envelope_len, is_valid_outcome, push_lead, push_transition, resolved_event, translate_legacy,
@@ -616,23 +617,16 @@ impl HistoryWorld {
         &mut self,
         action: &CombatAction,
     ) -> Result<Option<ActionOutcome>, HistoryError> {
-        let mut world = self.world.clone();
-        let (outcome, facts) = match perform_action_tracked(&mut world, action) {
-            Ok(done) => done,
-            Err(error) => return Err(HistoryError::Combat(error)),
-        };
-        let drained = world.events_mut().drain();
-        let tick = world.tick();
-        let mut events = Vec::with_capacity(drained.len() + 2);
-        if let Some(ref produced) = outcome {
-            events.push(resolved_event(produced));
+        match self.apply_combat(action) {
+            Ok(outcome) => Ok(outcome),
+            Err(CombatStop::Precondition(error) | CombatStop::Run(error)) => {
+                Err(HistoryError::Combat(error))
+            }
+            Err(CombatStop::Commit(error)) => Err(error),
+            Err(CombatStop::Undeclared(store)) => {
+                panic!("combat built-in changed an undeclared store: {store:?}")
+            }
         }
-        for envelope in &drained {
-            events.push(translate_legacy(&envelope.payload));
-        }
-        push_transition(&mut events, &facts);
-        self.commit(world, events, tick)?;
-        Ok(outcome)
     }
 
     /// Releases the active encounter with its retained summary, journaling
