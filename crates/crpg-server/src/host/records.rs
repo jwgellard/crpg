@@ -23,6 +23,12 @@ pub(super) fn involved_entities(world: &World, accepted: &Accepted) -> BTreeSet<
                 involved.insert(*target);
             }
         }
+        Accepted::Operation { actor, target } => {
+            involved.insert(*actor);
+            if let Some(target) = target {
+                involved.insert(*target);
+            }
+        }
         Accepted::Control { actor } => {
             involved.insert(*actor);
         }

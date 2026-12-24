@@ -3,8 +3,8 @@
 use crpg_core::EntityId;
 use crpg_net::protocol::{ReceiptStatus, RejectionCode};
 use crpg_sim::{
-    validate_action, CombatAction, EncounterMode, HistoryEnvelope, HistoryError,
-    MAX_HISTORY_EVENTS, MAX_HISTORY_PAGE,
+    CombatAction, EncounterMode, HistoryEnvelope, HistoryError, MAX_HISTORY_EVENTS,
+    MAX_HISTORY_PAGE,
 };
 
 use crate::capture::{
@@ -13,6 +13,7 @@ use crate::capture::{
 };
 use crate::checkpoint::CheckpointError;
 
+use super::operation::{as_performed, OperationAuthority};
 use super::records::build_host_record;
 use super::{AdmissionResult, Host, HostError, PageTrigger};
 
@@ -48,7 +49,7 @@ impl Host {
     }
 
     /// One trusted host action (T141a, A-2): the AI's decision for a
-    /// combatant, validated by [`validate_action`], journaled, recorded as a
+    /// combatant, validated at the entry's step 4 (`validate_action`), journaled, recorded as a
     /// [`HostOp::Action`] [`HostRecord`] when it journaled any event, and
     /// returned with the sim's outcome.
     ///
@@ -75,10 +76,11 @@ impl Host {
             return Err(HostError::Closed);
         }
         self.reserve_host_record()?;
-        validate_action(self.history.world(), action).map_err(HostError::Combat)?;
         let before = self.history.last_sequence();
-        let outcome = match self.history.perform_action(action) {
-            Ok(outcome) => outcome,
+        let outcome = match as_performed(
+            self.enter_operation(OperationAuthority::Server, &action.to_operation()),
+        )? {
+            Ok(accepted) => accepted.into_outcome(),
             Err(HistoryError::Combat(error)) => return Err(HostError::Combat(error)),
             Err(_) => return Err(HostError::Invariant("history refused a host operation")),
         };

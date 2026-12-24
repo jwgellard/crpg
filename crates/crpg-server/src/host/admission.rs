@@ -31,6 +31,7 @@ use super::{
 };
 
 use super::frames::{encode_frame, map_codec, push_frames, V3_ENCODE};
+use super::operation::{as_performed, OperationAuthority};
 use super::receipts::{
     cache_insert, code, receipt_gate, receipt_op, receipt_op_v3, record_throttle, refusal_code,
     trusted_status, try_consume_failure,
@@ -453,7 +454,11 @@ impl Host {
                         .get(actor)
                         .is_some_and(|state| state.order().is_some());
                     if standing {
-                        match self.history.perform_action(&CombatAction::Stop { actor }) {
+                        let entered = self.enter_operation(
+                            OperationAuthority::Peer(peer),
+                            &CombatAction::Stop { actor }.to_operation(),
+                        );
+                        match as_performed(entered)? {
                             Ok(_) => {}
                             Err(HistoryError::Combat(error)) => {
                                 let code = refusal_code(v3, &error);
@@ -490,25 +495,31 @@ impl Host {
                     return Ok(removed(seq, ReceiptStatus::Applied, false));
                 }
                 let accepted = match resolved.intent {
-                    Intent::Action(action) => match self.history.perform_action(&action) {
-                        Ok(outcome) => Accepted::from_combat(&action, outcome),
-                        // Unreachable after validate_action; committed under
-                        // the accepted reservation, which is a superset.
-                        Err(HistoryError::Combat(error)) => {
-                            let code = refusal_code(v3, &error);
-                            return self.reject(
-                                peer,
-                                &frame,
-                                canonical,
-                                code,
-                                Some(error),
-                                now_ms,
-                                false,
-                            );
+                    Intent::Action(action) => {
+                        let entered = self.enter_operation(
+                            OperationAuthority::Peer(peer),
+                            &action.to_operation(),
+                        );
+                        match as_performed(entered)? {
+                            Ok(accepted) => accepted,
+                            // Unreachable after validate_action; committed under
+                            // the accepted reservation, which is a superset.
+                            Err(HistoryError::Combat(error)) => {
+                                let code = refusal_code(v3, &error);
+                                return self.reject(
+                                    peer,
+                                    &frame,
+                                    canonical,
+                                    code,
+                                    Some(error),
+                                    now_ms,
+                                    false,
+                                );
+                            }
+                            // Sim capacity failures commit nothing: retryable.
+                            Err(_) => return Ok(Step::Blocked),
                         }
-                        // Sim capacity failures commit nothing: retryable.
-                        Err(_) => return Ok(Step::Blocked),
-                    },
+                    }
                     // A mode request reserves the accepted class; the sim's
                     // refusal commits a rejection under that reservation (D-3).
                     Intent::Mode(mode) => match self.history.request_mode(mode) {
