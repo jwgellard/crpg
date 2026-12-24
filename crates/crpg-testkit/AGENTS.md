@@ -144,7 +144,11 @@ testkit's test build only, which is not I/O-restricted; and `crpg-ai` + `crpg-na
 for the T056b MVP AI behaviour suite in `tests/ai_mvp.rs` — the decision
 under test and the mesh the host routes on; approved in D62 (Question 2),
 see [tasks/T056.md](../../tasks/T056.md); both already workspace members, so
-the lock grows by edge entries only).
+the lock grows by edge entries only), and `crpg-game` + `crpg-persist` (path,
+dev-only for the T193d cross-layer tests in `tests/game_definition.rs` — the
+compile under test over the shipped campaigns and the walker that reads them;
+approved at D91, see [tasks/T193.md](../../tasks/T193.md); both already
+workspace members, so the lock grows by edge entries only).
 No workspace crate beyond those — later helpers add their edges with their
 tasks, each justified in the task file. No external crate beyond what the
 workspace already holds; anything else needs approval.
@@ -298,6 +302,25 @@ evict seq 1 (`StaleSeq`) while seq 2 stays cached; M9 a conflicting seq 1
 cache hits). The `crpg-net.md` T042 index's "Host level" cells name the
 M-case that proves each spec class.
 
+## Game definition (T193d, tests-only)
+
+`tests/game_definition.rs` compiles the four shipped campaigns
+(`campaigns/demo/adventure`, `campaigns/demo/walk`,
+`campaigns/fixtures/combat_basic`, `campaigns/fixtures/combat_srd`) through
+`crpg-game::compile` after walking each with `crpg-persist`'s bounded `RealFs`
+walker under `CAMPAIGN_LIMITS` copied into `WalkLimits`. D1 checks each walks
+and compiles cleanly, identity equals the manifest id and combat_basic has a
+14-key map; D2 checks repeated compiles are equal and the four digests are
+pairwise distinct; D3 truncates a temp copy's `locale/en.json` and pins
+`Load(DataError::Malformed)`; D4 copies `crpg-godot`'s `SpecParts::load` into
+the test and proves each shipped encounter's `spec_tables()` spec starts to
+the same result, `state_hash` and `World` JSON as today's assembly (Reading
+10); D5 copies the bridge's `combatant` side rule (`authority.rs:432–449`)
+and proves each shipped implicit `"player"` seat controls the participants
+whose side text equals the first participant's. The two dev-only edges
+(`crpg-game`, `crpg-persist`) are approved at D91; no source, fixture or golden
+changes.
+
 ## Definition of done for any change
 
 ```
@@ -389,3 +412,4 @@ ignored: it is the shrunk counterexample, and losing it loses the regression.
 - 2026-11-19 (UTC) · opencode-go/deepseek-v4-pro + T041a · Added the tests-only headless-client contract section: the shared `tests/support/headless.rs` rig (simulated network, v4 client, scripts, arena, twin-session and mirror oracles, `canon`/`world_view`) and the H1–H8 suite, with the two traps (never ack on the client's behalf; compare `canon` only after `settle()`) and the T041 definition of done; no dependency, source or golden change.
 - 2026-11-20 (UTC) · opencode-go/deepseek-v4.1-flash + T041b · Extended the section with the as-built D1 counts, the D2–D5 shape and `walk_waits_while_moving`, which pins B-11's moving gate where `outbox.pending()` cannot; no dependency, source or golden change.
 - 2026-11-20 (UTC) · opencode-go/deepseek-v4.1-flash + T041c · Extended the section with the host-level malicious table (`tests/host_malicious.rs`, M1–M10), its B-21 rig and the index of exact dispositions, so later suites extend the M-table instead of re-deriving it; no dependency, source or golden change.
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T193d · Recorded the tests-only `crpg-game` and `crpg-persist` dev edges and the `tests/game_definition.rs` D1–D5 cross-layer proof over the four shipped campaigns, so later host work relies on the pinned definition/walker parity rather than re-deriving it; no source, fixture or golden change.
