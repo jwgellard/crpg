@@ -417,6 +417,26 @@ fn step_two_checks_target_and_arguments() {
         panic!("expected an Arguments refusal, got {result:?}");
     };
     assert_eq!(error.to_string(), "missing_argument at /args/ability");
+
+    let mut extra = rest(eid(0), 710);
+    let value = rest(eid(0), 711)
+        .args
+        .get("rest")
+        .cloned()
+        .expect("rest carries its argument");
+    extra.args.insert("extra".to_owned(), value);
+    let before = snap(&host);
+    let result = host.enter_operation(peer, &extra);
+    assert_eq!(snap(&host), before);
+    assert_eq!(
+        result.as_ref().err().map(OperationRejection::step),
+        Some(2),
+        "{result:?}"
+    );
+    let Err(OperationRejection::Sim(OperationRefusal::Arguments(error))) = result else {
+        panic!("expected an Arguments refusal, got {result:?}");
+    };
+    assert_eq!(error.to_string(), "extra_argument at /args/extra");
 }
 
 /// B4 (B-1): accepted combat equals the sim, preserves the hash, and runs no
