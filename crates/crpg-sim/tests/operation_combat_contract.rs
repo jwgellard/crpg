@@ -18,7 +18,7 @@ use crpg_sim::{
     history_hash, Applied, CombatAction, CombatError, EncounterMode, EntityMeta, HandlerBinding,
     HandlerRefusal, HistoryError, HistoryEvent, HistoryWorld, Operation, OperationContext,
     OperationHandler, OperationRefusal, OperationRegistry, RegistryError, StoreSet, TargetRule,
-    World, COMBAT_END_TURN, COMBAT_STOP, COMBAT_USE_ABILITY, MAX_HISTORY_EVENTS,
+    World, COMBAT_END_TURN, COMBAT_STOP, COMBAT_USE_ABILITY, MAX_HISTORY_EVENTS, REST_TAKE,
 };
 use support::rt::{self, use_action};
 use support::Fixture;
@@ -478,7 +478,7 @@ fn c5_game_combat_namespace_and_builtins_order() {
     }
 
     let builtins = OperationRegistry::builtins();
-    assert_eq!(builtins.ids().count(), 3);
+    assert_eq!(builtins.ids().count(), 4);
     let game = OperationRegistry::new(
         u(900),
         vec![sig("test.ping", vec![])],
@@ -492,6 +492,7 @@ fn c5_game_combat_namespace_and_builtins_order() {
             COMBAT_END_TURN,
             COMBAT_STOP,
             COMBAT_USE_ABILITY,
+            REST_TAKE,
             "test.ping"
         ]
     );
@@ -521,6 +522,7 @@ fn c5_game_combat_namespace_and_builtins_order() {
                 COMBAT_USE_ABILITY,
                 vec![param("ability", ValueType::ObjectRef)],
             ),
+            sig(REST_TAKE, vec![param("rest", ValueType::ObjectRef)]),
         ],
     )
     .expect("the built-in signature store builds");
@@ -789,15 +791,23 @@ fn c9_event_limit_is_atomic_and_no_operation_envelope() {
 fn c10_builtins_count_toward_the_signature_limit() {
     let builtins = OperationRegistry::builtins();
     let ids: Vec<&str> = builtins.ids().collect();
-    assert_eq!(ids, vec![COMBAT_END_TURN, COMBAT_STOP, COMBAT_USE_ABILITY]);
     assert_eq!(
         ids,
-        vec!["combat.end_turn", "combat.stop", "combat.use_ability"]
+        vec![COMBAT_END_TURN, COMBAT_STOP, COMBAT_USE_ABILITY, REST_TAKE]
+    );
+    assert_eq!(
+        ids,
+        vec![
+            "combat.end_turn",
+            "combat.stop",
+            "combat.use_ability",
+            "rest.take"
+        ]
     );
     assert!(ids.windows(2).all(|pair| pair[0] < pair[1]));
 
     let fit = MAX_ACTION_SIGNATURES - ids.len();
-    assert_eq!(fit, MAX_ACTION_SIGNATURES - 3);
+    assert_eq!(fit, MAX_ACTION_SIGNATURES - 4);
     let full = game_registry(fit).expect("MAX minus the built-ins fits");
     assert_eq!(full.ids().count(), MAX_ACTION_SIGNATURES);
     assert_eq!(
