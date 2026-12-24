@@ -250,7 +250,7 @@ fn combat_module_walk_sees_every_child() {
                 "side_of",
                 "opposed",
                 "fight_is_live",
-                "live_sides",
+                "opposition_stands",
                 "engagement_due",
                 "ability_is_legacy",
                 "vectors_are_legacy",

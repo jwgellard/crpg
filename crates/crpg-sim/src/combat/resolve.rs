@@ -13,8 +13,8 @@ use crate::tick::end_turn;
 use crate::world::World;
 
 use super::definition::{
-    live_sides, AbilityDefense, AbilityDefinition, ActionOutcome, AttachedEffect, CombatAction,
-    CombatDefinition, EffectAim, EncounterMode, StandingOrder, COMBAT_ROLL_STREAM,
+    opposition_stands, AbilityDefense, AbilityDefinition, ActionOutcome, AttachedEffect,
+    CombatAction, CombatDefinition, EffectAim, EncounterMode, StandingOrder, COMBAT_ROLL_STREAM,
 };
 use super::error::CombatError;
 use super::plan::{action_plan, validate_action, ActionPlan};
@@ -120,10 +120,10 @@ pub(crate) fn perform_action_tracked(
             for id in dead {
                 world.timeline_mut().remove(id);
             }
-            let sides = live_sides(world);
+            let opposition = opposition_stands(world);
             let mut facts = TransitionFacts::default();
             let actor_dead = !world.timeline().contains(actor);
-            if sides < 2 {
+            if !opposition {
                 if world.timeline().contains(actor) {
                     let popped = end_turn(world);
                     debug_assert_eq!(popped.map(|(_, id)| id), Some(actor));

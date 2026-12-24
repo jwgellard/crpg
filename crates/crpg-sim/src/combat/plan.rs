@@ -13,8 +13,8 @@ use crate::world::World;
 
 use super::convert::{int_definitions, query_int};
 use super::definition::{
-    live_sides, AbilityDefense, AbilityDefinition, CombatAction, CombatDefinition, EncounterMode,
-    COMBAT_BONUS_MOD_TYPE, COMBAT_ROLL_STREAM, COMBAT_ROLL_TAG, MAX_LEGAL_ACTIONS,
+    opposition_stands, AbilityDefense, AbilityDefinition, CombatAction, CombatDefinition,
+    EncounterMode, COMBAT_BONUS_MOD_TYPE, COMBAT_ROLL_STREAM, COMBAT_ROLL_TAG, MAX_LEGAL_ACTIONS,
 };
 use super::error::{CombatError, LegalActionsError};
 use super::view::{ability_entry, bonus_modifiers, entity_view, pool_balance, ViewSource};
@@ -298,7 +298,7 @@ pub(crate) fn admit(
                     mode: EncounterMode::TurnBased,
                 }),
                 EncounterMode::RealTime => {
-                    if live_sides(world) < 2 {
+                    if !opposition_stands(world) {
                         return Err(OutOfTurn {
                             actor,
                             active: None,
@@ -374,7 +374,7 @@ pub(crate) fn admit(
                     }
                 }
                 (Admission::Execute, EncounterMode::RealTime) | (Admission::Plan, _) => {
-                    if live_sides(world) < 2 {
+                    if !opposition_stands(world) {
                         return Err(OutOfTurn {
                             actor,
                             active: None,
