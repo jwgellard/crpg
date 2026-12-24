@@ -37,3 +37,10 @@ crpg-server = { path = "../crpg-server" }
 # members, so the lock grows by these edge entries only; approved in D62
 # (Question 2), and ALLOWED already permits testkit -> {anything but crpg-godot}.
 crpg-ai = { path = "../crpg-ai" }
+# T193d cross-layer tests (tests only): crpg-game is the compile under
+# test over shipped campaigns; crpg-persist's walker reads them with the
+# real classifier. Both workspace members; the lock grows by these edge
+# entries only (ADR-0039 Compatibility, F0j-1/F0k; ALLOWED already permits
+# testkit -> {anything but crpg-godot}).
+crpg-game = { path = "../crpg-game" }
+crpg-persist = { path = "../crpg-persist" }
