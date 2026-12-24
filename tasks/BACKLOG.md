@@ -508,10 +508,11 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T192 | in progress | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
 | T193 | done (contract approved D91; T193l on master, PR #119; T193a–d on the batch) | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
 | T194 | open | — | ADR-0039 F0j-2: Operations in the definition (`crpg-game`; kind C; depends on F0j-1, F0b, F0q (script step)) |
-| T195 | in progress (contract approved D92; T195a, T195b on the batch; next T195c) | — | ADR-0039 F0e: Host: one operation entry (`crpg-server`; kind C, S; depends on F0b, F0d-2, F0d-3) |
+| T195 | done (contract approved D92; T195a–c with two-keys tests on the batch) | — | ADR-0039 F0e: Host: one operation entry (`crpg-server`; kind C, S; depends on F0b, F0d-2, F0d-3) |
 | T195a | done (on the batch) | — | ADR-0039 F0e part a: Accepted evidence (crpg-server; kind C, S) |
 | T195b | done (on the batch) | — | ADR-0039 F0e part b: the one operation entry (crpg-server; kind C, S) |
-| T195c | next | — | ADR-0039 F0e part c (crpg-server; kind C, S; see tasks/T195.md) |
+| T195c | done (on the batch) | — | ADR-0039 F0e part c: `Intent::Operation` and AT20 (crpg-server; kind C, S) |
+| T211 | draft (tasks/T211.md, Go first draft; needs a Claude pass, review and the user) | — | crpg-data follow-ups: duplicate faction relation refused (D91 Q2 A, T183 Reading 15); `/relations` not_executed owner F0r→F0l; `/faction` row deleted and `/stats/*` narrowed (T193c follow-up) (`crpg-data` + companions; kind C) |
 | T196 | open | — | ADR-0039 F0l: Host bootstrap (`crpg-server`; kind C, S; depends on F0e, F0j-2, F0k, F0r) |
 | T197 | open | — | ADR-0039 F0m-1: Godot embedding on the definition (`crpg-godot`; kind C; depends on F0l, F0k) |
 | T198 | open | — | ADR-0039 F0m-2: Godot single-player save and load through `attach` (`crpg-godot`; kind C; depends on F0m-1) |
@@ -941,3 +942,4 @@ Record it here, one line per week.
 - 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + S136 · Moved T179 to on branch, added T209 (on branch), marked T182 and T193 ready with their parts (contracts approved D90/D91) and T195's fact pack as merged, catching up on session 135.
 - 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + S136 handover · Moved T182 to in progress (T182a unit on branch) and T193 to in progress (T193l merged to `master`), and added T210 for the stale authorbench schema count.
 - 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S140-edits · Replaced the T183 rows and updated T182/T193/T195 statuses and T195 parts to reflect the T183/T195 contracts' manager edits.
+- 2026-12-24 (UTC) · claude-code/opus-5.5 (manager) + S140 · Marked T195 and T195c done on the batch and added the T211 draft row for the crpg-data follow-ups the T183 and T193 contracts handed off.
