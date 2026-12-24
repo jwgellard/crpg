@@ -370,6 +370,7 @@ fn reference_start(files: &BTreeMap<SourcePath, Vec<u8>>) -> World {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(7);
     crpg_sim::start_encounter(&mut world, &spec).expect("reference encounter starts");

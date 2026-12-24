@@ -730,6 +730,7 @@ fn o7_spec_matches_todays_assembly() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut manual = World::new(7);
     start_encounter(&mut manual, &spec).expect("manual spec starts");
