@@ -39,10 +39,7 @@ pub(super) fn resolve_action(session: &Session, frame: &Frame) -> Option<Resolve
         IntentBodyV4::EndTurn => CombatAction::EndTurn { actor },
         _ => return None,
     };
-    Some(Resolved {
-        actor,
-        intent: Intent::Action(action),
-    })
+    Some(Resolved::combat(actor, action))
 }
 
 /// D-2: resolves a v3 intent through the session's `InterestView`: the actor
@@ -68,34 +65,40 @@ pub(super) fn resolve_v3(
     if !(grant.present && grant.action_actor) || session.control.binary_search(&actor).is_err() {
         return Err(deny);
     }
-    let intent = match frame.body {
+    let resolved = match frame.body {
         IntentBodyV4::DeclareAction { ability, target } => {
             let target = entity_of(target).ok_or(deny)?;
             let grant = lookup(&session.grants, target).ok_or(deny)?;
             if !(grant.present && grant.action_target) {
                 return Err(deny);
             }
-            Intent::Action(CombatAction::UseAbility {
+            Resolved::combat(
                 actor,
-                ability,
-                target,
-            })
+                CombatAction::UseAbility {
+                    actor,
+                    ability,
+                    target,
+                },
+            )
         }
-        IntentBodyV4::EndTurn => Intent::Action(CombatAction::EndTurn { actor }),
-        IntentBodyV4::Stop => Intent::Action(CombatAction::Stop { actor }),
-        IntentBodyV4::Pause if v3.rights.pause => Intent::Pause,
-        IntentBodyV4::Unpause if v3.rights.unpause => Intent::Unpause,
+        IntentBodyV4::EndTurn => Resolved::combat(actor, CombatAction::EndTurn { actor }),
+        IntentBodyV4::Stop => Resolved::combat(actor, CombatAction::Stop { actor }),
+        IntentBodyV4::Pause if v3.rights.pause => Resolved::control(actor, Intent::Pause),
+        IntentBodyV4::Unpause if v3.rights.unpause => Resolved::control(actor, Intent::Unpause),
         IntentBodyV4::Pause | IntentBodyV4::Unpause => return Err(CodeV3::NoPauseRight),
-        IntentBodyV4::RequestMode { mode } if v3.rights.pause => Intent::Mode(sim_mode(mode)),
+        IntentBodyV4::RequestMode { mode } if v3.rights.pause => {
+            Resolved::control(actor, Intent::Mode(sim_mode(mode)))
+        }
         IntentBodyV4::RequestMode { .. } => return Err(deny),
         // B-2: `DeclareMove` resolves its actor as any other v4 intent and is
         // then a move request with the raw destination (C-1); a v3 session
         // can never decode it.
-        IntentBodyV4::DeclareMove { destination } => {
-            Intent::Move(destination.raw().map(Fx16_16::from_raw))
-        }
+        IntentBodyV4::DeclareMove { destination } => Resolved::control(
+            actor,
+            Intent::Move(destination.raw().map(Fx16_16::from_raw)),
+        ),
     };
-    Ok(Resolved { actor, intent })
+    Ok(resolved)
 }
 
 /// D-2: resolves a lane-1 intent's actor through the session's `InterestView`

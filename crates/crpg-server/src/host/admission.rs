@@ -355,7 +355,7 @@ impl Host {
         let mut turn_strike: Option<CombatAction> = None;
         let mut turned: Option<([Fx16_16; 3], CombatAction)> = None;
         if let Some(Resolved {
-            intent: Intent::Action(action),
+            combat: Some(action),
             ..
         }) = &resolved
         {
@@ -392,6 +392,7 @@ impl Host {
         if let Some((destination, action)) = turned {
             if let Some(resolved) = resolved.as_mut() {
                 resolved.intent = Intent::Move(destination);
+                resolved.combat = None;
             }
             turn_strike = Some(action);
         }
@@ -403,6 +404,7 @@ impl Host {
         if let Some(Resolved {
             actor,
             intent: Intent::Move(destination),
+            ..
         }) = &resolved
         {
             let actor = *actor;
@@ -494,12 +496,10 @@ impl Host {
                     )?;
                     return Ok(removed(seq, ReceiptStatus::Applied, false));
                 }
-                let accepted = match resolved.intent {
-                    Intent::Action(action) => {
-                        let entered = self.enter_operation(
-                            OperationAuthority::Peer(peer),
-                            &action.to_operation(),
-                        );
+                let accepted = match &resolved.intent {
+                    Intent::Operation(operation) => {
+                        let entered =
+                            self.enter_operation(OperationAuthority::Peer(peer), operation);
                         match as_performed(entered)? {
                             Ok(accepted) => accepted,
                             // Unreachable after validate_action; committed under
@@ -522,7 +522,7 @@ impl Host {
                     }
                     // A mode request reserves the accepted class; the sim's
                     // refusal commits a rejection under that reservation (D-3).
-                    Intent::Mode(mode) => match self.history.request_mode(mode) {
+                    Intent::Mode(mode) => match self.history.request_mode(*mode) {
                         Ok(()) => Accepted::Control {
                             actor: resolved.actor,
                         },
@@ -608,7 +608,7 @@ impl Host {
                 // B-4 (a): any other accepted action ends its actor's approach,
                 // unless it is the entry's own ability and target, which keeps
                 // the chase (Reading 10).
-                if let Intent::Action(action) = resolved.intent {
+                if let Some(action) = resolved.combat {
                     let same = self.approaches.get(&resolved.actor).is_some_and(|entry| {
                         matches!(action, CombatAction::UseAbility { ability, target, .. }
                             if entry.ability == ability && entry.target == target)

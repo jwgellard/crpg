@@ -55,6 +55,7 @@ mod g19_lane1_reset;
 mod g20_accepted_evidence;
 mod g21_operation_entry;
 mod g22_operation_entry_contract;
+mod g23_intent_vocabulary;
 
 use self::g01_session_defence::{ack_all, eid, fixture_host, full_grants, hide_b};
 use self::g02_read_api::net;

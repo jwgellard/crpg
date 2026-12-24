@@ -742,6 +742,19 @@ git diff --check
   `Intent` gets no sixth variant (ADR-0039 A0 (b)). The registry is built in
   `assemble` and never replaced: no setter, never saved.
 
+- **`Intent` is four controls and one operation; `combat` is the mapped
+  action (T195c, AT20 host half).** `Intent` is exactly `Operation(Operation)`,
+  `Pause`, `Unpause`, `Mode` and `Move`; do not add a sixth variant, and no
+  `match` on `Intent` has a wildcard arm (a new variant must fail to compile
+  at every reader). A resolver builds a v1–v4 combat verb only through
+  `Resolved::combat(actor, action)` (it sets the operation and `combat:
+  Some(action)` from the one action, so they cannot disagree) and a control
+  only through `Resolved::control`. `admit` classifies and keeps the approach
+  bookkeeping from `resolved.combat`; the turn-based approach rewrite sets
+  `intent = Intent::Move(..)` and `combat = None`. `Intent` and `Resolved` are
+  `Clone`, not `Copy`; `Frame` stays `Copy`. The host cannot rebuild a
+  `CombatAction` from an `Operation`, which is why `combat` exists.
+
 ### Where the host's code lives (F0d-1)
 
 The full per-file map of `src/host.rs` and `src/host/` is in
@@ -816,3 +829,4 @@ production child file imports by name from the defining module (no glob).
 - 2026-12-23 (UTC) · opencode/deepseek-v4.1-flash-free + T179 step 1 · Added the shared-test-fixtures trap naming `tests/support/mod.rs`, named imports, and the quic rig's separate copies, so later fixture edits and tests go to the one module and do not assume the rig shares it.
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195a · Added the "Accepted evidence" trap (the accepted tail records one `Accepted` value; no synthetic `Stop` for a control), so a later commit path adds a variant instead of faking a combat action.
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195b · Added the "One operation entry" trap (the host reaches the sim only through `enter_operation`, which runs no reservation and no tail; v1–v4 checks stay first and refusals map back through `as_performed`; controls never enter; no sixth `Intent`; the registry is never replaced), so a new commit path reuses the entry and one of the two tails.
+- 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195c · Added the "`Intent` vocabulary" trap (`Intent` is exactly the four controls and `Operation`; `Resolved.combat` is set only by `Resolved::combat`; classification and the approach bookkeeping read it, the turn-based rewrite clears it; no wildcard `match` on `Intent`), so a new resolver or control cannot add a sixth variant or let the operation and the mapped action disagree.
