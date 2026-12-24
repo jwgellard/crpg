@@ -565,3 +565,24 @@ fn p11_liveness_checks_every_pair_of_sides() {
     perform_action(&mut w, &CombatAction::EndTurn { actor: c }).expect("C passes");
     assert_eq!(active(&w), None);
 }
+
+#[test]
+fn p11b_every_pair_is_scanned() {
+    // f1 is at peace with both f2 and f3; only f2 and f3 are opposed. The
+    // smallest side (f1) is not in the only opposed pair.
+    let table = Hostility::new([
+        (f1(), f2(), 0),
+        (f2(), f1(), 0),
+        (f1(), f3(), 0),
+        (f3(), f1(), 0),
+    ]);
+    let mut fx = three();
+    arrange(&mut fx, f1(), f2(), f3(), table);
+    let (mut w, ids) = fx.start(1);
+    let (b, c) = (ids[1], ids[2]);
+    assert!(fight_is_live(&w), "B and C are opposed");
+    assert_eq!(active(&w), Some(c));
+    perform_action(&mut w, &CombatAction::EndTurn { actor: c }).expect("C passes");
+    assert_eq!(active(&w), Some(b));
+    assert!(fight_is_live(&w));
+}
