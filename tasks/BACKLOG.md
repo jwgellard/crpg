@@ -485,17 +485,17 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T180 | on branch | — | ADR-0039 S1: Sim combat split (`crpg-sim`; kind C; depends on S0b) |
 | T181 | on branch | — | ADR-0039 F0a: Rules view of a record (`crpg-sim`; kind C; depends on S1) |
 | T182 | done (contract approved D90; all parts with two-keys tests on the batch) | — | ADR-0039 F0b: Operation path in the sim (`crpg-sim`; kind C, S; depends on F0a; F0q (data step: the engine namespace constant)) |
-| T183a | next | — | ADR-0039 F0r part a: the predicate in the sim (crpg-sim; kind C, S; contract approved D93) |
-| T183l | next | — | ADR-0039 F0r companion of T183a (crpg-cli; one unit with T183a, same worker and session; see tasks/T183.md) |
-| T183g | next | — | ADR-0039 F0r companion of T183a (crpg-game; one unit with T183a, same worker and session; see tasks/T183.md) |
-| T183o | next | — | ADR-0039 F0r companion of T183a (crpg-godot; one unit with T183a, same worker and session; see tasks/T183.md) |
-| T183n | next | — | ADR-0039 F0r companion of T183a (crpg-net, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
-| T183p | next | — | ADR-0039 F0r companion of T183a (crpg-script, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
-| T183t | next | — | ADR-0039 F0r companion of T183a (crpg-testkit, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
-| T183b | next | — | ADR-0039 F0r part b: fight liveness follows the predicate (crpg-sim; kind C, S; D93 Q1 A) |
-| T183c | next | — | ADR-0039 F0r part c: `Sides::hostile` reads the predicate (crpg-ai; kind C) |
-| T183d | next | — | ADR-0039 F0r part d: the AI and the sim agree (crpg-testkit; kind C) |
-| T183f | next | — | ADR-0039 F0r part f: the definition fills the spec (crpg-game; kind C; D93 Q2 A) |
+| T183a | done (on the batch) | — | ADR-0039 F0r part a: the predicate in the sim (crpg-sim; kind C, S; contract approved D93) |
+| T183l | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-cli; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183g | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-game; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183o | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-godot; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183n | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-net, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183p | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-script, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183t | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-testkit, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183b | done (on the batch) | — | ADR-0039 F0r part b: fight liveness follows the predicate (crpg-sim; kind C, S; D93 Q1 A) |
+| T183c | done (on the batch) | — | ADR-0039 F0r part c: `Sides::hostile` reads the predicate (crpg-ai; kind C) |
+| T183d | done (on the batch) | — | ADR-0039 F0r part d: the AI and the sim agree (crpg-testkit; kind C) |
+| T183f | done (on the batch) | — | ADR-0039 F0r part f: the definition fills the spec (crpg-game; kind C; D93 Q2 A) |
 | T184 | open | — | ADR-0039 F0c-1: The `Campaign` object, additive (`crpg-sim`; kind C, S; depends on F0b) |
 | T185 | open | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C; depends on F0c-1) |
 | T186 | on branch | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
@@ -512,7 +512,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T195a | done (on the batch) | — | ADR-0039 F0e part a: Accepted evidence (crpg-server; kind C, S) |
 | T195b | done (on the batch) | — | ADR-0039 F0e part b: the one operation entry (crpg-server; kind C, S) |
 | T195c | done (on the batch) | — | ADR-0039 F0e part c: `Intent::Operation` and AT20 (crpg-server; kind C, S) |
-| T211 | approved (tasks/T211.md, D94; starts after T183f) | — | crpg-data follow-ups: duplicate faction relation refused (D91 Q2 A, T183 Reading 15); `/relations` not_executed owner F0r→F0l; `/faction` row deleted and `/stats/*` narrowed (T193c follow-up) (`crpg-data` + companions; kind C) |
+| T211 | done (contract approved D94; T211a–d on the batch) | — | crpg-data follow-ups: duplicate faction relation refused (D91 Q2 A, T183 Reading 15); `/relations` not_executed owner F0r→F0l; `/faction` row deleted and `/stats/*` narrowed (T193c follow-up) (`crpg-data` + companions; kind C) |
 | T196 | open | — | ADR-0039 F0l: Host bootstrap (`crpg-server`; kind C, S; depends on F0e, F0j-2, F0k, F0r) |
 | T197 | open | — | ADR-0039 F0m-1: Godot embedding on the definition (`crpg-godot`; kind C; depends on F0l, F0k) |
 | T198 | open | — | ADR-0039 F0m-2: Godot single-player save and load through `attach` (`crpg-godot`; kind C; depends on F0m-1) |
@@ -944,3 +944,4 @@ Record it here, one line per week.
 - 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S140-edits · Replaced the T183 rows and updated T182/T193/T195 statuses and T195 parts to reflect the T183/T195 contracts' manager edits.
 - 2026-12-24 (UTC) · claude-code/opus-5.5 (manager) + S140 · Marked T195 and T195c done on the batch and added the T211 draft row for the crpg-data follow-ups the T183 and T193 contracts handed off.
 - 2026-12-24 (UTC) · claude-code/opus-5.5 (manager) + D94 · Marked T211 approved, starting after T183f, as the user approved its contract.
+- 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S143-edits · Marked the eleven T183 parts and T211 done on the batch because T183 and T211 are done on the batch.
