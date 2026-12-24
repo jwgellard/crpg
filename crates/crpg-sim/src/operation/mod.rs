@@ -6,8 +6,8 @@
 //! T182c adds the context's unit budget and [`Applied`]; the staged apply of
 //! steps 4–7 is `HistoryWorld::apply_operation` in `history/apply.rs`, because
 //! it needs the wrapper's private fields. T182d adds the combat built-ins and
-//! the `CombatAction` adapter (`builtins.rs`); `rest.take` is T182e's. Nothing
-//! in this module mutates a world itself.
+//! the `CombatAction` adapter (`builtins.rs`); T182e adds `rest.take`, the first
+//! handler built-in. Nothing in this module mutates a world itself.
 
 mod builtins;
 mod context;
@@ -38,6 +38,9 @@ pub const COMBAT_USE_ABILITY: &str = "combat.use_ability";
 pub const COMBAT_END_TURN: &str = "combat.end_turn";
 /// The combat built-in for `CombatAction::Stop`.
 pub const COMBAT_STOP: &str = "combat.stop";
+
+/// The built-in rest operation: refreshes a record's `OnRest` pools (T182e).
+pub const REST_TAKE: &str = "rest.take";
 
 /// One call's unit budget: D17's per-slice limit (ADR-0039 A1.3).
 pub const MAX_OPERATION_UNITS: u32 = 100_000;

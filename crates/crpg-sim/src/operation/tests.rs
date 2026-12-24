@@ -48,12 +48,15 @@ fn verb_action_inverts_the_adapter() {
     }
 }
 
-/// The table is ascending by id and holds exactly the three built-ins.
+/// The table is ascending by id and holds exactly the four built-ins (T182e added `rest.take`).
 #[test]
 fn the_table_is_ascending_and_complete() {
     let ids: Vec<String> = builtin_table()
         .into_iter()
         .map(|(signature, _)| signature.action_id)
         .collect();
-    assert_eq!(ids, [COMBAT_END_TURN, COMBAT_STOP, COMBAT_USE_ABILITY]);
+    assert_eq!(
+        ids,
+        [COMBAT_END_TURN, COMBAT_STOP, COMBAT_USE_ABILITY, REST_TAKE]
+    );
 }
