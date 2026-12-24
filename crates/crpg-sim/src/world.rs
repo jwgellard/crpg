@@ -1114,11 +1114,11 @@ impl World {
             .combat
             .as_ref()
             .map(|state| (state.definition.encounter, state.round, state.active));
-        // The mode and the non-dead count are captured before the removal:
-        // an RT removal ends the encounter when it drops the count from two
-        // or more to below two (T138b, H2).
+        // The mode and whether two living combatants stand opposed are
+        // captured before the removal: an RT removal ends the encounter when
+        // it leaves no two living combatants opposed (T138b, H2; ADR-0039 A3.6).
         let prior_rt_sides = self.combat.as_ref().and_then(|state| {
-            (state.mode == EncounterMode::RealTime).then(|| crate::combat::live_sides(self))
+            (state.mode == EncounterMode::RealTime).then(|| crate::combat::opposition_stands(self))
         });
         let removed = self.combatants.remove(id);
         self.timeline.remove(id);
@@ -1144,8 +1144,8 @@ impl World {
             facts = crate::combat::advance_tracked(&mut *self);
         }
         if let (Some(before), Some((encounter, round, _))) = (prior_rt_sides, prior) {
-            let after = crate::combat::live_sides(self);
-            if before >= 2 && after < 2 {
+            let after = crate::combat::opposition_stands(self);
+            if before && !after {
                 facts.encounter_ended = Some((encounter, round));
             }
         }

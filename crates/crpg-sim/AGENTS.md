@@ -88,7 +88,8 @@ The T183a hostility surface (ADR-0039 A3.6) adds `Hostility`, `HOSTILE_BELOW`,
 `EncounterSpec::hostility` (`Option<&Hostility>`) and
 `CombatDefinition::hostility` (`Hostility`); `opposed` keeps its signature and
 reads the active encounter's table; `sides_opposed` and `DispositionWire` are
-private.
+private. T183b replaces the crate-private `live_sides` with `opposition_stands`
+and adds no public item.
 
 - `World::new(seed)`, `spawn(meta) -> EntityId`, `despawn(id) -> bool`,
   `contains`, `len`, `is_empty`, `ids`, `tick` (getter only),
@@ -346,13 +347,14 @@ private.
     and decisions from the kernel. A change to `resolve_use`'s draws, folds,
     damage or their order changes the preview in the same task and extends the
     G sweep (`tests/preview.rs`, G1-G7).
-16. **Every end-of-fight rule goes through `fight_is_live` (T157a, ADR-0029
-    Amendment 1).** A fight lasts while the living combatants stand on two or
-    more sides; a side is the creature's faction, and a creature with no
-    faction is a side of one. Never count living combatants against 2 again:
-    use `fight_is_live` (public) or `live_sides` (crate-private). A new
-    "is the fight over" check that counts creatures is a bug the first time a
-    faction is authored.
+16. **Every end-of-fight rule goes through `fight_is_live` or `opposition_stands` (T157a, T183b, ADR-0029
+    Amendment 1, ADR-0039 A3.6).** A fight lasts while two living combatants stand on
+    opposed sides under the encounter's hostility table; a side is the
+    creature's faction, and a creature with no faction is a side of one. Never
+    count living combatants or sides against 2 again: use `fight_is_live`
+    (public) or `opposition_stands` (crate-private; it replaced `live_sides`).
+    A new "is the fight over" check that counts creatures or sides is a bug the
+    first time a relation is authored.
 
 ## Allowed dependencies
 
@@ -388,7 +390,7 @@ ignored: it is the shrunk counterexample, and losing it loses the regression.
 - **`rest.take` refreshes pools only, and only through the context (T182e).** Its step 4 refuses while `world.combat()` is `Some` (finished but unreleased included, `rest.in_encounter`), then with no record (`rest.no_record`); a dead record may rest. The run is `OperationContext::refresh_record_pools(actor, RefreshEvent::Rest(..))`, one unit, one `ResourcePool::refresh` per pool in order; it declares `Creatures` alone, so a second store written in that run is a step-6 refusal. A built-in added to `builtin_table` changes `OperationRegistry::builtins()` and every registry's `identity()`, and `operation::tests::the_table_is_ascending_and_complete` lists the table's ids: extend it with the row. A rest id no pool names succeeds and journals one `Operation`; rest kinds, recovery and clock cost are F2/F3's.
 - **The hostility table is saved in `CombatDefinition`, so it joins `definition_is_legacy` and both decode arms (T183a).** `definition_is_legacy` requires `hostility.is_empty()`, the non-legacy `Serialize` writes `hostility` last and only when non-empty, `CombatDefinitionRepr` defaults it, and the legacy arm and the vector arm each carry `hostility: repr.hostility`. Drop it from either arm and a legacy-shaped save loses the table and plays allies as enemies; drop it from `definition_is_legacy` and a non-empty table is never written. Never move it to `CombatState` or `World`: those do not deny unknown fields, so an older build would load the save and drop the table silently, while `CombatDefinitionRepr` refuses it.
 - **Hostility decode refuses, never normalizes (T183a).** `Hostility`'s `Deserialize` reads a list of `{from, to, disposition}` and refuses a duplicate, reversed or unsorted list with `hostility entries must be strictly ascending by (from, to)`, comparing the whole `(from, to)` pair, not `from` alone. `Hostility::new` is the one canonicalizing constructor (first entry wins) and cannot fail; no start check, error variant or coherence check exists for the table, and a relation naming an absent faction is inert.
-- **`opposed` and `sides_opposed` are the sim's only readers of the table (T183a).** `fight_is_live` and `live_sides` still count sides until T183b; never read `definition.hostility` anywhere else, and never compare two sides with `!=` where the predicate is meant. With no encounter `sides_opposed` is `a != b`. `EncounterSpec` is a bare struct with no `Default`: every literal names `hostility` (`None` is the empty table), so a new field is another sweep of every crate's literals.
+- **`opposed` and `sides_opposed` are the sim's only readers of the table (T183a).** `fight_is_live` and `opposition_stands` ask `sides_opposed` of pairs of living sides (T183b); never read `definition.hostility` anywhere else, and never compare two sides with `!=` where the predicate is meant. With no encounter `sides_opposed` is `a != b`. `EncounterSpec` is a bare struct with no `Default`: every literal names `hostility` (`None` is the empty table), so a new field is another sweep of every crate's literals.
 - **No banned substring in new hostility names (T183a).** The S0b scans read every `combat/*.rs` and `lib.rs` by substring, so no new identifier, string or comment may contain `ward`, `focus`, `heavy`, `might`, `guile`, `strike`, `goblin`, `2d6` or `1d6`, not even inside `toward` or `forward`.
 - **`HistoryError` gains no variant for operations (T182c).** An oversized operation string is `StringLimit` from the strings stage; `apply.rs` has no `serde_json::to_` (the T8 guard) and `history_production_imports_are_explicit` lists it, so six history files are walked.
 - **`engagement_due` is read-only: the host, not the sim, requests the mode
@@ -846,3 +848,4 @@ Design: [`docs/architecture/crpg-sim.md`](../../docs/architecture/crpg-sim.md), 
 - 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T182d · Added the combat public names (ids, `to_operation`, `builtins`) and the trap that `perform_action` is `apply_combat`, journals no `Operation`, and is bounded by `COMBAT_CHANGES`, so a later combat write or operation does not bypass the path or the goldens.
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T182e · Added `REST_TAKE` to the public API and the trap that `rest.take` refreshes record pools only through the context and declares `Creatures` alone, so a later built-in or rest kind keeps the step 4 order, the store set and the table test.
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T183a · Added the hostility public names and four traps (the table joins `definition_is_legacy` and both decode arms, decode refuses unordered lists, `opposed` is the only reader, no banned substring), so a later change keeps the saved bytes and the one rule.
+- 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T183b · Rewrote invariant 16 and the `opposed` reader trap and noted the `live_sides` replacement in the API list, so every end-of-fight rule reads "two living combatants opposed" and no later check counts sides.

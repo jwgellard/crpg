@@ -321,20 +321,29 @@ pub fn opposed(world: &World, a: EntityId, b: EntityId) -> bool {
     }
 }
 
-/// An encounter exists and its living combatants stand on two or more sides (S-A4).
+/// An encounter exists and two of its living combatants stand on opposed sides
+/// (S-A4, ADR-0039 A3.6).
 pub fn fight_is_live(world: &World) -> bool {
-    world.combat().is_some() && live_sides(world) >= 2
+    world.combat().is_some() && opposition_stands(world)
 }
 
-/// The number of distinct sides among the combatants that are not dead (S-A4).
-pub(crate) fn live_sides(world: &World) -> usize {
-    world
+/// Whether two living combatants stand on opposed sides under the
+/// encounter's predicate (S-A4, ADR-0039 A3.6). With an empty table this is
+/// "two or more living sides".
+pub(crate) fn opposition_stands(world: &World) -> bool {
+    let sides: Vec<Side> = world
         .combatants()
         .iter()
         .filter(|(_, state)| !state.dead)
         .map(|(id, state)| side_for(state.faction, id))
         .collect::<BTreeSet<Side>>()
-        .len()
+        .into_iter()
+        .collect();
+    sides.iter().enumerate().any(|(index, a)| {
+        sides[index + 1..]
+            .iter()
+            .any(|b| sides_opposed(world, *a, *b))
+    })
 }
 
 /// How an ability selects its defense value.

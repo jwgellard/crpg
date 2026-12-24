@@ -8,8 +8,8 @@ use crate::timeline::InitiativeKey;
 use crate::world::World;
 
 use super::definition::{
-    live_sides, ActionOutcome, CombatAction, EncounterMode, EncounterSummary, ParticipantResult,
-    RT_CLOCK_MAX,
+    opposition_stands, ActionOutcome, CombatAction, EncounterMode, EncounterSummary,
+    ParticipantResult, RT_CLOCK_MAX,
 };
 use super::entry::exit_record;
 use super::error::CombatError;
@@ -162,7 +162,7 @@ pub(crate) fn advance_tracked(world: &mut World) -> TransitionFacts {
     }
     let mut facts = TransitionFacts::default();
     if world.timeline().is_empty() {
-        if live_sides(world) >= 2 {
+        if opposition_stands(world) {
             let advanced = world
                 .combat()
                 .expect("the encounter is checked above")
@@ -202,7 +202,7 @@ pub(crate) fn advance_tracked(world: &mut World) -> TransitionFacts {
             facts.encounter_ended = Some(ended);
         }
     } else {
-        if live_sides(world) >= 2 {
+        if opposition_stands(world) {
             let head = world
                 .timeline()
                 .iter()
@@ -399,7 +399,7 @@ fn rt_running(world: &World) -> bool {
         && combat
             .clock
             .is_some_and(|clock| clock.elapsed < RT_CLOCK_MAX)
-        && live_sides(world) >= 2
+        && opposition_stands(world)
 }
 
 /// Tick stage 2 for an RT encounter (ADR-0029 T3, T6, T9, T10).
@@ -471,7 +471,7 @@ pub(crate) fn execution_stage(world: &mut World, facts: &mut TickFacts) {
         .map(|(_, id)| id)
         .collect();
     for actor in due {
-        if live_sides(world) < 2 {
+        if !opposition_stands(world) {
             break;
         }
         let Some(state) = world.combatants().get(actor) else {
@@ -545,7 +545,7 @@ pub(crate) fn execution_stage(world: &mut World, facts: &mut TickFacts) {
             }
         }
     }
-    if live_sides(world) < 2 {
+    if !opposition_stands(world) {
         // The pass made the encounter terminal: the first, and only, end.
         let state = world.combat().expect("the encounter is checked above");
         facts.transitions.encounter_ended = Some((state.definition.encounter, state.round));

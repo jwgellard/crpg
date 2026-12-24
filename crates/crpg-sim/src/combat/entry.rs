@@ -12,7 +12,7 @@ use crate::world::World;
 
 use super::convert::{base_block, int_definitions, query_int};
 use super::definition::{
-    live_sides, AttachedEffect, CombatDefinition, EffectsOnExit, EncounterMode, Lifecycle,
+    opposition_stands, AttachedEffect, CombatDefinition, EffectsOnExit, EncounterMode, Lifecycle,
     COMBAT_ROLL_STREAM, DERIVED_PRECONDITION, MAX_COMBATANTS,
 };
 use super::error::CombatError;
@@ -145,7 +145,7 @@ pub fn join_encounter(world: &mut World, joiner: &Entrant) -> Result<(), CombatE
     // J2.
     let terminal = match state.mode {
         EncounterMode::TurnBased => state.active.is_none(),
-        EncounterMode::RealTime => live_sides(world) < 2,
+        EncounterMode::RealTime => !opposition_stands(world),
     };
     if terminal {
         return Err(CombatError::EncounterTerminal);
