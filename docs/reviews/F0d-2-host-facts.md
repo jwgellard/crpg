@@ -1006,4 +1006,4 @@ Not trimmable re-exports: `host.rs:105` `pub use ai::{AiBudget, AiReport, AiStep
 ## Agent log
 
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T178-facts · Wrote the doc-only F0d-2 host split fact pack from the current `host.rs`, `host/*.rs`, callers, tests and fences.
-
+- 2026-12-24 (UTC) · claude-code/opus-5.5 (manager) + S142 final gate · Removed the blank line at the end of the file, because `git diff --check` on the batch failed on it.
