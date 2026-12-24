@@ -6,18 +6,28 @@
 //! handler and no context: `HistoryWorld::apply_combat` is their one
 //! staged resolution, and they journal exactly what `perform_action` always
 //! journaled, with no `Operation` envelope (Reading 8).
+//!
+//! `rest.take` (T182e, Reading 14) is the one handler built-in: it refreshes
+//! the actor's record pools for one rest and journals an `Operation`.
 
 use std::collections::BTreeMap;
 
 use crpg_data::{ActionParameter, ActionSignature, DataValue, ValueType};
+use crpg_rules::{RefreshEvent, RestId};
 
 use crate::combat::CombatAction;
-use crate::operation::context::{Store, StoreSet};
-use crate::operation::registry::{Entry, TargetRule};
-use crate::operation::{Operation, COMBAT_END_TURN, COMBAT_STOP, COMBAT_USE_ABILITY};
+use crate::operation::context::{OperationContext, Store, StoreSet};
+use crate::operation::registry::{Entry, OperationHandler, TargetRule};
+use crate::operation::{
+    HandlerRefusal, Operation, COMBAT_END_TURN, COMBAT_STOP, COMBAT_USE_ABILITY, REST_TAKE,
+};
+use crate::world::World;
 
 /// The one parameter of `combat.use_ability`.
 const ABILITY: &str = "ability";
+
+/// The one parameter of `rest.take`.
+const REST: &str = "rest";
 
 /// The stores `perform_action_tracked` may write: `Timeline`, `Rng`,
 /// `Combatants`, `Combat` and `Interners`.
@@ -108,6 +118,31 @@ impl CombatAction {
     }
 }
 
+/// `rest.take` step 4 (R-2): no encounter held, then a record for the actor.
+///
+/// A finished but unreleased encounter still counts as held.
+fn rest_precondition(world: &World, operation: &Operation) -> Result<(), HandlerRefusal> {
+    if world.combat().is_some() {
+        return Err(HandlerRefusal::Rule("rest.in_encounter"));
+    }
+    if world.creatures().get(operation.actor).is_none() {
+        return Err(HandlerRefusal::Rule("rest.no_record"));
+    }
+    Ok(())
+}
+
+/// `rest.take` step 5 (R-3): one rest event over every pool of the actor's record.
+fn rest_run(
+    context: &mut OperationContext<'_>,
+    operation: &Operation,
+) -> Result<(), HandlerRefusal> {
+    let Some(DataValue::ObjectRef(rest)) = operation.args.get(REST) else {
+        panic!("step 2 checked the rest argument");
+    };
+    context.refresh_record_pools(operation.actor, RefreshEvent::Rest(RestId(*rest)))?;
+    Ok(())
+}
+
 /// The built-in signatures and entries, ascending by id.
 pub(super) fn builtin_table() -> Vec<(ActionSignature, Entry)> {
     let bare = |id: &str| ActionSignature {
@@ -127,6 +162,22 @@ pub(super) fn builtin_table() -> Vec<(ActionSignature, Entry)> {
                 }],
             },
             Entry::Combat(CombatVerb::UseAbility),
+        ),
+        (
+            ActionSignature {
+                action_id: REST_TAKE.to_owned(),
+                parameters: vec![ActionParameter {
+                    name: REST.to_owned(),
+                    value_type: ValueType::ObjectRef,
+                    required: true,
+                }],
+            },
+            Entry::Handler(OperationHandler {
+                target: TargetRule::Forbidden,
+                changes: StoreSet::EMPTY.with(Store::Creatures),
+                precondition: rest_precondition,
+                run: rest_run,
+            }),
         ),
     ]
 }

@@ -1,6 +1,7 @@
 //! Stores, scopes and the handler's context (ADR-0039 A1.3 step 5, A1.4, A2.1).
 
 use crpg_core::EntityId;
+use crpg_rules::RefreshEvent;
 
 use crate::operation::{HandlerRefusal, MAX_OPERATION_UNITS};
 use crate::world::World;
@@ -176,6 +177,30 @@ impl OperationContext<'_> {
     pub fn stage<R>(&mut self, change: impl FnOnce(&mut World) -> R) -> Result<R, HandlerRefusal> {
         self.spend()?;
         Ok(change(self.world))
+    }
+
+    /// Applies `event` to every pool of `entity`'s record, in pool order;
+    /// returns how many balances changed (T182e R-3).
+    ///
+    /// Costs one unit, as `read` and `stage` do, and is refused as `Budget`
+    /// without touching a pool when none is left. An entity with no record is
+    /// `Ok(0)`. Only a pool whose trigger matches `event` can change.
+    pub(crate) fn refresh_record_pools(
+        &mut self,
+        entity: EntityId,
+        event: RefreshEvent,
+    ) -> Result<u32, HandlerRefusal> {
+        self.spend()?;
+        let Some(record) = self.world.creatures_mut().get_mut(entity) else {
+            return Ok(0);
+        };
+        let mut changed = 0;
+        for pool in &mut record.pools {
+            if pool.refresh(event) {
+                changed += 1;
+            }
+        }
+        Ok(changed)
     }
 
     /// Takes one unit, or marks the budget exhausted and refuses.
