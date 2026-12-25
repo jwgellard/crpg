@@ -2259,6 +2259,18 @@ this section wins.
   as independent oracles. The `crpg-testkit` half (the moved refusal cases
   run with the real classifier) goes to F0m-1's contract (T197).
 
+### Notes from the F0i-1 contract (D99, 2026-12-25)
+- **A1.7, A1.5.** A page operation runs only on the campaign batch's staged
+  state (`campaign.no_batch` otherwise), and a refused one latches the batch,
+  so the whole page commits nothing. A script that replaces the batch state
+  after a call is refused the same way.
+- A1.7's "a staged change outside that union is `NotAllowedChange`" is met in
+  two places: a call's own undeclared change is
+  `OperationRefusal::NotAllowedChange` at its step 6; the page batch's guard
+  returns `HistoryError::NotScriptChange`.
+- `area.travel` is refused from a page until F11, which designs travel as a
+  page action. A page may not mint and remove one entity in one commit.
+
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Filed the product-scope ADR as Proposed from D85 and the T169 fact pack, after checking the engine's state at `53cf475`. It gives a tiered range table across seven layers, the three-layer test, the extension route, the game-creator persona, tier-2 guards, an ordered follow-on list and ten open questions, so that T171, T172 and the held M6 contracts have one scope to cite.
@@ -2274,3 +2286,4 @@ this section wins.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + user decision on T185's manager edits · Split row F0i into a sim step and a script step and made F11 wait for F0c-2d, because the T185 contract showed the script crate cannot reach the operation path alone and a second held area has no quest answer before the storage move.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D97 · Added the notes the approved T190 and T196 contracts imply, so the opening rule, the attach gate and the adapter's deletion row match what will be built.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D98 · Added the dated notes the approved T199 contract implies, so row F0n, A3.3 and AT22 match what will be built.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D99 · Added the dated notes the approved T191a contract implies, so A1.7 and row F11 match what will be built.

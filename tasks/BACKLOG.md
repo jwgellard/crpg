@@ -511,7 +511,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T190a | done (batch `mgr/session-147-batch`, `9ccabadc`) | — | ADR-0039 F0c-2b: Quest move, step 2: `advance_staged` and `PageContext` over `StagedState` (`crpg-script`; kind C; depends on F0c-2a) |
 | T190b | done (batch, `f9b075f4`) | — | ADR-0039 F0c-2b: the `crpg-game` caller of `advance` (`crpg-game`, tests only; depends on T190a) |
 | T213 | open | — | ADR-0039 F0c-2b2: Quest move, step 2b: delete the `advance` adapter (`crpg-script`; kind C; depends on F0f; before F0c-2d) |
-| T191a | contract written, in review (`task/T191a-contract`) | — | ADR-0039 F0i-1: Page bridge, sim step: a staged operation entry on `StagedState` and the wider guard of `Campaign::run_script` (`crpg-sim`; kind C, S; depends on F0b, F0c-2a; split approved by the user 2026-12-25) |
+| T191a | contract approved (D99), two keys | — | ADR-0039 F0i-1: Page bridge, sim step: a staged operation entry on `StagedState` and the wider guard of `Campaign::run_script` (`crpg-sim`; kind C, S; depends on F0b, F0c-2a; split approved by the user 2026-12-25) |
 | T191b | open | — | ADR-0039 F0i-2: Page bridge, script step (`crpg-script`; kind C; depends on F0i-1, F0c-2b) |
 | T192 | done (PR #120, 871f5008) | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
 | T193 | done (PR #120, 871f5008) | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
@@ -980,3 +980,4 @@ Record it here, one line per week.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D97 · Split T190 and T196 into their approved parts and added T213 for the adapter's deletion, so each row is one crate and one run.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S148 handover · Set the status of T172, T190a, T190b, T191a, T196a and T199 to where session 148 left them.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D98 · Split T199 into its four approved parts, so each row is one crate and one run.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D99 · Set T191a to approved, so it can be dispatched when the Rust slot frees.
