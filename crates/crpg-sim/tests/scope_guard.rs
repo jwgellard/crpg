@@ -9,8 +9,25 @@ fn source(name: &str) -> String {
     fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
+/// Where `needle` opens a statement: only whitespace before it on its line, so
+/// a commented-out destructure counts as one that disappeared (E-3).
 fn occurrences(text: &str, needle: &str) -> Vec<usize> {
-    text.match_indices(needle).map(|(index, _)| index).collect()
+    text.match_indices(needle)
+        .map(|(index, _)| index)
+        .filter(|&index| {
+            let line = text[..index].rfind('\n').map_or(0, |newline| newline + 1);
+            text[line..index].chars().all(char::is_whitespace)
+        })
+        .collect()
+}
+
+/// Whether `line` declares `fn name`: not a comment, and not a longer name.
+fn declares(line: &str, name: &str) -> bool {
+    let needle = format!("fn {name}");
+    !line.trim_start().starts_with("//")
+        && line
+            .split_once(&needle)
+            .is_some_and(|(_, rest)| rest.starts_with(['(', '<']))
 }
 
 fn struct_fields(text: &str, name: &str) -> Vec<String> {
@@ -124,7 +141,7 @@ fn function_body(text: &str, name: &str) -> String {
     let needle = format!("fn {name}");
     let start = lines
         .iter()
-        .position(|line| line.contains(&needle))
+        .position(|line| declares(line, name))
         .unwrap_or_else(|| panic!("no `{needle}` line"));
     let end = lines[start..]
         .iter()
@@ -139,7 +156,7 @@ fn top_level_function(text: &str, name: &str) -> String {
     let needle = format!("fn {name}");
     let start = lines
         .iter()
-        .position(|line| line.contains(&needle))
+        .position(|line| declares(line, name))
         .unwrap_or_else(|| panic!("no `{needle}` line"));
     let end = lines[start..]
         .iter()
