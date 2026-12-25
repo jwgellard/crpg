@@ -280,6 +280,9 @@ impl HistoryWorld {
     }
 
     /// Journaled [`World::set_quest_state`] (T052); commits zero events.
+    /// Transitional (ADR-0039 A2.5): F0c-2d moves quest progress into campaign
+    /// state and removes this accessor; read through `Campaign` and stage
+    /// through `StagedState`.
     pub fn set_quest_state(
         &mut self,
         quest: Ulid,
@@ -292,6 +295,9 @@ impl HistoryWorld {
     }
 
     /// Journaled [`World::remove_quest`] (T052); commits zero events.
+    /// Transitional (ADR-0039 A2.5): F0c-2d moves quest progress into campaign
+    /// state and removes this accessor; read through `Campaign` and stage
+    /// through `StagedState`.
     pub fn remove_quest(&mut self, quest: Ulid) -> Result<Option<Ulid>, HistoryError> {
         let mut world = self.world.clone();
         let old = world.remove_quest(quest);
@@ -304,13 +310,31 @@ impl HistoryWorld {
     /// quest progress, continuation records, and the spawn or despawn of
     /// continuation holders, journaling their drained `Spawned`/`Despawned`
     /// in drain order. Anything else is [`HistoryError::NotScriptChange`]
-    /// and commits nothing; a commit refusal commits nothing.
+    /// and commits nothing; a commit refusal commits nothing. Its checked
+    /// tail is `commit_script_batch`, which `Campaign::run_script` shares
+    /// (T185).
     pub fn run_script<R>(
         &mut self,
         script: impl FnOnce(&mut World) -> R,
     ) -> Result<R, HistoryError> {
         let mut staged = self.world.clone();
         let result = script(&mut staged);
+        self.commit_script_batch(staged, true)?;
+        Ok(result)
+    }
+
+    /// The checked tail of a script batch (T168, T185), shared by
+    /// `run_script` and `Campaign::run_script`. Refuses as
+    /// `HistoryError::NotScriptChange`, in this order: a drained payload that
+    /// is not `Spawned`/`Despawned`; drained holder ids not equal to the
+    /// live-id differences; `World::script_only_change` false;
+    /// `campaign_script_only` false. Then `commit`'s own refusals in its
+    /// order.
+    pub(crate) fn commit_script_batch(
+        &mut self,
+        mut staged: World,
+        campaign_script_only: bool,
+    ) -> Result<(), HistoryError> {
         let drained = staged.events_mut().drain();
         let mut spawned: Vec<EntityId> = Vec::new();
         let mut despawned: Vec<EntityId> = Vec::new();
@@ -340,13 +364,15 @@ impl HistoryWorld {
         if !self.world.script_only_change(&staged) {
             return Err(HistoryError::NotScriptChange);
         }
+        if !campaign_script_only {
+            return Err(HistoryError::NotScriptChange);
+        }
         let tick = staged.tick();
         let events: Vec<HistoryEvent> = drained
             .iter()
             .map(|envelope| translate_legacy(&envelope.payload))
             .collect();
-        self.commit(staged, events, tick)?;
-        Ok(result)
+        self.commit(staged, events, tick)
     }
 
     /// Commits a staged script-state world with no events (T052).

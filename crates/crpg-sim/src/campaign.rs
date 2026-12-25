@@ -8,11 +8,13 @@ use crpg_data::DataValue;
 use serde::de::{Error as _, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::history::HistoryWorld;
+use crate::continuation::{ContinuationError, QuestProgress, ScriptContinuation};
+use crate::history::{HistoryError, HistoryWorld};
 use crate::operation::{
     travel_destination, Applied, Entry, HandlerRefusal, Operation, OperationRefusal,
     OperationRegistry, Store, AREA_SAME_AREA, AREA_UNKNOWN_DESTINATION,
 };
+use crate::world::World;
 
 /// The refusal of an operation in an area the campaign does not hold.
 pub(crate) const CAMPAIGN_UNKNOWN_AREA: &str = "campaign.unknown_area";
@@ -91,6 +93,18 @@ impl CampaignState {
             | Store::Quests => false,
         }
     }
+
+    /// Whether `staged` differs from `self` in script state only (A2.6, T185):
+    /// the campaign half of a script batch's guard, beside
+    /// `World::script_only_change`. It names every field, so a new field fails
+    /// to build here until its author says whether a script batch may change it.
+    pub(crate) fn script_only_change(&self, staged: &CampaignState) -> bool {
+        let CampaignState {
+            // Not script state: only an operation or `restore` writes a variable.
+            variables,
+        } = self;
+        *variables == staged.variables
+    }
 }
 
 /// A JSON object of variables whose names are strictly ascending in the
@@ -164,6 +178,26 @@ impl fmt::Display for CampaignError {
 
 impl std::error::Error for CampaignError {}
 
+/// Why the campaign's quest store could not be read (T185). `Display` is
+/// `<Variant> at campaign`; no source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CampaignQuestError {
+    /// The campaign holds more than one area while quest progress is still
+    /// stored per area (until F0c-2d), so no one store is the campaign's.
+    SeveralAreas,
+}
+
+impl fmt::Display for CampaignQuestError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = match self {
+            CampaignQuestError::SeveralAreas => "SeveralAreas",
+        };
+        write!(f, "{name} at campaign")
+    }
+}
+
+impl std::error::Error for CampaignQuestError {}
+
 impl Campaign {
     /// One area, empty campaign state.
     pub fn new(area: HistoryWorld) -> Self {
@@ -217,16 +251,14 @@ impl Campaign {
     /// Runs `change` on one held area's wrapper (its typed operations:
     /// `tick`, `spawn`, …); `None` without running it if the area is not held.
     /// Panics with "area_mut must keep the wrapper's area" if `change` left
-    /// the wrapper bound to another area.
+    /// the wrapper bound to another area. A closure here reaches one area's
+    /// `HistoryWorld` only, never campaign state; the campaign's script batch
+    /// is [`run_script`](Self::run_script).
     pub fn area_mut<R>(
         &mut self,
         area: Option<Ulid>,
         change: impl FnOnce(&mut HistoryWorld) -> R,
     ) -> Option<R> {
-        // A2.6, the script site: a closure here, a script batch through
-        // `HistoryWorld::run_script` included, reaches one area's `World` only, so no
-        // campaign field is script state. F0c-2a replaces this line.
-        let CampaignState { variables: _ } = &self.state;
         let held = self.areas.get_mut(&area)?;
         let result = change(held);
         assert_eq!(
@@ -240,6 +272,55 @@ impl Campaign {
     /// Every held area's wrapper, ascending by area, the unbound one first.
     pub fn areas(&self) -> impl Iterator<Item = &HistoryWorld> + '_ {
         self.areas.values()
+    }
+
+    /// Every quest's state, ascending by quest (ADR-0039 A2.5). Until F0c-2d
+    /// this is the only held area's store; `SeveralAreas` when more than one
+    /// area is held.
+    pub fn quests(&self) -> Result<&[QuestProgress], CampaignQuestError> {
+        Ok(self.quest_area()?.world().quests())
+    }
+
+    /// One quest's state, if set; the same store and refusal as `quests`.
+    pub fn quest_state(&self, quest: Ulid) -> Result<Option<Ulid>, CampaignQuestError> {
+        Ok(self.quest_area()?.world().quest_state(quest))
+    }
+
+    /// The campaign's script batch (ADR-0039 A2.5, T185). Runs `script` once
+    /// on a staged clone of `area`'s world and of the campaign state and
+    /// commits it as one journaled operation when it changed script state
+    /// only: quest progress, continuation records, the spawn or despawn of
+    /// holders (their drained `Spawned`/`Despawned`, in drain order) and no
+    /// campaign field. `None` without running `script` when `area` is not
+    /// held; `Some(Err(NotScriptChange))` for any other change; a commit
+    /// refusal is returned unchanged. Any refusal commits nothing anywhere.
+    /// The staged campaign state is published only after the commit.
+    pub fn run_script<R>(
+        &mut self,
+        area: Option<Ulid>,
+        script: impl FnOnce(&mut StagedState) -> R,
+    ) -> Option<Result<R, HistoryError>> {
+        let held = self.areas.get_mut(&area)?;
+        let mut staged = StagedState::new(held.world().clone(), self.state.clone());
+        let result = script(&mut staged);
+        let (world, campaign) = staged.into_parts();
+        let campaign_script_only = self.state.script_only_change(&campaign);
+        if let Err(error) = held.commit_script_batch(world, campaign_script_only) {
+            return Some(Err(error));
+        }
+        self.state = campaign;
+        Some(Ok(result))
+    }
+
+    /// The area whose `World` holds the campaign's quest progress until F0c-2d:
+    /// the only held area. A campaign always holds one or more (`new`,
+    /// `restore`'s `NoArea`, no removal), so any other count is several.
+    fn quest_area(&self) -> Result<&HistoryWorld, CampaignQuestError> {
+        let mut held = self.areas.values();
+        match (held.next(), held.next()) {
+            (Some(only), None) => Ok(only),
+            _ => Err(CampaignQuestError::SeveralAreas),
+        }
     }
 
     /// A1.3 steps 1, 2 and 4–7 for one operation whose actor is in `area`
@@ -313,6 +394,78 @@ pub enum CampaignApplied {
     Area(Applied),
     /// `area.travel` (T184d): the traveller's new id in the destination.
     Travel(EntityId),
+}
+
+/// One script batch's staged state (ADR-0039 A2.5, T185): a clone of one
+/// held area's `World` and of the campaign state. `Campaign::run_script`
+/// builds it; a page slice clones it and assigns it back whole or drops it;
+/// only the batch commits, after its guard judged the result. The quest
+/// methods keep their signatures when quest progress moves into campaign
+/// state (F0c-2d).
+#[derive(Debug, Clone, PartialEq)]
+pub struct StagedState {
+    /// The staged area world.
+    world: World,
+    /// The staged campaign state.
+    campaign: CampaignState,
+}
+
+impl StagedState {
+    /// A staged state owning `world` and `campaign`.
+    pub fn new(world: World, campaign: CampaignState) -> Self {
+        Self { world, campaign }
+    }
+
+    /// The staged area world, read-only.
+    pub fn world(&self) -> &World {
+        &self.world
+    }
+
+    /// The two staged halves, by value.
+    pub fn into_parts(self) -> (World, CampaignState) {
+        (self.world, self.campaign)
+    }
+
+    /// Every staged quest state, ascending by quest.
+    pub fn quests(&self) -> &[QuestProgress] {
+        self.world.quests()
+    }
+
+    /// One quest's staged state, if set.
+    pub fn quest_state(&self, quest: Ulid) -> Option<Ulid> {
+        self.world.quest_state(quest)
+    }
+
+    /// Stages `quest` at `state`, keeping the ascending order; returns the
+    /// state it replaced. Enqueues nothing.
+    pub fn set_quest_state(&mut self, quest: Ulid, state: Ulid) -> Option<Ulid> {
+        self.world.set_quest_state(quest, state)
+    }
+
+    /// Stages the removal of `quest`'s entry; returns its state.
+    pub fn remove_quest(&mut self, quest: Ulid) -> Option<Ulid> {
+        self.world.remove_quest(quest)
+    }
+
+    /// Stages a continuation holder for `c`; enqueues one `Spawned`.
+    pub fn spawn_continuation(&mut self, c: ScriptContinuation) -> EntityId {
+        self.world.spawn_continuation(c)
+    }
+
+    /// Replaces a holder's record, returning the old one; a non-holder is
+    /// `NotContinuation` and nothing changes.
+    pub fn set_continuation(
+        &mut self,
+        entity: EntityId,
+        c: ScriptContinuation,
+    ) -> Result<ScriptContinuation, ContinuationError> {
+        self.world.set_continuation(entity, c)
+    }
+
+    /// Stages a despawn; enqueues one `Despawned` when `entity` was live.
+    pub fn despawn(&mut self, entity: EntityId) -> bool {
+        self.world.despawn(entity)
+    }
 }
 
 /// The campaign's wire shape: `state` omitted when empty.
