@@ -6,7 +6,7 @@ use crpg_core::Ulid;
 use crpg_data::{
     Bounds, Campaign, Digest, Document, EventGraph, LoadedCampaign, Quest, Transform, VarDecl,
 };
-use crpg_script::SubjectIndex;
+use crpg_script::{Interpreter, PageProblem, PageVocabulary, SubjectIndex};
 use crpg_sim::CreatureSpec;
 
 use crate::operations::OperationTable;
@@ -213,5 +213,20 @@ impl GameDefinition {
     /// The operation signature table (ADR-0039 A1.2).
     pub fn operations(&self) -> &OperationTable {
         &self.operations
+    }
+
+    /// A fresh page interpreter for one host (ADR-0039 A3.4): the compiled page
+    /// set judged with `vocabulary`, the built-ins plus the host's trusted
+    /// extras. Parses and validates no document; every call builds a new one.
+    pub fn build_interpreter(
+        &self,
+        vocabulary: PageVocabulary,
+    ) -> Result<Interpreter, Vec<PageProblem>> {
+        Interpreter::new(
+            self.pages.pages().to_vec(),
+            self.pages.quests(),
+            self.pages.subjects().clone(),
+            vocabulary,
+        )
     }
 }

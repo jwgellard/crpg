@@ -41,8 +41,9 @@ It carries `crpg-sim`'s determinism rules: no `HashMap`/`HashSet`, no `f64`,
 
 ## What exists today
 
-The T193a skeleton plus T193b's compile and T193c's placed creatures, specs,
-relations, seats and presentation. `src/lib.rs` re-exports, from
+The T193a skeleton plus T193b's compile, T193c's placed creatures, specs,
+relations, seats and presentation, T194c's operation table and stage-4 page
+checks, and T194d's per-host interpreter build. `src/lib.rs` re-exports, from
 `crpg-data`, `campaign_document_path`, `CampaignLimits`, `CAMPAIGN_LIMITS`,
 `SourcePath`, `Digest`, `DataError`, `Diagnostic`, `DiagnosticCode` and
 `Severity`, re-exports `CampaignPagesError` from `crpg-script`, exports the
@@ -55,11 +56,12 @@ Tests: `tests/reexports.rs` (five of the re-exports, by name, and the limits'
 values), `tests/source_guard.rs` (no I/O names in `src/`), `tests/compile.rs`
 (C1–C13 over byte-copied fixtures `tests/fixtures/basic` and
 `tests/fixtures/pages`, read from disk only by `tests/support/mod.rs`),
-`tests/overrides.rs` (O1–O7), `tests/tables.rs` (T1–T4) and
-`tests/operations.rs` (O1–O14), which build their Q2, faction, prop and
-package additions in memory, and the unit tests in `src/digest.rs` covering
-all 23 document kinds (through `include_bytes!` where a fixture file exists, a
-struct literal otherwise) and in `src/operations.rs` (U1, U2).
+`tests/overrides.rs` (O1–O7), `tests/tables.rs` (T1–T4), `tests/operations.rs`
+(O1–O14), which build their Q2, faction, prop and package additions in
+memory, and `tests/interpreter_build.rs` (B1–B4), and the unit tests in
+`src/digest.rs` covering all 23 document kinds (through `include_bytes!`
+where a fixture file exists, a struct literal otherwise) and in
+`src/operations.rs` (U1, U2).
 
 ## Compile stages
 
@@ -178,6 +180,23 @@ key then authored order (O-5, O-6, Reading 11). Declarations stay valid and
 keep their `not_executed` warning (O-8). A node's call finding comes before
 its use findings; one node can give both (O-6, O-7).
 
+## The host interpreter
+
+`GameDefinition::build_interpreter(&self, vocabulary: PageVocabulary) ->
+Result<Interpreter, Vec<PageProblem>>` builds a fresh page interpreter for
+one host (ADR-0039 A3.4, Reading 13): it passes the compiled `PageSet`'s
+pages, quests and subject index to `Interpreter::new` with the host's
+vocabulary (the built-ins plus its trusted extras) and nothing else. It
+parses and validates no document, does no I/O and keeps no interpreter; every
+call builds a new one and the definition is unchanged (I-1, I-3). `PageSet`
+holds exactly `campaign_interpreter`'s inputs, so the result is `Ok` for
+every compiled definition and every vocabulary `PageVocabulary::builtin` or
+`PageVocabulary::new` builds, and it runs the pages as `campaign_interpreter`
+on the same campaign and vocabulary does; the `Err` arm stays fail-closed
+and returns `PageProblem`s, never a panic (I-2). A host calls it at every
+`attach` because `Interpreter` is not `Clone` and `Host::restore` leaves pages
+unbound.
+
 ## The digest
 
 `GameIdentity.digest` is `asset_digest` over this framing (Reading 6):
@@ -277,7 +296,6 @@ differently; F0l takes presentation from the attaching definition.
 ## What is planned
 
 - T193d: cross-layer tests in `crpg-testkit` over the shipped campaigns.
-- F0j-2 part d: `GameDefinition::build_interpreter`.
 - Callers: F0l (host `start`/`attach`, grants, the save digest), F0m-1 (the
   bridge), F0n (`crpgc validate`/`play`) and F0r (hostility in the sim and AI).
 
@@ -303,3 +321,4 @@ edge): a caller copies the four same-named fields (`file_bytes`, `entries`,
 - 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c · Added the four T193c modules, "Placed creatures and specs", "Relations", "Seats" and "Presentation", the stage-4 override refusals, and the definition's new fields and getters (Readings 8–14).
 - 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T183f · Recorded that `Relations` wraps `crpg_sim::Hostility` with one re-exported threshold and that `SpecTables` carries the definition's table into every `EncounterSpec`, so specs honour authored relations.
 - 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194c · Added `src/operations.rs`, the stage-4 page checks, the definition's `operations` field and the Operations section (O-1–O-8, Readings 7–12).
+- 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194d · Added "The host interpreter" section for `GameDefinition::build_interpreter`, the `tests/interpreter_build.rs` fixtures and the T194d status in "What exists today" and "What is planned".
