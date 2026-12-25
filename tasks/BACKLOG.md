@@ -502,14 +502,15 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T184d | done (PR #121, 19d65704) | — | ADR-0039 F0c-1 part d: the area.travel built-in (crpg-sim; kind C, S) |
 | T184e | done (PR #121, 19d65704) | — | ADR-0039 F0c-1 part e: no silent scope, AT11 (crpg-sim; kind C) |
 | T184f | done (PR #121, 19d65704) | — | Review follow-up to T184d (`crpg-sim` tests; kind I): D2's fixture never advances area `a`'s tick, so a travel `Operation` journaled at tick 0 or at the destination's tick passes; add a D2 row with `a` ticked first (Claude reviewer low, S144) |
-| T185 | next (contract; both blind drafts on `task/T185-contract`, architect pass next) | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C; depends on F0c-1) |
+| T185 | contract reviewed, waits on the user (`task/T185-contract`, `4a359dd1`) | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C, not S; one part, two keys; depends on F0c-1) |
 | T186 | done (PR #120, 871f5008) | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
 | T187a | done (PR #120, 871f5008) | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-data`; kind C; depends on Acceptance (script step: the data step)) |
 | T187b | done (PR #120, 871f5008) | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-script`; kind C; depends on Acceptance (script step: the data step)) |
 | T188 | done (PR #120, 871f5008) | — | ADR-0039 F0s: Content limits in the loader (`crpg-data`; kind C; depends on F0q (crate order)) |
 | T189 | done (PR #120, 871f5008) | — | ADR-0039 F13a: The `crpg.actions/1` package document (`crpg-data`; kind C; depends on F0q (crate order)); verified, two-keys tests and Claude review done, waits on the user's schema review |
 | T190 | open | — | ADR-0039 F0c-2b: Quest move, step 2 (`crpg-script`; kind C; depends on F0c-2a) |
-| T191 | open | — | ADR-0039 F0i: Page bridge (`crpg-script`; kind C; depends on F0b, F0c-2b) |
+| T191a | open | — | ADR-0039 F0i-1: Page bridge, sim step: a staged operation entry on `StagedState` and the wider guard of `Campaign::run_script` (`crpg-sim`; kind C, S; depends on F0b, F0c-2a; split approved by the user 2026-12-25) |
+| T191b | open | — | ADR-0039 F0i-2: Page bridge, script step (`crpg-script`; kind C; depends on F0i-1, F0c-2b) |
 | T192 | done (PR #120, 871f5008) | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
 | T193 | done (PR #120, 871f5008) | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
 | T194a | done (PR #121, 19d65704) | — | ADR-0039 F0j-2 part a: the unsupported_variable_scope code (crpg-data; kind C; one unit with T194b; D95 Q2 A) |
@@ -526,7 +527,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T197 | open | — | ADR-0039 F0m-1: Godot embedding on the definition (`crpg-godot`; kind C; depends on F0l, F0k) |
 | T198 | open | — | ADR-0039 F0m-2: Godot single-player save and load through `attach` (`crpg-godot`; kind C; depends on F0m-1) |
 | T199 | open | — | ADR-0039 F0n: `crpgc validate` and `play` on the definition (`crpg-cli`; kind C; depends on F0j-2, F0k) |
-| T200 | open | — | ADR-0039 F0f: Host holds the `Campaign` (`crpg-server`; kind C, S; depends on F0l, F0c-2b, F0i) |
+| T200 | open | — | ADR-0039 F0f: Host holds the `Campaign` (`crpg-server`; kind C, S; depends on F0l, F0c-2b, F0i-2) |
 | T201 | open | — | ADR-0039 F0c-2c: Quest move, step 4 (`crpg-godot` (tests); kind C; depends on F0f) |
 | T202 | open | — | ADR-0039 F0c-2d: Quest move, step 5 (`crpg-sim`; kind C, S; depends on F0c-2c) |
 | T203 | open | — | ADR-0039 F0g: Protocol v5 (`crpg-net`; kind C, S, H-filter; depends on F0b, F0c-1, F0j-1 (table fields)) |
@@ -961,3 +962,4 @@ Record it here, one line per week.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S146 wave start · Added T212 for the campaign-variable `not_executed` rows T184 handed off and marked T194d and T185 in progress, so the rows match the runs.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S146 handover · Marked T194d, T184f and T212 done on the batch, T185 ready for the architect, and noted what F13 must lift for host extras, so the rows match PR #121.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S147 wave start · Marked T184a–f, T194a–d and T212 done with PR #121 (the user approved T184b–d), so the rows match `master`; fact packs for T190/T191, T196, T199 and T200 are running.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + user decision on T185's manager edits · Split T191 into T191a and T191b with ADR-0039's F0i row, and set T185 to reviewed and waiting on the user, so the rows match the decisions made.
