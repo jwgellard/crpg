@@ -18,7 +18,7 @@ use crpg_script::{
     Interpreter, Limits, PageProblem, PageVocabulary, PlacementFacts, ProblemCode, ScriptEvent,
     SliceCause, SliceOutcome, SliceReport, SubjectIndex,
 };
-use crpg_sim::World;
+use crpg_sim::{StagedState, World};
 
 #[allow(dead_code)]
 mod support;
@@ -110,10 +110,13 @@ fn refused(campaign: &LoadedCampaign) -> CampaignPagesError {
 }
 
 /// `run(i, p)`: one death of placement `u(p)` on a fresh `World::new(1)`.
-fn run_world(interpreter: &Interpreter, placement: u128) -> (World, crpg_script::AdvanceReport) {
-    let mut world = World::new(1);
-    let report = interpreter.advance(&mut world, &[died(placement)], Limits::DEFAULT);
-    (world, report)
+fn run_world(
+    interpreter: &Interpreter,
+    placement: u128,
+) -> (StagedState, crpg_script::AdvanceReport) {
+    let mut staged = stage(World::new(1));
+    let report = interpreter.advance_staged(&mut staged, &[died(placement)], Limits::DEFAULT);
+    (staged, report)
 }
 
 fn run(interpreter: &Interpreter, placement: u128) -> crpg_script::AdvanceReport {
@@ -181,7 +184,7 @@ fn the_mvp_page_builds_from_a_campaign_and_runs() {
     let campaign = camp(docs(vec![mvp_page()]));
     let interpreter = building(&campaign);
 
-    let (world, report) = run_world(&interpreter, 15);
+    let (staged, report) = run_world(&interpreter, 15);
     assert_eq!(
         report.slices,
         vec![completed_slice(1, 2, 4)],
@@ -202,7 +205,7 @@ fn the_mvp_page_builds_from_a_campaign_and_runs() {
     );
     assert_eq!(report.skipped_firings, 0);
     assert_eq!(report.deferred_resumes, 0);
-    assert_eq!(world.quest_state(uid(70)), Some(uid(72)));
+    assert_eq!(staged.quest_state(uid(70)), Some(uid(72)));
 
     let (control, control_report) = run_world(&interpreter, 14);
     assert!(
