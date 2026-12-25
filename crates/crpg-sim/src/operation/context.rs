@@ -6,8 +6,9 @@ use crpg_rules::RefreshEvent;
 use crate::operation::{HandlerRefusal, MAX_OPERATION_UNITS};
 use crate::world::World;
 
-/// One store of an area `World`: one per field except the drained event
-/// queue (A1.4), in field order.
+/// One store of authoritative state (ADR-0039 A1.4, A2.1): one per area
+/// `World` field except the drained event queue, in field order, then one
+/// per `CampaignState` field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Store {
     /// The entity arena.
@@ -40,11 +41,13 @@ pub enum Store {
     Dialogues,
     /// Quest states.
     Quests,
+    /// Campaign variables (ADR-0039 A2.2), held by `CampaignState`.
+    CampaignVariables,
 }
 
 impl Store {
     /// Every store, in declaration order.
-    pub const ALL: [Store; 15] = [
+    pub const ALL: [Store; 16] = [
         Store::Entities,
         Store::Transforms,
         Store::Timeline,
@@ -60,13 +63,15 @@ impl Store {
         Store::Continuations,
         Store::Dialogues,
         Store::Quests,
+        Store::CampaignVariables,
     ];
 
-    /// The A2.1 scope: `Quests` is Campaign, `Timeline`, `Combatants` and
-    /// `Combat` are Encounter, every other store is Area.
+    /// The A2.1 scope: `Quests` and `CampaignVariables` are Campaign,
+    /// `Timeline`, `Combatants` and `Combat` are Encounter, every other store
+    /// is Area.
     pub const fn scope(self) -> Scope {
         match self {
-            Self::Quests => Scope::Campaign,
+            Self::Quests | Self::CampaignVariables => Scope::Campaign,
             Self::Timeline | Self::Combatants | Self::Combat => Scope::Encounter,
             Self::Entities
             | Self::Transforms
@@ -96,7 +101,9 @@ pub enum Scope {
 
 /// A handler's declared change set (A1.4); bit `i` is `Store::ALL[i]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct StoreSet(u16);
+pub struct StoreSet(u32);
+
+const _: () = assert!(Store::ALL.len() <= 32, "a StoreSet holds one bit per store");
 
 impl StoreSet {
     /// The set that declares no store.
@@ -104,12 +111,12 @@ impl StoreSet {
 
     /// This set plus `store`; idempotent.
     pub const fn with(self, store: Store) -> StoreSet {
-        StoreSet(self.0 | (1u16 << (store as u8)))
+        StoreSet(self.0 | (1u32 << (store as u8)))
     }
 
     /// Whether `store` is in this set.
     pub const fn contains(self, store: Store) -> bool {
-        self.0 & (1u16 << (store as u8)) != 0
+        self.0 & (1u32 << (store as u8)) != 0
     }
 }
 
