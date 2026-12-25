@@ -26,6 +26,17 @@ pub struct GameIdentity {
     pub digest: Digest,
 }
 
+/// One encounter of the entry area (ADR-0039 A3.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EntryEncounter {
+    /// The encounter's identity.
+    pub id: Ulid,
+    /// The ruleset governing the encounter.
+    pub ruleset: Ulid,
+    /// `None`: `engage` absent; `Some(n)`: `n` authored triggers (`Some(0)` is "never").
+    pub engage: Option<usize>,
+}
+
 /// The validated campaign entry point.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -153,6 +164,30 @@ impl GameDefinition {
     /// The validated entry point and spawn transform.
     pub fn entry(&self) -> &Entry {
         &self.entry
+    }
+
+    /// The encounters of the entry area, in document key order.
+    pub fn entry_encounters(&self) -> Vec<EntryEncounter> {
+        crpg_data::entry_area_encounters(&self.campaign)
+            .into_iter()
+            .map(|encounter| EntryEncounter {
+                id: encounter.id,
+                ruleset: encounter.ruleset,
+                engage: encounter.engage.as_ref().map(|triggers| triggers.len()),
+            })
+            .collect()
+    }
+
+    /// Every ruleset's id in document key order, duplicates as they occur.
+    pub fn rulesets(&self) -> Vec<Ulid> {
+        self.campaign
+            .documents
+            .values()
+            .filter_map(|document| match document {
+                Document::Ruleset(ruleset) => Some(ruleset.id),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Every area's authored bounds by area identity.
