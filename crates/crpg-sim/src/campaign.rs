@@ -1,16 +1,31 @@
 //! The campaign: campaign-scope state and every area's history (ADR-0039 A2, T184).
 
 use std::collections::BTreeMap;
+use std::fmt;
 
+use crpg_core::Ulid;
 use crpg_data::DataValue;
+use serde::de::{Error as _, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use crate::history::HistoryWorld;
+
+/// The refusal of an unordered or duplicated variable list.
+const VARIABLE_ORDER: &str = "campaign variables must be strictly ascending by name";
 
 /// Campaign-scope authoritative state (ADR-0039 A2.1, A2.3): today the
 /// campaign variables (A2.2). Never a field of an area `World`. A new field
 /// joins `is_empty`, `store_differs`, a `Store` variant and the wire shape
 /// in one change (A2.6).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CampaignState {
     /// Campaign variables by symbolic name, ascending.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "ascending_variables"
+    )]
     variables: BTreeMap<String, DataValue>,
 }
 
@@ -45,4 +60,226 @@ impl CampaignState {
     pub fn remove_variable(&mut self, name: &str) -> Option<DataValue> {
         self.variables.remove(name)
     }
+}
+
+/// A JSON object of variables whose names are strictly ascending in the
+/// document; refuses with `VARIABLE_ORDER` otherwise (a duplicate included).
+fn ascending_variables<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, DataValue>, D::Error> {
+    struct Ascending;
+
+    impl<'de> Visitor<'de> for Ascending {
+        type Value = BTreeMap<String, DataValue>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("a map of campaign variables")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut variables = BTreeMap::new();
+            while let Some(name) = map.next_key::<String>()? {
+                if variables
+                    .last_key_value()
+                    .is_some_and(|(last, _): (&String, &DataValue)| name <= *last)
+                {
+                    return Err(A::Error::custom(VARIABLE_ORDER));
+                }
+                let value = map.next_value::<DataValue>()?;
+                variables.insert(name, value);
+            }
+            Ok(variables)
+        }
+    }
+
+    d.deserialize_map(Ascending)
+}
+
+/// The campaign (ADR-0039 A2.3): campaign-scope state and every area's
+/// history wrapper, each with its own journal, keyed by the wrapper's own
+/// area (`None`: the one legacy unbound area). No call removes an area.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Campaign {
+    /// The campaign-scope state.
+    state: CampaignState,
+    /// Every held area's wrapper, keyed by the wrapper's own area.
+    areas: BTreeMap<Option<Ulid>, HistoryWorld>,
+}
+
+/// Why a campaign could not be built; `Display` is `<Variant> at campaign`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CampaignError {
+    /// A campaign holds at least one area.
+    NoArea,
+    /// The areas are not strictly ascending by area, the unbound one first.
+    AreaOrder,
+    /// The campaign already holds this area.
+    DuplicateArea {
+        /// The held area (`None`: the unbound area).
+        area: Option<Ulid>,
+    },
+}
+
+impl fmt::Display for CampaignError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = match self {
+            CampaignError::NoArea => "NoArea",
+            CampaignError::AreaOrder => "AreaOrder",
+            CampaignError::DuplicateArea { .. } => "DuplicateArea",
+        };
+        write!(f, "{name} at campaign")
+    }
+}
+
+impl std::error::Error for CampaignError {}
+
+impl Campaign {
+    /// One area, empty campaign state.
+    pub fn new(area: HistoryWorld) -> Self {
+        let mut areas = BTreeMap::new();
+        areas.insert(area.world().area(), area);
+        Self {
+            state: CampaignState::new(),
+            areas,
+        }
+    }
+
+    /// Rebuilds a campaign from saved parts (A2.4, A2.5): `NoArea`, then
+    /// `AreaOrder`; refuses, never sorts.
+    pub fn restore(state: CampaignState, areas: Vec<HistoryWorld>) -> Result<Self, CampaignError> {
+        if areas.is_empty() {
+            return Err(CampaignError::NoArea);
+        }
+        let ascending = areas
+            .windows(2)
+            .all(|pair| pair[0].world().area() < pair[1].world().area());
+        if !ascending {
+            return Err(CampaignError::AreaOrder);
+        }
+        let areas = areas
+            .into_iter()
+            .map(|area| (area.world().area(), area))
+            .collect();
+        Ok(Self { state, areas })
+    }
+
+    /// Adds an area at its first load; `DuplicateArea` if held.
+    pub fn insert_area(&mut self, area: HistoryWorld) -> Result<(), CampaignError> {
+        let key = area.world().area();
+        if self.areas.contains_key(&key) {
+            return Err(CampaignError::DuplicateArea { area: key });
+        }
+        self.areas.insert(key, area);
+        Ok(())
+    }
+
+    /// The campaign-scope state, read-only.
+    pub fn state(&self) -> &CampaignState {
+        &self.state
+    }
+
+    /// One held area's wrapper.
+    pub fn area(&self, area: Option<Ulid>) -> Option<&HistoryWorld> {
+        self.areas.get(&area)
+    }
+
+    /// Runs `change` on one held area's wrapper (its typed operations:
+    /// `tick`, `spawn`, …); `None` without running it if the area is not held.
+    /// Panics with "area_mut must keep the wrapper's area" if `change` left
+    /// the wrapper bound to another area.
+    pub fn area_mut<R>(
+        &mut self,
+        area: Option<Ulid>,
+        change: impl FnOnce(&mut HistoryWorld) -> R,
+    ) -> Option<R> {
+        let held = self.areas.get_mut(&area)?;
+        let result = change(held);
+        assert_eq!(
+            held.world().area(),
+            area,
+            "area_mut must keep the wrapper's area"
+        );
+        Some(result)
+    }
+
+    /// Every held area's wrapper, ascending by area, the unbound one first.
+    pub fn areas(&self) -> impl Iterator<Item = &HistoryWorld> + '_ {
+        self.areas.values()
+    }
+}
+
+/// The campaign's wire shape: `state` omitted when empty.
+#[derive(Serialize)]
+struct CampaignOut<'a> {
+    /// The campaign-scope state.
+    #[serde(skip_serializing_if = "no_state")]
+    state: &'a CampaignState,
+    /// Every area's wrapper, ascending by key.
+    areas: Vec<&'a HistoryWorld>,
+}
+
+/// Whether the state is omitted from the wire form.
+fn no_state(state: &&CampaignState) -> bool {
+    state.is_empty()
+}
+
+/// The campaign's decoded wire shape, before `restore` judges it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CampaignIn {
+    /// The campaign-scope state; absent is empty.
+    #[serde(default)]
+    state: CampaignState,
+    /// Every area's wrapper, as written.
+    areas: Vec<HistoryWorld>,
+}
+
+impl Serialize for Campaign {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        CampaignOut {
+            state: &self.state,
+            areas: self.areas.values().collect(),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Campaign {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let CampaignIn { state, areas } = CampaignIn::deserialize(deserializer)?;
+        Campaign::restore(state, areas).map_err(D::Error::custom)
+    }
+}
+
+/// BLAKE3 over the campaign's canonical stream: when the state is not empty,
+/// `{"state":` + the state's JSON + `}`, then each area wrapper's JSON in
+/// ascending key order. With an empty state and one area the stream is the
+/// bytes [`history_hash`](crate::history_hash) hashes, so the two are equal
+/// (ADR-0039 A2.5, AT10). Non-finite floats are rejected up front for the
+/// same `null`-collision reason as `history_hash`; fix the producer instead of
+/// scrubbing.
+pub fn campaign_hash(campaign: &Campaign) -> [u8; 32] {
+    for area in campaign.areas.values() {
+        for (_, transform) in area.world().transforms().iter() {
+            for value in transform.position.iter().chain(transform.velocity.iter()) {
+                assert!(
+                    value.is_finite(),
+                    "world state holds only finite floats; see doc comment"
+                );
+            }
+        }
+    }
+    let mut hasher = blake3::Hasher::new();
+    if !campaign.state.is_empty() {
+        let state = serde_json::to_vec(&campaign.state).expect("campaign state serializes");
+        hasher.update(b"{\"state\":");
+        hasher.update(&state);
+        hasher.update(b"}");
+    }
+    for area in campaign.areas.values() {
+        let bytes = serde_json::to_vec(area)
+            .expect("history serialization must not fail after finite check");
+        hasher.update(&bytes);
+    }
+    hasher.finalize().into()
 }
