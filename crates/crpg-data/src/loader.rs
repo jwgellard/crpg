@@ -5,6 +5,98 @@ use crpg_core::Ulid;
 use semver::Version;
 use std::collections::{btree_map::Entry, BTreeMap, BTreeSet};
 
+/// Bounds on one campaign's document set (ADR-0039 A3.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CampaignLimits {
+    /// Most bytes of one document.
+    pub file_bytes: u64,
+    /// Most documents in the set.
+    pub entries: usize,
+    /// Most directories below the campaign root in one path.
+    pub depth: usize,
+    /// Most bytes of all documents together.
+    pub total_bytes: u64,
+}
+
+/// The engine's limits; a contract may lower a number, raising one amends A3.1.
+pub const CAMPAIGN_LIMITS: CampaignLimits = CampaignLimits {
+    file_bytes: 16_777_216,
+    entries: 65_536,
+    depth: 128,
+    total_bytes: 268_435_456,
+};
+
+/// Which limit a set crossed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ContentLimit {
+    /// One document is longer than `file_bytes`.
+    FileBytes,
+    /// The set holds more documents than `entries`.
+    Entries,
+    /// One path is deeper than `depth`.
+    Depth,
+    /// All documents together are longer than `total_bytes`.
+    TotalBytes,
+}
+
+impl ContentLimit {
+    /// `file_bytes`, `entries`, `depth` or `total_bytes`.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::FileBytes => "file_bytes",
+            Self::Entries => "entries",
+            Self::Depth => "depth",
+            Self::TotalBytes => "total_bytes",
+        }
+    }
+}
+
+/// Checks the whole set against `limits` in key order, before any parse.
+fn content_limit(
+    files: &BTreeMap<SourcePath, Vec<u8>>,
+    limits: &CampaignLimits,
+) -> Result<(), DataError> {
+    let mut count: usize = 0;
+    let mut total: u64 = 0;
+    for (path, bytes) in files {
+        count += 1;
+        if count > limits.entries {
+            return Err(DataError::Limit {
+                limit: ContentLimit::Entries,
+                max: limits.entries as u64,
+                path: path.clone(),
+            });
+        }
+        let depth = path.as_str().bytes().filter(|&byte| byte == b'/').count();
+        if depth > limits.depth {
+            return Err(DataError::Limit {
+                limit: ContentLimit::Depth,
+                max: limits.depth as u64,
+                path: path.clone(),
+            });
+        }
+        let len = bytes.len() as u64;
+        if len > limits.file_bytes {
+            return Err(DataError::Limit {
+                limit: ContentLimit::FileBytes,
+                max: limits.file_bytes,
+                path: path.clone(),
+            });
+        }
+        match total.checked_add(len) {
+            Some(next) if next <= limits.total_bytes => total = next,
+            _ => {
+                return Err(DataError::Limit {
+                    limit: ContentLimit::TotalBytes,
+                    max: limits.total_bytes,
+                    path: path.clone(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Kind of an independently identified authored object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ObjectKind {
@@ -151,6 +243,7 @@ fn check_layout(documents: &BTreeMap<SourcePath, Document>) -> Result<(), DataEr
             Document::Encounter(_) => family(p, "encounters/"),
             Document::Effect(_) => family(p, "effects/"),
             Document::Ui(_) => family(p, "ui/"),
+            Document::Actions(_) => family(p, "actions/"),
             Document::Locale(locale) => {
                 locale_shape(p)
                     && p.strip_prefix("locale/")
@@ -271,6 +364,16 @@ pub fn load_campaign(
     files: &BTreeMap<SourcePath, Vec<u8>>,
     engine_version: &Version,
 ) -> Result<LoadedCampaign, DataError> {
+    load_campaign_with_limits(files, engine_version, &CAMPAIGN_LIMITS)
+}
+
+/// `load_campaign` with caller limits; the limits phase runs first (Reading 2).
+pub fn load_campaign_with_limits(
+    files: &BTreeMap<SourcePath, Vec<u8>>,
+    engine_version: &Version,
+    limits: &CampaignLimits,
+) -> Result<LoadedCampaign, DataError> {
+    content_limit(files, limits)?;
     check_paths(files.keys())?;
     let mut documents = BTreeMap::new();
     for (path, bytes) in files {

@@ -14,7 +14,7 @@ use crpg_data::{
     Ability, Creature, Effect, Encounter, EncounterParticipant,
     OutcomeTable as AuthoredOutcomeTable, Placement, Ruleset,
 };
-use crpg_sim::{start_encounter, EncounterSpec, PlacementAndArea, World};
+use crpg_sim::{start_encounter, EncounterSpec, Hostility, PlacementAndArea, World};
 use serde_json::json;
 
 /// Whole fixed-point raw value for an integer stat.
@@ -55,6 +55,8 @@ pub struct Fixture {
     pub creature_a: Ulid,
     /// Identity shortcuts.
     pub creature_b: Ulid,
+    /// The table the fixture's spec builders pass; `None` for every existing fixture.
+    pub hostility: Option<Hostility>,
 }
 
 /// Reference maps assembled from one fixture for [`EncounterSpec`].
@@ -236,6 +238,7 @@ impl Fixture {
             placement_b,
             creature_a,
             creature_b,
+            hostility: None,
         }
     }
 
@@ -288,6 +291,7 @@ impl Fixture {
             placements: &bundle.placements,
             creatures: &bundle.creatures,
             effects: &bundle.effects,
+            hostility: self.hostility.as_ref(),
         };
         let mut world = World::new(seed);
         start_encounter(&mut world, &spec).expect("the standard fixture starts");
@@ -438,6 +442,7 @@ pub mod rt {
                 placements: &bundle.placements,
                 creatures: &bundle.creatures,
                 effects: &bundle.effects,
+                hostility: self.hostility.as_ref(),
             };
             let mut world = World::new(seed);
             start_encounter_in_mode(&mut world, &spec, mode)?;
@@ -464,6 +469,7 @@ pub mod rt {
                 placements: &bundle.placements,
                 creatures: &bundle.creatures,
                 effects: &bundle.effects,
+                hostility: self.hostility.as_ref(),
             };
             body(&spec)
         }
@@ -913,6 +919,7 @@ pub mod draws {
             placements: &bundle.placements,
             creatures: &bundle.creatures,
             effects: &bundle.effects,
+            hostility: fixture.hostility.as_ref(),
         };
         start_encounter(world, &spec)
     }

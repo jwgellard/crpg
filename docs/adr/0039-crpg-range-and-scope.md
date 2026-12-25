@@ -669,6 +669,8 @@ A1.5 **Combat moves first, behaviour-preserving.**
   This retires the synthetic `Stop` that stands in for pause, mode and move
   (`host.rs:2507–2512`; R2 F7).
 
+Dated note, 2026-12-24 (T195): that synthetic `Stop` is at `crates/crpg-server/src/host/admission.rs:486–493` since F0d-2.
+
 Test (AT1): every existing replay and hash golden passes byte-identical with
 every combat action entered as an operation, and the existing host and QUIC
 refusal suites pass unchanged. A golden that moves is a defect in the
@@ -1199,6 +1201,8 @@ makes standing change. They never come from display text
   `crpg-ai`'s `Sides::hostile` (`crpg-ai/src/sides.rs:79`) read one pairwise
   predicate, carried in by the encounter spec from the definition (F0r).
   The AI no longer needs a partition.
+
+Dated note, 2026-12-24 (T183): those cites are now `crates/crpg-sim/src/combat/definition.rs:169–201`.
 
 Test (AT14, F0r): a campaign with no relations behaves byte-identically to
 today (every golden); setting one relation to `disposition >= 0` in both
@@ -2144,6 +2148,81 @@ F0j-2 reads it. F0i no longer extends the executable set, which is
 `crpg-data`'s; that would have been a two-crate step. The paragraph agrees
 with A1.2, F0i, F0j-2 and F0q.
 
+### Notes from the first contracts (D87, 2026-12-18)
+
+The user approved the first eight follow-on contracts (T174, T175, T176,
+T192, T186, T187, T188, T189) and these corrections with them
+(`tasks/DECISIONS-D87.md` Q2). Each is a dated note; no earlier text in this
+ADR changes, and where they disagree this section wins.
+
+1. **A3.5, A3.8, AT12a, AT23: a separate runnable pass.** The seat-plan
+   findings and A3.8's `not_executed` findings come from a new function,
+   `crpg_data::validate_runnable`, never from `crpg_data::validate`, because
+   the Godot client, `crpgc play`, `demo`, `combat replay` and the testkit
+   refuse a campaign on any `validate` finding and the seat warning would
+   fire on every shipped campaign (T186 Reading 7). F0j-1 returns
+   `validate_runnable`'s findings with `compile`'s; F0n's `crpgc validate`
+   prints both.
+2. **A3.3 Limits: the entry limit names the directory.** A directory whose
+   listing exceeds the remaining entry budget is `WalkError::Limit { Entries }`
+   naming that directory, raised before any of its children is visited: a
+   bounded listing has no sorted order to name a file by. The other limits
+   stay "in walk order like any other failure" (T192).
+3. **A3.3 Shape: the walker's error carries more detail.** `Io { op,
+   logical, kind }`, `Classify { logical, error }`, `Limit { limit, logical }`,
+   with the CLI's kind spellings, and the file-system seam (`WalkFs`,
+   `EntryKind`, `RealFs`) is public so the fake and real implementation
+   share one trait. The walker also gains `walk_campaign_with_paths`, which
+   returns the regular files it saw (D87 Q3, T192 Q1). AT22 is unchanged.
+4. **A3.5: two slots for one placement is a load failure.** "No placement
+   is in two slots" is a read-time `Malformed` (the crate's single-document
+   rule), not a positioned `validate` finding (T186 Reading 4). A slot may
+   control no placement (D87 Q3, T186 Q1); filling an empty seat during
+   play is F10's.
+5. **A3.8: the `not_executed` table.** It adds rows for placement
+   `/faction` and `/stats/<k>` overrides (until F0j-1), `Campaign`-scope
+   (until F0c-1) and `Area`-scope (until F4) variable declarations,
+   `Faction.relations` (until F0r) and the `crpg.ui/1` document (until F9);
+   each owning row deletes its table row when it wires the surface. "Tags as
+   rule input" is dropped (no data shape carries one; F2 adds the row with
+   the shape), and `Campaign.entry` stays out (F0l reads it). T187 Reading 10
+   lists the deletion owner of every row.
+6. **F0b/F0q: the operation-id grammar lands in F0q.** A1.1's id grammar
+   (`is_id_part`, `is_operation_id`, the two length constants) lands in F0q,
+   earlier than F0b, because F13a needs it first; F0b reads it.
+7. **X5, A3.8, F13a: declared actions and custom triggers.** F13a, not F13,
+   adds the `crpg.actions/1` family; `unknown_action` for a declared
+   namespace is per declared id. Custom triggers stay `unsupported_trigger`
+   after F13a, until the row that runs them (F14 or F15), and that row adds
+   the check that a custom trigger's id is declared (T189 Reading 8).
+
+Also decided with D87 (Q3, T187 Q1): an event page written with `on` and no
+area goes into the entry area's triggers; a later `crpg-edit` row does it,
+and T187's warning covers existing content.
+
+### Notes from the second contracts (D89, 2026-12-22)
+
+The user approved T181, T178, T179, T207 and T208 (`tasks/DECISIONS-D89.md`
+Q1). As with D87's notes, no earlier text changes, and where they disagree
+this section wins.
+
+1. **A1.8: the record view's shape (T181).** The view of a creature record
+   takes the caller's ruleset; a record has no modifiers until F3, which
+   adds its sources to the view. The check is a stat plus dice against a
+   difficulty. The public names are `record_view`, `RulesView`,
+   `roll_check`, `RecordCheck` and `CHECK_ROLL_STREAM`. F0b, F3 and F8 read
+   stats through `record_view` and roll through `roll_check`. A creature in
+   an encounter (`Combatant`) is refused for now (D89 Q3); the first row that
+   needs such a check adds a combatant arm.
+2. **A1.8: RNG stream names are durable ids (D89 Q2).** Once saves and
+   replays carry a stream name (`combat.roll`, `check.roll`), renaming it
+   breaks them, so a stream name is never renamed and each is pinned by a
+   test (`CHECK_ROLL_STREAM == "check.roll"` in T181c). Adding a stream is
+   not S-set: the RNG map already saves and hashes whatever keys it holds.
+3. **F0i, F8: a page check that rolls runs on the staged operation path.**
+   `run_script` refuses any RNG change, so a check that rolls cannot run in
+   a script batch.
+
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Filed the product-scope ADR as Proposed from D85 and the T169 fact pack, after checking the engine's state at `53cf475`. It gives a tiered range table across seven layers, the three-layer test, the extension route, the game-creator persona, tier-2 guards, an ordered follow-on list and ten open questions, so that T171, T172 and the held M6 contracts have one scope to cite.
@@ -2152,3 +2231,6 @@ with A1.2, F0i, F0j-2 and F0q.
 - 2026-12-15 (UTC) · claude-code (Opus 5.5, architect) + T170 revision 3 · Folded the user's D86 answers into the normative items (tiers with New Vegas out and Disco Elysium in, the data and hook lists, UA, the X3 route, Lua before M8, dice pools and two rulesets with T171, the GC3 north-star slice and its gate) and fixed the re-review's seven findings, so H-accept is the only step left and each F0 contract has bounded inputs and handlers to cite.
 - 2026-12-15 (UTC) · claude-code (Opus 5.5, manager) + revision-3 re-review (Go MiMo, 4 findings) · Split F13's data step into F13a to break an F8/F13/F15/F4 ordering cycle and keep Lua right after F3 and F14, narrowed F0p's `missing_seat_plan` to A3.5, named F20's test-ruleset unit, and pinned AT21 to step 4.
 - 2026-12-17 (UTC) · opencode/deepseek-v4.1-flash-free + T170-sp (ADR-0039 accepted) · Recorded the user's acceptance in the status paragraph and the one Supersession sentence so ADR-0039 is no longer read as pending; no other ADR-0039 text changed.
+- 2026-12-18 (UTC) · claude-code/opus-5.5 (manager) + D87 · Added the seven dated notes the user approved with the first eight contracts, and the answers to D87's product questions, so the follow-on contracts and this ADR agree without rewriting accepted text.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + D89 · Added three dated notes from the T181 contract and the user's D89 answers (the record view's names, durable RNG stream ids, rolling checks off the script path), so the F0a code and this ADR agree.
+- 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S140-edits · Added the T195 synthetic-Stop location and T183 updated combat citations from the contracts' manager edits.

@@ -490,6 +490,7 @@ impl CombatAdapter {
             placements: &placements,
             creatures: &creatures,
             effects: &effects,
+            hostility: None,
         };
         start_encounter(world, &spec).map_err(|e| format!("init failed: {e}"))?;
         let bound: Vec<(EntityId, Ulid)> = world

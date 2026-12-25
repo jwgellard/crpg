@@ -188,6 +188,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "crpg-game"
+version = "0.1.0"
+dependencies = [
+ "crpg-core",
+ "crpg-data",
+ "crpg-script",
+ "crpg-sim",
+]
+
+[[package]]
 name = "crpg-godot"
 version = "0.1.0"
 dependencies = [
@@ -300,8 +310,10 @@ dependencies = [
  "crpg-ai",
  "crpg-core",
  "crpg-data",
+ "crpg-game",
  "crpg-nav",
  "crpg-net",
+ "crpg-persist",
  "crpg-rules",
  "crpg-server",
  "crpg-sim",

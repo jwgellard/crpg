@@ -421,6 +421,7 @@ impl CombatFixture {
             placements: &placements,
             creatures: &creatures,
             effects: &effects,
+            hostility: None,
         };
         let mut world = World::new(seed);
         let before: Vec<EntityId> = world.combatants().iter().map(|(id, _)| id).collect();

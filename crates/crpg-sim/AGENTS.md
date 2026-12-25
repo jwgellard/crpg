@@ -60,6 +60,36 @@ operations on `HistoryWorld`, `HistoryError::Script` and
 `Side`, `side_of`, `opposed`, `fight_is_live`, `Combatant::faction` and
 `CreatureState::faction`. The T157c engagement surface adds `EngageRule`,
 `engagement_due`, `CombatDefinition::engage` and `CombatError::InvalidEngage`.
+The T181 rules-view surface (ADR-0039 A1.8) adds `record_view`, `RulesView`,
+`RulesViewError`, `roll_check`, `RecordCheck`, `CheckError` and
+`CHECK_ROLL_STREAM`.
+The T182a operation-event surface (ADR-0039 A1.6) adds `HistoryEvent::Operation
+{ id, actor, target, call }` and `MAX_OPERATION_CALL_BYTES`, and `HISTORY_VERSION`
+is now 4 (1, 2 and 3 are still read).
+The T182b operation surface (ADR-0039 A1.1–A1.3 steps 1–2) adds `Operation`,
+`OperationRegistry`, `RegistryError`, `HandlerBinding`, `OperationHandler`,
+`TargetRule`, `OperationContext`, `Store`, `StoreSet`, `Scope`,
+`HandlerRefusal`, `OperationRefusal` and `MAX_OPERATION_UNITS` (module
+`operation`); `OperationRegistry::admit` runs steps 1 and 2 read-only.
+The T182c staged-apply surface (ADR-0039 A1.3 steps 4–7) adds `Applied` and
+`HistoryWorld::apply_operation(&registry, &operation) -> Result<Applied,
+OperationRefusal>`; `OperationContext::new`, `OperationContext::exhausted`,
+`OperationRegistry::check` and `World::undeclared_change` are crate-private.
+The T182d combat surface adds `COMBAT_USE_ABILITY`, `COMBAT_END_TURN`,
+`COMBAT_STOP`, `CombatAction::to_operation` and `OperationRegistry::builtins`;
+`Applied::Combat` is now produced, and `Entry`, `CombatVerb`,
+`COMBAT_CHANGES`, `builtin_table` and `HistoryWorld::apply_combat` are
+crate-private. `HistoryWorld::perform_action` keeps its signature and enters
+through `apply_combat`.
+The T182e rest surface adds `REST_TAKE` (`"rest.take"`), the first handler
+built-in in `OperationRegistry::builtins()`; `OperationContext::refresh_record_pools`,
+`rest_precondition` and `rest_run` are crate-private.
+The T183a hostility surface (ADR-0039 A3.6) adds `Hostility`, `HOSTILE_BELOW`,
+`EncounterSpec::hostility` (`Option<&Hostility>`) and
+`CombatDefinition::hostility` (`Hostility`); `opposed` keeps its signature and
+reads the active encounter's table; `sides_opposed` and `DispositionWire` are
+private. T183b replaces the crate-private `live_sides` with `opposition_stands`
+and adds no public item.
 
 - `World::new(seed)`, `spawn(meta) -> EntityId`, `despawn(id) -> bool`,
   `contains`, `len`, `is_empty`, `ids`, `tick` (getter only),
@@ -134,10 +164,11 @@ operations on `HistoryWorld`, `HistoryError::Script` and
   `EncounterEnded`; explicit release, RT order setting, `Stop` and
   `request_mode` journal nothing. The wrapper `version` is 1 until the first
   `commit` whose staged world holds a clock or whose events include a v2
-  variant, then 2 for good, and 3 from the first committed `Moved` (T036c;
-  `commit` is its only writer); the loader rejects a version-1 wrapper
-  holding a v2 event or a clock, a version below 3 holding a `Moved`, and any
-  version other than 1, 2 or 3. A history change that moves a `history_v2` or `history_v1`
+  variant, then 2 for good, 3 from the first committed `Moved` (T036c) and 4 from the first committed
+  `Operation` (T182a; `commit` is its only writer and takes
+  `max(version, required)`); the loader rejects a version-1 wrapper
+  holding a v2 event or a clock, a version below 3 holding a `Moved`, a version
+  below 4 holding an `Operation`, and any version other than 1, 2, 3 or 4. A history change that moves a `history_v2` or `history_v1`
   golden is a stop, not a re-bless. `read_after` pages at
   most 256 envelopes with `StaleCursor`/`FutureCursor` errors and inert
   reads; `acknowledge` is monotonic and idempotent with no slow-peer cursor.
@@ -316,13 +347,14 @@ operations on `HistoryWorld`, `HistoryError::Script` and
     and decisions from the kernel. A change to `resolve_use`'s draws, folds,
     damage or their order changes the preview in the same task and extends the
     G sweep (`tests/preview.rs`, G1-G7).
-16. **Every end-of-fight rule goes through `fight_is_live` (T157a, ADR-0029
-    Amendment 1).** A fight lasts while the living combatants stand on two or
-    more sides; a side is the creature's faction, and a creature with no
-    faction is a side of one. Never count living combatants against 2 again:
-    use `fight_is_live` (public) or `live_sides` (crate-private). A new
-    "is the fight over" check that counts creatures is a bug the first time a
-    faction is authored.
+16. **Every end-of-fight rule goes through `fight_is_live` or `opposition_stands` (T157a, T183b, ADR-0029
+    Amendment 1, ADR-0039 A3.6).** A fight lasts while two living combatants stand on
+    opposed sides under the encounter's hostility table; a side is the
+    creature's faction, and a creature with no faction is a side of one. Never
+    count living combatants or sides against 2 again: use `fight_is_live`
+    (public) or `opposition_stands` (crate-private; it replaced `live_sides`).
+    A new "is the fight over" check that counts creatures or sides is a bug the
+    first time a relation is authored.
 
 ## Allowed dependencies
 
@@ -349,6 +381,18 @@ ignored: it is the shrunk counterexample, and losing it loses the regression.
 
 ## Known traps
 
+- **`HISTORY_VERSION` is 4, and eleven tests pin it (T182a).** Six assert the newest version and five assert that the next unwritten version is unknown; a new version edits exactly those lines (the A-7 table of `tasks/T182.md`) and nothing else in those files. The loader's v3 rule compares with `HISTORY_VERSION_V3`, never `HISTORY_VERSION`, and `commit` upgrades by `max(version, required)`: a literal 3 in either place refuses or lowers a real save.
+- **An operation event is bounded twice (T182a).** The decoder reads `id` (64 bytes) and `call` (`MAX_OPERATION_CALL_BYTES`) through `BoundedText` and `commit`'s strings stage refuses an oversized one as `StringLimit`, before the count stage. The `call` text comes from `crpg-data`'s `write_call`; nothing under `src/history/` may contain `serde_json::to_` (the T8 guard), so never re-encode a call here. Only `HistoryWorld::apply_operation` builds an `Operation` event (T182c); its `call` is the registry's `check` text.
+- **An operation's id is grammar-checked before any lookup (T182b).** `admit` calls `crpg_data::is_operation_id` first because `validate_call` accepts any id of 1–128 bytes; the registry validates every call against its own store's `identity()`, never a caller's. The registry is passed by reference and is stored in neither `World` nor `HistoryWorld`. A new operation never adds a `CombatAction`, host `Intent` or `World` field (ADR-0039 A0 (b)). A handler stages only through its context and declares every store it changes; `OperationContext::new` is crate-private and only `apply_operation` builds one. Combat built-ins (T182d) journal no `Operation` event.
+- **An undeclared change is refused at step 6, from the field list (T182c).** `World::undeclared_change` compares one `World` field per `Store`, in `Store::ALL` order, skipping declared stores and never comparing `events`. A new `World` field joins `Store`, this match and the `src/world/tests.rs` test in the same change, or an operation can rewrite it unchecked; `script_only_change` is a separate guard for `run_script` and does not stand in for it.
+- **The unit budget is sticky and counts context calls only (T182c).** `read` and `stage` cost one unit each; the first call with none left sets `exhausted`, runs nothing and `apply_operation` then refuses `Budget` whatever the run returned. `actor`, `target` and `units_left` are free. `stage` is trusted: step 6 checks the result, the context does not. A refusal at any step leaves the wrapper byte-identical, so never write the journal, the live world or the RNG before step 7's `commit`.
+- **`perform_action` is `apply_combat`, and combat built-ins journal no `Operation` (T182d).** `perform_action_tracked(` appears in exactly one file under `src/history/`, `apply.rs` (`operation_combat.rs::perform_action_enters_as_an_operation` walks it), and a new caller of the tracked action goes through `apply_combat`, never around it. The built-ins' journal is today's `perform_action` sequence byte for byte, so every golden and `history_hash` stays put; a change to what `perform_action` journals is a golden re-baseline and needs review. `COMBAT_CHANGES` must cover every `World` store `perform_action_tracked` writes: a store it does not list turns every such action into the `perform_action` contract panic, so extend the set with the write, not the other way round. `CombatAction` keeps three variants; a new rule command is a new operation, never a fourth variant. The registry's built-ins count toward `MAX_ACTION_SIGNATURES` and shape its `identity()`, so an oracle store in a test must include them.
+- **`rest.take` refreshes pools only, and only through the context (T182e).** Its step 4 refuses while `world.combat()` is `Some` (finished but unreleased included, `rest.in_encounter`), then with no record (`rest.no_record`); a dead record may rest. The run is `OperationContext::refresh_record_pools(actor, RefreshEvent::Rest(..))`, one unit, one `ResourcePool::refresh` per pool in order; it declares `Creatures` alone, so a second store written in that run is a step-6 refusal. A built-in added to `builtin_table` changes `OperationRegistry::builtins()` and every registry's `identity()`, and `operation::tests::the_table_is_ascending_and_complete` lists the table's ids: extend it with the row. A rest id no pool names succeeds and journals one `Operation`; rest kinds, recovery and clock cost are F2/F3's.
+- **The hostility table is saved in `CombatDefinition`, so it joins `definition_is_legacy` and both decode arms (T183a).** `definition_is_legacy` requires `hostility.is_empty()`, the non-legacy `Serialize` writes `hostility` last and only when non-empty, `CombatDefinitionRepr` defaults it, and the legacy arm and the vector arm each carry `hostility: repr.hostility`. Drop it from either arm and a legacy-shaped save loses the table and plays allies as enemies; drop it from `definition_is_legacy` and a non-empty table is never written. Never move it to `CombatState` or `World`: those do not deny unknown fields, so an older build would load the save and drop the table silently, while `CombatDefinitionRepr` refuses it.
+- **Hostility decode refuses, never normalizes (T183a).** `Hostility`'s `Deserialize` reads a list of `{from, to, disposition}` and refuses a duplicate, reversed or unsorted list with `hostility entries must be strictly ascending by (from, to)`, comparing the whole `(from, to)` pair, not `from` alone. `Hostility::new` is the one canonicalizing constructor (first entry wins) and cannot fail; no start check, error variant or coherence check exists for the table, and a relation naming an absent faction is inert.
+- **`opposed` and `sides_opposed` are the sim's only readers of the table (T183a).** `fight_is_live` and `opposition_stands` ask `sides_opposed` of pairs of living sides (T183b); never read `definition.hostility` anywhere else, and never compare two sides with `!=` where the predicate is meant. With no encounter `sides_opposed` is `a != b`. `EncounterSpec` is a bare struct with no `Default`: every literal names `hostility` (`None` is the empty table), so a new field is another sweep of every crate's literals.
+- **No banned substring in new hostility names (T183a).** The S0b scans read every `combat/*.rs` and `lib.rs` by substring, so no new identifier, string or comment may contain `ward`, `focus`, `heavy`, `might`, `guile`, `strike`, `goblin`, `2d6` or `1d6`, not even inside `toward` or `forward`.
+- **`HistoryError` gains no variant for operations (T182c).** An oversized operation string is `StringLimit` from the strings stage; `apply.rs` has no `serde_json::to_` (the T8 guard) and `history_production_imports_are_explicit` lists it, so six history files are walked.
 - **`engagement_due` is read-only: the host, not the sim, requests the mode
   (T157c).** It never starts a fight or changes a mode; a host runs it after a
   successful real-time tick and makes its own `request_mode`. A new trigger
@@ -356,6 +400,11 @@ ignored: it is the shrunk counterexample, and losing it loses the regression.
   resolution; never change what `proximity`, an absent list or an empty list
   mean. `InvalidEngage` is checked after every other start check, and both
   `Deserialize` arms of `CombatDefinition` must carry and check `engage`.
+- **Every rules view goes through `entity_view`.** Combat's action plan and the record view never assemble a second view: base stats, tag projection and effect modifiers all come from `entity_view` over a `ViewSource` (T181a).
+- **A check draws only on `CHECK_ROLL_STREAM`.** `roll_check` names `"check.roll"` (`CHECK_ROLL_STREAM`), never `COMBAT_ROLL_STREAM`, so a check never shifts or creates the combat stream; the name is a durable id once saves and replays carry it, and a refused check creates no stream and leaves the world byte-identical (T181c, D89).
+- **A view's handles live in its scratch interner.** `record_view` clones `world.interners()` and interns the roll tag, stats and tags into the clone only; a view writes no world interner and nothing in it reaches the world (T181 Reading 13).
+- **The record view takes the caller's ruleset.** `World` holds no ruleset store; `record_view` takes `&crpg_data::Ruleset` and refuses a record whose ruleset id or attribute names differ, while the derived list comes from the caller (T181 Reading 6). A record has no active effects; `suspended` is paused and ignored (Reading 7).
+- **The S0b banned substrings apply to `rules_view.rs`.** The content scans walk every `combat/*.rs`, so the new child must not contain `ward`, `focus`, `heavy`, `might`, `guile`, `strike`, `goblin`, `2d6`, `1d6` or the harness names, even inside ordinary words (T181 Reading 1).
 - **The stores do no liveness checking.** `transforms_mut().insert(dead_id,
   ...)` succeeds, and `timeline_mut().insert(key, dead_id)` succeeds. The
   no-dangling invariant is `World::despawn`'s job for live ops and `World`
@@ -452,6 +501,45 @@ ignored: it is the shrunk counterexample, and losing it loses the regression.
   until both the test and the contract change. Do not "repair" a stale cache
   by rescanning — fix the writer (the one exception is T6's deliberate
   off-invariant cache, which exists to prove the rejection).
+
+### Combat module layout (S1)
+
+Combat code lives in the `src/combat/` children, not in one file: `mod.rs`
+holds only its own imports (`serde`, `Fx16_16`, `Ulid`, `ResourcePool`), the
+`mod` and glob re-export lines, `Combatant` and `Folds` (types whose private
+fields siblings read). Add new combat code to the child for its area; the map
+is in `docs/architecture/crpg-sim.md` ("The combat module (S1)"). A new child
+is a `mod` line plus a glob re-export line in `mod.rs`, and each child starts
+with its `//!` header, a blank line and explicit `use` statements naming the
+defining module: external crates by crate path, other crate modules by
+`crate::…`, a sibling by `super::<child>::Name`, and `Combatant`/`Folds` by
+`super::`. Only `mod.rs`'s `pub use self::…::*;` / `pub(crate) use self::…::*;`
+re-exports and test modules (`use super::*;`) glob; the guard
+`tests/source_walk.rs::combat_production_imports_are_explicit` enforces this.
+A private item another child uses widens with `pub(super)` only — never
+`pub(crate)`. The S0b scans
+(`production_holds_no_ruleset_knowledge`, `production_path_stays_generic`)
+read every `combat/*.rs` and `lib.rs` by substring `contains`, so banned words
+such as `ward`, `focus`, `heavy`, `might`, `strike`, `guile`, `goblin`, `2d6`
+and `1d6` fail inside ordinary words too (`forward`, `toward`, `awkward`).
+
+### History module layout (S2)
+
+History code lives in `src/history.rs` and its `src/history/` children: the
+map is in `docs/architecture/crpg-sim.md` ("The history module (S2)"). `event.rs`
+holds `HistoryEvent`, `HistoryEnvelope` and `HistoryError`; `journal.rs` holds
+`Journal`'s impls; `world.rs` holds `HistoryWorld`'s typed operations and
+`commit`; `de.rs` holds the hand-written decoders, visitors and
+`validate_journal`. A new event variant is its enum arm and version predicate
+in `event.rs`, its field struct and visitor plus a `PayloadVisitor` arm in
+`de.rs`, and its commit check in `world.rs`'s `commit`. The T8 guard in
+`history/tests.rs` counts exactly three `serde_json::to_` encoding sites
+(`envelope_len`, `history_hash` and `visit_seq`), so no new text under
+`src/history/` may contain `serde_json::to_`, `std::thread_local` or another
+`thread_local!`. A private item another history file uses widens with
+`pub(super)` only — never `pub(crate)` — and every production history file
+imports by name from the defining module; the guard
+`tests/source_walk.rs::history_production_imports_are_explicit` enforces this.
 
 ## Compatibility with B1 shapes (T017b, specified before source)
 
@@ -748,3 +836,16 @@ Design: [`docs/architecture/crpg-sim.md`](../../docs/architecture/crpg-sim.md), 
 - 2026-11-22 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T157a · Added the sides public additions and invariant 16 (every end-of-fight rule goes through `fight_is_live`), so no later change counts living combatants against 2 again.
 - 2026-11-22 (UTC) · claude-code/claude-sonnet-5-5 (implementer) + T157c · Added the engagement public additions and the trap that `engagement_due` is read-only and the host requests the mode, so a later change does not move the mode choice into the sim.
 - 2026-12-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T168a · Widened invariant 11 for the one checked script batch and added the Script batches section (surface, the compared fields, the serde_json and new-field traps), so a later change to `World` or the history commit path keeps the batch's refusals.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T180 · Added the Combat module layout trap for the S1 split: where new combat code goes, `pub(super)` for cross-file private items, the `use super::*;` glob convention, and the banned-substring trap of the S0b scans, so edits to `combat/` do not break the move rules or the guards.
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T208 · Replaced the `use super::*;` child convention with named imports from the defining module, noted the narrowed `mod.rs` imports and the `combat_production_imports_are_explicit` guard, so new combat files do not reintroduce production globs.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181a · Added the trap that every rules view goes through `entity_view`, so the extraction stays the one view assembly.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181b · Added the record-view public names and traps for the scratch interner, the caller-supplied ruleset and the S0b banned substrings in `rules_view.rs`, so the new child is not bypassed or named after ruleset content.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T181c · Added `roll_check`, `RecordCheck`, `CheckError` and `CHECK_ROLL_STREAM` to the public surface and the trap that a check draws only on `CHECK_ROLL_STREAM`, so a later check never touches `combat.roll`.
+- 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T209 · Added the History module layout section and named `history_production_imports_are_explicit`, so a new history event variant or child file goes to the right file and keeps explicit imports and the encoding-site guard.
+- 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T182a · Added `HistoryEvent::Operation`, `MAX_OPERATION_CALL_BYTES` and history version 4 to the public API and the version statement, and two traps (the eleven version pins and the literal-3 trap, the twice-bounded operation strings), so a later version bump edits only the pinned lines.
+- 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T182b · Added the operation public names and the id-grammar, no-new-field and context traps, so a later operation keeps the registry the one path.
+- 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T182c · Added `Applied`, `apply_operation` and the crate-private context, check and store-comparison names to the public API, and traps for the undeclared-change field list, the sticky unit budget and the unchanged `HistoryError`, so a later `World` field or operation keeps the step 4–7 path honest.
+- 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T182d · Added the combat public names (ids, `to_operation`, `builtins`) and the trap that `perform_action` is `apply_combat`, journals no `Operation`, and is bounded by `COMBAT_CHANGES`, so a later combat write or operation does not bypass the path or the goldens.
+- 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T182e · Added `REST_TAKE` to the public API and the trap that `rest.take` refreshes record pools only through the context and declares `Creatures` alone, so a later built-in or rest kind keeps the step 4 order, the store set and the table test.
+- 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T183a · Added the hostility public names and four traps (the table joins `definition_is_legacy` and both decode arms, decode refuses unordered lists, `opposed` is the only reader, no banned substring), so a later change keeps the saved bytes and the one rule.
+- 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T183b · Rewrote invariant 16 and the `opposed` reader trap and noted the `live_sides` replacement in the API list, so every end-of-fight rule reads "two living combatants opposed" and no later check counts sides.

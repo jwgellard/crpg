@@ -506,6 +506,7 @@ fn every_reference_family_reports_source_and_target_locations() {
         value_type: ValueType::Map,
         default: nested.clone(),
         scope: VariableScope::World,
+        replicated: None,
     });
     let Document::Triggers(triggers) = campaign2
         .documents
@@ -523,6 +524,7 @@ fn every_reference_family_reports_source_and_target_locations() {
         value_type: ValueType::Map,
         default: nested.clone(),
         scope: VariableScope::Graph,
+        replicated: None,
     });
     let Document::Variables(vars) = campaign2
         .documents
@@ -536,6 +538,7 @@ fn every_reference_family_reports_source_and_target_locations() {
         value_type: ValueType::Map,
         default: nested.clone(),
         scope: VariableScope::Campaign,
+        replicated: None,
     });
     let Document::AssetsLock(assets) = campaign2
         .documents

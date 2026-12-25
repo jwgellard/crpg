@@ -22,6 +22,10 @@
 //! 4 000 000 000 damage: overkill), whiff (always `failure`, 0 damage); each
 //! costs the single one-point pool and ends the turn.
 
+mod support;
+use support::full_grants;
+use support::{a, b, c, fixture, full};
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use crpg_core::{EntityId, Ulid};
@@ -78,20 +82,6 @@ macro_rules! both_versions {
 // Fixture identities.
 // ---------------------------------------------------------------------------
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
-
 fn strike() -> Ulid {
     Ulid::from_u128(603)
 }
@@ -115,43 +105,6 @@ fn n(raw: u64) -> NetId {
 /// The fixture authority with its start envelopes still pending.
 fn fixture_unacked() -> HistoryWorld {
     serde_json::from_str(FIXTURE).expect("fixture loads through validated serde")
-}
-
-/// The fixture authority after the embedding captured and acknowledged the
-/// start envelopes (pre-wrap choreography).
-fn fixture() -> HistoryWorld {
-    let mut history = fixture_unacked();
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
-}
-
-fn full(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
-fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![full(a()), full(b()), full(c())],
-        abilities: vec![strike(), smite(), whiff()],
-        encounters: vec![encounter()],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
 }
 
 /// Presence plus health plus turn state only: no action/turn/death facts.

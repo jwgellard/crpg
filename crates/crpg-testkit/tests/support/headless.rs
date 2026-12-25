@@ -280,6 +280,7 @@ pub fn start(mode: EncounterMode, round_ticks: Option<u32>) -> Start {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut history = HistoryWorld::new_in_area(WORLD_SEED, content.area.id);
     history

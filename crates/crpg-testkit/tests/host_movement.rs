@@ -306,6 +306,7 @@ impl Rig {
             placements: &placements,
             creatures: &creatures,
             effects: &effects,
+            hostility: None,
         };
         let mut history = HistoryWorld::new_in_area(11, content.area.id);
         history

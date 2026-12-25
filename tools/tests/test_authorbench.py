@@ -170,7 +170,9 @@ class AuthorbenchCase(unittest.TestCase):
         self.assertIn("templates ready in", r.stdout)
         tpl = self.scratch / "tpl"
         schemas_src = {p.name for p in (REPO / "schemas").glob("*.json")}
-        self.assertEqual(len(schemas_src), 23)
+        # The frozen tools text (tools-baseline.txt) still says 23: it is the
+        # benchmark's fixed brief. This pin tracks the tree (T210).
+        self.assertEqual(len(schemas_src), 25)
         for name in BRIEF_ORDER:
             brief_dir = AUTHORBENCH_DIR / "briefs" / name
             self.assertEqual((tpl / name / "brief.md").read_text(encoding="utf-8"),

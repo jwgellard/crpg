@@ -476,30 +476,43 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 
 | Task | Status | Merged | Summary |
 |---|---|---|---|
-| T174 | ready | — | ADR-0039 S0a: Server fence walks the source tree (`crpg-server` (tests); kind C; depends on Acceptance) |
-| T175 | ready | — | ADR-0039 S0b: Sim content scans walk directories (`crpg-sim` (tests); kind C; depends on Acceptance) |
-| T176 | ready | — | ADR-0039 F0x: Interim dedicated-server guard (`crpg-server`; kind C; depends on Acceptance) |
-| T177 | open | — | ADR-0039 F0d-1: Host split, part 1 (`crpg-server`; kind C; depends on S0a) |
-| T178 | open | — | ADR-0039 F0d-2: Host split, part 2 (`crpg-server`; kind C; depends on F0d-1) |
-| T179 | open | — | ADR-0039 F0d-3: Shared server test support (`crpg-server` (tests); kind C; depends on F0d-1) |
-| T180 | open | — | ADR-0039 S1: Sim combat split (`crpg-sim`; kind C; depends on S0b) |
-| T181 | open | — | ADR-0039 F0a: Rules view of a record (`crpg-sim`; kind C; depends on S1) |
-| T182 | open | — | ADR-0039 F0b: Operation path in the sim (`crpg-sim`; kind C, S; depends on F0a; F0q (data step: the engine namespace constant)) |
-| T183a | open | — | ADR-0039 F0r: Hostility predicate (`crpg-sim`; kind C; depends on F0b (crate order)) |
-| T183b | open | — | ADR-0039 F0r: Hostility predicate (`crpg-ai`; kind C; depends on F0b (crate order)) |
+| T174 | in progress | — | ADR-0039 S0a: Server fence walks the source tree (`crpg-server` (tests); kind C; depends on Acceptance) |
+| T175 | on branch | — | ADR-0039 S0b: Sim content scans walk directories (`crpg-sim` (tests); kind C; depends on Acceptance) |
+| T176 | on branch | — | ADR-0039 F0x: Interim dedicated-server guard (`crpg-server`; kind C; depends on Acceptance) |
+| T177 | on branch | — | ADR-0039 F0d-1: Host split, part 1 (`crpg-server`; kind C; depends on S0a) |
+| T178 | on branch | — | ADR-0039 F0d-2: Host split, part 2 (`crpg-server`; kind C; depends on F0d-1 (T177) and T207) |
+| T179 | on branch | — | ADR-0039 F0d-3: Shared server test support (`crpg-server` (tests); kind C; depends on F0d-1) |
+| T180 | on branch | — | ADR-0039 S1: Sim combat split (`crpg-sim`; kind C; depends on S0b) |
+| T181 | on branch | — | ADR-0039 F0a: Rules view of a record (`crpg-sim`; kind C; depends on S1) |
+| T182 | done (contract approved D90; all parts with two-keys tests on the batch) | — | ADR-0039 F0b: Operation path in the sim (`crpg-sim`; kind C, S; depends on F0a; F0q (data step: the engine namespace constant)) |
+| T183a | done (on the batch) | — | ADR-0039 F0r part a: the predicate in the sim (crpg-sim; kind C, S; contract approved D93) |
+| T183l | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-cli; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183g | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-game; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183o | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-godot; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183n | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-net, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183p | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-script, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183t | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-testkit, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183b | done (on the batch) | — | ADR-0039 F0r part b: fight liveness follows the predicate (crpg-sim; kind C, S; D93 Q1 A) |
+| T183c | done (on the batch) | — | ADR-0039 F0r part c: `Sides::hostile` reads the predicate (crpg-ai; kind C) |
+| T183d | done (on the batch) | — | ADR-0039 F0r part d: the AI and the sim agree (crpg-testkit; kind C) |
+| T183f | done (on the batch) | — | ADR-0039 F0r part f: the definition fills the spec (crpg-game; kind C; D93 Q2 A) |
 | T184 | open | — | ADR-0039 F0c-1: The `Campaign` object, additive (`crpg-sim`; kind C, S; depends on F0b) |
 | T185 | open | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C; depends on F0c-1) |
-| T186 | ready | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
-| T187a | ready | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-data`; kind C; depends on Acceptance (script step: the data step)) |
-| T187b | open | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-script`; kind C; depends on Acceptance (script step: the data step)) |
-| T188 | ready | — | ADR-0039 F0s: Content limits in the loader (`crpg-data`; kind C; depends on F0q (crate order)) |
-| T189 | ready | — | ADR-0039 F13a: The `crpg.actions/1` package document (`crpg-data`; kind C; depends on F0q (crate order)) |
+| T186 | on branch | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
+| T187a | on branch | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-data`; kind C; depends on Acceptance (script step: the data step)) |
+| T187b | on branch | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-script`; kind C; depends on Acceptance (script step: the data step)) |
+| T188 | on branch | — | ADR-0039 F0s: Content limits in the loader (`crpg-data`; kind C; depends on F0q (crate order)) |
+| T189 | on branch | — | ADR-0039 F13a: The `crpg.actions/1` package document (`crpg-data`; kind C; depends on F0q (crate order)); verified, two-keys tests and Claude review done, waits on the user's schema review |
 | T190 | open | — | ADR-0039 F0c-2b: Quest move, step 2 (`crpg-script`; kind C; depends on F0c-2a) |
 | T191 | open | — | ADR-0039 F0i: Page bridge (`crpg-script`; kind C; depends on F0b, F0c-2b) |
-| T192 | ready | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
-| T193 | open | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
+| T192 | in progress | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
+| T193 | done (contract approved D91; T193l on master, PR #119; T193a–d on the batch) | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
 | T194 | open | — | ADR-0039 F0j-2: Operations in the definition (`crpg-game`; kind C; depends on F0j-1, F0b, F0q (script step)) |
-| T195 | open | — | ADR-0039 F0e: Host: one operation entry (`crpg-server`; kind C, S; depends on F0b, F0d-2, F0d-3) |
+| T195 | done (contract approved D92; T195a–c with two-keys tests on the batch) | — | ADR-0039 F0e: Host: one operation entry (`crpg-server`; kind C, S; depends on F0b, F0d-2, F0d-3) |
+| T195a | done (on the batch) | — | ADR-0039 F0e part a: Accepted evidence (crpg-server; kind C, S) |
+| T195b | done (on the batch) | — | ADR-0039 F0e part b: the one operation entry (crpg-server; kind C, S) |
+| T195c | done (on the batch) | — | ADR-0039 F0e part c: `Intent::Operation` and AT20 (crpg-server; kind C, S) |
+| T211 | done (contract approved D94; T211a–d on the batch) | — | crpg-data follow-ups: duplicate faction relation refused (D91 Q2 A, T183 Reading 15); `/relations` not_executed owner F0r→F0l; `/faction` row deleted and `/stats/*` narrowed (T193c follow-up) (`crpg-data` + companions; kind C) |
 | T196 | open | — | ADR-0039 F0l: Host bootstrap (`crpg-server`; kind C, S; depends on F0e, F0j-2, F0k, F0r) |
 | T197 | open | — | ADR-0039 F0m-1: Godot embedding on the definition (`crpg-godot`; kind C; depends on F0l, F0k) |
 | T198 | open | — | ADR-0039 F0m-2: Godot single-player save and load through `attach` (`crpg-godot`; kind C; depends on F0m-1) |
@@ -511,6 +524,12 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T204 | open | — | ADR-0039 F0h: Host v5 sessions (`crpg-server`; kind C, S, H-filter; depends on F0f, F0g) |
 | T205 | open | — | ADR-0039 F0m-3: Godot reads offers from its link (`crpg-godot`; kind C; depends on F0h; F0c-2c (crate order)) |
 | T206 | open | — | ADR-0039 F0o: Bridge: generic verbs and columns (`crpg-godot`; kind C; depends on F0h, F0m-3) |
+| T207 | on branch | — | D88 Q2: Narrow the `host/` production globs to explicit imports and trim `host.rs`'s import block (`crpg-server`; kind I; depends on F0d-1 (T177)) |
+| T208 | on branch | — | D88 Q2: Narrow the `combat/` production globs to explicit imports and trim `combat/mod.rs`'s import block (`crpg-sim`; kind I; depends on S1 (T180)) |
+| T209 | on the batch (mgr/session-130-batch) | — | ADR-0039 S2: Sim history split, move-only (`crpg-sim`; kind C; depends on S1) |
+| T210 | done on the batch (commit 71f866c) | — | Tooling follow-up (`tools/tests`; kind I): `test_authorbench.py:173` pins 23 schema files but the tree has more since T167b; count them from the brief's source or update the pin and its brief text (line 125) |
+| T188c | on branch | — | Review follow-up to T188 (`crpg-data` tests; kind I): two low test gaps from the Claude review: pin the entries-before-depth/file/total precedence, and put a malformed document before the over-limit one for Depth, FileBytes and TotalBytes so an interleaved check fails |
+| T189d | on branch | — | Review follow-up to T189 (`crpg-data` tests; kind I): two low test gaps from the Claude review: a trigger id equal to an action, check or operation id is accepted (triggers are a separate list); pin the remaining list orders (operations before triggers, checks before operations, rule (6) across checks and operations); also fix `docs/architecture/crpg-cli.md:177`'s stale stem count |
 
 Ready here means the contract may be written now.
 
@@ -722,6 +741,7 @@ Record it here, one line per week.
 
 ## Agent log
 
+- 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S138-backlog · Brought T182, T193, T209 and T210 statuses up to the batch.
 - 2026-09-05 (UTC) · opencode/muse-spark + agent-attribution rule · Added the agent-log checkbox to the crate-opening Definition of Done so future crate tasks sign their own doc edits; no change to the readiness gate.
 - 2026-09-05 (UTC) · opencode/muse-spark + E002/E008/hygiene batch · Marked not-yet-written task rows as intentional (Stage 2) so absence reads as design, not omission.
 - 2026-09-05 (UTC) · opencode/muse-spark + E001/ADR-0008 · Assigned event pieces: substrate + SimEvent → T007 (scoped core exception, see ADR), IR types → T010, hooks → T014.
@@ -911,3 +931,17 @@ Record it here, one line per week.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (manager) + S126 bookkeeping · Marked T168 merged and T169 folded, and added the T168b2, T168d-tests and T173 follow-ups the session-125 handover listed, so they are tracked rather than carried in the handover.
 - 2026-12-17 (UTC) · opencode-go/gpt-6-luna + T170-rows (ADR-0039 accepted) · Added T174–T206 for ADR-0039's F0, S and F13a rows and moved T170–T172 to their post-acceptance status, so each follow-on contract has an id before it is briefed.
 - 2026-12-17 (UTC) · claude-code/opus-5.5 (manager) + T170-rows check · Corrected T176's and T186's depends-on cells to "Acceptance", because the worker had copied the ADR's Unblocks column for those two rows.
+- 2026-12-18 (UTC) · claude-code/opus-5.5 (manager) + S130 · Moved T174, T186 and T192 to in progress (verified, awaiting review), T175 to on branch (merged into the session batch), and T177/T180 to next (draft contracts written).
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + D88 · Moved T177/T180 to ready (D88 approved), T186 to on branch (merged into the session batch), and added T207/T208, the import-narrowing follow-ups the user chose in D88 Q2.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S131 · Moved T176 and T180 to on branch (merged into the session batch) T177 to on branch (merged after review, with an erratum), and T187a to in progress (verified on its task branch, awaiting review), so the rows match the session 131 handover.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S132 · Moved T187a/T187b and T188 to on branch (reviewed, merged into the session batch), T189 to in progress (verified on branch), T178/T179/T181/T207/T208 to ready (D89 approved), and added T188c for T188's two low review gaps.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + D89 · Added T207 to T178's dependencies, as T178's contract and D89 (T207 before T178) say.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S133 · Moved T181, T207 and T208 to on branch (merged into the session batch), T178 to in progress (step 1 of 4 running), T189 to human (waits on the user's schema review), and added T189d for T189's two low review gaps.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S134 · Moved T178 (four steps plus review fix), T189 (schema approved by the user), T188c and T189d to on branch (merged into the session batch), and marked T182's fact pack as running.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + S134 handover update · Marked T182's fact pack as merged.
+- 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + S136 · Moved T179 to on branch, added T209 (on branch), marked T182 and T193 ready with their parts (contracts approved D90/D91) and T195's fact pack as merged, catching up on session 135.
+- 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + S136 handover · Moved T182 to in progress (T182a unit on branch) and T193 to in progress (T193l merged to `master`), and added T210 for the stale authorbench schema count.
+- 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S140-edits · Replaced the T183 rows and updated T182/T193/T195 statuses and T195 parts to reflect the T183/T195 contracts' manager edits.
+- 2026-12-24 (UTC) · claude-code/opus-5.5 (manager) + S140 · Marked T195 and T195c done on the batch and added the T211 draft row for the crpg-data follow-ups the T183 and T193 contracts handed off.
+- 2026-12-24 (UTC) · claude-code/opus-5.5 (manager) + D94 · Marked T211 approved, starting after T183f, as the user approved its contract.
+- 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S143-edits · Marked the eleven T183 parts and T211 done on the batch because T183 and T211 are done on the batch.

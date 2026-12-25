@@ -678,6 +678,7 @@ fn recursive_object_refs_are_checked_in_every_value_context() {
         value_type: ValueType::Map,
         default: nested(),
         scope: VariableScope::World,
+        replicated: None,
     });
     let Document::Triggers(triggers) = campaign
         .documents
@@ -1304,6 +1305,7 @@ fn every_value_type_pair_matches_or_fails_at_default() {
             value_type,
             default,
             scope: VariableScope::Campaign,
+            replicated: None,
         }
     }
     let good = vec![
@@ -1362,6 +1364,7 @@ fn every_value_type_pair_matches_or_fails_at_default() {
             value_type,
             default,
             scope: VariableScope::Campaign,
+            replicated: None,
         })
         .collect();
     let diagnostics = validate(&campaign);
@@ -1519,6 +1522,8 @@ fn document_path_classifier_shares_the_loader_layout() {
         "areas/start/triggers.json",
         "areas/deep/nest/area.json",
         "locale/en.json",
+        "actions/mygame.json",
+        "actions/sub/x.json",
     ] {
         assert_eq!(
             campaign_document_path(accepted)

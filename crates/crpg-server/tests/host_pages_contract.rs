@@ -14,6 +14,9 @@
 //! binding. Every expected value below is the contract's text or arithmetic on
 //! it, never a value read from running the code.
 
+mod support;
+use support::{a, b, c, eid, full_grants, rt3_value, tb3_value};
+
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -34,16 +37,14 @@ use crpg_script::{
 use crpg_server::capture::{CaptureEntry, HostOp, HostRecord};
 use crpg_server::checkpoint::load_checkpoint;
 use crpg_server::host::{
-    ControlGrant, DeliveryEntry, DeliveryKind, DisclosureGrants, EntityDisclosure, EntityFactGrant,
-    FactGrants, Host, HostConfig, HostError, IngestDisposition, PageRun, PageTrigger, PeerHandle,
-    ProtocolSelection, DEFAULT_HOST_GRANTS, MAX_PAGE_RUNS,
+    ControlGrant, DeliveryEntry, DeliveryKind, EntityFactGrant, FactGrants, Host, HostConfig,
+    HostError, IngestDisposition, PageRun, PageTrigger, PeerHandle, ProtocolSelection,
+    DEFAULT_HOST_GRANTS, MAX_PAGE_RUNS,
 };
 use crpg_server::save::{load_host_file, save_host_file, SaveIdentity};
 use crpg_sim::{CombatAction, HistoryEnvelope, HistoryEvent, HistoryWorld, ScriptContinuation};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
-
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
 
 // ---------------------------------------------------------------------------
 // Identities, fixtures and the contract's notation.
@@ -52,26 +53,11 @@ const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
 fn u(n: u128) -> Ulid {
     Ulid::from_u128(n)
 }
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
 fn strike() -> Ulid {
     u(603)
 }
 fn smite() -> Ulid {
     u(604)
-}
-fn whiff() -> Ulid {
-    u(605)
 }
 fn n(raw: u64) -> NetId {
     NetId::new(raw).expect("nonzero")
@@ -80,22 +66,6 @@ fn n(raw: u64) -> NetId {
 const QUEST: u128 = 70;
 const START: u128 = 71;
 const DONE: u128 = 72;
-
-fn tb3_value() -> Value {
-    serde_json::from_str(FIXTURE).expect("fixture parses")
-}
-
-fn rt3_value() -> Value {
-    let mut value = tb3_value();
-    value["version"] = json!(2);
-    value["world"]["combat"]["clock"] = json!({"round_ticks": 4, "elapsed": 0});
-    value["world"]["combat"]["mode"] = json!("real_time");
-    value["world"]["combat"]["active"] = Value::Null;
-    for entry in value["world"]["timeline"].as_array_mut().expect("timeline") {
-        entry[0] = json!(0);
-    }
-    value
-}
 
 /// The authority from `value`, its start envelopes acknowledged, with quest
 /// `Q` in `S` when `quest` (zero events: no envelope).
@@ -363,33 +333,6 @@ fn checkpoint_history(host: &Host) -> HistoryWorld {
 // ---------------------------------------------------------------------------
 // Peers (the cited `host_pause.rs` / `host_v3_session.rs` helpers).
 // ---------------------------------------------------------------------------
-
-fn disclosure(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
-fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![disclosure(a()), disclosure(b()), disclosure(c())],
-        abilities: vec![strike(), smite(), whiff()],
-        encounters: vec![u(601)],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
-}
 
 fn all_actors() -> ControlGrant {
     ControlGrant {

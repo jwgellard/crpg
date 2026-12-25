@@ -227,6 +227,7 @@ fn b4_b30_mode_unsupported_and_encounter_active_precedence() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut fresh = World::new(7);
     let before = bytes_of(&fresh);

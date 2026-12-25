@@ -61,7 +61,7 @@ pub(crate) fn field_hint(op_name: &str, info: &NoFieldInfo) -> String {
 
 /// The operation that fixes a validation finding, for I6 and W4 (C9). An
 /// exhaustive `match` (no wildcard) over `DiagnosticCode` as T053a leaves it:
-/// `None` for the fourteen structural codes, `Some` for every other code.
+/// `None` for the fifteen structural codes, `Some` for every other code.
 pub(crate) fn diagnostic_hint(code: DiagnosticCode) -> Option<&'static str> {
     match code {
         DiagnosticCode::Io
@@ -77,7 +77,8 @@ pub(crate) fn diagnostic_hint(code: DiagnosticCode) -> Option<&'static str> {
         | DiagnosticCode::CandidateConflict
         | DiagnosticCode::UnresolvedPackage
         | DiagnosticCode::InvalidLock
-        | DiagnosticCode::AssetsLockMismatch => None,
+        | DiagnosticCode::AssetsLockMismatch
+        | DiagnosticCode::ContentLimit => None,
         DiagnosticCode::DuplicateSlug => {
             Some("rename one of them to a short name no other object of its kind uses")
         }
@@ -140,6 +141,40 @@ pub(crate) fn diagnostic_hint(code: DiagnosticCode) -> Option<&'static str> {
         }
         DiagnosticCode::InvalidActionCall => {
             Some("set the call's quest and state to object ids, as quest.set and quest.is declare")
+        }
+        DiagnosticCode::SeatNotCreature => Some("set the slot's placement to a placed creature"),
+        DiagnosticCode::MissingSeatPlan => {
+            Some("set players on the campaign to the slots and the creatures each controls")
+        }
+        DiagnosticCode::ImplicitSeatPlan => {
+            Some("set players on the campaign to choose what each player controls")
+        }
+        DiagnosticCode::UnsupportedTrigger => {
+            Some("set the page's trigger to a death or a quest-state change")
+        }
+        DiagnosticCode::MissingSubject => {
+            Some("set the page's subject: the creature or quest it is about")
+        }
+        DiagnosticCode::UnsupportedNode => {
+            Some("remove the step, or replace it with an action, check or wait")
+        }
+        DiagnosticCode::UnknownAction => {
+            Some("set the call to an action the engine or a declared package provides")
+        }
+        DiagnosticCode::MixedAreaEncounter => {
+            Some("move every participant into one area, or remove the others")
+        }
+        DiagnosticCode::SeveralStartEncounters => Some(
+            "set an engage trigger on every entry-area encounter but the one that opens the game",
+        ),
+        DiagnosticCode::NotExecuted => {
+            Some("remove the value, or keep it for a later engine version")
+        }
+        DiagnosticCode::DuplicateNamespace => {
+            Some("set the namespace of one of the two documents to another name")
+        }
+        DiagnosticCode::DuplicateRelation => {
+            Some("remove one of the two relations to the same faction")
         }
     }
 }

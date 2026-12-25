@@ -1,0 +1,238 @@
+//! Crate-private unit tests of the combat built-ins (T182d C11).
+//!
+//! They read `builtin_table` and `Entry::Combat`, which are not public.
+
+use super::builtins::{builtin_table, CombatVerb};
+use super::*;
+
+use crpg_core::{EntityId, Ulid};
+use crpg_rules::{RefreshEvent, RefreshTrigger, ResourcePool, ResourcePoolId, RestId};
+
+use crate::combat::CombatAction;
+use crate::creature::CreatureState;
+use crate::world::{EntityMeta, World};
+
+/// The verb the built-in table registers for `operation`'s id.
+fn verb_of(operation: &Operation) -> CombatVerb {
+    let (_, entry) = builtin_table()
+        .into_iter()
+        .find(|(signature, _)| signature.action_id == operation.id)
+        .expect("the table holds the operation's id");
+    match entry {
+        Entry::Combat(verb) => verb,
+        Entry::Handler(_) => panic!("a combat id is not a handler"),
+    }
+}
+
+/// C11 `verb_action_inverts_the_adapter` (C-2).
+#[test]
+fn verb_action_inverts_the_adapter() {
+    let mut world = World::new(0);
+    let a = world.spawn(EntityMeta {});
+    let b = world.spawn(EntityMeta {});
+    let actions = [
+        CombatAction::UseAbility {
+            actor: a,
+            ability: crpg_core::Ulid::from_u128(5),
+            target: b,
+        },
+        CombatAction::EndTurn { actor: a },
+        CombatAction::Stop { actor: a },
+    ];
+    let verbs = [
+        CombatVerb::UseAbility,
+        CombatVerb::EndTurn,
+        CombatVerb::Stop,
+    ];
+    for (action, expected) in actions.into_iter().zip(verbs) {
+        let operation = action.to_operation();
+        let verb = verb_of(&operation);
+        assert_eq!(verb, expected);
+        assert_eq!(verb.action(&operation), action);
+    }
+}
+
+/// The table is ascending by id and holds exactly the four built-ins (T182e added `rest.take`).
+#[test]
+fn the_table_is_ascending_and_complete() {
+    let ids: Vec<String> = builtin_table()
+        .into_iter()
+        .map(|(signature, _)| signature.action_id)
+        .collect();
+    assert_eq!(
+        ids,
+        [COMBAT_END_TURN, COMBAT_STOP, COMBAT_USE_ABILITY, REST_TAKE]
+    );
+}
+
+/// A pool for the record helpers below.
+fn pool(id: u128, max: u32, current: u32, refresh: RefreshTrigger) -> ResourcePool {
+    ResourcePool::new(ResourcePoolId(Ulid::from_u128(id)), max, current, refresh)
+        .expect("the test pool builds")
+}
+
+/// The rest trigger for rest id `id`.
+fn on_rest(id: u128) -> RefreshTrigger {
+    RefreshTrigger::OnRest(RestId(Ulid::from_u128(id)))
+}
+
+/// A record holding `pools` (T182e R-3).
+fn record(pools: Vec<ResourcePool>) -> CreatureState {
+    CreatureState {
+        placement: Ulid::from_u128(1),
+        ruleset: Ulid::from_u128(2),
+        attributes: Vec::new(),
+        fixed: Vec::new(),
+        health: 1,
+        max_health: 1,
+        pools,
+        suspended: Vec::new(),
+        tags: Vec::new(),
+        faction: None,
+    }
+}
+
+/// A world holding one spawned entity, with a record when `pools` is `Some`.
+fn world_with(pools: Option<Vec<ResourcePool>>) -> (World, EntityId) {
+    let mut world = World::new(0);
+    let entity = world.spawn(EntityMeta {});
+    if let Some(pools) = pools {
+        world.creatures_mut().insert(entity, record(pools));
+    }
+    (world, entity)
+}
+
+/// The entity's record pool balances.
+fn balances(world: &World, entity: EntityId) -> Vec<u32> {
+    world
+        .creatures()
+        .get(entity)
+        .expect("a record")
+        .pools()
+        .iter()
+        .map(|pool| pool.current())
+        .collect()
+}
+
+/// T182e: `refresh_record_pools` charges exactly one unit.
+#[test]
+fn refresh_record_pools_charges_one_unit() {
+    let (mut world, entity) = world_with(Some(vec![pool(105, 4, 0, on_rest(700))]));
+    let before = MAX_OPERATION_UNITS;
+    let (changed, left) = {
+        let mut context = OperationContext::new(&mut world, entity, None);
+        assert_eq!(context.units_left(), before);
+        let changed = context
+            .refresh_record_pools(entity, RefreshEvent::Rest(RestId(Ulid::from_u128(700))))
+            .expect("within budget");
+        (changed, context.units_left())
+    };
+    assert_eq!(changed, 1);
+    assert_eq!(left, before - 1);
+    assert_eq!(balances(&world, entity), [4]);
+}
+
+/// T182e: with no unit left, `refresh_record_pools` refuses `Budget` and
+/// touches no pool.
+#[test]
+fn refresh_record_pools_refuses_at_budget_without_touching_pools() {
+    let (mut world, entity) = world_with(Some(vec![pool(105, 4, 0, on_rest(700))]));
+    let (refusal, exhausted) = {
+        let mut context = OperationContext::new(&mut world, entity, None);
+        for _ in 0..MAX_OPERATION_UNITS {
+            context.read(|_| ()).expect("within budget");
+        }
+        assert_eq!(context.units_left(), 0);
+        let refusal =
+            context.refresh_record_pools(entity, RefreshEvent::Rest(RestId(Ulid::from_u128(700))));
+        (refusal, context.exhausted())
+    };
+    assert_eq!(refusal, Err(HandlerRefusal::Budget));
+    assert!(exhausted);
+    assert_eq!(balances(&world, entity), [0]);
+}
+
+/// T182e: an entity with no record is `Ok(0)` and still charges one unit.
+#[test]
+fn refresh_record_pools_without_record_returns_zero_and_charges_one() {
+    let (mut world, entity) = world_with(None);
+    let before = MAX_OPERATION_UNITS;
+    let (changed, left) = {
+        let mut context = OperationContext::new(&mut world, entity, None);
+        let changed = context
+            .refresh_record_pools(entity, RefreshEvent::Rest(RestId(Ulid::from_u128(700))))
+            .expect("within budget");
+        (changed, context.units_left())
+    };
+    assert_eq!(changed, 0);
+    assert_eq!(left, before - 1);
+}
+
+/// T182e: the return value counts only the balances that changed.
+///
+/// Fixture R's pools: 105 `OnRest(700)` spent at 0/4, 106 `OnRest(701)`
+/// spent at 1/3, 107 `OnTurnStart` at 0/2. Rest 700 changes only pool 105.
+#[test]
+fn refresh_record_pools_counts_only_changed_balances() {
+    let (mut world, entity) = world_with(Some(vec![
+        pool(105, 4, 0, on_rest(700)),
+        pool(106, 3, 1, on_rest(701)),
+        pool(107, 2, 0, RefreshTrigger::OnTurnStart),
+    ]));
+    let changed = {
+        let mut context = OperationContext::new(&mut world, entity, None);
+        context
+            .refresh_record_pools(entity, RefreshEvent::Rest(RestId(Ulid::from_u128(700))))
+            .expect("within budget")
+    };
+    assert_eq!(changed, 1);
+    assert_eq!(balances(&world, entity), [4, 1, 0]);
+}
+
+/// T182e: a matching pool already at maximum is not counted.
+#[test]
+fn refresh_record_pools_skips_pool_already_at_max() {
+    let (mut world, entity) = world_with(Some(vec![pool(105, 4, 4, on_rest(700))]));
+    let changed = {
+        let mut context = OperationContext::new(&mut world, entity, None);
+        context
+            .refresh_record_pools(entity, RefreshEvent::Rest(RestId(Ulid::from_u128(700))))
+            .expect("within budget")
+    };
+    assert_eq!(changed, 0);
+    assert_eq!(balances(&world, entity), [4]);
+}
+
+/// T182e: a rest id no pool names returns `Ok(0)` and changes nothing.
+#[test]
+fn refresh_record_pools_returns_zero_for_unmatched_rest() {
+    let (mut world, entity) = world_with(Some(vec![
+        pool(105, 4, 0, on_rest(700)),
+        pool(106, 3, 1, on_rest(701)),
+        pool(107, 2, 0, RefreshTrigger::OnTurnStart),
+    ]));
+    let changed = {
+        let mut context = OperationContext::new(&mut world, entity, None);
+        context
+            .refresh_record_pools(entity, RefreshEvent::Rest(RestId(Ulid::from_u128(799))))
+            .expect("within budget")
+    };
+    assert_eq!(changed, 0);
+    assert_eq!(balances(&world, entity), [0, 1, 0]);
+}
+
+/// T182e R-1: the `rest.take` row is a handler declaring `Creatures` alone.
+#[test]
+fn rest_take_row_declares_only_creatures() {
+    let (_, entry) = builtin_table()
+        .into_iter()
+        .find(|(signature, _)| signature.action_id == REST_TAKE)
+        .expect("the table holds rest.take");
+    match entry {
+        Entry::Handler(handler) => {
+            assert_eq!(handler.changes, StoreSet::EMPTY.with(Store::Creatures));
+            assert!(!handler.changes.contains(Store::Rng));
+        }
+        Entry::Combat(_) => panic!("rest.take must be a handler, not a combat verb"),
+    }
+}

@@ -7,9 +7,10 @@ use std::{
     path::Path,
 };
 
-const NAMES: [&str; 24] = [
+const NAMES: [&str; 25] = [
     "ability",
     "action-signature",
+    "actions",
     "area",
     "assets-lock",
     "campaign-lock",
@@ -233,6 +234,7 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
             "encounter" => &["_note", "respawns", "engage"],
             "creature" | "item" | "prop" => &["_note", "model"],
             "placement" => &["_note", "tags"],
+            "campaign" => &["_note", "players"],
             _ => &["_note"],
         };
         for key in shape["properties"]
@@ -268,6 +270,7 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
             "assets-lock" => "AssetsLock",
             "placement" => "Placement",
             "action-signature" => "ActionSignature",
+            "actions" => "ActionsDocument",
             "ruleset" => "Ruleset",
             "ability" => "Ability",
             "outcome-table" => "OutcomeTable",

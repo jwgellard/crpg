@@ -438,6 +438,7 @@ fn zero_entries_are_rejected_before_execution() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     assert_eq!(

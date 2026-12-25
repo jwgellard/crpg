@@ -613,6 +613,8 @@ sets a creature faction on a combatant or an engagement trigger (checked:
 `crates/crpg-data/tests/fixtures/broken_references` names a faction, and it
 never starts an encounter).
 
+Dated note, 2026-12-24 (T183, D93 Q1 A): once factions can be allies (ADR-0039 A3.6), a fight lasts while two living combatants stand on opposed sides, not merely on two different sides; with no relations declared the two rules give identical results. Implemented by T183b.
+
 ## Amendment 2: fight mode and the real-time AI (T165)
 Status: Accepted by the user on 2026-11-29 (D81b, D81d; contract `tasks/T165.md`).
 
@@ -648,3 +650,4 @@ encounter now waits for the fight before its AI acts.
 - 2026-11-29 (UTC) · claude-code/opus-5.5 (manager) + D81 answered · Appended Amendment 2 (fight mode as a host setting; when the real-time AI acts) from the T165 contract, Accepted as the user chose; no prior text or entry changed.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Added a dated forward pointer naming ADR-0039 (Proposed) and the clauses it would amend (K5, K6's OOS rows, U2, U4, U8, U10), so readers of this accepted ADR see the pending scope change; no prior text or entry changed.
 - 2026-12-17 (UTC) · opencode/deepseek-v4.1-flash-free + T170-sp (ADR-0039 accepted) · Appended a dated note that ADR-0039 is accepted and its SP8 and UA1–UA5 amendments now apply, leaving the 2026-12-06 note and earlier text untouched.
+- 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S140-edits · Added the T183 D93 note that fight liveness uses opposed living sides, preserving the no-relations equivalence.

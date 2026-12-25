@@ -68,6 +68,14 @@ The `broken_references` fixture with its 14-diagnostic canonical snapshot and
 the data-owned `expected.json` gate manifest pin the contract; T011b consumes
 both generically without a same-task CLI edit.
 
+- **Duplicate faction relations (T211a).** `walk_relations` scans every
+  `crpg.faction/1` document in lexical path order and its `relations` in
+  authored order, emitting `duplicate_relation` (`Error`) at the later
+  duplicate's `/relations/{i}/faction` and naming the first index. Duplicates
+  are judged by target `faction` alone, within one document only, and generic
+  reference findings stay independent.
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211a · Documented the `duplicate_relation` code and its per-faction duplicate scope beside the validation rules.
+
 ## Implementation notes
 
 `Trigger`, `NodeBody`, `Port`, and `DialogueBody` keep their derived
@@ -719,3 +727,231 @@ It is pure: no filesystem, clock, environment or state, and callers own the
 read of the bytes. It adds no schema, document, migration or fixture.
 
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T059a · Added `asset_digest` beside `assets_lock_digest` and recorded that the lock digest now reuses it, so an imported asset's hash and the assets-lock digest are one hash.
+
+## Seat plan and replication flag (T186)
+
+ADR-0039 A3.5 and A1.10 add two optional members at the current tags (D32c):
+`Campaign.players` (`Option<Vec<PlayerSlot>>`, each slot `{ slot, controls }`)
+and `VarDecl.replicated` (`Option<bool>`; `is_replicated` is true only for
+`Some(true)`). Both skip serialising when `None`, so every existing document
+re-encodes to its own bytes and no tag or migration edge changes. The flag is
+`Option<bool>` rather than a skip-if-false `bool` so an authored `false` is
+kept and an editor `set` then `remove` at the pointer reverts cleanly. What a
+flag means on a world, graph or local declaration is later work (F0g, F4).
+
+Single-document rules are read-time `Malformed` (list not empty, at most 64
+slots, slot grammar and length, unique slots, at most 1024 controls, no
+placement in two slots), checked per slot in authored order so the first
+failure wins; an empty `controls` is allowed (D87). Cross-document rules are
+`validate`'s: each `controls` entry is a typed reference in the private
+inventory's one reference list (so introspection lists the edge), and a
+placement whose prefab is an item or prop is `seat_not_creature`.
+
+The seat source is one public rule, module `runnable`: the manifest is the
+first campaign document in key order; a placement's area is the `area` of the
+first placements document that lists it; an encounter's area is its first
+participant's; the start encounter is the first entry-area encounter whose
+`engage` is absent; and `seat_plan` is `Authored` when `players` is present,
+else `Implicit` on the start encounter (or the first entry-area encounter) or
+`Missing`. Data names the encounter, not the side: the side rule needs the
+ruleset and creature factions and belongs to `crpg-game`.
+
+`validate_runnable` is a separate pass, not part of `validate`. Several callers
+treat any `validate` finding, warnings included, as failure (the Godot open,
+`crpgc play`/`demo`/`combat replay`, testkit loaders), and `implicit_seat_plan`
+fires on every shipped campaign; a second pass breaks none of them and still
+lives in `crpg-data`, where the editor can read it without linking `crpg-game`.
+Both seat findings sit at the manifest's `/players`, where the fix goes.
+
+- 2026-12-18 (UTC) · claude-code/sonnet-5.5 (implementer) + T186 · Documented the seat plan and replication flag, the readings that shape them and why the runnable findings are a separate pass from `validate`.
+
+## Executable set and not_executed (T187)
+
+`ir.rs` declares beside `page_actions` the page interpreter's executable
+surface: `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
+`MAX_ID_PART_BYTES`, `MAX_OPERATION_ID_BYTES`, `Trigger::kind_word`,
+`NodeBody::kind_word`, `id_namespace`, `is_engine_namespace`, `is_id_part` and
+`is_operation_id`. `runnable` adds `Condition`, `NotExecutedRow`,
+`NOT_EXECUTED` (34 rows) and `not_executed_findings`, and extends
+`validate_runnable` with the five positioned page and encounter errors, the
+`several_start_encounters` warning and the table warnings, sorted once. Seven
+`DiagnosticCode` variants join after T186's three.
+
+- **Where (Reading 1).** The set, namespaces and id grammar live in `ir.rs`
+  beside `page_actions`; the findings and table live in `runnable.rs`, never
+  in `validate`, for the T186 reason that callers refuse on any `validate`
+  finding.
+- **The set is words (Reading 2).** Trigger and node kinds are the serde
+  `kind` words (`snake_case`), exposed by exhaustive `kind_word` methods.
+  The private `body_name` in `validation.rs` delegates to `NodeBody::kind_word`
+  rather than keeping a second table.
+- **Pages are `crpg.triggers/1` graphs only (Reading 3).** A standalone
+  `crpg.graph/1` gets no page error, only the `not_executed` warning at row 30.
+- **`unknown_action` is limited (Reading 4).** An `Action` or `Check` id is
+  known when declared in `EXECUTABLE_SET` or when its namespace (text before
+  the first `.`) is in `ENGINE_NAMESPACES`; arguments of `quest.*` stay
+  `validate`'s `invalid_action_call`, other engine-namespace ids belong to
+  `compile`, and an id with no `.` is unknown.
+- **`missing_subject` covers both checked trigger kinds (Reading 5).** A
+  `death` without `subject` and a `quest_state_change` without `quest` or
+  `state` are reported at the interpreter's pointers; both missing on one page
+  yields two collected findings.
+- **`mixed_area_encounter` uses `placement_area` (Reading 6).** Every
+  participant after the first whose placement has a different area is one
+  finding at `/participants/<i>/placement`; a dangling participant (no area)
+  is skipped because `validate` reports it.
+- **`several_start_encounters` (Reading 7).** Among entry-area encounters with
+  `engage == None`, each after the first in key order warns at its own
+  `/engage`; the first remains T186's `start_encounter`.
+- **Namespaces and id grammar are pinned for F0b (Reading 8).**
+  `ENGINE_NAMESPACES` is the sorted A1.2 list; `is_id_part` and
+  `is_operation_id` implement A1.1 (`<namespace>.<name>`, one dot, each part
+  1..=32 bytes starting `a-z` then `a-z`/`0-9`/`_`, at most 64 bytes). The
+  T187 findings themselves read only `id_namespace` and `is_engine_namespace`.
+- **The table is data a generic matcher reads (Reading 9).** Each row is
+  `(family, pattern, condition, status, owner)`. The matcher serializes each
+  typed document of that family with `serde_json::to_value` (the current
+  shape, the same root `validate`'s pointers use) and walks the pattern.
+- **Rows beyond A3.8's list (Reading 10).** A placement's `/stats/<k>`
+  override on item placements (owner F0j-1; `PlacementPrefabIn` narrows the
+  row, as T193c applies creature `/stats/<k>` and `/faction` overrides),
+  `Campaign`/`Area` variable declarations (owners F0c-1 and F4),
+  `Faction.relations` (F0l) and the whole `crpg.ui/1` document (F9) have no
+  reader at this merge. Tags and `Campaign.entry` are deliberately absent.
+- **The `on`-written page (Reading 11).** T103 B-E3 writes a standalone graph
+  with no `area`; row 30 warns on it. Whether `on` should stop writing
+  standalone pages is Open question 1; T103 is unchanged.
+- **Owners (Reading 12).** Owners are ADR-0039 row ids, a plan id such as
+  `T057`, or `none` when no row reads the surface. When a wiring task merges,
+  the manager schedules the row's deletion; the wiring task never deletes it.
+
+### Matcher grammar
+
+A document's family is its schema type without the version (the serialized
+`schema` member before `/`). Documents are visited in document key order; the
+first document of a family in key order is remembered for `AfterFirst`. A
+pattern is split on `/` after its leading slash; `""` is the document root and
+yields no tokens. Tokens are compared with `inventory::escape_segment` of
+object keys (`~` -> `~0`, `/` -> `~1`) and with array indices. A token `*`
+matches any object member or array index; a token ending in `*` matches object
+members whose escaped key starts with the text before the `*`; any other token
+matches the escaped key or index text literally. A scalar stops the walk.
+
+`Present` holds whenever the pointer exists; `NonEmpty` holds for a non-empty
+array or object or a non-empty string; `In` and `NotIn` compare the value's
+compact JSON text (`serde_json::to_string`) against the row's texts; `RefersTo`
+parses a ULID string and resolves it through the first-occurrence table
+`validate` builds (`inventory::object_occurrences`); `AfterFirst` holds when
+the document is not the first of its family in key order; T211b's
+`PlacementPrefabIn` holds when the concrete pointer is under
+`/placements/<i>` and placement `i`'s root `prefab` resolves by first
+occurrence to one of its kinds. Every holding match
+emits one `not_executed` Warning at `(path, concrete escaped pointer)` with
+message `{status}; owner: {owner}` and the fix `keep it for a later engine
+version, or remove it`; two rows matching one pointer give two findings.
+
+**Deletion rule.** Deleting a row removes its warning and nothing else: no row
+has code of its own, so the one-line deletion leaves no dead code behind.
+
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free (implementer) + T187a · Documented the executable set, id grammar, page and encounter runnable findings, the `not_executed` table, the matcher grammar and the rule that a wiring task never deletes its own row.
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211b · Recorded `PlacementPrefabIn`, the deleted placement `/faction` row, the item-only `/stats/*` row and the `F0l` owner on `Faction.relations`, reducing the table to 34 rows.
+
+## Content limits (T188)
+
+`loader` gains `CampaignLimits` (`file_bytes: u64`, `entries: usize`,
+`depth: usize`, `total_bytes: u64`), `CAMPAIGN_LIMITS`, `ContentLimit`
+(`FileBytes`, `Entries`, `Depth`, `TotalBytes`, with `word` returning
+`file_bytes`, `entries`, `depth` or `total_bytes`) and
+`load_campaign_with_limits`. `load_campaign` keeps its signature and delegates
+with `&CAMPAIGN_LIMITS`.
+
+- **The numbers (Reading 1, ADR-0039 A3.1).** 16 MiB per document
+  (16,777,216) equals the save payload cap (`MAX_PAYLOAD_BYTES`) and the
+  checkpoint cap (`MAX_CHECKPOINT_BYTES`), both read bounded at cap + 1; the
+  largest authored document is 1,457 bytes today, a margin above 10,000×.
+  65,536 entries is far above today's 65 files and leaves room for a large
+  CRPG's thousands of documents. 128 directories deep matches the JSON
+  reader's 128-level nesting bound and A3.3's walker. 256 MiB in all
+  (268,435,456) is the summed length of every document, every kind counted.
+  A contract may lower a number; raising one amends A3.1.
+- **Phase (Reading 2).** The limits phase runs first in
+  `load_campaign_with_limits`, over the whole input in key order, before any
+  document is parsed: a refused set parses nothing and yields the same error
+  whichever document is large. Precedence is limits; case collisions and
+  required files; reads; layout; engine; index; locks. On success the rest is
+  `load_campaign`'s body unchanged.
+- **Per path (Readings 3–4).** In `BTreeMap` key order, first failure wins:
+  (1) `entries`, this path being the `(entries + 1)`-th; (2) `depth`, the
+  number of `/` in the path exceeding `depth` (directories below the root:
+  `campaign.json` is 0, `areas/start/area.json` is 2); (3) `file_bytes`, the
+  document's byte length exceeding it; (4) `total_bytes`, the running `u64`
+  sum including it exceeding it.
+- **Errors (Reading 7).** One `DataError::Limit { limit, max, path }` with
+  Display `content limit {word} of {max} exceeded at {path}`; `entries` and
+  `depth` widen with `as u64`. `DiagnosticCode::ContentLimit`
+  (`content_limit`), a structural code with no editor hint, is reported at
+  the crossing path with pointer `""`, `Error`, the Display as its message
+  and no fix, so `validate_files` yields that one diagnostic. A set equal to
+  every limit loads; only exceeding fails.
+
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T188 · Documented the content limits surface, its four A3.1 numbers and why they hold, the whole-input limits phase and per-path precedence.
+
+## Package actions document (T189)
+
+ADR-0039 X5 and row F13a add one document family, `crpg.actions/1`, at
+`actions/<name>.json`: a package's declared extension surface in its own
+namespace. Module `actions` holds `ActionsDocument` (`_note`, `namespace`,
+`actions`, `checks`, `operations`, `triggers`), `OperationSignature`
+(`action_id`, `target`, `parameters`), `OperationTarget` (`none`, `optional`,
+`required`) and `TriggerDeclaration` (`trigger_id`). It is declarations only:
+no handler and no code. The registry now holds 23 families and the generator
+writes 25 schemas, including `actions.schema.json`; this supersedes the counts
+in the sections above.
+
+The readings behind the shape:
+
+1. It is a `Document` variant, not an identified object: no `id`, `slug`,
+   `name` or `ObjectKind` (like `crpg.locale/1` and the locks), so it loads,
+   migrates, lays out and digests like any other campaign document and adds
+   nothing to the index, introspection or the editor's kind tables. One
+   document declares one namespace; a campaign may hold several documents with
+   different namespaces.
+2. Ids follow A1.1 and stay in the package's namespace (A1.2): every declared
+   action, check, operation and trigger id passes `is_operation_id` and its
+   namespace is the document's. The namespace passes `is_id_part` and is not an
+   engine namespace.
+3. Single-document rules are read-time `Malformed`, first failure wins:
+   namespace grammar, engine namespace, more than 1024 entries in a list, each
+   id's grammar then namespace (lists in the order `actions`, `checks`,
+   `operations`, `triggers`), a repeated id, then the signature checks. The
+   cross-document rule is `validate`'s: every document after the first in key
+   order with one namespace is `duplicate_namespace`, naming the first.
+4. Signatures reuse `ActionSignature` and are checked by
+   `ActionSignatureStore::new`, so `validate_call` takes them unchanged
+   (`OperationSignature::action_signature` for operations). One id is declared
+   once across actions, checks and operations; trigger ids are a separate list,
+   since a trigger is not called.
+5. An operation also declares its target rule, because a form and an offer
+   need to know whether a target is asked for.
+6. A handler's declared change set (A1.4) and a Lua handler's entry point (F15)
+   are not here. Each may join `OperationSignature` later as an
+   optional-missing field at `crpg.actions/1` (D32c). Custom trigger payloads
+   likewise.
+7. `validate_runnable`'s `unknown_action` is per declared id: an id whose
+   namespace a document declares (the first in key order) is known only if that
+   document declares it in one of the three signature lists. Its kind is left
+   to `compile`. Other ids follow the T187 rules.
+8. Custom triggers stay `unsupported_trigger` while `custom` is not in
+   `EXECUTABLE_SET.triggers`; the row that runs them adds the check that the id
+   is declared.
+9. An actions document is a campaign document, so the 16 MiB content limit
+   bounds it. The declaration-bundle format (`read_action_signatures`) is
+   unchanged, has no campaign path and keeps its own identity rules.
+10. `loader` and `campaign_document_path` share `family(path, "actions/")`.
+11. The document is authoritative, so A3.1's digest covers it.
+12. F13's host build will build an `ActionsDocument` from its registry and
+    write it with `write_document`; F15 declares Lua actions, checks and
+    operations here; `crpg-game` (F0j-2) reads `operations` into the operation
+    table and `actions`/`checks` into the page vocabulary.
+
+- 2026-12-22 (UTC) · claude-code/sonnet-5.6 (implementer) + T189 · Documented the `crpg.actions/1` shape, the readings behind it and the new family and schema counts.

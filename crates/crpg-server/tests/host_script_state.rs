@@ -17,6 +17,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crpg_core::{EntityId, Ulid};
+use crpg_script::{Interpreter, Limits, PageVocabulary, SubjectIndex};
 use crpg_server::host::{Host, HostConfig, ProtocolSelection};
 use crpg_server::save::{load_host_file, save_host_file, SaveIdentity};
 use crpg_sim::{EntityMeta, HistoryWorld, OpenDialogue, ScriptContinuation};
@@ -99,6 +100,21 @@ fn case_dir() -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("crpg-server")
         .join("host_script_state");
+    match fs::remove_dir_all(&dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) => panic!("cannot clear {}: {e}", dir.display()),
+    }
+    fs::create_dir_all(&dir).expect("creates the case directory");
+    dir
+}
+
+/// `CARGO_TARGET_TMPDIR/crpg-server/host_script_state_quest_count`, emptied
+/// first (separate from `case_dir` so the two tests cannot race).
+fn count_dir() -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("crpg-server")
+        .join("host_script_state_quest_count");
     match fs::remove_dir_all(&dir) {
         Ok(()) => {}
         Err(e) if e.kind() == ErrorKind::NotFound => {}
@@ -257,4 +273,71 @@ fn restart_keeps_script_state() {
         a.authority_hash(),
         "a save at step 599 gives the same final hash"
     );
+}
+
+/// T176 B-1: `Host::quest_count` is the number of quest entries in the
+/// authority, on any host (bound, open, closed or restored).
+#[test]
+fn quest_count_counts_quest_entries() {
+    // An empty authority has no quest entries.
+    let empty = Host::from_history(HistoryWorld::new(7), config(), 0)
+        .expect("an acknowledged authority wraps");
+    assert_eq!(empty.quest_count(), 0);
+
+    // The fixture's quest Q is one entry.
+    let fixture = fixture();
+    let one = Host::from_history(fixture.history.clone(), config(), 0)
+        .expect("an acknowledged authority wraps");
+    assert_eq!(one.quest_count(), 1);
+
+    // A second quest set before wrapping makes two.
+    let mut two_history = fixture.history.clone();
+    assert_eq!(two_history.set_quest_state(u(8), u(S1)), Ok(None));
+    two_history
+        .acknowledge(two_history.last_sequence())
+        .expect("acknowledges its own range");
+    let two = Host::from_history(two_history.clone(), config(), 0)
+        .expect("an acknowledged authority wraps");
+    assert_eq!(two.quest_count(), 2);
+
+    // Removing one before wrapping leaves one entry.
+    let mut removed_history = two_history.clone();
+    assert_eq!(removed_history.remove_quest(u(8)), Ok(Some(u(S1))));
+    removed_history
+        .acknowledge(removed_history.last_sequence())
+        .expect("acknowledges its own range");
+    let removed =
+        Host::from_history(removed_history, config(), 0).expect("an acknowledged authority wraps");
+    assert_eq!(removed.quest_count(), 1);
+
+    // A round trip through the save file keeps both entries.
+    let path = count_dir().join("quests.save");
+    save_host_file(&path, &two, &identity()).expect("quiescent save");
+    let loaded = load_host_file(&path, &identity(), 2, 0)
+        .expect("the fresh save loads")
+        .host;
+    assert_eq!(loaded.quest_count(), 2);
+
+    // Any host: a bound host reports the same count.
+    let interpreter = Interpreter::new(
+        Vec::new(),
+        &[],
+        SubjectIndex::new(Vec::new()).expect("distinct placements"),
+        PageVocabulary::builtin(),
+    )
+    .expect("empty pages compile");
+    let mut bound = Host::from_history(two_history.clone(), config(), 0)
+        .expect("an acknowledged authority wraps");
+    bound
+        .bind_event_pages(interpreter, Limits::DEFAULT)
+        .expect("an open host binds pages");
+    assert!(bound.event_pages_bound());
+    assert_eq!(bound.quest_count(), 2);
+
+    // And a closed host.
+    let mut closed =
+        Host::from_history(two_history, config(), 0).expect("an acknowledged authority wraps");
+    closed.shutdown();
+    assert!(closed.is_closed());
+    assert_eq!(closed.quest_count(), 2);
 }

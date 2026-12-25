@@ -21,6 +21,10 @@ use crpg_sim::{
 };
 use serde_json::json;
 
+#[path = "support/source_walk.rs"]
+#[allow(dead_code)]
+mod source_walk;
+
 fn uid(value: u128) -> String {
     Ulid::from_u128(value).to_string()
 }
@@ -303,6 +307,7 @@ impl Multi {
             placements: &placements,
             creatures: &creatures,
             effects: &effects,
+            hostility: None,
         };
         let mut world = World::new(seed);
         start_encounter(&mut world, &spec).expect("multi fixture starts");
@@ -695,6 +700,7 @@ fn invalid_inputs_roll_back() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut empty = World::new(5);
     let before = snapshot(&empty);
@@ -716,6 +722,7 @@ fn invalid_inputs_roll_back() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut empty = World::new(5);
     assert_eq!(
@@ -743,6 +750,7 @@ fn invalid_inputs_roll_back() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut empty = World::new(5);
     assert_eq!(
@@ -770,6 +778,7 @@ fn invalid_inputs_roll_back() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut empty = World::new(5);
     assert_eq!(
@@ -1077,6 +1086,7 @@ fn adapter_error_precedence_and_display() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     assert_eq!(
@@ -1102,6 +1112,7 @@ fn adapter_error_precedence_and_display() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     assert_eq!(
@@ -1159,6 +1170,7 @@ fn boundaries_largest_valid_first_invalid() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     start_encounter(&mut world, &spec).expect("duration 1 starts");
@@ -1176,6 +1188,7 @@ fn boundaries_largest_valid_first_invalid() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     assert_eq!(
@@ -1194,6 +1207,7 @@ fn boundaries_largest_valid_first_invalid() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     start_encounter(&mut world, &spec).expect("index 1 of 2d6 starts");
@@ -1211,6 +1225,7 @@ fn boundaries_largest_valid_first_invalid() {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     assert_eq!(
@@ -1258,15 +1273,24 @@ fn production_path_stays_generic() {
         "2d6",
         "1d6",
     ];
-    for file in ["src/combat.rs", "src/world.rs", "src/lib.rs"] {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
-        let text = std::fs::read_to_string(&path).expect("production source reads");
-        for word in banned {
-            assert!(
-                !text.contains(word),
-                "{file} must not name harness content {word:?}"
-            );
-        }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    for name in ["combat", "world", "lib"] {
+        files.extend(source_walk::module_files(
+            &root,
+            name,
+            source_walk::TestFiles::Include,
+        ));
+    }
+    let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+    assert!(paths.contains(&"world.rs"), "walk missed world.rs");
+    assert!(paths.contains(&"lib.rs"), "walk missed lib.rs");
+    assert!(
+        paths.contains(&"combat.rs") || paths.contains(&"combat/mod.rs"),
+        "walk missed combat.rs or combat/mod.rs"
+    );
+    if let Some((path, word)) = source_walk::banned_hits(&files, &banned).into_iter().next() {
+        panic!("{path} must not name harness content {word:?}");
     }
     // Mutating content numbers changes behavior through content alone.
     let multi = Multi::build();

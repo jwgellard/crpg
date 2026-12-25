@@ -558,11 +558,12 @@ fn parse_new(args: &[OsString]) -> Result<Command, CliError> {
     })
 }
 
-/// The seventeen T013 schema stems plus T167b's and T059c's later additions
-/// for `crpgc schema`. Every generated one maps to `<stem>.schema.json` in
-/// `generated_schemas()`; `placement` and `action-signature` are embedded
-/// schema roots, not scaffold types. `plan` is hand-written source data and
-/// is handled after `generated_schemas()` in `run_schema`.
+/// The seventeen T013 schema stems plus T167b's, T059c's and T189's later
+/// additions for `crpgc schema`. Every generated one maps to
+/// `<stem>.schema.json` in `generated_schemas()`; `placement` and
+/// `action-signature` are embedded schema roots, not scaffold types. `plan` is
+/// hand-written source data and is handled after `generated_schemas()` in
+/// `run_schema`.
 fn is_schema_stem(text: &str) -> bool {
     matches!(
         text,
@@ -583,6 +584,7 @@ fn is_schema_stem(text: &str) -> bool {
             | "assets-lock"
             | "placement"
             | "action-signature"
+            | "actions"
             | "ability"
             | "effect"
             | "encounter"

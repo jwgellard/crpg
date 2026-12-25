@@ -7,6 +7,9 @@
 //! Helpers (`eid`, `control`, `full_grants`, `config`, `history_of`, `end`)
 //! are copied from `tests/host_pause.rs`.
 
+mod support;
+use support::{a, b, c, full_grants, history_of, tb3_value};
+
 use std::cell::RefCell;
 use std::num::{NonZeroU64, NonZeroUsize};
 use std::rc::Rc;
@@ -20,83 +23,27 @@ use crpg_net::protocol_transfer::{TransferId, TransferUp};
 use crpg_net::protocol_v3::PauseReason;
 use crpg_net::transport::Transport;
 use crpg_server::host::{
-    AdvanceReport, ControlGrant, DisclosureGrants, EntityDisclosure, GrantUpdate, Host, HostConfig,
-    HostError, PeerHandle, ProtocolSelection, TransferState, MAX_PEERS,
+    AdvanceReport, ControlGrant, GrantUpdate, Host, HostConfig, HostError, PeerHandle,
+    ProtocolSelection, TransferState, MAX_PEERS,
 };
 use crpg_server::run::{
     AiHook, HostLoop, Hosting, LinkError, LinkStats, LocalClient, LocalError, LocalHost, LoopError,
     MAX_RETIRED_RECORDS, TICK_PERIOD_MS,
 };
-use crpg_sim::{CombatAction, HistoryWorld};
-use serde_json::{json, Value};
-
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
+use crpg_sim::CombatAction;
 
 // ---------------------------------------------------------------------------
 // Fixtures (copied helpers).
 // ---------------------------------------------------------------------------
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
 fn strike() -> Ulid {
     Ulid::from_u128(603)
-}
-fn smite() -> Ulid {
-    Ulid::from_u128(604)
-}
-fn whiff() -> Ulid {
-    Ulid::from_u128(605)
 }
 fn n(raw: u64) -> NetId {
     NetId::new(raw).expect("nonzero")
 }
-fn tb3_value() -> Value {
-    serde_json::from_str(FIXTURE).expect("fixture parses")
-}
-fn history_of(value: &Value) -> HistoryWorld {
-    let mut history: HistoryWorld = serde_json::from_value(value.clone()).expect("fixture loads");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acks its own range");
-    history
-}
 fn tb3_host() -> Host {
     Host::from_history(history_of(&tb3_value()), config(), 0).expect("wraps")
-}
-fn full(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![full(a()), full(b()), full(c())],
-        abilities: vec![strike(), smite(), whiff()],
-        encounters: vec![Ulid::from_u128(601)],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
 }
 fn control(actors: &[EntityId]) -> ControlGrant {
     ControlGrant {

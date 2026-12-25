@@ -1,6 +1,8 @@
 # Decision D87: the first eight ADR-0039 contracts
 
-Status: **open, for the user** (drafted 2026-12-17, session 129).
+Status: **answered 2026-12-18** (session 130): Q1 and Q2 approved as
+recommended; Q3 T187 (b) and T192 (a) as recommended; **T186 Q1 (b): a seat
+may control no creature** (against the recommendation; T186 B-3 rule (5) withdrawn).
 
 ADR-0039 was accepted on 2026-12-17. Its first runnable follow-on contracts
 are written and reviewed; each review's findings are fixed. They wait on the
@@ -68,3 +70,4 @@ approved, the manager adds dated notes to ADR-0039; no earlier text changes.
 ## Agent log
 
 - 2026-12-17 (UTC) · claude-code/opus-5.5 (manager) + S129 · Drafted the approval batch for the first eight ADR-0039 contracts, with their ADR corrections and three product questions, each with a recommendation, so the user can approve them in one pass.
+- 2026-12-18 (UTC) · claude-code/opus-5.5 (manager) + D87 · Recorded the user's answers: all eight contracts and the seven ADR notes approved, and T186 Q1 answered (b) against the recommendation.

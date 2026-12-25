@@ -2,10 +2,11 @@
 """Determinism lint for the CRPG simulation crates.
 
 Scans every .rs file under crates/crpg-core/, crates/crpg-rules/,
-crates/crpg-sim/, crates/crpg-nav/ and crates/crpg-ai/ and fails on patterns
+crates/crpg-sim/, crates/crpg-nav/, crates/crpg-ai/ and crates/crpg-game/ and
+fails on patterns
 that would make the deterministic simulation non-deterministic:
 
-All five crates:
+All six crates:
   - HashMap / HashSet iteration (use IndexMap or BTreeMap)
   - SystemTime / Instant / std::time:: (wall clock is not sim time)
   - std::thread
@@ -65,7 +66,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
-CRATES = ["crpg-core", "crpg-rules", "crpg-sim", "crpg-nav", "crpg-ai"]
+CRATES = ["crpg-core", "crpg-rules", "crpg-sim", "crpg-nav", "crpg-ai", "crpg-game"]
 # Crates under the full float ban (no-float-crates scope).
 NO_FLOAT_CRATES = ("crpg-core", "crpg-rules", "crpg-nav", "crpg-ai")
 # Crates under the f64 ban only (no-f64-crates scope; f32 spatial only).

@@ -1,6 +1,6 @@
 //! Fail-fast structural errors; byte APIs never perform I/O.
 
-use crate::{Digest, PackageId, SourcePath};
+use crate::{ContentLimit, Digest, PackageId, SourcePath};
 use crpg_core::Ulid;
 use std::fmt;
 
@@ -90,6 +90,15 @@ pub enum DataError {
         /// Digest of canonical assets.lock bytes.
         actual: Digest,
     },
+    /// The document set crossed a content limit before parsing (ADR-0039 A3.1).
+    Limit {
+        /// Which limit.
+        limit: ContentLimit,
+        /// Its value (`entries` and `depth` widened with `as u64`).
+        max: u64,
+        /// The path that crossed it.
+        path: SourcePath,
+    },
 }
 
 impl fmt::Display for DataError {
@@ -141,6 +150,11 @@ impl fmt::Display for DataError {
             Self::AssetsLockMismatch { expected, actual } => write!(
                 f,
                 "assets lock digest mismatch: expected {expected}, actual {actual}"
+            ),
+            Self::Limit { limit, max, path } => write!(
+                f,
+                "content limit {} of {max} exceeded at {path}",
+                limit.word()
             ),
         }
     }

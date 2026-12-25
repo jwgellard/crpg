@@ -62,6 +62,7 @@ fn start_in(fixture: &Fixture, world: &mut World) -> Result<Vec<EntityId>, Comba
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     start_encounter(world, &spec)?;
     Ok(world.combatants().iter().map(|(id, _)| id).collect())
@@ -287,6 +288,7 @@ fn encounter_area_mismatch_precedence() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     assert_eq!(
         history.start_encounter(&spec),

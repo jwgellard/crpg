@@ -46,6 +46,7 @@ govern it (as links), and what consumers inherit from it.
 | `crpg-sim` | [crpg-sim.md](crpg-sim.md) | spec §2.4 |
 | `crpg-nav` | [crpg-nav.md](crpg-nav.md) | spec §6.3, D27c, ADR-0036 |
 | `crpg-script` | [crpg-script.md](crpg-script.md) | spec §5, D17, ADR-0005 |
+| `crpg-game` | [crpg-game.md](crpg-game.md) | ADR-0039 A3.1–A3.8 |
 | `crpg-ai` | [crpg-ai.md](crpg-ai.md) | spec §6 |
 | `crpg-net` | [crpg-net.md](crpg-net.md) | spec §7, ADR-0004 |
 | `crpg-net-quic` | [crpg-net-quic.md](crpg-net-quic.md) | spec §7.2, ADR-0024, D22/D23, ADR-0023 |
@@ -89,3 +90,4 @@ superseded by appending, never rewritten.
 - 2026-11-02 (UTC) · opencode-go/deepseek-v4.1-flash + T047-1 · Linked the new crpg-godot doc and added ADR-0033/T047 to its governing column; the Godot-free errors, link and client modules are the crate's first real code, so the §15.6 gate is satisfied and the "due with its first task" place-holder is retired.
 - 2026-11-08 (UTC) · claude-code/sonnet-5.5 (implementer) + T035a · Linked the new crpg-nav doc and its governing decisions; the mesh, geometry and canonical bytes are the crate's first real code, so the §15.6 gate is satisfied and the "due with its first task" place-holder is retired.
 - 2026-11-15 (UTC) · opencode-go/deepseek-v4.1-flash + T056a · Linked the new crpg-ai doc; the MVP decision and its sides/route helpers are the crate's first real code, so the §15.6 gate is satisfied and the "due with its first task" place-holder is retired.
+- 2026-12-23 (UTC) · claude-code/sonnet-5.5 (implementer) + T193a · Linked the new crpg-game doc; the re-exporting crate skeleton is the crate's first real code, so the §15.6 gate is satisfied.

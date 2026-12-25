@@ -1,6 +1,6 @@
 //! T155a acceptance suite: a protocol v4 (movement) session is resumable and a
 //! grace or a resume un-admits its unanswered lane-1 intents (`tasks/T155.md`
-//! H-1 to H-6, tests V1 to V6; U1 is a unit test in `src/host.rs`).
+//! H-1 to H-6, tests V1 to V6; U1 is a unit test in `src/host/tests/`).
 //!
 //! Public API only. The rig, fixtures and client are copied from
 //! `host_lane1.rs:25-681` (T037d); the resume helpers are `host_reconnect.rs`'s
@@ -9,6 +9,9 @@
 //!
 //! `P` is `lane1_rig(&mv3rt_value())`'s session (handle 1, control `[a]`) with
 //! `issue_resume_ticket(p, P)` called right after; `E` is its epoch.
+
+mod support;
+use support::{a, b, c, grants_with, history_of, mv3rt_value};
 
 use crpg_core::{EntityId, Fx16_16, Ulid};
 use crpg_nav::{bake_box, NavMesh, NavRect};
@@ -33,31 +36,17 @@ use crpg_net::protocol_v4::SessionEpoch;
 use crpg_net::replica_v4::ReplicaWorldV4;
 use crpg_net::transfer_v3;
 use crpg_server::host::{
-    AdvanceReport, ControlGrant, DisclosureGrants, EntityDisclosure, EntityFactGrant, FactGrants,
-    Host, HostConfig, HostError, MoveAdmission, PeerHandle, ProtocolSelection, ResumeAnswer,
-    TransferDisposition, DEFAULT_HOST_GRANTS,
+    AdvanceReport, ControlGrant, DisclosureGrants, EntityFactGrant, FactGrants, Host, HostConfig,
+    HostError, MoveAdmission, PeerHandle, ProtocolSelection, ResumeAnswer, TransferDisposition,
+    DEFAULT_HOST_GRANTS,
 };
 use crpg_sim::{HistoryWorld, NavRevision};
-use serde_json::{json, Value};
-
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
+use serde_json::Value;
 
 // ---------------------------------------------------------------------------
 // Identities, geometry and fixtures.
 // ---------------------------------------------------------------------------
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
 fn n(raw: u64) -> NetId {
     NetId::new(raw).expect("nonzero")
 }
@@ -83,67 +72,6 @@ fn r(mesh: &NavMesh) -> NavRevision {
     NavRevision::of_bytes(&mesh.to_canonical_bytes())
 }
 
-fn tb3_value() -> Value {
-    serde_json::from_str(FIXTURE).expect("fixture parses")
-}
-
-fn tb3c_value() -> Value {
-    let mut value = tb3_value();
-    value["version"] = json!(2);
-    value["world"]["combat"]["clock"] = json!({"round_ticks": 4, "elapsed": 0});
-    value
-}
-
-fn rt3_value() -> Value {
-    let mut value = tb3c_value();
-    value["world"]["combat"]["mode"] = json!("real_time");
-    value["world"]["combat"]["active"] = Value::Null;
-    for entry in value["world"]["timeline"].as_array_mut().expect("timeline") {
-        entry[0] = json!(0);
-    }
-    value
-}
-
-/// The movement edits of `MV3`/`MV3rt` (T037a's fixture, unchanged).
-fn movement_edits(mut value: Value) -> Value {
-    value["world"]["movers"] = json!([
-        [{"index": 0, "generation": 1},
-         {"position": [65536, 0, 65536], "speed": 65536, "step": 655360}],
-        [{"index": 1, "generation": 1},
-         {"position": [196608, 0, 65536], "speed": 65536, "step": 655360}],
-        [{"index": 2, "generation": 1},
-         {"position": [65536, 0, 327680], "speed": 65536, "step": 655360}]
-    ]);
-    value["world"]["transforms"] = json!([
-        [{"index": 0, "generation": 1},
-         {"position": [1.0, 0.0, 1.0], "velocity": [0.0, 0.0, 0.0]}],
-        [{"index": 1, "generation": 1},
-         {"position": [3.0, 0.0, 1.0], "velocity": [0.0, 0.0, 0.0]}],
-        [{"index": 2, "generation": 1},
-         {"position": [1.0, 0.0, 5.0], "velocity": [0.0, 0.0, 0.0]}]
-    ]);
-    value["world"]["combat"]["definition"]["movement"] = json!({
-        "measure": "euclidean",
-        "pool": "000000000000000000000000JY",
-        "step_cost": 1
-    });
-    value
-}
-
-fn mv3rt_value() -> Value {
-    movement_edits(rt3_value())
-}
-
-/// The authority from `value`, its four start envelopes acknowledged.
-fn history_of(value: &Value) -> HistoryWorld {
-    let mut history: HistoryWorld =
-        serde_json::from_value(value.clone()).expect("fixture loads through validated serde");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
-}
-
 fn config() -> HostConfig {
     HostConfig {
         protocol: ProtocolSelection::V2,
@@ -151,31 +79,12 @@ fn config() -> HostConfig {
     }
 }
 
-fn disclosure(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
 fn full_grants(entities: &[EntityId]) -> DisclosureGrants {
-    DisclosureGrants {
-        entities: entities.iter().copied().map(disclosure).collect(),
-        abilities: vec![Ulid::from_u128(603), Ulid::from_u128(604)],
-        encounters: vec![Ulid::from_u128(601)],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
+    grants_with(
+        entities,
+        vec![Ulid::from_u128(603), Ulid::from_u128(604)],
+        vec![Ulid::from_u128(601)],
+    )
 }
 
 fn all_fact_flags(entity: EntityId) -> EntityFactGrant {

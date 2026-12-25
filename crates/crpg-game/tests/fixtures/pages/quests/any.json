@@ -1,0 +1,16 @@
+{
+  "entry": "0000000000000000000000Q101",
+  "id": "0000000000000000000000Q100",
+  "name": "fixture.quest-any",
+  "schema": "crpg.quest/2",
+  "slug": "any",
+  "states": [
+    {
+      "id": "0000000000000000000000Q101",
+      "name": "fixture.quest-any-seen",
+      "on_enter": [],
+      "terminal": true,
+      "transitions": []
+    }
+  ]
+}

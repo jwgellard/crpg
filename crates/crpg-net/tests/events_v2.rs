@@ -1650,6 +1650,7 @@ fn start_history(
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut history = HistoryWorld::new(seed);
     history.start_encounter(&spec).expect("the fixture starts");
@@ -1740,6 +1741,9 @@ fn candidate_for(
         }
         HistoryEvent::Moved { .. } => {
             panic!("the TB fixture journals no v3 event")
+        }
+        HistoryEvent::Operation { .. } => {
+            panic!("the TB fixture journals no operation event")
         }
     }
 }

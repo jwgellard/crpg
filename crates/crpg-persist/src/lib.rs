@@ -10,6 +10,7 @@
 
 pub mod envelope;
 pub mod file;
+pub mod walk;
 
 pub use envelope::{
     decode_envelope, encode_envelope, EnvelopeError, PayloadKind, DIGEST_CONTEXT, FLAG_ZSTD,
@@ -17,3 +18,7 @@ pub use envelope::{
     ZSTD_LEVEL, ZSTD_WINDOW_LOG_MAX,
 };
 pub use file::{load_file, read_capped, save_file, FileError, FileOp, TEMP_SUFFIX};
+pub use walk::{
+    walk_campaign, walk_campaign_with_paths, EntryKind, RealFs, WalkError, WalkFs, WalkIoKind,
+    WalkLimit, WalkLimits, WalkOp, ROOT_LOGICAL,
+};

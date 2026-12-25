@@ -31,9 +31,10 @@ Under E005's topology, a testkit that pulled the engine would pull it into
 every higher crate using the helpers — which is why the bridge exclusion
 exists. Today it
 reaches `crpg-sim` (normal) and `crpg-core`, `crpg-data`, `crpg-rules`,
-`crpg-server`, `crpg-net` and `crpg-nav` (tests only), and `crpg-cli` takes
-its normal edge at runtime. Later helpers add edges with their tasks: each
-justified in its task file.
+`crpg-server`, `crpg-net`, `crpg-nav`, `crpg-game` and `crpg-persist`
+(tests only; `crpg-game` and `crpg-persist` added by T193d), and `crpg-cli`
+takes its normal edge at runtime. Later helpers add edges with their tasks:
+each justified in its task file.
 
 The direction is one-way by E005: testkit reaches down through sim, while
 core, data, rules, and sim never reach back, including through a
@@ -303,6 +304,27 @@ evict seq 1 (its bytes then `StaleSeq`) while seq 2 stays a cached
 lowercase `k` ability alias and the `O`/`0` alias each decode to the first
 frame and are cache hits). No source, fixture, manifest or golden changes.
 
+## Game definition (T193d, tests-only)
+
+`tests/game_definition.rs` is the cross-layer proof for `crpg-game::compile`
+over the four shipped campaigns (`campaigns/demo/adventure`,
+`campaigns/demo/walk`, `campaigns/fixtures/combat_basic`,
+`campaigns/fixtures/combat_srd`). Each campaign is read with
+`crpg-persist::walk_campaign` over `RealFs` and `crpg_game::campaign_document_path`
+with `WalkLimits` copied field for field from `CAMPAIGN_LIMITS` (the two
+crates share no type). D1 pins walk/compile success, no error finding,
+identity against the manifest id, and combat_basic's 14-key map; D2 pins
+stable repeated compiles and pairwise distinct digests; D3 pins a truncated
+temporary `locale/en.json` as `Load(DataError::Malformed)`; D4 copies
+`crpg-godot`'s `SpecParts::load` into the test and proves every shipped
+encounter's `spec_tables()` spec starts to the same result, `state_hash` and
+`World` JSON as today's assembly (Reading 10), so later host switches move no
+golden; D5 copies the bridge's `combatant` side rule (`authority.rs:432–449`)
+and proves every shipped implicit `"player"` seat controls exactly the
+participants whose side text equals the first participant's. Both edges
+(`crpg-game`, `crpg-persist`) are dev-only and approved at D91; no source,
+fixture or golden changed.
+
 ## What consumers inherit
 
 - **Comparable sequences.** Same interleaving everywhere means a hash at
@@ -339,3 +361,4 @@ frame and are cache hits). No source, fixture, manifest or golden changes.
 - 2026-11-19 (UTC) · opencode-go/deepseek-v4-pro + T041a · Recorded the tests-only headless-client rig (`tests/support/headless.rs`): the `combat_basic` start, the QUIC-shaped simulated network, the v4 `HeadlessClient`, the `Arena` over `HostLoop<LocalHost>`, the twin-session and independent-mirror oracles, and the H1–H8 harness suite; no source, fixture, manifest or golden changed.
 - 2026-11-20 (UTC) · opencode-go/deepseek-v4.1-flash + T041b · Recorded the as-built D1 counts (135/136 applied moves, 19 intrusions, 83 reliable losses, 46 lost and 19 duplicated datagrams, about 2.6 s), the D2–D5 shape, and the extra `walk_waits_while_moving` case that pins B-11's moving gate; no source, fixture, manifest or golden changed.
 - 2026-11-20 (UTC) · opencode-go/deepseek-v4.1-flash + T041c · Recorded the host-level malicious table (`tests/host_malicious.rs`, M1–M10) and its B-21 rig on `Host` directly, so the M-table index and the exact dispositions each case pins are named in one place; no source, fixture, manifest or golden changed.
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T193d · Recorded the tests-only `crpg-game` and `crpg-persist` edges and the `tests/game_definition.rs` D1–D5 proof over the four shipped campaigns, including the copied `SpecParts` and bridge side rule, so later host switches have a pinned no-golden-move oracle; no source, fixture, manifest or golden changed.

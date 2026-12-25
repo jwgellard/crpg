@@ -185,7 +185,7 @@ fn a_self_targeted_opposed_use_concatenates_both_bonus_lists() {
         let outcome = act(&mut world, ids[1], ability, ids[1]);
         // One view folds the same modifiers into both rolls, so the margin
         // is the raw difference; the lists themselves are pinned by the
-        // crate-private plan test in `combat.rs`.
+        // crate-private plan test in `combat/tests.rs`.
         assert_eq!(
             outcome.margin,
             i64::from(actor.total) - i64::from(opposing.total),

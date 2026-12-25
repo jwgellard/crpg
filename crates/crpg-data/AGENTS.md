@@ -10,7 +10,7 @@ T010, [T011a](../../tasks/T011a.md) and [T012](../../tasks/T012.md).
 
 Public modules `types`, `ir`, `document`, `canonical`, `package`, `loader`,
 `schema`, `error`, `validation`, `migrations`, `introspection`,
-`action_signatures` (T029a), `pointer_edit` (T058a) re-export their
+`action_signatures` (T029a), `pointer_edit` (T058a), `runnable` (T186) re-export their
 public items at the root. T010 lists every required model, field and variant.
 Operations are `read_document`, `write_document`, `canonical_json`,
 `generated_schemas`, `resolve_packages`, `asset_digest`, `assets_lock_digest`,
@@ -25,8 +25,10 @@ canonical report bytes, plus T058a's `PointerEdit`, `PointerEditError`,
 `QUEST_IS`, `page_actions` and `page_checks`, plus T103a's `JsonValue`,
 `parse_json` (the public strict scanner that keeps a fraction literal as
 `JsonValue::Decimal`) and `ObjectKind::word`/`from_word` over the private
-inventory's one kind table. Primitive newtypes expose validated parsing plus their
-prescribed accessors. Do not extend the surface casually.
+inventory's one kind table, plus T188's `CampaignLimits`, `CAMPAIGN_LIMITS`,
+`ContentLimit` and `load_campaign_with_limits` from `loader`. Primitive
+newtypes expose validated parsing plus their prescribed accessors. Do not
+extend the surface casually.
 
 ## Wire and validation traps
 
@@ -46,7 +48,8 @@ prescribed accessors. Do not extend the surface casually.
   `creature_persistence`, `late_join`, `effects_on_exit`, `movement` and its
   `measure`, encounter `respawns` and `engage`, the prefab `model` of
   creature, item and prop, a placement's `tags`, a `death` trigger's `subject`
-  and a `quest_state_change` trigger's `quest` and `state`) may
+  a `quest_state_change` trigger's `quest` and `state`, the campaign's `players`
+  and a variable declaration's `replicated`) may
   be missing; other nullable fields
   need a required-nullable serde helper and matching schema required annotation.
 - A field may join a family at its current version, with no tag change and no
@@ -64,7 +67,7 @@ prescribed accessors. Do not extend the surface casually.
   Reject duplicate keys before constructing an ordinary JSON value.
 - Read order: syntax/duplicates/numbers; envelope; current tag or complete
   registered chain with per-step tag postconditions; typed fields; lock-local
-  invariants. Loader whole-input order: case collisions/required files;
+  invariants. Loader whole-input order: limits; case collisions/required files;
   lexical reads including migrations; layout; engine; duplicate-free index;
   package coverage; digest. Writer shares layout/local/index/lock checks but
   has no engine check. Migration never erases engine requirements and never
@@ -75,6 +78,10 @@ prescribed accessors. Do not extend the surface casually.
   lexically greatest complete version text. Never silently sort lock arrays.
 - Object ids, package coordinates, and logical paths are different authorities.
   Caller-mutable index entries must not influence output or bypass validation.
+- Never read or parse a document before the limits phase; a caller-built map
+  is untrusted. The whole-input limits check runs first in key order, and a
+  set past `CAMPAIGN_LIMITS` (or caller limits) is `DataError::Limit` naming
+  the limit, its max and the crossing path.
 - No filesystem access in the library; generation example owns I/O. No builds
   or tests may rewrite schema/fixture baselines. Drift compares exact bytes.
 - Internally `kind`-tagged enums (`Trigger`, `Subject`, `NodeBody`, `Port`, `DialogueBody`)
@@ -542,3 +549,117 @@ meaning here.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T103a · Added `JsonValue`, `parse_json` and `ObjectKind::word`/`from_word` to the surface list, so the one public plan reader and the one kind table are named where agents look for them.
 
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T059a · Added `asset_digest` to the surface list as the one hash of source asset bytes, beside `assets_lock_digest`, which now calls it; never add a second BLAKE3 hash of bytes.
+
+## Seat plan and replication flag (T186)
+
+`Campaign.players: Option<Vec<PlayerSlot>>` (`PlayerSlot { slot, controls }`,
+the constants `MAX_PLAYER_SLOTS` 64, `MAX_SLOT_PLACEMENTS` 1024 and
+`MAX_SLOT_ID_BYTES` 32) and `VarDecl.replicated: Option<bool>` (with
+`is_replicated`) are optional-missing at the current tags, so no migration edge
+and every existing document re-encodes byte for byte. The member is `slot`, not
+`id`/`slug`: the closed schema walk skips those two names.
+
+- Read-time (`validate_campaign_local`, `Malformed`), first failure wins, per
+  slot in authored order, never rule by rule: list not empty, at most 64 slots,
+  then per slot the name grammar `[a-z0-9]+(-[a-z0-9]+)*` in 1..=32 bytes,
+  name unique, at most 1024 `controls`, and no placement listed twice anywhere.
+  An empty `controls` is allowed (D87: a seat may start with no creature).
+- `validate`: each `controls` entry is a generic reference in the private
+  inventory's one list (`what` `"player slot placement"`), so dangling and
+  wrong-kind use the existing codes; `seat_not_creature` (Error) reports an
+  entry whose placement's prefab is an item or a prop, and stays silent for a
+  dangling placement or prefab.
+- New public module `runnable` (re-exported): `SeatPlan` (`Authored`,
+  `Implicit { encounter }`, `Missing`), `placement_area`, `entry_area_encounters`,
+  `start_encounter`, `seat_plan` and `validate_runnable`. The seat encounter is
+  the first entry-area encounter whose `engage` is `None` (`Some([])` means
+  never), else the first entry-area encounter; "first" is document key order
+  and an encounter's area is that of its first participant's placement.
+  Codes: `seat_not_creature` (`validate`), `missing_seat_plan` (Error) and
+  `implicit_seat_plan` (Warning), both from `validate_runnable` at the
+  manifest's `/players`.
+- Trap: never put a runnable finding in `validate`. The Godot bridge, `crpgc
+  play`, `demo` and `combat replay`, and testkit's loaders refuse on any
+  `validate` finding, warnings included, and `implicit_seat_plan` fires on every
+  shipped campaign. Add new "can the engine run this" findings to
+  `validate_runnable`.
+
+- 2026-12-18 (UTC) · claude-code/sonnet-5.5 (implementer) + T186 · Recorded the seat-plan surface, the optional-missing members, the read-time and `validate` rules and the trap that runnable findings never go in `validate`, so the next change to either keeps the callers that refuse on any finding working.
+
+## Executable set and not_executed (T187)
+
+Surface: `ir.rs` adds `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
+`MAX_ID_PART_BYTES`, `MAX_OPERATION_ID_BYTES`, `Trigger::kind_word`,
+`NodeBody::kind_word`, `id_namespace`, `is_engine_namespace`, `is_id_part` and
+`is_operation_id`. `runnable` adds `Condition`, `NotExecutedRow`,
+`NOT_EXECUTED` (34 rows after T211b) and `not_executed_findings`; `validate_runnable`
+emits T186's seat findings plus B-3–B-7 page and encounter findings plus the
+table, sorted once. Seven codes join `DiagnosticCode` after T186's three.
+
+- **Trap: a new IR variant needs a `kind_word` and a decision in
+  `EXECUTABLE_SET`.** The `kind_word` matches are exhaustive with no wildcard;
+  `validation`'s `body_name` delegates to `NodeBody::kind_word`, never a second
+  table. Trigger and node kinds are the serde `kind` words.
+- **Trap: a wiring task never deletes its `not_executed` row; the manager
+  schedules it.** Deleting a row removes only its warning; no row has code of
+  its own, so the deletion is one line and leaves no dead code.
+- Run `not_executed_findings` over the current serialized shape
+  (`serde_json::to_value`): do not match on the on-disk shape. Tokens compare
+  escaped object keys (`~1`, `~0`); `*` matches any member/index, a trailing
+  `*` prefix-matches escaped keys, and `""` is the document root. `RefersTo`
+  resolves through the first-occurrence table from `inventory::object_occurrences`;
+  `AfterFirst` uses the first document of its family in key order.
+- Pages are `crpg.triggers/1` graphs only; standalone `crpg.graph/1` documents
+  get no page error, only row 30's warning. `unknown_action` accepts declared
+  ids and any id whose namespace is in `ENGINE_NAMESPACES`; other findings and
+  `validate` are unchanged.
+
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free (implementer) + T187a · Added the executable-set surface, the `kind_word`/`EXECUTABLE_SET` trap, the row-deletion ownership rule and the matcher-shape traps so later page or wiring work extends the one table rather than adding parallel checks.
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T188 · Added the content limits surface, put limits first in the loader order line and recorded the untrusted-map trap so callers cannot read or parse a document before the whole-input check.
+
+## Package actions document (T189)
+
+Public module `actions` (re-exported at the root) holds `ActionsDocument`
+(`crpg.actions/1`, `Document::Actions`, with `declares`), `OperationSignature`
+(with `action_signature`), `OperationTarget` and `TriggerDeclaration`.
+`DiagnosticCode::DuplicateNamespace` follows `ContentLimit`. Twenty-three
+families, 25 schemas. Architecture:
+[crpg-data](../../docs/architecture/crpg-data.md); contract:
+[T189](../../tasks/T189.md).
+
+- Layout families gain `actions/` (shared `family` predicate, so
+  `campaign_document_path` follows). The document has no `id`, `slug`, `name`
+  or `ObjectKind`.
+- Single-document rules live in `actions::validate_actions_local` and are
+  read-time `Malformed`; only rules across documents belong in `validate`.
+- **Trap:** declare handlers' change sets and Lua entry points only as
+  optional-missing fields (T189 Reading 6), so no tag or migration edge is
+  needed.
+- `validate_runnable`'s `unknown_action` reads only the first document, in key
+  order, of a namespace; do not merge the declarations of several. Trigger ids
+  are not callable.
+
+- 2026-12-22 (UTC) · claude-code/sonnet-5.6 (implementer) + T189 · Added the actions document surface, the new family and schema counts and the optional-missing trap for later handler fields.
+
+## Duplicate faction relations (T211a)
+
+`DiagnosticCode::DuplicateRelation` (`duplicate_relation`) follows `DuplicateNamespace`.
+`validate`'s `walk_relations` scans each `crpg.faction/1` document in lexical path
+order and its `relations` in authored order, emitting one `Error` at the later
+duplicate's `/relations/{i}/faction` naming the first index. The duplicate is
+judged by target `faction` alone (dispositions ignored) and within one document
+only; generic reference findings stay independent.
+
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211a · Recorded the `duplicate_relation` code and its per-faction duplicate rule so later validation work keeps one walker and scope.
+
+## Placement prefab condition and not_executed follow-ups (T211b)
+
+`Condition::PlacementPrefabIn(&'static [ObjectKind])` is true only when the
+matched pointer is under `/placements/<i>` and placement `i`'s serialized
+`prefab` resolves by first occurrence to one of the listed kinds. The
+`crpg.placements` `/placements/*/overrides/~1faction` row is deleted (T193c
+applies creature `/faction` overrides), the `/stats/*` row is narrowed to
+`Condition::PlacementPrefabIn(&[ObjectKind::Item])` so item placements keep
+the warning, and the `crpg.faction` `/relations` row owner is `F0l`.
+
+- 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211b · Recorded the prefab-kind condition, the deleted placement faction row, the item-only stats row and the faction relations owner `F0l`.

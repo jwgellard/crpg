@@ -23,8 +23,8 @@ use crpg_data::{
     OutcomeTable as AuthoredOutcomeTable, Placement, RefreshWire, Ruleset, TickPeriod,
 };
 use crpg_sim::{
-    history_hash, CombatAction, EncounterMode, EncounterSpec, HistoryEnvelope, HistoryWorld,
-    PlacementAndArea,
+    history_hash, ActionOutcome, CombatAction, EncounterMode, EncounterSpec, HistoryEnvelope,
+    HistoryError, HistoryWorld, PlacementAndArea,
 };
 use serde_json::json;
 
@@ -280,6 +280,16 @@ fn use_ability(actor: EntityId, ability: Ulid, target: EntityId) -> CombatAction
 /// order; 27 the tick that ends the encounter; 28 read (inert); 29
 /// acknowledge; 30 read (inert).
 pub fn run_golden_schedule() -> GoldenRun {
+    run_golden_schedule_with(HistoryWorld::perform_action)
+}
+
+/// How the schedule submits one combat action (C-7): the direct wrapper call
+/// or the same action through the operation path.
+pub type Submit =
+    fn(&mut HistoryWorld, &CombatAction) -> Result<Option<ActionOutcome>, HistoryError>;
+
+/// The schedule above with every combat submission going through `submit`.
+pub fn run_golden_schedule_with(submit: Submit) -> GoldenRun {
     let fixture = GoldenFixture::new();
     let mut abilities = BTreeMap::new();
     for (id, ability) in &fixture.abilities {
@@ -315,6 +325,7 @@ pub fn run_golden_schedule() -> GoldenRun {
         placements: &placements,
         creatures: &creatures,
         effects: &effects,
+        hostility: None,
     };
 
     let mut world = HistoryWorld::new(GOLDEN_SEED);
@@ -335,13 +346,9 @@ pub fn run_golden_schedule() -> GoldenRun {
     hashes.push(history_hash(&world));
 
     // Steps 2-3: standing orders; both repeat, and neither journals.
-    world
-        .perform_action(&use_ability(a, fixture.strike, b))
-        .expect("step 2 orders");
+    submit(&mut world, &use_ability(a, fixture.strike, b)).expect("step 2 orders");
     hashes.push(history_hash(&world));
-    world
-        .perform_action(&use_ability(b, fixture.strike, c))
-        .expect("step 3 orders");
+    submit(&mut world, &use_ability(b, fixture.strike, c)).expect("step 3 orders");
     hashes.push(history_hash(&world));
 
     // Steps 4-11: eight ticks through the boundaries at ticks 4 and 8.
@@ -368,9 +375,7 @@ pub fn run_golden_schedule() -> GoldenRun {
     }
 
     // Step 17: C strikes A and ends its turn.
-    world
-        .perform_action(&use_ability(c, fixture.strike, a))
-        .expect("step 17 strikes");
+    submit(&mut world, &use_ability(c, fixture.strike, a)).expect("step 17 strikes");
     hashes.push(history_hash(&world));
 
     // Step 18: ask for real-time play; it applies at the next rollover.
@@ -381,23 +386,15 @@ pub fn run_golden_schedule() -> GoldenRun {
 
     // Step 19: B strikes A. Step 20: A strikes B; the round rolls over into
     // real time.
-    world
-        .perform_action(&use_ability(b, fixture.strike, a))
-        .expect("step 19 strikes");
+    submit(&mut world, &use_ability(b, fixture.strike, a)).expect("step 19 strikes");
     hashes.push(history_hash(&world));
-    world
-        .perform_action(&use_ability(a, fixture.strike, b))
-        .expect("step 20 strikes");
+    submit(&mut world, &use_ability(a, fixture.strike, b)).expect("step 20 strikes");
     hashes.push(history_hash(&world));
 
     // Steps 21-22: fresh orders, since the switch cleared every order.
-    world
-        .perform_action(&use_ability(a, fixture.strike, b))
-        .expect("step 21 orders");
+    submit(&mut world, &use_ability(a, fixture.strike, b)).expect("step 21 orders");
     hashes.push(history_hash(&world));
-    world
-        .perform_action(&use_ability(c, fixture.finisher, b))
-        .expect("step 22 orders");
+    submit(&mut world, &use_ability(c, fixture.finisher, b)).expect("step 22 orders");
     hashes.push(history_hash(&world));
 
     // Steps 23-25: three ticks. The first kills B; the third finds A's
@@ -410,9 +407,7 @@ pub fn run_golden_schedule() -> GoldenRun {
     }
 
     // Step 26: A's finishing order.
-    world
-        .perform_action(&use_ability(a, fixture.finisher, c))
-        .expect("step 26 orders");
+    submit(&mut world, &use_ability(a, fixture.finisher, c)).expect("step 26 orders");
     hashes.push(history_hash(&world));
 
     // Step 27: the boundary tick on which A finishes C, ending the encounter.

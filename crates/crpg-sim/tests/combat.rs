@@ -8,6 +8,10 @@
 
 mod support;
 
+#[path = "support/source_walk.rs"]
+#[allow(dead_code)]
+mod source_walk;
+
 use crpg_core::{EntityId, Fx16_16, Ulid};
 use crpg_data::{
     DamageEntry, EncounterParticipant, OutcomeWire, RefreshWire, StatDecl, StatKindWire,
@@ -95,6 +99,7 @@ fn init_missing_placement_leaves_world_unchanged() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     let before = snapshot(&world);
@@ -127,6 +132,7 @@ fn init_mixed_area_leaves_world_unchanged() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     let before = snapshot(&world);
@@ -155,6 +161,7 @@ fn init_missing_creature_leaves_world_unchanged() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     let before = snapshot(&world);
@@ -187,6 +194,7 @@ fn init_missing_stat_leaves_world_unchanged() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     let before = snapshot(&world);
@@ -219,6 +227,7 @@ fn init_fractional_stat_leaves_world_unchanged() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     let before = snapshot(&world);
@@ -251,6 +260,7 @@ fn init_zero_health_leaves_world_unchanged() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     let before = snapshot(&world);
@@ -282,6 +292,7 @@ fn init_invalid_cost_leaves_world_unchanged() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     let before = snapshot(&world);
@@ -308,6 +319,7 @@ fn init_invalid_dice_leaves_world_unchanged() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     let before = snapshot(&world);
@@ -330,6 +342,7 @@ fn init_missing_table_leaves_world_unchanged() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     let before = snapshot(&world);
@@ -356,6 +369,7 @@ fn init_malformed_bands_leave_world_unchanged() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     let before = snapshot(&world);
@@ -382,6 +396,7 @@ fn init_undeclared_ability_attribute_is_missing_stat() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     let before = snapshot(&world);
@@ -451,6 +466,7 @@ fn init_too_many_participants_leaves_world_unchanged() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     let before = snapshot(&world);
@@ -479,6 +495,7 @@ fn init_too_many_stats_leaves_world_unchanged() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     let before = snapshot(&world);
@@ -504,6 +521,7 @@ fn init_while_active_reports_encounter_active() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let before = snapshot(&world);
     assert_eq!(
@@ -1540,20 +1558,25 @@ fn production_holds_no_ruleset_knowledge() {
         "focus",
         "heavy",
     ];
-    for file in [
-        "src/combat.rs",
-        "src/world.rs",
-        "src/event.rs",
-        "src/lib.rs",
-    ] {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
-        let text = std::fs::read_to_string(&path).expect("production source reads");
-        for word in banned {
-            assert!(
-                !text.contains(word),
-                "{file} must not name ruleset content {word:?}"
-            );
-        }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    for name in ["combat", "world", "event", "lib"] {
+        files.extend(source_walk::module_files(
+            &root,
+            name,
+            source_walk::TestFiles::Include,
+        ));
+    }
+    let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+    assert!(paths.contains(&"world.rs"), "walk missed world.rs");
+    assert!(paths.contains(&"lib.rs"), "walk missed lib.rs");
+    assert!(paths.contains(&"event.rs"), "walk missed event.rs");
+    assert!(
+        paths.contains(&"combat.rs") || paths.contains(&"combat/mod.rs"),
+        "walk missed combat.rs or combat/mod.rs"
+    );
+    if let Some((path, word)) = source_walk::banned_hits(&files, &banned).into_iter().next() {
+        panic!("{path} must not name ruleset content {word:?}");
     }
 }
 
@@ -1691,6 +1714,7 @@ fn retired_gate_now_executes_plural_shapes() {
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     };
     let mut world = World::new(5);
     start_encounter(&mut world, &spec).expect("two pools now start");

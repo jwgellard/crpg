@@ -37,6 +37,7 @@ fn spec_for<'a>(fixture: &'a Fixture, bundle: &'a support::SpecBundle<'a>) -> En
         placements: &bundle.placements,
         creatures: &bundle.creatures,
         effects: &bundle.effects,
+        hostility: None,
     }
 }
 
@@ -829,7 +830,7 @@ fn load_rejects_corrupt_journal() {
 
     // Wrapper shape faults.
     let mut value: serde_json::Value = serde_json::from_str(&base).expect("parses");
-    value["version"] = serde_json::Value::from(4);
+    value["version"] = serde_json::Value::from(5);
     assert!(serde_json::from_value::<HistoryWorld>(value)
         .expect_err("unknown version fails")
         .to_string()

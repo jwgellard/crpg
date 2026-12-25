@@ -1,73 +1,32 @@
 //! T125 audit gaps (tests only).
 
-use crpg_core::{EntityId, Ulid};
+mod support;
+use support::{a, b, c, fixture, grants_with};
+
+use crpg_core::Ulid;
 use crpg_net::protocol::{ReceiptStatus, RejectionCode, LANE_COMBAT};
 use crpg_server::checkpoint::{load_checkpoint, CheckpointError};
 use crpg_server::host::{
-    ControlGrant, DisclosureGrants, EntityDisclosure, Host, HostConfig, IngestDisposition,
-    ProtocolSelection,
+    ControlGrant, DisclosureGrants, Host, HostConfig, IngestDisposition, ProtocolSelection,
 };
-use crpg_sim::HistoryWorld;
-use serde_json::json;
-
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
 
 const V2: ProtocolSelection = ProtocolSelection::V2;
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
 fn strike() -> Ulid {
     Ulid::from_u128(603)
 }
-fn smite() -> Ulid {
-    Ulid::from_u128(604)
-}
 
-fn full(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
 fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: vec![full(a()), full(b()), full(c())],
-        abilities: vec![strike(), smite()],
-        encounters: vec![Ulid::from_u128(601)],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
+    grants_with(
+        &[a(), b(), c()],
+        vec![Ulid::from_u128(603), Ulid::from_u128(604)],
+        vec![Ulid::from_u128(601)],
+    )
 }
 fn all_actors() -> ControlGrant {
     ControlGrant {
         actors: vec![a(), b(), c()],
     }
-}
-
-fn fixture() -> HistoryWorld {
-    let mut history: HistoryWorld = serde_json::from_str(FIXTURE).expect("fixture");
-    history.acknowledge(history.last_sequence()).expect("ack");
-    history
 }
 
 fn varint(out: &mut Vec<u8>, mut value: u64) {

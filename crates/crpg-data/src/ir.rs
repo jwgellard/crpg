@@ -286,6 +286,109 @@ pub fn page_checks() -> Vec<ActionSignature> {
     vec![quest_state_signature(QUEST_IS)]
 }
 
+/// What this engine build's page interpreter runs (ADR-0039 A3.8). Each
+/// list is sorted ascending; `crpg-script`'s pin test keeps it true.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExecutableSet {
+    /// Trigger `kind` words that run.
+    pub triggers: &'static [&'static str],
+    /// Node body `kind` words that run.
+    pub nodes: &'static [&'static str],
+    /// Declared page action ids.
+    pub actions: &'static [&'static str],
+    /// Declared page check ids.
+    pub checks: &'static [&'static str],
+}
+
+/// The page interpreter's executable set for this engine build (ADR-0039 A3.8).
+pub const EXECUTABLE_SET: ExecutableSet = ExecutableSet {
+    triggers: &["death", "quest_state_change"],
+    nodes: &["action", "check", "wait"],
+    actions: &[QUEST_SET],
+    checks: &[QUEST_IS],
+};
+
+/// The engine's operation namespaces (ADR-0039 A1.2), sorted ascending.
+pub const ENGINE_NAMESPACES: &[&str] = &[
+    "area", "check", "combat", "create", "dialogue", "item", "level", "party", "quest", "rest",
+    "var",
+];
+
+/// Most bytes of one namespace or name part (A1.1).
+pub const MAX_ID_PART_BYTES: usize = 32;
+
+/// Most bytes of an operation id (A1.1).
+pub const MAX_OPERATION_ID_BYTES: usize = 64;
+
+impl Trigger {
+    /// The serde `kind` word. Exhaustive.
+    pub fn kind_word(&self) -> &'static str {
+        match self {
+            Self::AreaEnter => "area_enter",
+            Self::AreaExit => "area_exit",
+            Self::Interact => "interact",
+            Self::DialogueNode => "dialogue_node",
+            Self::QuestStateChange { .. } => "quest_state_change",
+            Self::Timer { .. } => "timer",
+            Self::CombatStart => "combat_start",
+            Self::CombatEnd => "combat_end",
+            Self::Death { .. } => "death",
+            Self::ItemAcquired => "item_acquired",
+            Self::Custom { .. } => "custom",
+        }
+    }
+}
+
+impl NodeBody {
+    /// The serde `kind` word. Exhaustive.
+    pub fn kind_word(&self) -> &'static str {
+        match self {
+            Self::Condition { .. } => "condition",
+            Self::Action { .. } => "action",
+            Self::Branch { .. } => "branch",
+            Self::Sequence { .. } => "sequence",
+            Self::Wait { .. } => "wait",
+            Self::CallScript { .. } => "call_script",
+            Self::CallGraph { .. } => "call_graph",
+            Self::Check { .. } => "check",
+        }
+    }
+}
+
+/// Text before the first `.`, or `None` when `id` has no `.`.
+pub fn id_namespace(id: &str) -> Option<&str> {
+    id.split_once('.').map(|(namespace, _)| namespace)
+}
+
+/// Whether `namespace` is in `ENGINE_NAMESPACES`.
+pub fn is_engine_namespace(namespace: &str) -> bool {
+    ENGINE_NAMESPACES.contains(&namespace)
+}
+
+/// A1.1 part: 1..=32 bytes, first `a-z`, then `a-z`, `0-9` or `_`.
+pub fn is_id_part(part: &str) -> bool {
+    let bytes = part.as_bytes();
+    let Some((&first, rest)) = bytes.split_first() else {
+        return false;
+    };
+    bytes.len() <= MAX_ID_PART_BYTES
+        && first.is_ascii_lowercase()
+        && rest
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
+}
+
+/// A1.1 id: exactly one `.`, both sides `is_id_part`, at most 64 bytes.
+pub fn is_operation_id(id: &str) -> bool {
+    if id.len() > MAX_OPERATION_ID_BYTES {
+        return false;
+    }
+    let Some((namespace, name)) = id.split_once('.') else {
+        return false;
+    };
+    !name.contains('.') && is_id_part(namespace) && is_id_part(name)
+}
+
 fn exact_keys<'de, D: serde::Deserializer<'de>>(
     map: &BTreeMap<String, Value>,
     allowed: &'static [&'static str],

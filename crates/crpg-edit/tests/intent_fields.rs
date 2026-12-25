@@ -943,6 +943,7 @@ fn diagnostic_hints() {
         DiagnosticCode::UnresolvedPackage,
         DiagnosticCode::InvalidLock,
         DiagnosticCode::AssetsLockMismatch,
+        DiagnosticCode::ContentLimit,
     ];
     for code in none {
         assert_eq!(diagnostic_hint(code), None, "{code:?} has no hint");
@@ -1071,6 +1072,54 @@ fn diagnostic_hints() {
         (
             DiagnosticCode::InvalidActionCall,
             "set the call's quest and state to object ids, as quest.set and quest.is declare",
+        ),
+        (
+            DiagnosticCode::SeatNotCreature,
+            "set the slot's placement to a placed creature",
+        ),
+        (
+            DiagnosticCode::MissingSeatPlan,
+            "set players on the campaign to the slots and the creatures each controls",
+        ),
+        (
+            DiagnosticCode::ImplicitSeatPlan,
+            "set players on the campaign to choose what each player controls",
+        ),
+        (
+            DiagnosticCode::UnsupportedTrigger,
+            "set the page's trigger to a death or a quest-state change",
+        ),
+        (
+            DiagnosticCode::MissingSubject,
+            "set the page's subject: the creature or quest it is about",
+        ),
+        (
+            DiagnosticCode::UnsupportedNode,
+            "remove the step, or replace it with an action, check or wait",
+        ),
+        (
+            DiagnosticCode::UnknownAction,
+            "set the call to an action the engine or a declared package provides",
+        ),
+        (
+            DiagnosticCode::MixedAreaEncounter,
+            "move every participant into one area, or remove the others",
+        ),
+        (
+            DiagnosticCode::SeveralStartEncounters,
+            "set an engage trigger on every entry-area encounter but the one that opens the game",
+        ),
+        (
+            DiagnosticCode::NotExecuted,
+            "remove the value, or keep it for a later engine version",
+        ),
+        (
+            DiagnosticCode::DuplicateNamespace,
+            "set the namespace of one of the two documents to another name",
+        ),
+        (
+            DiagnosticCode::DuplicateRelation,
+            "remove one of the two relations to the same faction",
         ),
     ];
     for (code, expected) in some {

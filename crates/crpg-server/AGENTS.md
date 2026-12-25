@@ -26,18 +26,29 @@ those lists the as-built crate adds only `Copy` on `ProtocolSelection`
 policy lives there.
 
 T040b's binary surface (no item of `main.rs` is public; `tasks/T040.md`
-"Interface" is the exact contract): `crpg-server --config <path>`, `--help`,
-`--version`; one JSON configuration (`listen`, `certificate`, `private_key`,
-`invitations`, `save`, `campaign_id`, `campaign_version`, and optional `area`,
-`ai`, `log_file`, and T155d's `movement`: with it `true` the endpoint is
-`bind_movement_resumable`, every invitation entry carries `facts` and `rights`
-and goes through `register_v4_invitation`, and the start line ends
-` movement=on`; without it the binary is byte-for-byte T040b's), an
-invitations file and an AI file; the `<save>.incarnation`
-sidecar; the log lines `crpg-server: start ...`, `reject t=...`, `stop
-reason=quit|signal saved=...` and `error {stage}: ...`; and the exit codes 0
-(clean), 2 (usage) and 1 (everything else). Changing a key, a line's text or a
-code is a contract change for T041's smokes and every operator.
+"Interface" is the exact contract): `crpg-server --config <path>
+[--unbound-pages]`, `--help`, `--version`, arguments read left to right
+(`--help` wins over `--version`, which wins over a run); one JSON
+configuration (`listen`, `certificate`, `private_key`, `invitations`, `save`,
+`campaign_id`, `campaign_version`, and optional `area`, `ai`, `log_file`, and
+T155d's `movement`: with it `true` the endpoint is `bind_movement_resumable`,
+every invitation entry carries `facts` and `rights` and goes through
+`register_v4_invitation`, and the start line ends ` movement=on`; without it
+the binary is byte-for-byte T040b's except T176's tokens below), an
+invitations file and an AI file; the `<save>.incarnation` sidecar; the log
+lines `crpg-server: start ...`, `reject t=...`, `stop
+reason=quit|signal saved=...` and `error {stage}: ...`; the exit codes 0
+(clean), 2 (usage) and 1 (everything else); and T176's stopgap: the start line
+carries ` pages=unbound` after `ai=...` and before `invitations=`, and a new
+`pages` stage after `load` and before `area` refuses a save whose world holds
+any quest entry (`Host::quest_count() > 0`) unless `--unbound-pages` is given
+(`crpg-server: error pages: quest states in the save: {n}; this server runs no
+event pages; pass --unbound-pages to start anyway`, exit 1, save not written).
+The guard is a stopgap that sees only quest progress (`World::quests()`):
+waiting continuations and open dialogues are not counted and still dropped,
+and F0l (T196) removes the stage, the flag and the token. Changing a key, a
+line's text or a code is a contract change for T041's smokes and every
+operator.
 
 T024h's additive `host` items (ADR-0031): `DeliveryKind`,
 `DeliveryEntry`, `GrantUpdate::SnapshotStaged`, `TransferDisposition`,
@@ -73,13 +84,14 @@ the two outbox bounds are private in `src/host_v4.rs`.
 
 T037c's additive `host` items: `POLICY_SAMPLE_REFRESH_TICKS` and
 `Host::take_samples`. The sample queue, the lane-1 egress it counts toward
-and the two projection helpers are private in `src/host.rs` and `src/host_v4.rs`.
+and the two projection helpers are private in `src/host/frames.rs`,
+`src/host/lane1.rs` (`project_tick_samples`) and `src/host_v4.rs`.
 
 T037d's additive `host` items: `MoveAdmission` and
 `Host::{ingest_move, take_move_receipts}`. The lane-1 state (`MoveLane`,
 `MoveSlot`, `MoveCacheEntry`, `MAX_MOVE_RECEIPT_BYTES`) is private in
 `src/host_v4.rs`; the window, release and duplicate helpers are private in
-`src/host.rs`.
+`src/host/lane1.rs`.
 
 T154a's `run` items: `TICK_PERIOD_MS`, `MAX_RETIRED_RECORDS`, the `Hosting`
 trait, `CycleReport`, `StepReport`, `LoopError`, `HostLoop`, `AiHook`,
@@ -150,22 +162,26 @@ read beside `legal_intents`, and `ai_due` a second read beside
 `awaiting_orders`.
 
 T166b's additive `host` items (B-1..B-8): `ApproachIntent` and
-`Host::{approach_orders, approach}`. The `Approach` entries, the private
-`approachable` and `approach_step`, and the real-time admission in `admit`
-are private in `src/host.rs`. `approach_orders` is a third read beside
+`Host::{approach_orders, approach}`. The `Approach` entries stay in
+`src/host.rs`; the private `approachable` is in `src/host/resolve.rs`,
+`approach_step` in `src/host/approach.rs` and the real-time admission in
+`admit` in `src/host/admission.rs`. `approach_orders` is a third read beside
 `legal_intents` and `legal_orders`; `approach` reads the never-saved map.
 
 T166e's additive `host` item (E-1, E-3): `Host::approach_intents`. The private
-`turn_approach` and the turn-based admission with its follow-through strike
-are private in `src/host.rs`. `approach_intents` is a fourth read beside
-`legal_intents`, `legal_orders` and `approach_orders`, and its options confer
-no authorization.
+`turn_approach` is in `src/host/approach.rs` and the turn-based admission with
+its follow-through strike in `src/host/admission.rs`; `approach_intents` is a
+fourth read beside `legal_intents`, `legal_orders` and `approach_orders`, and
+its options confer no authorization.
 
 T168b's additive `host` items: `MAX_PAGE_RUNS`, `PageTrigger`, `PageRun` and
 `Host::{bind_event_pages, event_pages_bound, take_page_runs, quest_state}`.
 The bound interpreter and limits (`BoundPages`) and the `page_runs` queue are
 private in `src/host.rs` and `src/host/pages.rs`; `crpg_script` types are named
 by path and re-exported nowhere.
+
+T176 adds `Host::quest_count` beside `quest_state`: the length of the world's
+quest list on any host, read only by the binary's `pages` stopgap guard.
 
 ## Invariants
 
@@ -274,6 +290,11 @@ git diff --check
   silent drift. To regenerate, author the same documents in a throwaway test
   inside a crate that may depend on `crpg-data` (never commit that test
   outside its own task), and review the diff like a golden.
+- **Shared test fixtures live in `tests/support/mod.rs` (T179).** Integration
+  test files import them by name (`use support::{a, b, eid};`), never
+  `use support::*;`; change a value there only if every user should see it,
+  and remember the quic rig (`tests/support/quic_host_rig.rs`) keeps its own
+  copies and does not use the module.
 - **`views` are not a replica.** They prove the first command's permitted
   post-state survived later mutations; replica convergence is proved through
   delivery bytes against the independent oracle.
@@ -699,6 +720,68 @@ git diff --check
   pass calls `HistoryWorld::run_script`, never hands the interpreter a
   `&mut World` directly, and its faults are reports, never retried.
 
+- **Accepted evidence is `Accepted`, never a synthetic `Stop` (T195a).**
+  `commit_accepted` and `capture_accepted` take `&Accepted` (`Combat { actor,
+  target, outcome }` or `Control { actor }`), built by `Accepted::from_combat`
+  for a combat action and as `Control` for `Pause`, `Unpause`, `RequestMode`
+  and a lane-0 `DeclareMove`. `involved_entities` and the captured outcome read
+  it; do not stand a `CombatAction::Stop` in for a control again, and give a
+  new kind of accepted command its own `Accepted` variant.
+
+- **One operation entry; the host never calls the sim directly (T195b).** The
+  host reaches the sim for any combat action or operation only through
+  `Host::enter_operation` (A1.3 steps 1–7; `g21`'s B8 pins that no production
+  file calls `.perform_action(` and only `operation.rs` calls
+  `.apply_operation(`). The entry runs no reservation and no tail: a new caller
+  reserves first, then runs one of the two tails (`commit_accepted` or
+  `complete_host_op`), so it adds no third. v1–v4 checks (decode, epoch, seq,
+  freshness, resolution, classification, reservation) stay before the entry and
+  every refusal maps back through `as_performed` to the `HistoryError` the
+  caller already matched. Controls (`Pause`, `Unpause`, `RequestMode`, lane-0
+  `DeclareMove`) never enter. Evidence is `Accepted` (no synthetic `Stop`);
+  `Intent` gets no sixth variant (ADR-0039 A0 (b)). The registry is built in
+  `assemble` and never replaced: no setter, never saved.
+
+- **`Intent` is four controls and one operation; `combat` is the mapped
+  action (T195c, AT20 host half).** `Intent` is exactly `Operation(Operation)`,
+  `Pause`, `Unpause`, `Mode` and `Move`; do not add a sixth variant, and no
+  `match` on `Intent` has a wildcard arm (a new variant must fail to compile
+  at every reader). A resolver builds a v1–v4 combat verb only through
+  `Resolved::combat(actor, action)` (it sets the operation and `combat:
+  Some(action)` from the one action, so they cannot disagree) and a control
+  only through `Resolved::control`. `admit` classifies and keeps the approach
+  bookkeeping from `resolved.combat`; the turn-based approach rewrite sets
+  `intent = Intent::Move(..)` and `combat = None`. `Intent` and `Resolved` are
+  `Clone`, not `Copy`; `Frame` stays `Copy`. The host cannot rebuild a
+  `CombatAction` from an `Operation`, which is why `combat` exists.
+
+### Where the host's code lives (F0d-1)
+
+The full per-file map of `src/host.rs` and `src/host/` is in
+[`docs/architecture/crpg-server.md`](../../docs/architecture/crpg-server.md#file-map);
+it is the only copy. A new `Host` method goes in the child module of its area as
+the map assigns it, widens only to `pub(super)` (never `pub(crate)`), and every
+production child file imports by name from the defining module (no glob).
+
+- `src/host/frames.rs`: frame encoding, staging commits and egress pacing helpers.
+- `src/host/grants.rs`: grant normalization, narrowing tests, lookup and entity mapping.
+- `src/host/peer_view.rs`: `PeerView` projection and widening ops over one peer's grants.
+- `src/host/receipts.rs`: receipt codes, throttle accounting and retry-cache helpers.
+- `src/host/records.rs`: host record and captured outcome builders.
+- `src/host/resolve.rs`: intent resolution, authority checks and lane-1 reset helpers.
+- Unit tests live in `src/host/tests/` as one group file per test group; shared
+  helpers are `pub(super)` and imported in `tests/mod.rs`.
+- Every new child file begins with `//! …`; production files under `src/host/`
+  import by name from the defining module, test modules may glob
+  (`use super::*;`), and `host_production_children_import_explicitly` in
+  `tests/run_source_rules.rs` rejects a glob in any production child's `use`
+  statement. Moved items widen only to `pub(super)`, never `pub(crate)` (except
+  the four `grants` helpers that `quic.rs` imports through `host.rs`'s
+  `pub(crate) use`).
+- `#[cfg(test)] mod tests;` must stay the last item of `host.rs`: the source
+  fence cuts the file at that declaration, so declaring it earlier would drop
+  the rest of `host.rs` from the scan.
+
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T022 · Opened the crate contract with the host invariants, the D20 dependency boundary, the gate list and the traps found while implementing T022, so later transport and persistence tasks start from the as-built rules.
@@ -738,3 +821,12 @@ git diff --check
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166b fix A · Narrowed the lane-1 trap with B-4 (b)'s `moves_from` comparison, so a later task does not un-admit an earlier floor click decided after the admission.
 - 2026-11-29 (UTC) · opencode-go/deepseek-v4.1-flash + T166e · Recorded the turn-based approach surface (`Host::approach_intents`) and the trap that it is one `DeclareMove` plus a host-action strike, never both in one command record, so the crate contract names the turn-based walk-up path without widening `legal_intents`.
 - 2026-12-03 (UTC) · opencode/deepseek-v4.1-flash-free + T168b · Recorded the event-page surface (`MAX_PAGE_RUNS`, `PageTrigger`, `PageRun`, the four `Host` calls), the approved `crpg-script` edge, and the trap that passes ride in the two operation tails, rebinding follows every load, and the cap is per pass, so later commit paths cannot strand a death or a due holder.
+- 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T176 · Added the `--unbound-pages` flag, the `pages` stage, the `pages=unbound` start-line token and the quest-only stopgap warning to the binary surface, and named `Host::quest_count` in the T168b items, so later tasks and F0l know what the guard does and what it removes.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T177 · Documented the host split's six child files and `host/tests/` layout, the `use super::*;` convention, the `pub(super)`-only widening rule and the last-item fence trap, so later F0d splits and test moves follow the same structure.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T207 · Replaced the six production `host/` children's globs with explicit imports, trimmed the 17 names from `host.rs`, restored the tests' five missing imports and documented the `host_production_children_import_explicitly` guard, so production child imports no longer depend on the parent's import block and a glob cannot return.
+- 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T178 · Pointed the host-code section at the architecture file map, stated the new-method placement, `pub(super)`-only and explicit-import rules, and re-pointed the moved items to their new child files, so the crate contract matches the completed host split.
+- 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + T178 review fix · Named `src/host/lane1.rs` beside the other homes of the sample projection helpers, because the review found `project_tick_samples` had moved there and the sentence still omitted it.
+- 2026-12-23 (UTC) · opencode/deepseek-v4.1-flash-free + T179 step 1 · Added the shared-test-fixtures trap naming `tests/support/mod.rs`, named imports, and the quic rig's separate copies, so later fixture edits and tests go to the one module and do not assume the rig shares it.
+- 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195a · Added the "Accepted evidence" trap (the accepted tail records one `Accepted` value; no synthetic `Stop` for a control), so a later commit path adds a variant instead of faking a combat action.
+- 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195b · Added the "One operation entry" trap (the host reaches the sim only through `enter_operation`, which runs no reservation and no tail; v1–v4 checks stay first and refusals map back through `as_performed`; controls never enter; no sixth `Intent`; the registry is never replaced), so a new commit path reuses the entry and one of the two tails.
+- 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195c · Added the "`Intent` vocabulary" trap (`Intent` is exactly the four controls and `Operation`; `Resolved.combat` is set only by `Resolved::combat`; classification and the approach bookkeeping read it, the turn-based rewrite clears it; no wildcard `match` on `Intent`), so a new resolver or control cannot add a sixth variant or let the operation and the mapped action disagree.

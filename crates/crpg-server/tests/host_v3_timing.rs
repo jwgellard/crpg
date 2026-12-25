@@ -1,5 +1,5 @@
 //! T141e acceptance suite (`tasks/T141.md`, tests E1 to E4; E5 is the unit test
-//! in `src/host.rs`): v3 timing, public API only.
+//! in `src/host/tests/`): v3 timing, public API only.
 //!
 //! The client is the D54 client: a `ReassemblyPoolV3` gate feeding a
 //! `ReplicaWorldV3`, never the v1/v2 receiver. Oracles are independent of the
@@ -15,6 +15,9 @@
 //!
 //! Every tick of `RT3` advances the round clock by one of four, so round
 //! `r` starts at tick `4r` and every tick's page holds an `Encounter` op.
+
+mod support;
+use support::{a, b, c, full_grants, history_of, rt3_value, tb3_value};
 
 use crpg_core::{EntityId, Ulid};
 use crpg_net::codec_v3;
@@ -32,31 +35,17 @@ use crpg_net::protocol_v3::{
 use crpg_net::replica_v3::{PauseState, ReplicaWorldV3};
 use crpg_net::transfer_v3;
 use crpg_server::host::{
-    AdmissionResult, ControlGrant, DeliveryEntry, DeliveryKind, DisclosureGrants, EntityDisclosure,
-    EntityFactGrant, FactGrants, Host, HostConfig, IngestDisposition, PeerHandle,
-    ProtocolSelection, TransferDisposition, TransferState, DEFAULT_HOST_GRANTS,
+    AdmissionResult, ControlGrant, DeliveryEntry, DeliveryKind, EntityFactGrant, FactGrants, Host,
+    HostConfig, IngestDisposition, PeerHandle, ProtocolSelection, TransferDisposition,
+    TransferState, DEFAULT_HOST_GRANTS,
 };
 use crpg_sim::{history_hash, CombatAction, HistoryWorld};
-use serde_json::{json, Value};
-
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
+use serde_json::Value;
 
 // ---------------------------------------------------------------------------
 // Identities and fixtures.
 // ---------------------------------------------------------------------------
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
 fn strike() -> Ulid {
     Ulid::from_u128(603)
 }
@@ -65,37 +54,6 @@ fn n(raw: u64) -> NetId {
 }
 fn tid(raw: u64) -> TransferId {
     TransferId::new(raw).expect("nonzero")
-}
-
-fn tb3_value() -> Value {
-    serde_json::from_str(FIXTURE).expect("fixture parses")
-}
-
-fn tb3c_value() -> Value {
-    let mut value = tb3_value();
-    value["version"] = json!(2);
-    value["world"]["combat"]["clock"] = json!({"round_ticks": 4, "elapsed": 0});
-    value
-}
-
-fn rt3_value() -> Value {
-    let mut value = tb3c_value();
-    value["world"]["combat"]["mode"] = json!("real_time");
-    value["world"]["combat"]["active"] = Value::Null;
-    for entry in value["world"]["timeline"].as_array_mut().expect("timeline") {
-        entry[0] = json!(0);
-    }
-    value
-}
-
-/// The authority from `value`, its four start envelopes acknowledged.
-fn history_of(value: &Value) -> HistoryWorld {
-    let mut history: HistoryWorld =
-        serde_json::from_value(value.clone()).expect("fixture loads through validated serde");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
 }
 
 fn host_of(value: &Value) -> Host {
@@ -108,34 +66,6 @@ fn host_of(value: &Value) -> Host {
         0,
     )
     .expect("wraps")
-}
-
-fn disclosure(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
-/// `FULL(A, B, C)`: every flag true for the three combatants.
-fn full_grants() -> DisclosureGrants {
-    DisclosureGrants {
-        entities: [a(), b(), c()].into_iter().map(disclosure).collect(),
-        abilities: vec![strike(), Ulid::from_u128(604), Ulid::from_u128(605)],
-        encounters: vec![Ulid::from_u128(601)],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
 }
 
 fn all_fact_flags(entity: EntityId) -> EntityFactGrant {

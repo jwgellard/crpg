@@ -147,7 +147,7 @@ fn a_legacy_world_writes_no_new_key() {
 /// R7 (B22): an initiative rule alone forces the vector shape in its
 /// absence-form bytes, and save then load is equal. (The legacy-shape
 /// predicates for damage dice are pinned by the crate-private table in
-/// `src/combat.rs`.)
+/// `src/combat/tests.rs`.)
 #[test]
 fn an_initiative_rule_forces_the_vector_shape() {
     let (world, _) = start(&Fixture::standard(), 6);

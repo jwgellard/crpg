@@ -55,6 +55,11 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("ability.schema.json", "/oneOf/0/properties/range", "fixed"),
     ("action-signature.schema.json", "/$defs/ActionParameter/properties/name", ""),
     ("action-signature.schema.json", "/properties/action_id", ""),
+    ("actions.schema.json", "/$defs/ActionParameter/properties/name", ""),
+    ("actions.schema.json", "/$defs/ActionSignature/properties/action_id", ""),
+    ("actions.schema.json", "/$defs/OperationSignature/properties/action_id", ""),
+    ("actions.schema.json", "/$defs/TriggerDeclaration/properties/trigger_id", ""),
+    ("actions.schema.json", "/oneOf/0/properties/namespace", ""),
     ("area.schema.json", "/$defs/Bounds/properties/max", "fixed"),
     ("area.schema.json", "/$defs/Bounds/properties/min", "fixed"),
     ("area.schema.json", "/oneOf/0/properties/ambience", "asset"),
@@ -66,6 +71,8 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("campaign.schema.json", "/$defs/EntryPoint/properties/area", "ref:area"),
     ("campaign.schema.json", "/$defs/EntryPoint/properties/spawn", "ref:placement"),
     ("campaign.schema.json", "/$defs/EntryPoint/properties/world", "ref:world"),
+    ("campaign.schema.json", "/$defs/PlayerSlot/properties/controls", "ref:placement"),
+    ("campaign.schema.json", "/$defs/PlayerSlot/properties/slot", ""),
     ("campaign.schema.json", "/oneOf/0/properties/name", "locale"),
     ("creature.schema.json", "/oneOf/0/properties/faction", "ref:faction"),
     ("creature.schema.json", "/oneOf/0/properties/inventory", "ref:item"),
@@ -703,7 +710,11 @@ fn unannotated_files_have_no_keywords() {
         x_nodes(&s[file], "", &mut nodes);
         nodes
     };
-    for file in ["action-signature.schema.json", "campaign-lock.schema.json"] {
+    for file in [
+        "action-signature.schema.json",
+        "actions.schema.json",
+        "campaign-lock.schema.json",
+    ] {
         assert_eq!(
             nodes_in(file),
             BTreeSet::new(),
@@ -712,7 +723,7 @@ fn unannotated_files_have_no_keywords() {
     }
     // Control: the same walk finds keywords where they belong.
     assert!(!nodes_in("creature.schema.json").is_empty());
-    assert_eq!(s.len(), 24);
+    assert_eq!(s.len(), 25);
 }
 
 #[test]

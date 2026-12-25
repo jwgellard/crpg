@@ -126,6 +126,32 @@ pub enum DiagnosticCode {
     QuestMoveNotAllowed,
     /// A quest.set or quest.is call does not match its declared signature.
     InvalidActionCall,
+    /// A player slot controls a placement whose prefab is an item or a prop.
+    SeatNotCreature,
+    /// No `players`, and the entry area has no encounter to take the party from.
+    MissingSeatPlan,
+    /// No `players`: the party comes from an entry-area encounter's first participant.
+    ImplicitSeatPlan,
+    /// A page trigger kind is not one this engine build runs.
+    UnsupportedTrigger,
+    /// A page node body kind is not one this engine build runs.
+    UnsupportedNode,
+    /// A page action or check id names no declared page action, check or engine namespace.
+    UnknownAction,
+    /// A death page has no subject, or a quest-state-change page has no quest or state.
+    MissingSubject,
+    /// An encounter participant is in a different area from its first participant.
+    MixedAreaEncounter,
+    /// A valid authored surface is read by no run time yet.
+    NotExecuted,
+    /// More than one entry-area encounter would start at the campaign start.
+    SeveralStartEncounters,
+    /// The document set crossed a content limit before parsing.
+    ContentLimit,
+    /// Two actions documents declare one namespace.
+    DuplicateNamespace,
+    /// A faction declares more than one relation to the same other faction.
+    DuplicateRelation,
 }
 
 impl DiagnosticCode {
@@ -177,6 +203,19 @@ impl DiagnosticCode {
             Self::OverrideTypeMismatch => "override_type_mismatch",
             Self::QuestMoveNotAllowed => "quest_move_not_allowed",
             Self::InvalidActionCall => "invalid_action_call",
+            Self::SeatNotCreature => "seat_not_creature",
+            Self::MissingSeatPlan => "missing_seat_plan",
+            Self::ImplicitSeatPlan => "implicit_seat_plan",
+            Self::UnsupportedTrigger => "unsupported_trigger",
+            Self::UnsupportedNode => "unsupported_node",
+            Self::UnknownAction => "unknown_action",
+            Self::MissingSubject => "missing_subject",
+            Self::MixedAreaEncounter => "mixed_area_encounter",
+            Self::NotExecuted => "not_executed",
+            Self::SeveralStartEncounters => "several_start_encounters",
+            Self::ContentLimit => "content_limit",
+            Self::DuplicateNamespace => "duplicate_namespace",
+            Self::DuplicateRelation => "duplicate_relation",
         }
     }
 }
@@ -263,6 +302,7 @@ pub fn diagnostic_for_data_error(error: &DataError) -> Diagnostic {
         DataError::UnresolvedPackage { .. } => (None, DiagnosticCode::UnresolvedPackage),
         DataError::InvalidLock { .. } => (None, DiagnosticCode::InvalidLock),
         DataError::AssetsLockMismatch { .. } => (None, DiagnosticCode::AssetsLockMismatch),
+        DataError::Limit { path, .. } => (Some(path.clone()), DiagnosticCode::ContentLimit),
     };
     Diagnostic {
         file,
@@ -317,6 +357,7 @@ pub fn campaign_document_path(value: &str) -> Result<Option<SourcePath>, DataErr
         || family(value, "encounters/")
         || family(value, "effects/")
         || family(value, "ui/")
+        || family(value, "actions/")
         || area_file(value, "area.json")
         || area_file(value, "placements.json")
         || area_file(value, "triggers.json")
@@ -393,16 +434,7 @@ fn port_name(port: &Port) -> String {
 
 /// Stable word for a node body used inside messages.
 fn body_name(body: &NodeBody) -> &'static str {
-    match body {
-        NodeBody::Condition { .. } => "condition",
-        NodeBody::Action { .. } => "action",
-        NodeBody::Branch { .. } => "branch",
-        NodeBody::Sequence { .. } => "sequence",
-        NodeBody::Wait { .. } => "wait",
-        NodeBody::CallScript { .. } => "call_script",
-        NodeBody::CallGraph { .. } => "call_graph",
-        NodeBody::Check { .. } => "check",
-    }
+    body.kind_word()
 }
 
 /// Whether an edge port is allowed by its resolved local source node body.
@@ -452,7 +484,7 @@ struct OwnerCheck {
 }
 
 /// Pushes one error diagnostic with an optional repair hint.
-fn push(
+pub(crate) fn push(
     out: &mut Vec<Diagnostic>,
     file: &SourcePath,
     pointer: String,
@@ -471,7 +503,7 @@ fn push(
 }
 
 /// Pushes one warning diagnostic with an optional repair hint.
-fn push_warning(
+pub(crate) fn push_warning(
     out: &mut Vec<Diagnostic>,
     file: &SourcePath,
     pointer: String,
@@ -1697,6 +1729,115 @@ fn walk_ui(tables: &Tables, docs: &BTreeMap<SourcePath, Document>, out: &mut Vec
     }
 }
 
+/// Reports every actions document after the first that declares one namespace,
+/// naming the first in key order (T189 B-3).
+fn walk_namespaces(docs: &BTreeMap<SourcePath, Document>, out: &mut Vec<Diagnostic>) {
+    let mut first: BTreeMap<&str, &SourcePath> = BTreeMap::new();
+    for (path, document) in docs {
+        let Document::Actions(actions) = document else {
+            continue;
+        };
+        let namespace = actions.namespace.as_str();
+        match first.get(namespace) {
+            Some(first_path) => push(
+                out,
+                path,
+                "/namespace".into(),
+                DiagnosticCode::DuplicateNamespace,
+                format!("namespace {namespace} is also declared by {first_path}"),
+                Some("set this document's namespace to another name"),
+            ),
+            None => {
+                first.insert(namespace, path);
+            }
+        }
+    }
+}
+
+/// Reports every faction relation after the first to one target faction (T211a).
+fn walk_relations(docs: &BTreeMap<SourcePath, Document>, out: &mut Vec<Diagnostic>) {
+    for (path, document) in docs {
+        let Document::Faction(faction) = document else {
+            continue;
+        };
+        let mut seen: BTreeMap<Ulid, usize> = BTreeMap::new();
+        for (i, relation) in faction.relations.iter().enumerate() {
+            match seen.get(&relation.faction) {
+                Some(first) => push(
+                    out,
+                    path,
+                    format!("/relations/{i}/faction"),
+                    DiagnosticCode::DuplicateRelation,
+                    format!(
+                        "duplicate relation to faction {} for faction {} (first at /relations/{first})",
+                        relation.faction, faction.id
+                    ),
+                    Some("remove the later relation or keep only one relation to each other faction"),
+                ),
+                None => {
+                    seen.insert(relation.faction, i);
+                }
+            }
+        }
+    }
+}
+
+/// Reports a player slot whose first-resolved placement has an item or prop prefab.
+///
+/// A dangling or wrong-kind entry, or a placement whose prefab does not
+/// resolve, gets no finding here: the generic reference check owns those.
+fn walk_seats(tables: &Tables, docs: &BTreeMap<SourcePath, Document>, out: &mut Vec<Diagnostic>) {
+    for (path, document) in docs {
+        let Document::Campaign(campaign) = document else {
+            continue;
+        };
+        let Some(players) = &campaign.players else {
+            continue;
+        };
+        for (s, player) in players.iter().enumerate() {
+            for (c, id) in player.controls.iter().enumerate() {
+                let Some(entry) = tables.first.get(id) else {
+                    continue;
+                };
+                if entry.kind != ObjectKind::Placement {
+                    continue;
+                }
+                let Some(index) = entry
+                    .pointer
+                    .strip_prefix("/placements/")
+                    .and_then(|n| n.parse::<usize>().ok())
+                else {
+                    continue;
+                };
+                let Some(Document::Placements(placements)) = docs.get(&entry.path) else {
+                    continue;
+                };
+                let Some(placement) = placements.placements.get(index) else {
+                    continue;
+                };
+                let kind = match shared::prefab_document(docs, placement.prefab) {
+                    Some(Document::Item(_)) => ObjectKind::Item,
+                    Some(Document::Prop(_)) => ObjectKind::Prop,
+                    _ => continue,
+                };
+                push(
+                    out,
+                    path,
+                    format!("/players/{s}/controls/{c}"),
+                    DiagnosticCode::SeatNotCreature,
+                    format!(
+                        "player slot {} controls placement {id}, whose prefab {} is a {}, not a creature",
+                        player.slot,
+                        placement.prefab,
+                        kind.word()
+                    ),
+                    Some("set the slot to a placed creature"),
+                );
+            }
+        }
+    }
+}
+
 /// Validates a loaded campaign and returns every finding in stable order.
 ///
 /// Pure, deterministic, and non-mutating: occurrence and ownership tables are
@@ -2041,6 +2182,8 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                 }
             }
             Document::CampaignLock(_) | Document::AssetsLock(_) => {}
+            // No identity or reference: `walk_namespaces` is its only rule.
+            Document::Actions(_) => {}
             Document::Ui(v) => {
                 for (pointer, key) in ui_locale_keys(v) {
                     locale_refs.push((path.clone(), pointer, key.to_string()));
@@ -2114,8 +2257,11 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     }
 
     walk_overrides(docs, &mut out);
+    walk_seats(&tables, docs, &mut out);
     walk_combat(&tables, docs, &mut out);
     walk_ui(&tables, docs, &mut out);
+    walk_namespaces(docs, &mut out);
+    walk_relations(docs, &mut out);
 
     // Slugs are unique within kind: earliest (path, pointer) wins.
     slugs.sort_by(|a, b| (&a.2, &a.3).cmp(&(&b.2, &b.3)));

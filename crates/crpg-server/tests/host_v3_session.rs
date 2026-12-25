@@ -1,5 +1,5 @@
 //! T141c acceptance suite (`tasks/T141.md`, tests C1 to C8 and C10; C9 is the
-//! pacing unit test in `src/host.rs`, with the staging-bound cases beside it):
+//! pacing unit test in `src/host/tests/`, with the staging-bound cases beside it):
 //! v3 sessions and the `0x82` snapshot sender, public API only.
 //!
 //! The client is the D54 client: a `ReassemblyPoolV3` gate feeding a
@@ -19,6 +19,10 @@
 //! beside an accepted control. Test rule for T141c/T141d: `publish` follows
 //! the first `drain` of every v3 session, and no op list later than 99 ticks
 //! after a staging is pinned.
+
+mod support;
+use support::full_grants_for as full_grants;
+use support::{a, b, c, eid, history_of, rt3_value, tb3_value, tb3c_value};
 
 use crpg_core::{EntityId, Ulid};
 use crpg_net::codec_transfer;
@@ -47,32 +51,12 @@ use crpg_server::host::{
 use crpg_sim::{history_hash, CombatAction, EncounterMode, HistoryWorld};
 use serde_json::{json, Value};
 
-const FIXTURE: &str = include_str!("fixtures/three_combatants.json");
-
 // ---------------------------------------------------------------------------
 // Identities and fixtures.
 // ---------------------------------------------------------------------------
 
-fn eid(index: u32) -> EntityId {
-    serde_json::from_value(json!({"index": index, "generation": 1})).expect("valid entity id")
-}
-fn a() -> EntityId {
-    eid(0)
-}
-fn b() -> EntityId {
-    eid(1)
-}
-fn c() -> EntityId {
-    eid(2)
-}
 fn strike() -> Ulid {
     Ulid::from_u128(603)
-}
-fn smite() -> Ulid {
-    Ulid::from_u128(604)
-}
-fn whiff() -> Ulid {
-    Ulid::from_u128(605)
 }
 /// The fixture pool `000000000000000000000000JY`.
 fn pool_jy() -> Ulid {
@@ -85,37 +69,6 @@ fn tid(raw: u64) -> TransferId {
     TransferId::new(raw).expect("nonzero")
 }
 
-fn tb3_value() -> Value {
-    serde_json::from_str(FIXTURE).expect("fixture parses")
-}
-
-fn tb3c_value() -> Value {
-    let mut value = tb3_value();
-    value["version"] = json!(2);
-    value["world"]["combat"]["clock"] = json!({"round_ticks": 4, "elapsed": 0});
-    value
-}
-
-fn rt3_value() -> Value {
-    let mut value = tb3c_value();
-    value["world"]["combat"]["mode"] = json!("real_time");
-    value["world"]["combat"]["active"] = Value::Null;
-    for entry in value["world"]["timeline"].as_array_mut().expect("timeline") {
-        entry[0] = json!(0);
-    }
-    value
-}
-
-/// The authority from `value`, its four start envelopes acknowledged.
-fn history_of(value: &Value) -> HistoryWorld {
-    let mut history: HistoryWorld =
-        serde_json::from_value(value.clone()).expect("fixture loads through validated serde");
-    history
-        .acknowledge(history.last_sequence())
-        .expect("acknowledges its own range");
-    history
-}
-
 fn config() -> HostConfig {
     HostConfig {
         protocol: ProtocolSelection::V2,
@@ -125,34 +78,6 @@ fn config() -> HostConfig {
 
 fn host_of(value: &Value) -> Host {
     Host::from_history(history_of(value), config(), 0).expect("wraps")
-}
-
-fn disclosure(entity: EntityId) -> EntityDisclosure {
-    EntityDisclosure {
-        entity,
-        present: true,
-        health: true,
-        spawn: true,
-        despawn: true,
-        died: true,
-        action_actor: true,
-        action_target: true,
-        action_outcome: true,
-        action_damage: true,
-        turn_start: true,
-    }
-}
-
-/// `FULL(es)`: every flag true for each entity in `es`.
-fn full_grants(entities: &[EntityId]) -> DisclosureGrants {
-    DisclosureGrants {
-        entities: entities.iter().copied().map(disclosure).collect(),
-        abilities: vec![strike(), smite(), whiff()],
-        encounters: vec![Ulid::from_u128(601)],
-        turn_round: true,
-        encounter_end: true,
-        turn_state: true,
-    }
 }
 
 fn all_fact_flags(entity: EntityId) -> EntityFactGrant {

@@ -407,6 +407,7 @@ impl Fixture {
             placements: &bundle.placements,
             creatures: &bundle.creatures,
             effects: &bundle.effects,
+            hostility: None,
         };
         let mut world = World::new(seed);
         start_encounter_in_mode(&mut world, &spec, mode)?;
@@ -478,6 +479,7 @@ impl Fixture {
             placements: &bundle.placements,
             creatures: &bundle.creatures,
             effects: &bundle.effects,
+            hostility: None,
         };
         start_encounter_with_members(
             &mut world,

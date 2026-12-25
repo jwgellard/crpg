@@ -511,6 +511,14 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             screens: None,
             note: None,
         }),
+        Document::Actions(ActionsDocument {
+            note: None,
+            namespace: "mygame".into(),
+            actions: Vec::new(),
+            checks: Vec::new(),
+            operations: Vec::new(),
+            triggers: Vec::new(),
+        }),
     ]);
     docs.iter()
         .map(|doc| {

@@ -109,7 +109,7 @@ fn assert_oracle(run: &GoldenRun) {
         let want = if step < 4 { 1 } else { 3 };
         assert_eq!(*version, want, "version after step {step}");
     }
-    assert_eq!(HISTORY_VERSION, 3);
+    assert_eq!(HISTORY_VERSION, 4);
 
     // The moves: B pays 4 of 6, A pays 2 of 6.
     assert_eq!(run.outcomes[0].cost, 4);
