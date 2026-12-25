@@ -24,7 +24,11 @@ use support::{
 
 const D: Limits = Limits::DEFAULT;
 
-fn snapshot(world: &World) -> (Vec<u8>, [u8; 32]) {
+type Snapshot = (Vec<u8>, [u8; 32]);
+
+type CallSeen = (AdvanceReport, Snapshot);
+
+fn snapshot(world: &World) -> Snapshot {
     (
         serde_json::to_vec(world).expect("the world serializes"),
         state_hash(world),
@@ -475,7 +479,7 @@ fn test_campaign_state() -> CampaignState {
     st
 }
 
-fn run_staged_arm(arm: &Arm, campaign: CampaignState) -> Vec<(AdvanceReport, (Vec<u8>, [u8; 32]))> {
+fn run_staged_arm(arm: &Arm, campaign: CampaignState) -> Vec<CallSeen> {
     let w0 = setup_world(&arm.setup);
     let mut s = StagedState::new(w0, campaign.clone());
     let mut seen = Vec::new();
