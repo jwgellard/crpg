@@ -6,13 +6,16 @@
 //! calls `commit`, the only writer of the journal. No text here encodes JSON:
 //! the call text is the registry's, written by `crpg-data` (the T8 guard).
 
+use crpg_core::EntityId;
+
+use crate::area::{preflight, transfer_history_entity};
 use crate::campaign::CampaignState;
 use crate::combat::{
     perform_action_tracked, validate_action, ActionOutcome, CombatAction, CombatError,
 };
 use crate::operation::{
-    Applied, Entry, HandlerRefusal, Operation, OperationContext, OperationRefusal,
-    OperationRegistry, Store, COMBAT_CHANGES,
+    travel_refusal, Applied, Entry, HandlerRefusal, Operation, OperationContext, OperationRefusal,
+    OperationRegistry, Store, AREA_NO_CAMPAIGN, COMBAT_CHANGES,
 };
 
 use super::event::{HistoryError, HistoryEvent};
@@ -81,6 +84,11 @@ impl HistoryWorld {
                 };
             }
             Entry::Handler(handler) => handler,
+            Entry::Travel => {
+                return Err(OperationRefusal::Precondition(HandlerRefusal::Rule(
+                    AREA_NO_CAMPAIGN,
+                )));
+            }
         };
         (handler.precondition)(&self.world, operation).map_err(OperationRefusal::Precondition)?;
         let mut staged = self.world.clone();
@@ -127,6 +135,38 @@ impl HistoryWorld {
             *live = next;
         }
         Ok(Applied::Done)
+    }
+
+    /// `area.travel` steps 4–7 (T184d): `self` is the actor's area,
+    /// `destination` another held area. Runs `preflight` read-only; then, on
+    /// clones, commits `Operation` to the source and calls
+    /// `transfer_history_entity`; publishes both clones only if both succeed.
+    /// Returns the new destination id.
+    pub(crate) fn apply_travel(
+        &mut self,
+        destination: &mut HistoryWorld,
+        operation: &Operation,
+        call: String,
+    ) -> Result<EntityId, OperationRefusal> {
+        preflight(&self.world, &destination.world, operation.actor).map_err(travel_refusal)?;
+        let mut source = self.clone();
+        let world = source.world.clone();
+        let tick = world.tick();
+        let event = HistoryEvent::Operation {
+            id: operation.id.clone(),
+            actor: operation.actor,
+            target: None,
+            call,
+        };
+        source
+            .commit(world, vec![event], tick)
+            .map_err(OperationRefusal::Commit)?;
+        let mut staged = destination.clone();
+        let moved = transfer_history_entity(&mut source, &mut staged, operation.actor)
+            .map_err(travel_refusal)?;
+        *self = source;
+        *destination = staged;
+        Ok(moved)
     }
 
     /// Steps 4–7 of a combat built-in: the one path for `perform_action` and

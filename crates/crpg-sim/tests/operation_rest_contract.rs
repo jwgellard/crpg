@@ -723,13 +723,13 @@ fn all_max_record_rest_is_ok_and_journals() {
 }
 
 /// Reviewer gap 8: the built-in ids are ascending with `rest.take` last; game
-/// ids under `rest.` are `EngineNamespace`; the four built-ins count toward
+/// ids under `rest.` are `EngineNamespace`; the five built-ins count toward
 /// `MAX_ACTION_SIGNATURES`.
 #[test]
 fn registry_ids_namespace_and_operation_limit() {
     let builtins = OperationRegistry::builtins();
     let ids: Vec<&str> = builtins.ids().collect();
-    assert_eq!(ids.len(), 4, "the four built-ins");
+    assert_eq!(ids.len(), 5, "the five built-ins");
     assert!(
         ids.windows(2).all(|pair| pair[0] < pair[1]),
         "ids are strictly ascending: {ids:?}"
@@ -751,8 +751,8 @@ fn registry_ids_namespace_and_operation_limit() {
         let handlers = names.iter().map(|id| bind(id)).collect();
         OperationRegistry::new(u(900), signatures, handlers)
     };
-    let game_count = MAX_ACTION_SIGNATURES - 4;
-    let full = build(game_count).expect("the four built-ins leave game_count slots");
+    let game_count = MAX_ACTION_SIGNATURES - 5;
+    let full = build(game_count).expect("the five built-ins leave game_count slots");
     assert_eq!(full.ids().count(), MAX_ACTION_SIGNATURES);
     assert_eq!(
         build(game_count + 1).expect_err("one more exceeds the limit"),

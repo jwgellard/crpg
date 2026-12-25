@@ -9,17 +9,24 @@
 //!
 //! `rest.take` (T182e, Reading 14) is the one handler built-in: it refreshes
 //! the actor's record pools for one rest and journals an `Operation`.
+//!
+//! `area.travel` (T184d, Reading 13) is the one campaign built-in: it has an
+//! entry but no handler, because it runs over two wrappers and is applied by
+//! `Campaign::apply_operation`.
 
 use std::collections::BTreeMap;
 
+use crpg_core::Ulid;
 use crpg_data::{ActionParameter, ActionSignature, DataValue, ValueType};
 use crpg_rules::{RefreshEvent, RestId};
 
+use crate::area::AreaError;
 use crate::combat::CombatAction;
 use crate::operation::context::{OperationContext, Store, StoreSet};
 use crate::operation::registry::{Entry, OperationHandler, TargetRule};
 use crate::operation::{
-    HandlerRefusal, Operation, COMBAT_END_TURN, COMBAT_STOP, COMBAT_USE_ABILITY, REST_TAKE,
+    HandlerRefusal, Operation, OperationRefusal, AREA_TRAVEL, COMBAT_END_TURN, COMBAT_STOP,
+    COMBAT_USE_ABILITY, REST_TAKE,
 };
 use crate::world::World;
 
@@ -28,6 +35,16 @@ const ABILITY: &str = "ability";
 
 /// The one parameter of `rest.take`.
 const REST: &str = "rest";
+
+/// The one parameter of `area.travel`: the destination area.
+const TO: &str = "to";
+
+/// Travel asked of a wrapper with no campaign (T184d).
+pub(crate) const AREA_NO_CAMPAIGN: &str = "area.no_campaign";
+/// Travel to an area the campaign does not hold.
+pub(crate) const AREA_UNKNOWN_DESTINATION: &str = "area.unknown_destination";
+/// Travel to the actor's own area.
+pub(crate) const AREA_SAME_AREA: &str = "area.same_area";
 
 /// The stores `perform_action_tracked` may write: `Timeline`, `Rng`,
 /// `Combatants`, `Combat` and `Interners`.
@@ -143,6 +160,35 @@ fn rest_run(
     Ok(())
 }
 
+/// The destination of an `area.travel` call that passed steps 1–2; panics
+/// on a call step 2 would have refused (as `CombatVerb::action`).
+pub(crate) fn travel_destination(operation: &Operation) -> Ulid {
+    let Some(DataValue::ObjectRef(to)) = operation.args.get(TO) else {
+        panic!("area.travel passed step 2 without an object-ref `to`");
+    };
+    *to
+}
+
+/// A transfer refusal as an operation refusal (Reading 16): a preflight error
+/// is a step-4 rule id, a journal error is a step-7 commit refusal.
+pub(crate) fn travel_refusal(error: AreaError) -> OperationRefusal {
+    let rule = match error {
+        AreaError::UnboundSource => "area.unbound_source",
+        AreaError::UnboundDestination => "area.unbound_destination",
+        AreaError::SameArea { .. } => AREA_SAME_AREA,
+        AreaError::AbsentEntity { .. } => "area.absent_entity",
+        AreaError::CombatParticipant { .. } => "area.combat_participant",
+        AreaError::ScheduledEntity { .. } => "area.scheduled_entity",
+        AreaError::InvalidTransform { .. } => "area.invalid_transform",
+        AreaError::PlacementInUse { .. } => "area.placement_in_use",
+        AreaError::ScriptState { .. } => "area.script_state",
+        AreaError::SourceHistory(error) | AreaError::DestinationHistory(error) => {
+            return OperationRefusal::Commit(error);
+        }
+    };
+    OperationRefusal::Precondition(HandlerRefusal::Rule(rule))
+}
+
 /// The built-in signatures and entries, ascending by id.
 pub(super) fn builtin_table() -> Vec<(ActionSignature, Entry)> {
     let bare = |id: &str| ActionSignature {
@@ -150,6 +196,17 @@ pub(super) fn builtin_table() -> Vec<(ActionSignature, Entry)> {
         parameters: Vec::new(),
     };
     vec![
+        (
+            ActionSignature {
+                action_id: AREA_TRAVEL.to_owned(),
+                parameters: vec![ActionParameter {
+                    name: TO.to_owned(),
+                    value_type: ValueType::ObjectRef,
+                    required: true,
+                }],
+            },
+            Entry::Travel,
+        ),
         (bare(COMBAT_END_TURN), Entry::Combat(CombatVerb::EndTurn)),
         (bare(COMBAT_STOP), Entry::Combat(CombatVerb::Stop)),
         (

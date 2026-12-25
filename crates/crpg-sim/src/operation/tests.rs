@@ -5,13 +5,17 @@
 use super::builtins::{builtin_table, CombatVerb};
 use super::*;
 
+use std::collections::BTreeMap;
+
 use crpg_core::{EntityId, Ulid};
-use crpg_data::DataValue;
+use crpg_data::{ActionParameter, ActionSignature, DataValue, ValueType};
 use crpg_rules::{RefreshEvent, RefreshTrigger, ResourcePool, ResourcePoolId, RestId};
 
+use crate::area::AreaError;
 use crate::campaign::CampaignState;
 use crate::combat::CombatAction;
 use crate::creature::CreatureState;
+use crate::history::HistoryError;
 use crate::world::{EntityMeta, World};
 
 /// The verb the built-in table registers for `operation`'s id.
@@ -23,6 +27,7 @@ fn verb_of(operation: &Operation) -> CombatVerb {
     match entry {
         Entry::Combat(verb) => verb,
         Entry::Handler(_) => panic!("a combat id is not a handler"),
+        Entry::Travel => panic!("a combat id is not travel"),
     }
 }
 
@@ -54,7 +59,7 @@ fn verb_action_inverts_the_adapter() {
     }
 }
 
-/// The table is ascending by id and holds exactly the four built-ins (T182e added `rest.take`).
+/// The table is ascending by id and holds exactly the five built-ins (T182e added `rest.take`; T184d added `area.travel`).
 #[test]
 fn the_table_is_ascending_and_complete() {
     let ids: Vec<String> = builtin_table()
@@ -63,7 +68,13 @@ fn the_table_is_ascending_and_complete() {
         .collect();
     assert_eq!(
         ids,
-        [COMBAT_END_TURN, COMBAT_STOP, COMBAT_USE_ABILITY, REST_TAKE]
+        [
+            AREA_TRAVEL,
+            COMBAT_END_TURN,
+            COMBAT_STOP,
+            COMBAT_USE_ABILITY,
+            REST_TAKE
+        ]
     );
 }
 
@@ -236,6 +247,7 @@ fn rest_take_row_declares_only_creatures() {
             assert!(!handler.changes.contains(Store::Rng));
         }
         Entry::Combat(_) => panic!("rest.take must be a handler, not a combat verb"),
+        Entry::Travel => panic!("rest.take must be a handler, not travel"),
     }
 }
 
@@ -301,4 +313,86 @@ fn campaign_calls_cost_one_unit() {
         Err(HandlerRefusal::Budget)
     );
     assert!(context.exhausted());
+}
+
+/// `travel(x, to)` of the contract's Notation.
+fn travel(actor: EntityId, to: Ulid) -> Operation {
+    Operation {
+        id: "area.travel".into(),
+        actor,
+        target: None,
+        args: BTreeMap::from([("to".into(), DataValue::ObjectRef(to))]),
+    }
+}
+
+/// `travel_sig` of the contract's Notation.
+fn travel_sig() -> ActionSignature {
+    ActionSignature {
+        action_id: "area.travel".into(),
+        parameters: vec![ActionParameter {
+            name: "to".into(),
+            value_type: ValueType::ObjectRef,
+            required: true,
+        }],
+    }
+}
+
+/// The step-4 refusal naming `rule`.
+fn rule(rule: &'static str) -> OperationRefusal {
+    OperationRefusal::Precondition(HandlerRefusal::Rule(rule))
+}
+
+/// D1 `the_travel_row_and_its_refusals` (T184d D-1, D-3). The ids of the whole
+/// table are pinned by `the_table_is_ascending_and_complete`.
+#[test]
+fn the_travel_row_and_its_refusals() {
+    let table = builtin_table();
+    assert_eq!(table[0].0, travel_sig());
+    assert!(matches!(table[0].1, Entry::Travel));
+    assert_eq!(table.len(), 5);
+
+    let mut world = World::new(0);
+    let x = world.spawn(EntityMeta {});
+    let b = Ulid::from_u128(42);
+    assert_eq!(travel_destination(&travel(x, b)), b);
+
+    let placement = Ulid::from_u128(9);
+    let area = Ulid::from_u128(41);
+    let rows = [
+        (AreaError::UnboundSource, "area.unbound_source"),
+        (AreaError::UnboundDestination, "area.unbound_destination"),
+        (AreaError::SameArea { area }, "area.same_area"),
+        (AreaError::AbsentEntity { entity: x }, "area.absent_entity"),
+        (
+            AreaError::CombatParticipant { entity: x },
+            "area.combat_participant",
+        ),
+        (
+            AreaError::ScheduledEntity { entity: x },
+            "area.scheduled_entity",
+        ),
+        (
+            AreaError::InvalidTransform { entity: x },
+            "area.invalid_transform",
+        ),
+        (
+            AreaError::PlacementInUse { placement },
+            "area.placement_in_use",
+        ),
+        (AreaError::ScriptState { entity: x }, "area.script_state"),
+    ];
+    for (error, id) in rows {
+        let refusal = travel_refusal(error.clone());
+        assert_eq!(refusal, rule(id), "{error:?}");
+        assert_eq!(refusal.step(), 4, "{error:?}");
+    }
+    let source = travel_refusal(AreaError::SourceHistory(HistoryError::EventLimit));
+    assert_eq!(source, OperationRefusal::Commit(HistoryError::EventLimit));
+    assert_eq!(source.step(), 7);
+    let destination = travel_refusal(AreaError::DestinationHistory(HistoryError::ByteLimit));
+    assert_eq!(
+        destination,
+        OperationRefusal::Commit(HistoryError::ByteLimit)
+    );
+    assert_eq!(destination.step(), 7);
 }
