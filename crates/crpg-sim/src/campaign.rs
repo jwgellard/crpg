@@ -10,7 +10,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::history::HistoryWorld;
 use crate::operation::{
-    Applied, HandlerRefusal, Operation, OperationRefusal, OperationRegistry, Store,
+    travel_destination, Applied, Entry, HandlerRefusal, Operation, OperationRefusal,
+    OperationRegistry, Store, AREA_SAME_AREA, AREA_UNKNOWN_DESTINATION,
 };
 
 /// The refusal of an operation in an area the campaign does not hold.
@@ -241,8 +242,9 @@ impl Campaign {
     /// (T184c). Steps 1–2 refuse as the registry does; an area the campaign
     /// does not hold is `Precondition(Rule("campaign.unknown_area"))`; else the
     /// area's `apply_checked` runs with the campaign's state, staged and
-    /// published only after the area's commit (AT26). A refusal commits
-    /// nothing anywhere.
+    /// published only after the area's commit (AT26). `area.travel` (T184d)
+    /// runs over the actor's area and the destination instead, and returns
+    /// `CampaignApplied::Travel`. A refusal commits nothing anywhere.
     pub fn apply_operation(
         &mut self,
         area: Option<Ulid>,
@@ -255,9 +257,44 @@ impl Campaign {
                 CAMPAIGN_UNKNOWN_AREA,
             )));
         };
+        if let Entry::Travel = entry {
+            return self
+                .travel(area, operation, call)
+                .map(CampaignApplied::Travel);
+        }
         history
             .apply_checked(entry, call, operation, Some(&mut self.state))
             .map(CampaignApplied::Area)
+    }
+
+    /// `area.travel` steps 4–7 (T184d): the destination must be held and
+    /// another area, then the source's `apply_travel` runs over both
+    /// wrappers. A refusal leaves every area and the state byte-identical.
+    fn travel(
+        &mut self,
+        area: Option<Ulid>,
+        operation: &Operation,
+        call: String,
+    ) -> Result<EntityId, OperationRefusal> {
+        let to = Some(travel_destination(operation));
+        if !self.areas.contains_key(&to) {
+            return Err(OperationRefusal::Precondition(HandlerRefusal::Rule(
+                AREA_UNKNOWN_DESTINATION,
+            )));
+        }
+        if to == area {
+            return Err(OperationRefusal::Precondition(HandlerRefusal::Rule(
+                AREA_SAME_AREA,
+            )));
+        }
+        let mut destination = self.areas.remove(&to).expect("held: checked above");
+        let result = self
+            .areas
+            .get_mut(&area)
+            .expect("held: checked by apply_operation")
+            .apply_travel(&mut destination, operation, call);
+        self.areas.insert(to, destination);
+        result
     }
 }
 

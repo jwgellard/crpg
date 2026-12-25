@@ -7,7 +7,8 @@
 //! steps 4–7 is `HistoryWorld::apply_operation` in `history/apply.rs`, because
 //! it needs the wrapper's private fields. T182d adds the combat built-ins and
 //! the `CombatAction` adapter (`builtins.rs`); T182e adds `rest.take`, the first
-//! handler built-in. Nothing in this module mutates a world itself.
+//! handler built-in; T184d adds `area.travel`, run by `Campaign::apply_operation`
+//! over two wrappers. Nothing in this module mutates a world itself.
 
 mod builtins;
 mod context;
@@ -25,12 +26,19 @@ use crpg_data::{ActionCall, DataValue, SignatureError};
 use crate::combat::{ActionOutcome, CombatError};
 use crate::history::HistoryError;
 
-pub(crate) use self::builtins::COMBAT_CHANGES;
+pub(crate) use self::builtins::{
+    travel_destination, travel_refusal, AREA_NO_CAMPAIGN, AREA_SAME_AREA, AREA_UNKNOWN_DESTINATION,
+    COMBAT_CHANGES,
+};
 pub use self::context::{OperationContext, Scope, Store, StoreSet};
 pub(crate) use self::registry::Entry;
 pub use self::registry::{
     HandlerBinding, OperationHandler, OperationRegistry, RegistryError, TargetRule,
 };
+
+/// The built-in travel operation: moves the actor to another area of the
+/// campaign under a new id (ADR-0039 A2.4).
+pub const AREA_TRAVEL: &str = "area.travel";
 
 /// The combat built-in for `CombatAction::UseAbility`.
 pub const COMBAT_USE_ABILITY: &str = "combat.use_ability";

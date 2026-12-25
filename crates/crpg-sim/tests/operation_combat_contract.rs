@@ -478,7 +478,7 @@ fn c5_game_combat_namespace_and_builtins_order() {
     }
 
     let builtins = OperationRegistry::builtins();
-    assert_eq!(builtins.ids().count(), 4);
+    assert_eq!(builtins.ids().count(), 5);
     let game = OperationRegistry::new(
         u(900),
         vec![sig("test.ping", vec![])],
@@ -489,6 +489,7 @@ fn c5_game_combat_namespace_and_builtins_order() {
     assert_eq!(
         ids,
         vec![
+            "area.travel",
             COMBAT_END_TURN,
             COMBAT_STOP,
             COMBAT_USE_ABILITY,
@@ -516,6 +517,7 @@ fn c5_game_combat_namespace_and_builtins_order() {
     let oracle = ActionSignatureStore::new(
         u(0),
         vec![
+            sig("area.travel", vec![param("to", ValueType::ObjectRef)]),
             sig(COMBAT_END_TURN, vec![]),
             sig(COMBAT_STOP, vec![]),
             sig(
@@ -793,11 +795,18 @@ fn c10_builtins_count_toward_the_signature_limit() {
     let ids: Vec<&str> = builtins.ids().collect();
     assert_eq!(
         ids,
-        vec![COMBAT_END_TURN, COMBAT_STOP, COMBAT_USE_ABILITY, REST_TAKE]
+        vec![
+            "area.travel",
+            COMBAT_END_TURN,
+            COMBAT_STOP,
+            COMBAT_USE_ABILITY,
+            REST_TAKE
+        ]
     );
     assert_eq!(
         ids,
         vec![
+            "area.travel",
             "combat.end_turn",
             "combat.stop",
             "combat.use_ability",
@@ -807,7 +816,7 @@ fn c10_builtins_count_toward_the_signature_limit() {
     assert!(ids.windows(2).all(|pair| pair[0] < pair[1]));
 
     let fit = MAX_ACTION_SIGNATURES - ids.len();
-    assert_eq!(fit, MAX_ACTION_SIGNATURES - 4);
+    assert_eq!(fit, MAX_ACTION_SIGNATURES - 5);
     let full = game_registry(fit).expect("MAX minus the built-ins fits");
     assert_eq!(full.ids().count(), MAX_ACTION_SIGNATURES);
     assert_eq!(

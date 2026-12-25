@@ -110,7 +110,11 @@ impl std::error::Error for AreaError {
 }
 
 /// Checks the pinned transfer preconditions in order, read-only.
-fn preflight(source: &World, destination: &World, entity: EntityId) -> Result<(), AreaError> {
+pub(crate) fn preflight(
+    source: &World,
+    destination: &World,
+    entity: EntityId,
+) -> Result<(), AreaError> {
     let from = source.area().ok_or(AreaError::UnboundSource)?;
     let to = destination.area().ok_or(AreaError::UnboundDestination)?;
     if from == to {
