@@ -250,10 +250,7 @@ pub fn stage(world: World) -> StagedState {
 }
 
 /// Replaces a staged state through the public surface only.
-pub fn restage(
-    s: &mut StagedState,
-    change: impl FnOnce(&mut World, &mut CampaignState),
-) {
+pub fn restage(s: &mut StagedState, change: impl FnOnce(&mut World, &mut CampaignState)) {
     let placeholder = StagedState::new(World::new(0), CampaignState::new());
     let (mut world, mut state) = std::mem::replace(s, placeholder).into_parts();
     change(&mut world, &mut state);

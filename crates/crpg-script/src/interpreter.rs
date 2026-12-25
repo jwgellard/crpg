@@ -887,7 +887,8 @@ impl Interpreter {
     ) -> (SliceOutcome, u32, u32, Vec<ScriptEvent>) {
         let page = &self.pages[page_index];
         let mut slice = staged.clone();
-        let (end, dispatches, units, held) = self.execute(&mut slice, page, page.start, None, limits);
+        let (end, dispatches, units, held) =
+            self.execute(&mut slice, page, page.start, None, limits);
         match end {
             ExecutionEnd::Completed => {
                 *staged = slice;
