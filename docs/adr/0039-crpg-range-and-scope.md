@@ -2223,6 +2223,13 @@ this section wins.
    `run_script` refuses any RNG change, so a check that rolls cannot run in
    a script batch.
 
+### Notes from the F0c-1 and F0j-2 contracts (D95, 2026-12-25)
+
+- F0c-1 (T184): the campaign does not mark areas loaded or unloaded (D95, T184 Decision 1 A); which areas run is the server's choice, made in F0f and F11 and recomputed after every load.
+- F0j-2 (T194): row F0j-2's crates are `crpg-game` plus `crpg-data` and `crpg-edit` for the new code `unsupported_variable_scope` and its hint (D95, T194 Decision 1 A).
+- A2.2's "use" of a variable is T194 Reading 11's definition until a row that runs expressions extends it.
+- The contracts for F0c-2a, F0f, F4, F0i, F0l, F0n, F13 and F15 start from the "Manager edits this contract implies" sections of `tasks/T184.md` and `tasks/T194.md`.
+
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Filed the product-scope ADR as Proposed from D85 and the T169 fact pack, after checking the engine's state at `53cf475`. It gives a tiered range table across seven layers, the three-layer test, the extension route, the game-creator persona, tier-2 guards, an ordered follow-on list and ten open questions, so that T171, T172 and the held M6 contracts have one scope to cite.
@@ -2234,3 +2241,4 @@ this section wins.
 - 2026-12-18 (UTC) · claude-code/opus-5.5 (manager) + D87 · Added the seven dated notes the user approved with the first eight contracts, and the answers to D87's product questions, so the follow-on contracts and this ADR agree without rewriting accepted text.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + D89 · Added three dated notes from the T181 contract and the user's D89 answers (the record view's names, durable RNG stream ids, rolling checks off the script path), so the F0a code and this ADR agree.
 - 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S140-edits · Added the T195 synthetic-Stop location and T183 updated combat citations from the contracts' manager edits.
+- 2026-12-25 (UTC) · opencode-go/gpt-6-luna + S144-edits · Added the D95 notes for the approved T184 and T194 contracts because PR #120 merged and their manager-edit implications guide the next contracts.
