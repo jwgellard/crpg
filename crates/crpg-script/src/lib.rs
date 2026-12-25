@@ -2,17 +2,18 @@
 #![warn(missing_docs)]
 //! Scripting: trusted action bindings and the event-page interpreter.
 //!
-//! Two slices exist today, both over the legacy [`World`](crpg_sim::World).
-//! The T029b synchronous slice ([`bindings`], D17) pairs each T029a action
-//! declaration with a trusted Rust handler and dispatches one validated call
-//! into bounded `CombatAction` proposals. The T053b slice ([`pages`],
-//! [`interpreter`]) runs authored event pages: it matches the events the host
-//! hands it, executes the page's `check`/`action`/`wait` nodes inside D17's
-//! budgets, commits each slice atomically against a staged world, and
-//! suspends at `wait` into T052's world-owned continuations, resuming them
-//! when due. The T168c builder ([`campaign`]) turns a loaded campaign into
-//! that interpreter. The Lua 5.4 sandbox and serialized script frames are
-//! still later tasks.
+//! Two slices exist today. The T029b synchronous slice ([`bindings`], D17)
+//! pairs each T029a action declaration with a trusted Rust handler and
+//! dispatches one validated call into bounded `CombatAction` proposals over
+//! the legacy [`World`](crpg_sim::World). The T053b slice ([`pages`],
+//! [`interpreter`]) runs authored event pages over
+//! [`StagedState`](crpg_sim::StagedState): it
+//! matches the events the host hands it, executes the page's
+//! `check`/`action`/`wait` nodes inside D17's budgets, commits each slice
+//! atomically against a staged state, and suspends at `wait` into T052's
+//! world-owned continuations, resuming them when due. The T168c builder
+//! ([`campaign`]) turns a loaded campaign into that interpreter. The Lua 5.4
+//! sandbox and serialized script frames are still later tasks.
 
 pub mod bindings;
 pub mod campaign;
