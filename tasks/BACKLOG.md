@@ -484,7 +484,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T179 | done (PR #120, 871f5008) | — | ADR-0039 F0d-3: Shared server test support (`crpg-server` (tests); kind C; depends on F0d-1) |
 | T180 | done (PR #120, 871f5008) | — | ADR-0039 S1: Sim combat split (`crpg-sim`; kind C; depends on S0b) |
 | T181 | done (PR #120, 871f5008) | — | ADR-0039 F0a: Rules view of a record (`crpg-sim`; kind C; depends on S1) |
-| T182 | done (contract approved D90; all parts with two-keys tests on the batch) | — | ADR-0039 F0b: Operation path in the sim (`crpg-sim`; kind C, S; depends on F0a; F0q (data step: the engine namespace constant)) |
+| T182 | done (PR #120, 871f5008) | — | ADR-0039 F0b: Operation path in the sim (`crpg-sim`; kind C, S; depends on F0a; F0q (data step: the engine namespace constant)) |
 | T183a | done (PR #120, 871f5008) | — | ADR-0039 F0r part a: the predicate in the sim (crpg-sim; kind C, S; contract approved D93) |
 | T183l | done (PR #120, 871f5008) | — | ADR-0039 F0r companion of T183a (crpg-cli; one unit with T183a, same worker and session; see tasks/T183.md) |
 | T183g | done (PR #120, 871f5008) | — | ADR-0039 F0r companion of T183a (crpg-game; one unit with T183a, same worker and session; see tasks/T183.md) |
