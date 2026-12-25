@@ -152,6 +152,9 @@ pub enum DiagnosticCode {
     DuplicateNamespace,
     /// A faction declares more than one relation to the same other faction.
     DuplicateRelation,
+    /// A page argument names a `World` or `Graph` variable, which has no
+    /// store (ADR-0039 A2.2); `crpg-game`'s compile emits it.
+    UnsupportedVariableScope,
 }
 
 impl DiagnosticCode {
@@ -216,6 +219,7 @@ impl DiagnosticCode {
             Self::ContentLimit => "content_limit",
             Self::DuplicateNamespace => "duplicate_namespace",
             Self::DuplicateRelation => "duplicate_relation",
+            Self::UnsupportedVariableScope => "unsupported_variable_scope",
         }
     }
 }
