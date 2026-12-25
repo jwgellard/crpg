@@ -502,7 +502,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T184d | done (PR #121, 19d65704) | — | ADR-0039 F0c-1 part d: the area.travel built-in (crpg-sim; kind C, S) |
 | T184e | done (PR #121, 19d65704) | — | ADR-0039 F0c-1 part e: no silent scope, AT11 (crpg-sim; kind C) |
 | T184f | done (PR #121, 19d65704) | — | Review follow-up to T184d (`crpg-sim` tests; kind I): D2's fixture never advances area `a`'s tick, so a travel `Operation` journaled at tick 0 or at the destination's tick passes; add a D2 row with `a` ticked first (Claude reviewer low, S144) |
-| T185 | in progress (contract approved D96) | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C, not S; one part, two keys; depends on F0c-1) |
+| T185 | done (on the S147 batch) | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C, not S; one part, two keys; depends on F0c-1) |
 | T186 | done (PR #120, 871f5008) | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
 | T187a | done (PR #120, 871f5008) | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-data`; kind C; depends on Acceptance (script step: the data step)) |
 | T187b | done (PR #120, 871f5008) | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-script`; kind C; depends on Acceptance (script step: the data step)) |
@@ -963,3 +963,4 @@ Record it here, one line per week.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S146 handover · Marked T194d, T184f and T212 done on the batch, T185 ready for the architect, and noted what F13 must lift for host extras, so the rows match PR #121.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S147 wave start · Marked T184a–f, T194a–d and T212 done with PR #121 (the user approved T184b–d), so the rows match `master`; fact packs for T190/T191, T196, T199 and T200 are running.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + user decision on T185's manager edits · Split T191 into T191a and T191b with ADR-0039's F0i row, and set T185 to reviewed and waiting on the user, so the rows match the decisions made.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S147 T185 merge · Marked T185 done on the batch after verify, the two-keys tests and a clean Claude review.
