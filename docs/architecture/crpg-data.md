@@ -818,7 +818,7 @@ surface: `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
 - **Rows beyond A3.8's list (Reading 10).** A placement's `/stats/<k>`
   override on item placements (owner F0j-1; `PlacementPrefabIn` narrows the
   row, as T193c applies creature `/stats/<k>` and `/faction` overrides),
-  `Campaign`/`Area` variable declarations (owners F0c-1 and F4),
+  `Campaign`/`Area` variable declarations (owner F4),
   `Faction.relations` (F0l) and the whole `crpg.ui/1` document (F9) have no
   reader at this merge. Tags and `Campaign.entry` are deliberately absent.
 - **The `on`-written page (Reading 11).** T103 B-E3 writes a standalone graph
@@ -858,6 +858,7 @@ has code of its own, so the one-line deletion leaves no dead code behind.
 
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free (implementer) + T187a · Documented the executable set, id grammar, page and encounter runnable findings, the `not_executed` table, the matcher grammar and the rule that a wiring task never deletes its own row.
 - 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211b · Recorded `PlacementPrefabIn`, the deleted placement `/faction` row, the item-only `/stats/*` row and the `F0l` owner on `Faction.relations`, reducing the table to 34 rows.
+- 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T212 · Corrected the campaign variable rows' owner to `F4` (owner line above) now that campaign variables have a store.
 
 ## Content limits (T188)
 
