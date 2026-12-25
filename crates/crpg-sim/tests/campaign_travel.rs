@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use crpg_core::{EntityId, Ulid};
+use crpg_core::{EntityId, Tick, Ulid};
 use crpg_data::{ActionParameter, ActionSignature, ActionSignatureStore, DataValue, ValueType};
 use crpg_sim::{
     campaign_hash, history_hash, transfer_history_entity, Applied, Campaign, CampaignApplied,
@@ -239,6 +239,74 @@ fn travel_is_transfer_history_entity_plus_its_operation() {
     assert!(campaign.state().is_empty());
     assert!(source.world().contains(w));
     assert_ne!(campaign_hash(&campaign), before);
+}
+
+/// T184f `travel_is_journaled_at_the_source_tick` (D-4).
+#[test]
+fn travel_is_journaled_at_the_source_tick() {
+    let (mut campaign, x, _) = two();
+    for _ in 0..3 {
+        assert_eq!(
+            campaign.area_mut(Some(a()), |history| history.tick()),
+            Some(Ok(()))
+        );
+    }
+    assert_eq!(
+        campaign.area_mut(Some(b()), |history| history.tick()),
+        Some(Ok(()))
+    );
+    assert_eq!(
+        campaign.area(Some(a())).unwrap().world().tick(),
+        Tick::new(3)
+    );
+    assert_eq!(
+        campaign.area(Some(b())).unwrap().world().tick(),
+        Tick::new(1)
+    );
+
+    let mut sa = campaign.area(Some(a())).unwrap().clone();
+    let mut sb = campaign.area(Some(b())).unwrap().clone();
+    let moved = transfer_history_entity(&mut sa, &mut sb, x).expect("the oracle transfer");
+    let s0 = campaign.area(Some(a())).unwrap().last_sequence();
+    let b0 = campaign.area(Some(b())).unwrap().last_sequence();
+    let r = registry();
+    let operation = travel(x, b());
+
+    assert_eq!(
+        campaign.apply_operation(Some(a()), &r, &operation),
+        Ok(CampaignApplied::Travel(moved))
+    );
+    assert_eq!(campaign.area(Some(b())).unwrap(), &sb);
+
+    let source = campaign.area(Some(a())).unwrap();
+    let journal = source.read_after(s0, 256).expect("the journal reads");
+    let payloads: Vec<&HistoryEvent> = journal.iter().map(|e| &e.payload).collect();
+    assert_eq!(
+        payloads,
+        [
+            &HistoryEvent::Operation {
+                id: "area.travel".into(),
+                actor: x,
+                target: None,
+                call: oracle_call(travel_sig(), &operation),
+            },
+            &HistoryEvent::Despawned { entity: x },
+        ]
+    );
+    assert_eq!(
+        journal.iter().map(|e| (e.seq, e.tick)).collect::<Vec<_>>(),
+        [(s0 + 1, Tick::new(3)), (s0 + 2, Tick::new(3))]
+    );
+    let destination = campaign.area(Some(b())).unwrap();
+    let arrived = destination.read_after(b0, 256).expect("b's journal reads");
+    assert_eq!(
+        arrived.iter().map(|e| &e.payload).collect::<Vec<_>>(),
+        [&HistoryEvent::Spawned { entity: moved }]
+    );
+    assert_eq!(
+        arrived.iter().map(|e| (e.seq, e.tick)).collect::<Vec<_>>(),
+        [(b0 + 1, Tick::new(1))]
+    );
 }
 
 /// D3 `travel_refusals_keep_every_area_byte_identical` (D-2, D-3).
