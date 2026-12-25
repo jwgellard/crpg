@@ -536,7 +536,10 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T196i | open | — | ADR-0039 F0l part i: delete the `/relations` `not_executed` row (`crpg-data`; kind C; depends on T196g) |
 | T197 | open | — | ADR-0039 F0m-1: Godot embedding on the definition (`crpg-godot`; kind C; depends on F0l, F0k) |
 | T198 | open | — | ADR-0039 F0m-2: Godot single-player save and load through `attach` (`crpg-godot`; kind C; depends on F0m-1) |
-| T199 | contract reviewed and fixed, waits on two user decisions (`tasks/T199.md`) | — | ADR-0039 F0n: `crpgc validate` and `play` on the definition (`crpg-cli`; kind C; depends on F0j-2, F0k) |
+| T199a | next | — | ADR-0039 F0n part a: the shared walker in the CLI (`crpg-cli`; kind C; H-dep approved D98; depends on —) |
+| T199b | open | — | ADR-0039 F0n part b: the compile manifest and snapshots (`crpg-data`, test files only; kind C; depends on T199a) |
+| T199c | open | — | ADR-0039 F0n part c: `validate` is the compile, two keys (`crpg-cli`; kind C; H-dep approved D98; depends on T199a, T199b) |
+| T199d | open | — | ADR-0039 F0n part d: the combat commands on the definition (`crpg-cli`; kind C; depends on T199c) |
 | T200 | open | — | ADR-0039 F0f: Host holds the `Campaign` (`crpg-server`; kind C, S; depends on F0l, F0c-2b, F0i-2) |
 | T201 | open | — | ADR-0039 F0c-2c: Quest move, step 4 (`crpg-godot` (tests); kind C; depends on F0f) |
 | T202 | open | — | ADR-0039 F0c-2d: Quest move, step 5 (`crpg-sim`; kind C, S; depends on F0c-2c, F0c-2b2) |
@@ -976,3 +979,4 @@ Record it here, one line per week.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S147 T185 merge · Marked T185 done on the batch after verify, the two-keys tests and a clean Claude review.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D97 · Split T190 and T196 into their approved parts and added T213 for the adapter's deletion, so each row is one crate and one run.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S148 handover · Set the status of T172, T190a, T190b, T191a, T196a and T199 to where session 148 left them.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D98 · Split T199 into its four approved parts, so each row is one crate and one run.
