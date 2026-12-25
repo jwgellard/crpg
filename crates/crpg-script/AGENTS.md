@@ -20,12 +20,13 @@ strings are in T029b; changing any of them needs a reviewed specification.
 Modules `pages` and `interpreter`, re-exported at the root (T053b):
 `pages` holds `MAX_PAGE_EFFECTS` (32), `PAGES_CALL_OPERATIONS` (`false`),
 `PageEffect::SetQuestState`,
-`PageContext` (`world`), `EffectHandler`, `CheckHandler`, `EffectBinding`,
+`PageContext` (`world`, `quest_state`), `EffectHandler`, `CheckHandler`, `EffectBinding`,
 `CheckBinding`, `PageVocabulary` (`builtin`, `new`, `actions`, `checks`) and
 `VocabularyError`; `interpreter` holds the three `MAX_*` constants, `Limits`
 (`DEFAULT`, `lowered`, accessors), `PlacementFacts`, `SubjectIndex`,
 `DuplicatePlacement`, `ScriptEvent` (`from_sim`), `Interpreter` (`new`,
-`advance`), the report/slice/cause/outcome types, `Fault`, `BudgetLimit`,
+`advance_staged`, and `advance` as the transitional adapter F0c-2b2 deletes), the
+report/slice/cause/outcome types, `Fault`, `BudgetLimit`,
 `PageProblem` and `ProblemCode`. Their exact shapes, orders and display
 strings are in T053; changing any of them needs a reviewed specification.
 
@@ -101,22 +102,24 @@ Contract: [T053](../../tasks/T053.md); the T053b section is normative.
 
 ### Invariants
 
-1. **No queue reads.** `advance` reacts only to the `&[ScriptEvent]` the host
-   passes and to `World::due_continuations()` at the start of the call. It
-   never reads or drains `world.events()`; `ScriptEvent::from_sim` is the one
-   bridge from `SimEvent`, and a check runs only when a running slice enters
-   its node. Nothing is polled.
+1. **No queue reads.** `advance_staged` reacts only to the `&[ScriptEvent]`
+   the host passes and to `World::due_continuations()` at the start of the
+   call on the staged state's `World`. It never reads or drains the staged
+   world's event queue; `ScriptEvent::from_sim` is the one bridge from
+   `SimEvent`, and a check runs only when a running slice enters its node.
+   Nothing is polled.
 2. **Events before resumes.** The scheduling loop drains the event FIFO —
    initial events then every committed quest change — before resuming due
    holders (ascending `EntityId`). A holder created or made due during the
    call is not resumed in it.
-3. **A faulted resume ends its holder.** A fault drops the staged world and
-   the held events, and a resumed slice that faults despawns its holder on
-   the live world, so it is not retried each tick. A due holder whose graph
-   is not a page here, or whose node is not a `wait`, is despawned as
-   `StaleContinuation`.
-4. **Pages are atomic since their last `wait`.** One staged `World` per
-   slice, assigned back at completion or `wait`, dropped on a fault.
+3. **A faulted resume ends its holder.** A fault drops the staged
+   `StagedState` and the held events, and a resumed slice that faults
+   despawns its holder on the live staged state, so it is not retried each
+   tick. A due holder whose graph is not a page here, or whose node is not a
+   `wait`, is despawned as `StaleContinuation`.
+4. **Pages are atomic since their last `wait`.** One staged `StagedState`
+   per slice, assigned back whole at completion or `wait`, dropped on a
+   fault.
 
 ### Known traps
 
@@ -128,12 +131,15 @@ Contract: [T053](../../tasks/T053.md); the T053b section is normative.
   `DuplicateAction` at `/actions/<id>`, and `crpg-data`'s `validate` judges
   their calls (`invalid_action_call`). Only those two ids are the engine's;
   every other id is a trusted host extra.
-- **Legacy `World` only.** The interpreter runs on `World`, not
-  `HistoryWorld`; the journaled path is the follow-on server task (T053
-  Reading 15). Saving means saving the `World` between `advance` calls and
-  rebuilding an identical `Interpreter` at startup. (2026-12-02: that
-  journaled path is T168b in `crpg-server`; `run_script` is its one door, and
-  this crate still never names `HistoryWorld`.)
+- **The page slice stages `StagedState` (T190).** The page slice runs on
+  `StagedState` (world and campaign halves), not the legacy `World` or
+  `HistoryWorld`; `advance` is the transitional `&mut World` adapter kept for
+  `crpg-server`'s page pass until F0f, nothing new may call it, and F0c-2b2
+  deletes it with its `adapter_` tests. No code here calls a `World` quest
+  accessor (F0c-2d removes them). Saving means saving both staged halves
+  between calls and rebuilding an identical `Interpreter` at startup.
+  (2026-12-02: `crpg-server`'s `run_script` is the journaled path's one door,
+  and this crate still never names `HistoryWorld`.)
 - **Page/quest data is compiled once, not persisted.** The interpreter keeps
   no state between calls and reads no clock, thread, environment or I/O; it
   uses no `HashMap`/`HashSet` or float, and mints entities only via
@@ -143,7 +149,8 @@ Contract: [T053](../../tasks/T053.md); the T053b section is normative.
   action/check ids, equal to `crpg_data::EXECUTABLE_SET`; its `classify` and
   `classify_node` matches are wildcard-free. Changing what the interpreter
   accepts fails `executable_set.rs` until `crpg-data`'s set changes in its own
-  task. `PAGES_CALL_OPERATIONS` is `false` and nothing reads it yet.
+  task. `PAGES_CALL_OPERATIONS` is `false`; `crpg-game`'s `compile` reads it
+  (`crates/crpg-game/src/compile.rs:114`).
 
 ## Campaign pages (T168c)
 
@@ -190,3 +197,4 @@ Contract: [T168](../../tasks/T168.md); the T168c section is normative.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T053b · Recorded the interpreter's invariants (no queue reads, events before resumes, a faulted resume ends its holder, per-slice atomicity) and traps (`Limits` only lowers, `quest.set`/`quest.is` are reserved, legacy `World` only, compiled-once determinism), so later work on pages extends rather than reinterprets the slice.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T168c · Recorded the campaign builder's surface and its four invariants (trigger-only pages, every-placement facts with prefab tags, caller-supplied vocabulary, fail-closed problems) and dated the `Legacy World only` trap with T168b as the journaled path.
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T187b · Added `PAGES_CALL_OPERATIONS` to the pages surface and named the executable-set pin test and its cross-crate trap, so a change to what the interpreter accepts cannot quietly drift from `crpg-data`'s set.
+- 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T190a · Recorded `PageContext::quest_state` and `Interpreter::advance_staged`, named `advance` as the transitional adapter F0c-2b2 deletes, and moved the page-slice invariants and trap onto `StagedState`, so later quest-move work keeps no `World` quest calls here.
