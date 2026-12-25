@@ -1121,6 +1121,10 @@ fn diagnostic_hints() {
             DiagnosticCode::DuplicateRelation,
             "remove one of the two relations to the same faction",
         ),
+        (
+            DiagnosticCode::UnsupportedVariableScope,
+            "set the variable's scope to campaign or area, or remove the argument that names it",
+        ),
     ];
     for (code, expected) in some {
         let hint = diagnostic_hint(code).expect("has a hint");

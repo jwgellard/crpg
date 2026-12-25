@@ -663,3 +663,11 @@ applies creature `/faction` overrides), the `/stats/*` row is narrowed to
 the warning, and the `crpg.faction` `/relations` row owner is `F0l`.
 
 - 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211b · Recorded the prefab-kind condition, the deleted placement faction row, the item-only stats row and the faction relations owner `F0l`.
+
+## Variable-scope code (T194a)
+
+`DiagnosticCode::UnsupportedVariableScope` (`unsupported_variable_scope`)
+follows `DuplicateRelation`. No `crpg-data` pass emits it; `crpg-game`'s
+compile does (ADR-0039 A2.2).
+
+- 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194a · Recorded the `unsupported_variable_scope` code and that only `crpg-game`'s compile emits it, so no `crpg-data` pass gains one.

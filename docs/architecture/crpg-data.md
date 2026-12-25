@@ -73,8 +73,11 @@ both generically without a same-task CLI edit.
   authored order, emitting `duplicate_relation` (`Error`) at the later
   duplicate's `/relations/{i}/faction` and naming the first index. Duplicates
   are judged by target `faction` alone, within one document only, and generic
-  reference findings stay independent.
+  reference findings stay independent. `unsupported_variable_scope` (T194a)
+  is declared after `duplicate_relation`; no `crpg-data` pass emits it,
+  `crpg-game`'s compile does (ADR-0039 A2.2).
 - 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211a · Documented the `duplicate_relation` code and its per-faction duplicate scope beside the validation rules.
+- 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194a · Named the `unsupported_variable_scope` code beside `duplicate_relation` and recorded that only `crpg-game`'s compile emits it.
 
 ## Implementation notes
 
