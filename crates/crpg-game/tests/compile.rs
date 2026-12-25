@@ -8,9 +8,9 @@ use std::str::FromStr;
 
 use crpg_core::Ulid;
 use crpg_data::{
-    Area, DataValue, Diagnostic, DiagnosticCode, Document, EncounterParticipant, NodeBody,
-    Placement, PlacementsDocument, PlayerSlot, Severity, SignatureErrorCode, SourcePath, Trigger,
-    ValueType, VarDecl, VariableScope, VariablesDocument,
+    ActionSignature, ActionsDocument, Area, DataValue, Diagnostic, DiagnosticCode, Document,
+    EncounterParticipant, NodeBody, Placement, PlacementsDocument, PlayerSlot, Severity,
+    SignatureErrorCode, SourcePath, Trigger, ValueType, VarDecl, VariableScope, VariablesDocument,
 };
 use crpg_game::{compile, CampaignPagesError, CompileError, Digest, Entry, GameIdentity};
 use crpg_script::{
@@ -560,11 +560,26 @@ fn page_set_is_the_interpreters_input() {
 #[test]
 fn pages_stage_refuses_after_compile_checks() {
     let mut pages = fixture("pages");
+    put(
+        &mut pages,
+        "actions/mygame.json",
+        &Document::Actions(ActionsDocument {
+            note: None,
+            namespace: "mygame".to_owned(),
+            actions: vec![ActionSignature {
+                action_id: "mygame.say".to_owned(),
+                parameters: vec![],
+            }],
+            checks: vec![],
+            operations: vec![],
+            triggers: vec![],
+        }),
+    );
     edit(&mut pages, "areas/start/triggers.json", |document| {
         if let Document::Triggers(triggers) = document {
             match &mut triggers.graphs[0].nodes[0].body {
                 NodeBody::Action { call } => {
-                    call.action_id = "combat.use_ability".to_owned();
+                    call.action_id = "mygame.say".to_owned();
                 }
                 other => panic!("expected action node, got {other:?}"),
             }

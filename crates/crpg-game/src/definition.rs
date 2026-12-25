@@ -9,6 +9,7 @@ use crpg_data::{
 use crpg_script::SubjectIndex;
 use crpg_sim::CreatureSpec;
 
+use crate::operations::OperationTable;
 use crate::placed::{PlacedCreature, SpecTables};
 use crate::presentation::Presentation;
 use crate::relations::Relations;
@@ -87,6 +88,7 @@ pub struct GameDefinition {
     relations: Relations,
     seats: Seats,
     presentation: Presentation,
+    operations: OperationTable,
 }
 
 impl GameDefinition {
@@ -105,6 +107,7 @@ impl GameDefinition {
         relations: Relations,
         seats: Seats,
         presentation: Presentation,
+        operations: OperationTable,
     ) -> Self {
         Self {
             identity,
@@ -118,6 +121,7 @@ impl GameDefinition {
             relations,
             seats,
             presentation,
+            operations,
         }
     }
 
@@ -204,5 +208,10 @@ impl GameDefinition {
     /// The presentation tables.
     pub fn presentation(&self) -> &Presentation {
         &self.presentation
+    }
+
+    /// The operation signature table (ADR-0039 A1.2).
+    pub fn operations(&self) -> &OperationTable {
+        &self.operations
     }
 }

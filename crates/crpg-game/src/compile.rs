@@ -9,11 +9,12 @@ use crpg_data::{
 };
 use crpg_script::{
     campaign_interpreter, campaign_placement_facts, CampaignPagesError, PageVocabulary,
-    SubjectIndex,
+    SubjectIndex, PAGES_CALL_OPERATIONS,
 };
 
 use crate::definition::{Entry, GameDefinition, GameIdentity, PageSet};
 use crate::digest::content_digest;
+use crate::operations::{page_findings, OperationTable};
 use crate::placed::build_placed;
 use crate::presentation::Presentation;
 use crate::relations::Relations;
@@ -107,8 +108,10 @@ pub fn compile(
 
     // Stage 4: compile's own whole-definition checks.
     let (manifest_path, manifest) = manifest(&loaded);
+    let operations = OperationTable::from_loaded(&loaded);
     let mut checks = entry_findings(&loaded, &manifest_path, manifest);
     checks.extend(override_findings(&loaded));
+    checks.extend(page_findings(&loaded, &operations, PAGES_CALL_OPERATIONS));
     if !checks.is_empty() {
         findings.extend(checks);
         return Err(CompileError::Invalid(findings));
@@ -176,6 +179,7 @@ pub fn compile(
         relations,
         seats,
         presentation,
+        operations,
     );
     Ok(Compiled {
         definition,
@@ -250,7 +254,7 @@ fn entry_findings(
 }
 
 /// Escapes one RFC 6901 reference token for a diagnostic pointer.
-fn escape_segment(segment: &str) -> String {
+pub(crate) fn escape_segment(segment: &str) -> String {
     let mut out = String::with_capacity(segment.len());
     for c in segment.chars() {
         match c {
