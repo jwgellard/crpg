@@ -502,7 +502,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T184d | done (on the batch) | — | ADR-0039 F0c-1 part d: the area.travel built-in (crpg-sim; kind C, S) |
 | T184e | done (on the batch) | — | ADR-0039 F0c-1 part e: no silent scope, AT11 (crpg-sim; kind C) |
 | T184f | done (on the batch) | — | Review follow-up to T184d (`crpg-sim` tests; kind I): D2's fixture never advances area `a`'s tick, so a travel `Operation` journaled at tick 0 or at the destination's tick passes; add a D2 row with `a` ticked first (Claude reviewer low, S144) |
-| T185 | contract drafting (S146) | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C; depends on F0c-1) |
+| T185 | next (contract; both blind drafts on `task/T185-contract`, architect pass next) | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C; depends on F0c-1) |
 | T186 | done (PR #120, 871f5008) | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
 | T187a | done (PR #120, 871f5008) | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-data`; kind C; depends on Acceptance (script step: the data step)) |
 | T187b | done (PR #120, 871f5008) | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-script`; kind C; depends on Acceptance (script step: the data step)) |
@@ -959,3 +959,4 @@ Record it here, one line per week.
 - 2026-12-25 (UTC) · claude-code/opus-5.5 (manager) + S144 handover update · Marked T184e's attempt 1 hang and WIP commit so the row shows where to resume.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S145 handover · Marked T184e and T194c done on the batch and T185 next with its fact pack, so the rows match the branch.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S146 wave start · Added T212 for the campaign-variable `not_executed` rows T184 handed off and marked T194d and T185 in progress, so the rows match the runs.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S146 handover · Marked T194d, T184f and T212 done on the batch, T185 ready for the architect, and noted what F13 must lift for host extras, so the rows match PR #121.
