@@ -1451,25 +1451,46 @@ impl World {
     /// are deliberately not compared: a script batch may only rewrite script
     /// state and journal the holders it spawns or despawns.
     pub(crate) fn script_only_change(&self, staged: &World) -> bool {
-        if self.transforms != staged.transforms
-            || self.timeline != staged.timeline
-            || self.rng != staged.rng
-            || self.tick != staged.tick
-            || self.combatants != staged.combatants
-            || self.combat != staged.combat
-            || self.interners != staged.interners
-            || self.area != staged.area
-            || self.creatures != staged.creatures
-            || self.movers != staged.movers
-            || self.nav != staged.nav
-            || self.dialogues != staged.dialogues
+        let World {
+            // Compared through the holder loops below.
+            entities: _,
+            transforms,
+            timeline,
+            // Drained, never compared.
+            events: _,
+            rng,
+            tick,
+            combatants,
+            combat,
+            interners,
+            area,
+            creatures,
+            movers,
+            nav,
+            continuations,
+            dialogues,
+            // Script state: free to change.
+            quests: _,
+        } = self;
+        if *transforms != staged.transforms
+            || *timeline != staged.timeline
+            || *rng != staged.rng
+            || *tick != staged.tick
+            || *combatants != staged.combatants
+            || *combat != staged.combat
+            || *interners != staged.interners
+            || *area != staged.area
+            || *creatures != staged.creatures
+            || *movers != staged.movers
+            || *nav != staged.nav
+            || *dialogues != staged.dialogues
         {
             return false;
         }
         // Every id live in exactly one world must hold a continuation there:
         // the only entities a script batch may mint or remove are holders.
         for id in self.ids() {
-            if !staged.entities.contains(id) && !self.continuations.contains(id) {
+            if !staged.entities.contains(id) && !continuations.contains(id) {
                 return false;
             }
         }
@@ -1479,6 +1500,62 @@ impl World {
             }
         }
         true
+    }
+}
+
+/// What one entity holds in the per-entity stores the transfer preflight
+/// reads (ADR-0039 A2.4, A2.6). Crate-private.
+pub(crate) struct TransferHolds<'a> {
+    pub(crate) live: bool,
+    pub(crate) combatant: bool,
+    pub(crate) scheduled: bool,
+    pub(crate) transform: Option<&'a Transform>,
+    pub(crate) record: Option<&'a CreatureState>,
+    pub(crate) script_state: bool,
+}
+
+impl World {
+    /// The transfer classification of every field (A2.6): names each field,
+    /// so a new one fails to build here until travel moves, refuses or keeps it.
+    pub(crate) fn transfer_holds(&self, entity: EntityId) -> TransferHolds<'_> {
+        let World {
+            // Moved: a fresh id in the destination.
+            entities,
+            // Moved when present.
+            transforms,
+            // Refused: ScheduledEntity.
+            timeline,
+            // Not per-entity: drained at every boundary.
+            events: _,
+            // Not per-entity: stay with the area.
+            rng: _,
+            tick: _,
+            // Refused: CombatParticipant.
+            combatants,
+            // Encounter-level: stays with the area.
+            combat: _,
+            interners: _,
+            // The area identity: read through `area()`.
+            area: _,
+            // Moved when present; PlacementInUse against the destination.
+            creatures,
+            // Moved without its route by the transfer itself.
+            movers: _,
+            nav: _,
+            // Refused: ScriptState.
+            continuations,
+            dialogues,
+            // Campaign scope (A2.1): never moves with an entity.
+            quests: _,
+        } = self;
+        TransferHolds {
+            live: entities.contains(entity),
+            combatant: combatants.contains(entity),
+            scheduled: timeline.contains(entity),
+            transform: transforms.get(entity),
+            record: creatures.get(entity),
+            script_state: continuations.contains(entity) || dialogues.contains(entity),
+        }
     }
 }
 
