@@ -18,7 +18,8 @@ use crpg_data::{
 };
 use crpg_script::{Interpreter, PageVocabulary, PlacementFacts, ScriptEvent, SubjectIndex};
 use crpg_sim::{
-    register_creature, start_encounter, CreatureSpec, EncounterSpec, PlacementAndArea, World,
+    register_creature, start_encounter, CampaignState, CreatureSpec, EncounterSpec,
+    PlacementAndArea, StagedState, World,
 };
 use serde_json::json;
 
@@ -241,6 +242,27 @@ pub fn quests() -> Vec<Quest> {
 pub fn interpreter(pages: Vec<EventGraph>, quests: Vec<Quest>) -> Interpreter {
     Interpreter::new(pages, &quests, subject_index(), PageVocabulary::builtin())
         .expect("the fixture pages are valid")
+}
+
+/// A staged state holding `world` with an empty campaign state.
+pub fn stage(world: World) -> StagedState {
+    StagedState::new(world, CampaignState::new())
+}
+
+/// Replaces a staged state through the public surface only.
+pub fn restage(
+    s: &mut StagedState,
+    change: impl FnOnce(&mut World, &mut CampaignState),
+) {
+    let placeholder = StagedState::new(World::new(0), CampaignState::new());
+    let (mut world, mut state) = std::mem::replace(s, placeholder).into_parts();
+    change(&mut world, &mut state);
+    *s = StagedState::new(world, state);
+}
+
+/// The campaign half of a staged state.
+pub fn camp(s: &StagedState) -> CampaignState {
+    s.clone().into_parts().1
 }
 
 // ---------------------------------------------------------------------------
