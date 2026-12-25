@@ -496,11 +496,12 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T183c | done (PR #120, 871f5008) | — | ADR-0039 F0r part c: `Sides::hostile` reads the predicate (crpg-ai; kind C) |
 | T183d | done (PR #120, 871f5008) | — | ADR-0039 F0r part d: the AI and the sim agree (crpg-testkit; kind C) |
 | T183f | done (PR #120, 871f5008) | — | ADR-0039 F0r part f: the definition fills the spec (crpg-game; kind C; D93 Q2 A) |
-| T184a | next | — | ADR-0039 F0c-1 part a: the store vocabulary and campaign state (crpg-sim; kind C; contract approved D95) |
-| T184b | next | — | ADR-0039 F0c-1 part b: the Campaign container, its wire form and hash (crpg-sim; kind C, S; D95 Q1 A) |
-| T184c | next | — | ADR-0039 F0c-1 part c: operations through the campaign (crpg-sim; kind C, S) |
-| T184d | next | — | ADR-0039 F0c-1 part d: the area.travel built-in (crpg-sim; kind C, S) |
-| T184e | next | — | ADR-0039 F0c-1 part e: no silent scope, AT11 (crpg-sim; kind C) |
+| T184a | done (on the batch) | — | ADR-0039 F0c-1 part a: the store vocabulary and campaign state (crpg-sim; kind C; contract approved D95) |
+| T184b | done (on the batch) | — | ADR-0039 F0c-1 part b: the Campaign container, its wire form and hash (crpg-sim; kind C, S; D95 Q1 A) |
+| T184c | done (on the batch) | — | ADR-0039 F0c-1 part c: operations through the campaign (crpg-sim; kind C, S) |
+| T184d | done (on the batch) | — | ADR-0039 F0c-1 part d: the area.travel built-in (crpg-sim; kind C, S) |
+| T184e | in progress (slot 1) | — | ADR-0039 F0c-1 part e: no silent scope, AT11 (crpg-sim; kind C) |
+| T184f | next | — | Review follow-up to T184d (`crpg-sim` tests; kind I): D2's fixture never advances area `a`'s tick, so a travel `Operation` journaled at tick 0 or at the destination's tick passes; add a D2 row with `a` ticked first (Claude reviewer low, S144) |
 | T185 | open | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C; depends on F0c-1) |
 | T186 | done (PR #120, 871f5008) | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
 | T187a | done (PR #120, 871f5008) | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-data`; kind C; depends on Acceptance (script step: the data step)) |
@@ -511,8 +512,8 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T191 | open | — | ADR-0039 F0i: Page bridge (`crpg-script`; kind C; depends on F0b, F0c-2b) |
 | T192 | done (PR #120, 871f5008) | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
 | T193 | done (PR #120, 871f5008) | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
-| T194a | next | — | ADR-0039 F0j-2 part a: the unsupported_variable_scope code (crpg-data; kind C; one unit with T194b; D95 Q2 A) |
-| T194b | next | — | ADR-0039 F0j-2 part b: its editor hint (crpg-edit; kind C; one unit with T194a) |
+| T194a | done (on the batch) | — | ADR-0039 F0j-2 part a: the unsupported_variable_scope code (crpg-data; kind C; one unit with T194b; D95 Q2 A) |
+| T194b | done (on the batch) | — | ADR-0039 F0j-2 part b: its editor hint (crpg-edit; kind C; one unit with T194a) |
 | T194c | next | — | ADR-0039 F0j-2 part c: operation table and compile's page-call and variable checks (crpg-game; kind C) |
 | T194d | next | — | ADR-0039 F0j-2 part d: the per-host interpreter build (crpg-game; kind C) |
 | T195 | done (PR #120, 871f5008) | — | ADR-0039 F0e: Host: one operation entry (`crpg-server`; kind C, S; depends on F0b, F0d-2, F0d-3) |
@@ -953,3 +954,4 @@ Record it here, one line per week.
 - 2026-12-24 (UTC) · claude-code/opus-5.5 (manager) + D94 · Marked T211 approved, starting after T183f, as the user approved its contract.
 - 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S143-edits · Marked the eleven T183 parts and T211 done on the batch because T183 and T211 are done on the batch.
 - 2026-12-25 (UTC) · opencode-go/gpt-6-luna + S144-edits · Recorded PR #120's merged task rows and split the D95-approved T184 and T194 contracts into their ordered parts for the next wave.
+- 2026-12-25 (UTC) · claude-code/opus-5.5 (manager) + S144 handover · Marked T184a–d and T194a/b done on the batch and T184e in progress, and added T184f for the reviewer's low D2 tick gap, so the next session starts from the true state.
