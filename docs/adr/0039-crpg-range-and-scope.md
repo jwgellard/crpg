@@ -2236,6 +2236,18 @@ this section wins.
 - Row F0i is split into F0i-1 (`crpg-sim`, S) and F0i-2 (`crpg-script`), because the registry check, the operation context and the batch guard a page operation needs are private to `crpg-sim` (T185 Reading 7). "F0i" elsewhere in this ADR means both; a row that depends on F0i depends on F0i-2.
 - Row F11 depends on F0c-2d: until quest progress is campaign state, a host that holds a second area cannot answer a quest read.
 
+### Notes from the F0c-2b and F0l contracts (D97, 2026-12-25)
+
+- Row F0c-2b (T190) also moves one test file of `crpg-game`, in a part of its own.
+- New row F0c-2b2 (`crpg-script`, C, depends on F0f): **Quest move, step 2b**: the transitional `Interpreter::advance(&mut World, ...)` adapter and its `adapter_` tests go; `advance_staged` keeps its name. Row F0c-2d depends on it as well as on F0c-2c.
+- A3.4, the opening (D97 item 2): an entry-area encounter whose `engage` is absent starts at `start` in the hosting's initial mode; if there is none, the first with a non-empty `engage` starts in real time, so its trigger begins the fight; one encounter at most.
+- A3.4, the spawn point: every seat member stands at its own authored transform, so `entry.spawn`'s placement stands at `entry.transform`; nothing is moved.
+- A3.4, restore without attach: F0l gates only the load of a save that carries a digest (v2). A v1 load and a bare checkpoint restore run unattached, with no pages bound, until row F0f extends the gate to every load and restore. No hosting the project ships runs unattached meanwhile.
+- A3.7: the preset is the hosting's `HostSettings`, since the definition carries no preset.
+- An empty seat stands idle; the server AI plays only creatures that no seat names (D97 item 3).
+- The `crpg-server` to `crpg-game` edge is approved (D97 item 4).
+- The contracts for F0m-1, F0m-2, F0f, F11, F13 and F0i-2 start from the "Manager edits this contract implies" sections of `tasks/T190.md` and `tasks/T196.md`.
+
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Filed the product-scope ADR as Proposed from D85 and the T169 fact pack, after checking the engine's state at `53cf475`. It gives a tiered range table across seven layers, the three-layer test, the extension route, the game-creator persona, tier-2 guards, an ordered follow-on list and ten open questions, so that T171, T172 and the held M6 contracts have one scope to cite.
@@ -2249,3 +2261,4 @@ this section wins.
 - 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S140-edits · Added the T195 synthetic-Stop location and T183 updated combat citations from the contracts' manager edits.
 - 2026-12-25 (UTC) · opencode-go/gpt-6-luna + S144-edits · Added the D95 notes for the approved T184 and T194 contracts because PR #120 merged and their manager-edit implications guide the next contracts.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + user decision on T185's manager edits · Split row F0i into a sim step and a script step and made F11 wait for F0c-2d, because the T185 contract showed the script crate cannot reach the operation path alone and a second held area has no quest answer before the storage move.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D97 · Added the notes the approved T190 and T196 contracts imply, so the opening rule, the attach gate and the adapter's deletion row match what will be built.
