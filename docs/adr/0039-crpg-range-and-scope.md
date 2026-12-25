@@ -2231,7 +2231,7 @@ this section wins.
 - A2.2's "use" of a variable is T194 Reading 11's definition until a row that runs expressions extends it.
 - The contracts for F0c-2a, F0f, F4, F0i, F0l, F0n, F13 and F15 start from the "Manager edits this contract implies" sections of `tasks/T184.md` and `tasks/T194.md`.
 
-### Notes from the F0c-2a contract (user decision, 2026-12-25)
+### Notes from the F0c-2a contract (D96, 2026-12-25)
 
 - Row F0i is split into F0i-1 (`crpg-sim`, S) and F0i-2 (`crpg-script`), because the registry check, the operation context and the batch guard a page operation needs are private to `crpg-sim` (T185 Reading 7). "F0i" elsewhere in this ADR means both; a row that depends on F0i depends on F0i-2.
 - Row F11 depends on F0c-2d: until quest progress is campaign state, a host that holds a second area cannot answer a quest read.
