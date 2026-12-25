@@ -546,7 +546,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T200 | open | — | ADR-0039 F0f: Host holds the `Campaign` (`crpg-server`; kind C, S; depends on F0l, F0c-2b, F0i-2) |
 | T201 | open | — | ADR-0039 F0c-2c: Quest move, step 4 (`crpg-godot` (tests); kind C; depends on F0f) |
 | T202 | open | — | ADR-0039 F0c-2d: Quest move, step 5 (`crpg-sim`; kind C, S; depends on F0c-2c, F0c-2b2) |
-| T203 | open | — | ADR-0039 F0g: Protocol v5 (`crpg-net`; kind C, S, H-filter; depends on F0b, F0c-1, F0j-1 (table fields)) |
+| T203 | contract written, review says `fix` (`tasks/T203.md`), then four user decisions | — | ADR-0039 F0g: Protocol v5 (`crpg-net`; kind C, S, H-filter; depends on F0b, F0c-1, F0j-1 (table fields)) |
 | T204 | open | — | ADR-0039 F0h: Host v5 sessions (`crpg-server`; kind C, S, H-filter; depends on F0f, F0g) |
 | T205 | open | — | ADR-0039 F0m-3: Godot reads offers from its link (`crpg-godot`; kind C; depends on F0h; F0c-2c (crate order)) |
 | T206 | open | — | ADR-0039 F0o: Bridge: generic verbs and columns (`crpg-godot`; kind C; depends on F0h, F0m-3) |
@@ -985,3 +985,4 @@ Record it here, one line per week.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D98 · Split T199 into its four approved parts, so each row is one crate and one run.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D99 · Set T191a to approved, so it can be dispatched when the Rust slot frees.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + T172 check · Set T172 to checked and added T214 to T216 for the gaps no row covered.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S149 handover · Set T203 to where session 149 left it.
