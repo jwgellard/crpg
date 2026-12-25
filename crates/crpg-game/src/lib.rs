@@ -20,7 +20,7 @@ pub use crpg_data::{
     Severity, SourcePath, CAMPAIGN_LIMITS,
 };
 pub use crpg_script::CampaignPagesError;
-pub use definition::{Entry, GameDefinition, GameIdentity, PageSet};
+pub use definition::{Entry, EntryEncounter, GameDefinition, GameIdentity, PageSet};
 pub use digest::CONTENT_DIGEST_TAG;
 pub use operations::{OperationEntry, OperationSource, OperationTable};
 pub use placed::{PlacedCreature, SpecTables};

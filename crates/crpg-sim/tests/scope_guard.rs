@@ -183,7 +183,7 @@ fn at11_every_field_is_named_with_no_wildcard() {
     world_destructures(&world, &world_fields);
     campaign_destructures(&campaign, &state_fields);
 
-    for name in ["is_empty", "store_differs", "area_mut", "travel"] {
+    for name in ["is_empty", "store_differs", "script_only_change", "travel"] {
         let body = function_body(&campaign, name);
         assert_eq!(
             occurrences(&body, "let CampaignState {").len(),
@@ -191,6 +191,13 @@ fn at11_every_field_is_named_with_no_wildcard() {
             "fn {name} must destructure CampaignState exactly once"
         );
     }
+
+    let batch = function_body(&campaign, "run_script");
+    assert_eq!(
+        batch.matches(".script_only_change(").count(),
+        1,
+        "Campaign::run_script must judge the staged campaign state exactly once"
+    );
 
     let preflight = top_level_function(&area, "preflight");
     assert_eq!(

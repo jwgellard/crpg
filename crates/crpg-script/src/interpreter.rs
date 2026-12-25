@@ -20,7 +20,7 @@ use crpg_data::{
     ActionCall, ActionSignatureStore, DataValue, Edge, EventGraph, Node, NodeBody, Port, Quest,
     SignatureError, Subject, Trigger, QUEST_IS, QUEST_SET,
 };
-use crpg_sim::{ScriptContinuation, SimEvent, World};
+use crpg_sim::{CampaignState, ScriptContinuation, SimEvent, StagedState, World};
 
 use crate::bindings::HandlerError;
 use crate::pages::{PageContext, PageEffect, PageVocabulary, MAX_PAGE_EFFECTS};
@@ -761,10 +761,13 @@ impl Interpreter {
     }
 
     /// Runs every slice the `events` and due continuations schedule, in
-    /// order, until the [`Limits::slices`] cap, and reports the outcome.
-    pub fn advance(
+    /// order, until the [`Limits::slices`] cap, against the staged state,
+    /// and reports the outcome. Each slice stages on a whole clone of
+    /// `staged`, assigned back whole on completion or a `wait` and dropped
+    /// on a fault (ADR-0039 A2.5).
+    pub fn advance_staged(
         &self,
-        world: &mut World,
+        staged: &mut StagedState,
         events: &[ScriptEvent],
         limits: Limits,
     ) -> AdvanceReport {
@@ -782,7 +785,7 @@ impl Interpreter {
             .map(|(index, event)| (index, *event))
             .collect();
         let mut next_index = events.len();
-        let due = world.due_continuations();
+        let due = staged.world().due_continuations();
         let mut due_pos = 0usize;
 
         loop {
@@ -798,7 +801,7 @@ impl Interpreter {
                         return report;
                     }
                     let (outcome, dispatches, units, held) =
-                        self.run_fresh_slice(world, *page_index, limits);
+                        self.run_fresh_slice(staged, *page_index, limits);
                     report.slices.push(SliceReport {
                         graph: self.pages[*page_index].graph,
                         cause: SliceCause::Event { index },
@@ -820,7 +823,7 @@ impl Interpreter {
                 let holder = due[due_pos];
                 due_pos += 1;
                 let (graph, outcome, dispatches, units, held) =
-                    self.run_resume(world, holder, limits);
+                    self.run_resume(staged, holder, limits);
                 report.slices.push(SliceReport {
                     graph,
                     cause: SliceCause::Resume { holder },
@@ -838,6 +841,22 @@ impl Interpreter {
             }
         }
 
+        report
+    }
+
+    /// Transitional (ADR-0039 A2.5): the `&mut World` adapter over
+    /// [`advance_staged`](Self::advance_staged) with an empty campaign
+    /// state, kept for `crpg-server`'s page pass until F0f and deleted by
+    /// F0c-2b2. A panic leaves `world` unchanged.
+    pub fn advance(
+        &self,
+        world: &mut World,
+        events: &[ScriptEvent],
+        limits: Limits,
+    ) -> AdvanceReport {
+        let mut staged = StagedState::new(world.clone(), CampaignState::new());
+        let report = self.advance_staged(&mut staged, events, limits);
+        *world = staged.into_parts().0;
         report
     }
 
@@ -862,21 +881,21 @@ impl Interpreter {
     /// Runs a fresh slice of `page_index`.
     fn run_fresh_slice(
         &self,
-        world: &mut World,
+        staged: &mut StagedState,
         page_index: usize,
         limits: Limits,
     ) -> (SliceOutcome, u32, u32, Vec<ScriptEvent>) {
         let page = &self.pages[page_index];
-        let mut staged = world.clone();
+        let mut slice = staged.clone();
         let (end, dispatches, units, held) =
-            self.execute(&mut staged, page, page.start, None, limits);
+            self.execute(&mut slice, page, page.start, None, limits);
         match end {
             ExecutionEnd::Completed => {
-                *world = staged;
+                *staged = slice;
                 (SliceOutcome::Completed, dispatches, units, held)
             }
             ExecutionEnd::Suspended { holder, remaining } => {
-                *world = staged;
+                *staged = slice;
                 (
                     SliceOutcome::Suspended { holder, remaining },
                     dispatches,
@@ -893,12 +912,12 @@ impl Interpreter {
     /// Resumes the due holder, or removes it as a stale continuation.
     fn run_resume(
         &self,
-        world: &mut World,
+        staged: &mut StagedState,
         holder: EntityId,
         limits: Limits,
     ) -> (Ulid, SliceOutcome, u32, u32, Vec<ScriptEvent>) {
-        let Some(record) = world.continuations().get(holder).copied() else {
-            world.despawn(holder);
+        let Some(record) = staged.world().continuations().get(holder).copied() else {
+            staged.despawn(holder);
             return (
                 Ulid::NIL,
                 SliceOutcome::Faulted(Fault::StaleContinuation { holder }),
@@ -913,7 +932,7 @@ impl Interpreter {
             None => true,
         };
         if stale {
-            world.despawn(holder);
+            staged.despawn(holder);
             return (
                 graph,
                 SliceOutcome::Faulted(Fault::StaleContinuation { holder }),
@@ -925,25 +944,25 @@ impl Interpreter {
         let page = &self.pages[self.page_index(graph).expect("the page exists")];
         let Some(start) = page.edge_to(record.node, &Port::Next) else {
             // A `wait` with no `next` edge completes immediately on resume.
-            let mut staged = world.clone();
-            staged.despawn(holder);
-            *world = staged;
+            let mut slice = staged.clone();
+            slice.despawn(holder);
+            *staged = slice;
             return (graph, SliceOutcome::Completed, 0, 0, Vec::new());
         };
-        let mut staged = world.clone();
+        let mut slice = staged.clone();
         let (end, dispatches, units, held) =
-            self.execute(&mut staged, page, start, Some(holder), limits);
+            self.execute(&mut slice, page, start, Some(holder), limits);
         match end {
             ExecutionEnd::Completed => {
-                staged.despawn(holder);
-                *world = staged;
+                slice.despawn(holder);
+                *staged = slice;
                 (graph, SliceOutcome::Completed, dispatches, units, held)
             }
             ExecutionEnd::Suspended {
                 holder: h,
                 remaining,
             } => {
-                *world = staged;
+                *staged = slice;
                 (
                     graph,
                     SliceOutcome::Suspended {
@@ -956,7 +975,7 @@ impl Interpreter {
                 )
             }
             ExecutionEnd::Faulted(fault) => {
-                world.despawn(holder);
+                staged.despawn(holder);
                 (
                     graph,
                     SliceOutcome::Faulted(fault),
@@ -969,10 +988,10 @@ impl Interpreter {
     }
 
     /// Walks a slice's nodes, charging budgets and applying effects on the
-    /// staged world.
+    /// staged state.
     fn execute(
         &self,
-        staged: &mut World,
+        staged: &mut StagedState,
         page: &Page,
         start: Ulid,
         resumed: Option<EntityId>,
@@ -1134,7 +1153,7 @@ impl Interpreter {
     /// hold, or the fault that refused it.
     fn apply_effect(
         &self,
-        staged: &mut World,
+        staged: &mut StagedState,
         effect: PageEffect,
         node: Ulid,
     ) -> Result<Option<ScriptEvent>, Fault> {

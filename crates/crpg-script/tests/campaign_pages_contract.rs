@@ -20,9 +20,9 @@ use crpg_script::{
     DuplicatePlacement, Interpreter, Limits, PageProblem, PageVocabulary, PlacementFacts,
     ProblemCode, ScriptEvent, SliceCause, SliceOutcome, SliceReport, SubjectIndex,
 };
-use crpg_sim::World;
+use crpg_sim::{StagedState, World};
 use serde_json::json;
-use support::{edge, node, page_with_trigger, quest, set, uid, wait};
+use support::{edge, node, page_with_trigger, quest, set, stage, uid, wait};
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -207,17 +207,17 @@ fn problem(object: u128, pointer: &str, code: ProblemCode) -> PageProblem {
 }
 
 /// `advance` on a fresh world with one `Died` event on placement `p`.
-fn run(i: &Interpreter, p: u128) -> (AdvanceReport, World) {
-    let mut world = World::new(1);
-    let report = i.advance(
-        &mut world,
+fn run(i: &Interpreter, p: u128) -> (AdvanceReport, StagedState) {
+    let mut staged = stage(World::new(1));
+    let report = i.advance_staged(
+        &mut staged,
         &[ScriptEvent::Died {
             entity: support::eid(9),
             placement: uid(p),
         }],
         Limits::DEFAULT,
     );
-    (report, world)
+    (report, staged)
 }
 
 fn completed(graph: u128, dispatches: u32, units: u32) -> SliceReport {
@@ -243,7 +243,7 @@ fn the_mvp_page_runs_on_the_right_placement_only() {
     let c = with_triggers(vec![mvp_page()]);
     let i = build(&c);
 
-    let (report, world) = run(&i, 15);
+    let (report, staged) = run(&i, 15);
     assert_eq!(report.slices, vec![completed(1, 2, 4)]);
     assert_eq!(
         report.raised,
@@ -258,14 +258,14 @@ fn the_mvp_page_runs_on_the_right_placement_only() {
             },
         ]
     );
-    assert_eq!(world.quest_state(uid(70)), Some(uid(72)));
+    assert_eq!(staged.quest_state(uid(70)), Some(uid(72)));
 
     // Control: the hero's placement and an unknown placement run nothing.
     for other in [14, 99] {
-        let (report, world) = run(&i, other);
+        let (report, staged) = run(&i, other);
         assert!(report.slices.is_empty(), "placement {other}");
         assert!(report.raised.is_empty());
-        assert_eq!(world.quest_state(uid(70)), None);
+        assert_eq!(staged.quest_state(uid(70)), None);
     }
 }
 
@@ -322,9 +322,9 @@ fn only_trigger_documents_hold_pages() {
         )),
     );
     let i = build(&c);
-    let (report, world) = run(&i, 15);
+    let (report, staged) = run(&i, 15);
     assert!(report.slices.is_empty());
-    assert_eq!(world.quest_state(uid(70)), None);
+    assert_eq!(staged.quest_state(uid(70)), None);
 }
 
 #[test]
@@ -332,10 +332,10 @@ fn an_empty_campaign_builds_and_runs_nothing() {
     let c = camp(BTreeMap::new());
     assert_eq!(campaign_placement_facts(&c), Vec::<PlacementFacts>::new());
     let i = build(&c);
-    let (report, world) = run(&i, 15);
+    let (report, staged) = run(&i, 15);
     assert!(report.slices.is_empty());
     assert!(report.raised.is_empty());
-    assert_eq!(world.quest_state(uid(70)), None);
+    assert_eq!(staged.quest_state(uid(70)), None);
 }
 
 #[test]
@@ -375,15 +375,15 @@ fn pages_and_quests_come_from_every_document() {
         Document::Quest(quest(80, 81, &[(81, &[])])),
     );
     let i = build(&c);
-    let (report, world) = run(&i, 15);
+    let (report, staged) = run(&i, 15);
     // Matching pages run in ascending page id (T053 B-5).
     assert_eq!(graphs_run(&report), vec![uid(10), uid(30)]);
     assert!(report
         .slices
         .iter()
         .all(|s| s.outcome == SliceOutcome::Completed));
-    assert_eq!(world.quest_state(uid(70)), Some(uid(71)));
-    assert_eq!(world.quest_state(uid(80)), Some(uid(81)));
+    assert_eq!(staged.quest_state(uid(70)), Some(uid(71)));
+    assert_eq!(staged.quest_state(uid(80)), Some(uid(81)));
 }
 
 #[test]

@@ -1294,11 +1294,17 @@ impl World {
     }
 
     /// Quest states, strictly ascending by quest (T052).
+    /// Transitional (ADR-0039 A2.5): F0c-2d moves quest progress into campaign
+    /// state and removes this accessor; read through `Campaign` and stage
+    /// through `StagedState`.
     pub fn quests(&self) -> &[QuestProgress] {
         &self.quests
     }
 
     /// One quest's state, if set.
+    /// Transitional (ADR-0039 A2.5): F0c-2d moves quest progress into campaign
+    /// state and removes this accessor; read through `Campaign` and stage
+    /// through `StagedState`.
     pub fn quest_state(&self, quest: Ulid) -> Option<Ulid> {
         self.quests
             .binary_search_by_key(&quest, |entry| entry.quest)
@@ -1391,6 +1397,9 @@ impl World {
 
     /// Sets a quest's state, keeping the ascending order; returns the
     /// previous state. Liveness is not involved and nothing is enqueued.
+    /// Transitional (ADR-0039 A2.5): F0c-2d moves quest progress into campaign
+    /// state and removes this accessor; read through `Campaign` and stage
+    /// through `StagedState`.
     pub fn set_quest_state(&mut self, quest: Ulid, state: Ulid) -> Option<Ulid> {
         match self
             .quests
@@ -1405,6 +1414,9 @@ impl World {
     }
 
     /// Removes a quest's entry, returning its state.
+    /// Transitional (ADR-0039 A2.5): F0c-2d moves quest progress into campaign
+    /// state and removes this accessor; read through `Campaign` and stage
+    /// through `StagedState`.
     pub fn remove_quest(&mut self, quest: Ulid) -> Option<Ulid> {
         let index = self
             .quests

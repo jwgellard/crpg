@@ -10,7 +10,7 @@ use crpg_script::{
     campaign_interpreter, AdvanceReport, CheckBinding, EffectBinding, HandlerError, Interpreter,
     Limits, PageContext, PageEffect, PageVocabulary, ScriptEvent,
 };
-use crpg_sim::World;
+use crpg_sim::{CampaignState, StagedState, World};
 use support::{fixture, loaded, ok, u};
 
 const Q000: &str = "0000000000000000000000Q000";
@@ -24,10 +24,10 @@ fn died() -> ScriptEvent {
     }
 }
 
-fn run(interpreter: &Interpreter) -> (AdvanceReport, World) {
-    let mut world = World::new(7);
-    let report = interpreter.advance(&mut world, &[died()], Limits::DEFAULT);
-    (report, world)
+fn run(interpreter: &Interpreter) -> (AdvanceReport, StagedState) {
+    let mut staged = StagedState::new(World::new(7), CampaignState::new());
+    let report = interpreter.advance_staged(&mut staged, &[died()], Limits::DEFAULT);
+    (report, staged)
 }
 
 fn q000() -> Ulid {
@@ -59,15 +59,15 @@ fn the_host_interpreter_runs_like_campaign_interpreter() {
         .expect("host interpreter builds");
     let reference = campaign_interpreter(&loaded(&pages), PageVocabulary::builtin())
         .expect("campaign interpreter builds");
-    let (host_report, host_world) = run(&host);
-    let (reference_report, reference_world) = run(&reference);
+    let (host_report, host_staged) = run(&host);
+    let (reference_report, reference_staged) = run(&reference);
     assert_eq!(host_report, reference_report);
     assert!(!host_report.slices.is_empty());
     assert_eq!(
-        host_world.quest_state(q000()),
-        reference_world.quest_state(q000())
+        host_staged.quest_state(q000()),
+        reference_staged.quest_state(q000())
     );
-    assert!(host_world.quest_state(q000()).is_some());
+    assert!(host_staged.quest_state(q000()).is_some());
 }
 
 // B2
@@ -87,18 +87,18 @@ fn each_call_builds_a_fresh_interpreter() {
 
     let reference = campaign_interpreter(&loaded(&pages), PageVocabulary::builtin())
         .expect("campaign interpreter builds");
-    let (expected_report, expected_world) = run(&reference);
-    let (first_report, first_world) = run(&first);
-    let (second_report, second_world) = run(&second);
+    let (expected_report, expected_staged) = run(&reference);
+    let (first_report, first_staged) = run(&first);
+    let (second_report, second_staged) = run(&second);
     assert_eq!(first_report, expected_report);
     assert_eq!(second_report, expected_report);
     assert_eq!(
-        first_world.quest_state(q000()),
-        expected_world.quest_state(q000())
+        first_staged.quest_state(q000()),
+        expected_staged.quest_state(q000())
     );
     assert_eq!(
-        second_world.quest_state(q000()),
-        expected_world.quest_state(q000())
+        second_staged.quest_state(q000()),
+        expected_staged.quest_state(q000())
     );
 }
 
@@ -124,12 +124,12 @@ fn host_extras_extend_the_vocabulary() {
         .expect("interpreter builds with host extras");
     let reference = campaign_interpreter(&loaded(&pages), PageVocabulary::builtin())
         .expect("campaign interpreter builds");
-    let (actual_report, actual_world) = run(&interpreter);
-    let (expected_report, expected_world) = run(&reference);
+    let (actual_report, actual_staged) = run(&interpreter);
+    let (expected_report, expected_staged) = run(&reference);
     assert_eq!(actual_report, expected_report);
     assert_eq!(
-        actual_world.quest_state(q000()),
-        expected_world.quest_state(q000())
+        actual_staged.quest_state(q000()),
+        expected_staged.quest_state(q000())
     );
 }
 

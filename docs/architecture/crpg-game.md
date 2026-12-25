@@ -31,7 +31,7 @@ It carries `crpg-sim`'s determinism rules: no `HashMap`/`HashSet`, no `f64`,
 |---|---|
 | `src/lib.rs` | Re-exports for callers without a `crpg-data` edge and `ENGINE_VERSION`. |
 | `src/compile.rs` | `compile`, `CompileError`, `Compiled`: the six stages and entry consistency. |
-| `src/definition.rs` | `GameDefinition`, `GameIdentity`, `Entry`, `PageSet`: the immutable definition. |
+| `src/definition.rs` | `GameDefinition`, `GameIdentity`, `Entry`, `EntryEncounter`, `PageSet`: the immutable definition. |
 | `src/operations.rs` | `OperationTable`, `OperationEntry`, `OperationSource` and compile's stage-4 page-call checks. |
 | `src/digest.rs` | `CONTENT_DIGEST_TAG` and the framed `content_digest`. |
 | `src/placed.rs` | `PlacedCreature` (overrides applied) and `SpecTables` for one encounter spec. |
@@ -43,22 +43,25 @@ It carries `crpg-sim`'s determinism rules: no `HashMap`/`HashSet`, no `f64`,
 
 The T193a skeleton plus T193b's compile, T193c's placed creatures, specs,
 relations, seats and presentation, T194c's operation table and stage-4 page
-checks, and T194d's per-host interpreter build. `src/lib.rs` re-exports, from
+checks, T194d's per-host interpreter build, and T196a's entry encounters and
+ruleset ids. `src/lib.rs` re-exports, from
 `crpg-data`, `campaign_document_path`, `CampaignLimits`, `CAMPAIGN_LIMITS`,
 `SourcePath`, `Digest`, `DataError`, `Diagnostic`, `DiagnosticCode` and
 `Severity`, re-exports `CampaignPagesError` from `crpg-script`, exports the
 T193b items (`compile`, `CompileError`, `Compiled`, `Entry`, `GameDefinition`,
 `GameIdentity`, `PageSet`, `CONTENT_DIGEST_TAG`) and the T193c items
 (`PlacedCreature`, `SpecTables`, `Presentation`, `Relations`, `HOSTILE_BELOW`,
-`Seat`, `Seats`, `IMPLICIT_SLOT`), and defines `ENGINE_VERSION`
-(this build's `CARGO_PKG_VERSION`). There is no `build.rs` and no binary.
+`Seat`, `Seats`, `IMPLICIT_SLOT`), exports `EntryEncounter` (T196a), and
+defines `ENGINE_VERSION` (this build's `CARGO_PKG_VERSION`). There is no
+`build.rs` and no binary.
 Tests: `tests/reexports.rs` (five of the re-exports, by name, and the limits'
 values), `tests/source_guard.rs` (no I/O names in `src/`), `tests/compile.rs`
 (C1–C13 over byte-copied fixtures `tests/fixtures/basic` and
 `tests/fixtures/pages`, read from disk only by `tests/support/mod.rs`),
 `tests/overrides.rs` (O1–O7), `tests/tables.rs` (T1–T4), `tests/operations.rs`
 (O1–O14), which build their Q2, faction, prop and package additions in
-memory, and `tests/interpreter_build.rs` (B1–B4), and the unit tests in
+memory, `tests/interpreter_build.rs` (B1–B4), `tests/entry_encounters.rs`
+(A1–A3), and the unit tests in
 `src/digest.rs` covering all 23 document kinds (through `include_bytes!`
 where a fixture file exists, a struct literal otherwise) and in
 `src/operations.rs` (U1, U2).
@@ -145,7 +148,16 @@ method and no reassignable public field. It holds:
 - `operations`: the stage-4 `OperationTable`: the sim's built-ins plus every
   `crpg.actions/1` document's `operations`, by id (O-1, O-2).
 - Getters: `placed_creatures`, `placed_creature`, `creature_spec`,
-  `spec_tables`, `relations`, `seats`, `presentation`, `operations`.
+  `spec_tables`, `relations`, `seats`, `presentation`, `operations`,
+  `entry_encounters`, `rulesets`.
+
+`entry_encounters()` maps `crpg_data::entry_area_encounters(&campaign)` field
+for field, in document key order, to `EntryEncounter { id, ruleset, engage }`
+where `engage: Option<usize>` is the authored trigger count (`None` absent,
+`Some(0)` never). `rulesets()` lists every `Document::Ruleset` id in document
+key order, duplicates as they occur. Both are pure reads (T196a A-1–A-3) and
+let a host without a `crpg-data` edge read the entry encounters and ruleset
+ids (ADR-0039 A3.4).
 
 ## Operations
 
@@ -322,3 +334,4 @@ edge): a caller copies the four same-named fields (`file_bytes`, `entries`,
 - 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T183f · Recorded that `Relations` wraps `crpg_sim::Hostility` with one re-exported threshold and that `SpecTables` carries the definition's table into every `EncounterSpec`, so specs honour authored relations.
 - 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194c · Added `src/operations.rs`, the stage-4 page checks, the definition's `operations` field and the Operations section (O-1–O-8, Readings 7–12).
 - 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194d · Added "The host interpreter" section for `GameDefinition::build_interpreter`, the `tests/interpreter_build.rs` fixtures and the T194d status in "What exists today" and "What is planned".
+- 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T196a · Added `EntryEncounter`, `GameDefinition::entry_encounters` and `rulesets`, the `tests/entry_encounters.rs` suite and the definition getters so a host can read the entry encounters and ruleset ids without a `crpg-data` edge.

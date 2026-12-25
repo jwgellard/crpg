@@ -20,7 +20,7 @@ use crpg_data::{
     page_actions, page_checks, ActionCall, ActionSignature, ActionSignatureStore, DataValue,
     SignatureError, QUEST_IS, QUEST_SET,
 };
-use crpg_sim::World;
+use crpg_sim::{StagedState, World};
 
 use crate::bindings::HandlerError;
 
@@ -43,24 +43,29 @@ pub enum PageEffect {
     },
 }
 
-/// Read-only view of the running slice's staged world. Private fields;
+/// Read-only view of the running slice's staged state. Private fields;
 /// only the interpreter constructs it.
 #[derive(Debug, Clone, Copy)]
 pub struct PageContext<'a> {
-    world: &'a World,
+    staged: &'a StagedState,
 }
 
 impl<'a> PageContext<'a> {
-    /// The authoritative world as it stood before this invocation, read-only.
+    /// The staged area world as it stood before this invocation, read-only.
     pub fn world(&self) -> &'a World {
-        self.world
+        self.staged.world()
     }
 
-    /// Constructs a context around `world`. Crate-visible only: the
+    /// `quest`'s staged state as it stood before this invocation, if set.
+    pub fn quest_state(&self, quest: Ulid) -> Option<Ulid> {
+        self.staged.quest_state(quest)
+    }
+
+    /// Constructs a context around `staged`. Crate-visible only: the
     /// interpreter is the only constructor, so no handler or caller can forge
-    /// a context around a world it should not see.
-    pub(crate) fn new(world: &'a World) -> Self {
-        Self { world }
+    /// a context around a state it should not see.
+    pub(crate) fn new(staged: &'a StagedState) -> Self {
+        Self { staged }
     }
 }
 
@@ -186,7 +191,7 @@ fn set_quest(
 fn is_quest(context: &PageContext<'_>, call: &ActionCall) -> Result<bool, HandlerError> {
     let quest = object_ref(call, "quest")?;
     let state = object_ref(call, "state")?;
-    Ok(context.world().quest_state(quest) == Some(state))
+    Ok(context.quest_state(quest) == Some(state))
 }
 
 impl PageVocabulary {

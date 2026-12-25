@@ -1803,7 +1803,8 @@ task per crate, in the order named.
 | F0s | **Content limits in the loader** (A3.1; R4 F1): `CAMPAIGN_LIMITS` (per-document bytes, entries, depth, total bytes); `load_campaign` refuses a set past any limit with a typed error naming the path, before parsing that document. AT34 | C | `crpg-data` | — (bounds every caller; through F0j-1) | F0q (crate order) |
 | F13a | **The `crpg.actions/1` package document** (X5; split from F13 by the revision-3 re-review so Lua is not ordered behind T171's later data rows): action, check and operation signatures and custom trigger ids, as a declared package namespace (A3.8) | C | `crpg-data` | F13, F15 | F0q (crate order) |
 | F0c-2b | **Quest move, step 2**: the interpreter and `PageContext` read and stage through the staged-state type | C | `crpg-script` | — | F0c-2a |
-| F0i | **Page bridge** (A1.7): `PageEffect::Operation`; a page's operations run steps 1–6 on the page's staged state and commit once; the extended page guard; `PAGES_CALL_OPERATIONS` set to `true` (A3.8). AT5b (script half) | C | `crpg-script` | 1.8, 2.2; X3 | F0b, F0c-2b |
+| F0i-1 | **Page bridge, sim step** (A1.7): a staged operation entry on `StagedState`, built on `OperationContext::with_campaign`, running A1.3 steps 1, 2 and 4–6 on the staged state and recording the call's `Operation` event and declared set; the guard of `Campaign::run_script` extended to script state plus those sets; `HistoryWorld::run_script` and `tests/script_batch*.rs` unchanged | C, S | `crpg-sim` | 1.8, 2.2 | F0b, F0c-2a |
+| F0i-2 | **Page bridge, script step** (A1.7): `PageEffect::Operation`; a page's operations run steps 1–6 on the page's staged state and commit once; `PAGES_CALL_OPERATIONS` set to `true` (A3.8). AT5b (script half) | C | `crpg-script` | 1.8, 2.2; X3 | F0i-1, F0c-2b |
 | F0k | **Campaign-directory walker** (A3.3): payload-neutral, generic over the caller's classifier, its own `WalkError`; `WalkLimits` and `WalkError::Limit`, with reads bounded as `read_capped` does (R4 F1); the fake file system and the refusal test moved in; `docs/architecture/crpg-persist.md` and the crate's `AGENTS.md` list the new public items. AT22 (persist half) | C | `crpg-persist` | — (through F0l, F0m-1, F0n) | Acceptance |
 | F0j-1 | **The `crpg-game` crate** (A3.1, A3.2, A3.6's table, A3.8's compile without operations): `GameDefinition` and `compile` (identity and authoritative-content digest, compiled page set, entry, specs and records with overrides applied, relation table, seat plan, bounds, presentation tables); the `ALLOWED` row; `IO_FREE_CRATES` gains `crpg-game` and `crpg-script`; `determinism.py`'s `NO_F64_CRATES` tuple and self-test; the root `AGENTS.md` ban lines; `docs/architecture/crpg-game.md`, `crates/crpg-game/AGENTS.md`; cross-layer tests in `crpg-testkit` (no testkit edge from `crpg-game`); the re-exports callers pass the walker (the classifier and `CAMPAIGN_LIMITS`). AT13, AT17, AT29 | A (H-dep), then C | `crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was) | — (through F0l, F0n) | F0p, F0q (data step), F0s |
 | F0j-2 | **Operations in the definition** (A1.2, A3.8): the operation signature table (built-ins from F0b plus declared signatures); unknown operation ids and uses of `World`/`Graph` variables refused by `compile`; page calls to operations accepted only under `PAGES_CALL_OPERATIONS` (A3.8); the per-host interpreter build (A3.4) | C | `crpg-game` | — | F0j-1, F0b, F0q (script step) |
@@ -1832,7 +1833,7 @@ task per crate, in the order named.
 | F9 | **Client: ruleset UI consumer** and the four screens: sheet, inventory, level-up, creation; the odds-preview display (A.10) | C | `crpg-godot` / `apps/client` | A.8, A.10, 6.3, 14.3, Cli cells of F2's rows | F5, F0o |
 | F22 | **The ruleset UI document in the editor** (R3 F5, C2): an addressing rule (for example `ui:<ruleset>`), a `create ui` recipe; then `crpgc new ui` | C | `crpg-edit`, then `crpg-cli` | A.8 (Ed) | F1 |
 | F10 | **Party roster and companions** ([plan T086] pulled forward from M10): the roster in campaign scope, keyed by placement id and initialised from the seat plan (A2.1, A3.5); recruit and dismiss as operations (A1); active-party limit, GD4, GD8; party AI ([plan T083]) after | C, S | `crpg-sim`, then `crpg-server` | A.7, 3.2, 3.3, 3.9, 3.4 | F3, F0c-1, F0f |
-| F11 | **Travel between areas end to end, and areas drawn from data**: `area.travel` on the host with controls, grants and offers re-keyed in the same commit (A2.4), the capture stream across travel (A2.3), a second loaded area, a page action, the client changing area, area bounds from the definition (A3.1); GD2. AT9c | C | `crpg-server`; `crpg-script`; `crpg-godot` | 10.1, 10.2, A.9 | F4; T068; F0f, F0l |
+| F11 | **Travel between areas end to end, and areas drawn from data**: `area.travel` on the host with controls, grants and offers re-keyed in the same commit (A2.4), the capture stream across travel (A2.3), a second loaded area, a page action, the client changing area, area bounds from the definition (A3.1); GD2. AT9c | C | `crpg-server`; `crpg-script`; `crpg-godot` | 10.1, 10.2, A.9 | F4; T068; F0f, F0l; F0c-2d |
 | F12 | **Containers, locks, traps ([plan T076]) and shops ([plan T077])**, re-scoped onto F2's inventory | C, S | `crpg-data`, then `crpg-sim` | 8.4, 9.1, 9.2, 11.5, 13.2 | F3, F7 |
 | F13 | **Host extension API (X3)**, server step after F13a: a game creator registers operations (A1.2), page vocabulary, checks and hook handlers, passed to the one bootstrap (A3.4), and the build writes `crpg.actions/1` for `crpgc validate` (A3.8); the host-builder API is documented for a game creator's crate outside the workspace (D86 Q5). AT25 | C | `crpg-server` | Every tier-1 H cell; GC3 step 9 | F13a, F0b, F0j-2, F0l |
 | F16 | **Grid layer** (ADR-0036 S5): square and hex measure, snap, cell routes | A, then C | `crpg-data`, `crpg-sim`, `crpg-nav`, `crpg-godot` | 5.1, 5.2; 5.4 later | F1 |
@@ -2230,6 +2231,46 @@ this section wins.
 - A2.2's "use" of a variable is T194 Reading 11's definition until a row that runs expressions extends it.
 - The contracts for F0c-2a, F0f, F4, F0i, F0l, F0n, F13 and F15 start from the "Manager edits this contract implies" sections of `tasks/T184.md` and `tasks/T194.md`.
 
+### Notes from the F0c-2a contract (D96, 2026-12-25)
+
+- Row F0i is split into F0i-1 (`crpg-sim`, S) and F0i-2 (`crpg-script`), because the registry check, the operation context and the batch guard a page operation needs are private to `crpg-sim` (T185 Reading 7). "F0i" elsewhere in this ADR means both; a row that depends on F0i depends on F0i-2.
+- Row F11 depends on F0c-2d: until quest progress is campaign state, a host that holds a second area cannot answer a quest read.
+
+### Notes from the F0c-2b and F0l contracts (D97, 2026-12-25)
+
+- Row F0c-2b (T190) also moves one test file of `crpg-game`, in a part of its own.
+- New row F0c-2b2 (`crpg-script`, C, depends on F0f): **Quest move, step 2b**: the transitional `Interpreter::advance(&mut World, ...)` adapter and its `adapter_` tests go; `advance_staged` keeps its name. Row F0c-2d depends on it as well as on F0c-2c.
+- A3.4, the opening (D97 item 2): an entry-area encounter whose `engage` is absent starts at `start` in the hosting's initial mode; if there is none, the first with a non-empty `engage` starts in real time, so its trigger begins the fight; one encounter at most.
+- A3.4, the spawn point: every seat member stands at its own authored transform, so `entry.spawn`'s placement stands at `entry.transform`; nothing is moved.
+- A3.4, restore without attach: F0l gates only the load of a save that carries a digest (v2). A v1 load and a bare checkpoint restore run unattached, with no pages bound, until row F0f extends the gate to every load and restore. No hosting the project ships runs unattached meanwhile.
+- A3.7: the preset is the hosting's `HostSettings`, since the definition carries no preset.
+- An empty seat stands idle; the server AI plays only creatures that no seat names (D97 item 3).
+- The `crpg-server` to `crpg-game` edge is approved (D97 item 4).
+- The contracts for F0m-1, F0m-2, F0f, F11, F13 and F0i-2 start from the "Manager edits this contract implies" sections of `tasks/T190.md` and `tasks/T196.md`.
+
+### Notes from the F0n contract (D98, 2026-12-25)
+- **Row F0n** also touches `crpg-data`, test fixtures only: the compile
+  manifest and its snapshots (T199b).
+- **A3.3.** T199a passes `crpg_data::CAMPAIGN_LIMITS` and
+  `crpg_data::campaign_document_path` directly. They are the items
+  `crpg-game` re-exports, and T199a has no `crpg-game` edge yet.
+- **AT22.** "No walker remains in `crpg-cli`" covers product code. The
+  test-only `read_dir` collectors in `tests/play.rs` and `tests/demo.rs` stay
+  as independent oracles. The `crpg-testkit` half (the moved refusal cases
+  run with the real classifier) goes to F0m-1's contract (T197).
+
+### Notes from the F0i-1 contract (D99, 2026-12-25)
+- **A1.7, A1.5.** A page operation runs only on the campaign batch's staged
+  state (`campaign.no_batch` otherwise), and a refused one latches the batch,
+  so the whole page commits nothing. A script that replaces the batch state
+  after a call is refused the same way.
+- A1.7's "a staged change outside that union is `NotAllowedChange`" is met in
+  two places: a call's own undeclared change is
+  `OperationRefusal::NotAllowedChange` at its step 6; the page batch's guard
+  returns `HistoryError::NotScriptChange`.
+- `area.travel` is refused from a page until F11, which designs travel as a
+  page action. A page may not mint and remove one entity in one commit.
+
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Filed the product-scope ADR as Proposed from D85 and the T169 fact pack, after checking the engine's state at `53cf475`. It gives a tiered range table across seven layers, the three-layer test, the extension route, the game-creator persona, tier-2 guards, an ordered follow-on list and ten open questions, so that T171, T172 and the held M6 contracts have one scope to cite.
@@ -2242,3 +2283,7 @@ this section wins.
 - 2026-12-22 (UTC) · claude-code/opus-5.5 (manager) + D89 · Added three dated notes from the T181 contract and the user's D89 answers (the record view's names, durable RNG stream ids, rolling checks off the script path), so the F0a code and this ADR agree.
 - 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S140-edits · Added the T195 synthetic-Stop location and T183 updated combat citations from the contracts' manager edits.
 - 2026-12-25 (UTC) · opencode-go/gpt-6-luna + S144-edits · Added the D95 notes for the approved T184 and T194 contracts because PR #120 merged and their manager-edit implications guide the next contracts.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + user decision on T185's manager edits · Split row F0i into a sim step and a script step and made F11 wait for F0c-2d, because the T185 contract showed the script crate cannot reach the operation path alone and a second held area has no quest answer before the storage move.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D97 · Added the notes the approved T190 and T196 contracts imply, so the opening rule, the attach gate and the adapter's deletion row match what will be built.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D98 · Added the dated notes the approved T199 contract implies, so row F0n, A3.3 and AT22 match what will be built.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D99 · Added the dated notes the approved T191a contract implies, so A1.7 and row F11 match what will be built.

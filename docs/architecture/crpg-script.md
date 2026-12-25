@@ -7,7 +7,8 @@ Spec §5 gives it three eventual jobs: the Lua 5.4 sandbox (ADR-0005), the
 event IR interpreter (graph nodes/edges compiled from visual graphs and Lua),
 and serializable `Wait` continuations that survive save/load.
 
-Two slices exist today, both over the legacy `World`. The first is the
+Two slices exist today. The bindings slice runs over the legacy `World` and
+the page slice stages a whole `StagedState`. The first is the
 synchronous slice selected by D17
 ([decision record](../../tasks/POST-T018-DECISIONS.md#d17--bindings-synchronous-first-slice-deterministic-later-interpreter))
 and specified by [T029b](../../tasks/T029b.md): an immutable table of trusted
@@ -97,9 +98,11 @@ frames the graph compiler (T073) or the Lua sandbox (T055) bring. Only
 the host binds, and the two built-in ids are reserved (`duplicate_action` if
 bound again).
 
-**Intake, no polling.** `advance` reacts only to the `&[ScriptEvent]` the host
-hands it and to the holders `World::due_continuations()` reports at the start
-of the call. It never reads or drains `world.events()`; `ScriptEvent::from_sim`
+**Intake, no polling.** `advance_staged` reacts only to the `&[ScriptEvent]`
+the host hands it and to the holders `World::due_continuations()` reports at
+the start of the call; `advance` is the transitional `&mut World` adapter over
+it for `crpg-server` until F0f. It never reads or drains `world.events()`;
+`ScriptEvent::from_sim`
 is the one bridge from `SimEvent`. A check runs only when a running slice
 enters its node.
 
@@ -119,9 +122,10 @@ a handler returns; `Limits::lowered` may only lower them. An overrun faults
 `Budget` with the exceeding charge included in the report.
 
 **Page atomicity.** Each slice runs against a staged clone of the live
-`World`. A completion (or a `wait` suspending into `ScriptContinuation`)
-publishes the staged world and its held quest events; a fault drops both and,
-for a resumed slice, despawns the holder so it is not retried. A due holder
+`StagedState` and is assigned back whole on completion or a `wait` suspending
+into `ScriptContinuation`. A completion publishes the whole staged state and
+its held quest events; a fault drops the whole staged state and for a resumed
+slice despawns the holder so it is not retried. A due holder
 whose graph is not a page here or whose node is not a `wait` is despawned as
 `StaleContinuation`. The interpreter keeps no state between calls, reads no
 clock or I/O, uses no hash map or float, and mints entities only via
@@ -175,7 +179,8 @@ then `<object> <problem>` per problem joined by `; ` and has no source.
 
 `pages` exports `PAGES_CALL_OPERATIONS: bool = false` (re-exported at the
 crate root): whether a page action may call an operation, fixed false until
-F0i; `crpg-game`'s compile will read it, and nothing reads it yet.
+F0i; `crpg-game`'s `compile` reads it
+(`crates/crpg-game/src/compile.rs:114`).
 
 The acceptance set is owned by `crpg-data` (`EXECUTABLE_SET`: two trigger
 words, three node words, the declared page action and check ids). The pin
@@ -195,3 +200,4 @@ fails to compile here too. Changing what the interpreter accepts fails
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4-pro + T053b · Recorded the event-page interpreter: the three supported node kinds, the reserved built-in ids, the no-polling intake, B-5's events-before-resumes schedule with the 256-slice cap, the D17 budgets and the staged-world page atomicity, so the doc no longer claims there is no interpreter or continuation.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T168c · Recorded the campaign page builder: the every-placement subject facts and their prefab tag source, the trigger-only page set and key-order quest collection, and the fail-closed error text, so the doc names the one place a campaign becomes a runnable interpreter.
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free + T187b · Recorded `PAGES_CALL_OPERATIONS` and the S12 executable-set pin test, so the interpreter's accepted set and the data crate's `EXECUTABLE_SET` stay tied in one documented place.
+- 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T190a · Recorded that the page slice stages a whole `StagedState`, named `advance_staged` and the transitional `advance` adapter in intake and atomicity, and updated the `PAGES_CALL_OPERATIONS` reader, so the architecture matches the staged entry.
