@@ -38,7 +38,7 @@ pub mod transform;
 pub mod world;
 
 pub use area::{transfer_entity, transfer_history_entity, AreaError};
-pub use campaign::{campaign_hash, Campaign, CampaignError, CampaignState};
+pub use campaign::{campaign_hash, Campaign, CampaignApplied, CampaignError, CampaignState};
 pub use combat::{
     end_encounter, engagement_due, fight_is_live, join_encounter, leave_encounter, legal_actions,
     opposed, perform_action, record_view, request_mode, roll_check, side_of, start_encounter,

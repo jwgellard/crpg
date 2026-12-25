@@ -6,8 +6,10 @@ use super::builtins::{builtin_table, CombatVerb};
 use super::*;
 
 use crpg_core::{EntityId, Ulid};
+use crpg_data::DataValue;
 use crpg_rules::{RefreshEvent, RefreshTrigger, ResourcePool, ResourcePoolId, RestId};
 
+use crate::campaign::CampaignState;
 use crate::combat::CombatAction;
 use crate::creature::CreatureState;
 use crate::world::{EntityMeta, World};
@@ -235,4 +237,68 @@ fn rest_take_row_declares_only_creatures() {
         }
         Entry::Combat(_) => panic!("rest.take must be a handler, not a combat verb"),
     }
+}
+
+/// C1 `campaign_calls_cost_one_unit` (T184c C-1).
+#[test]
+fn campaign_calls_cost_one_unit() {
+    let mut world = World::new(1);
+    let entity = world.spawn(EntityMeta {});
+    let mut state = CampaignState::new();
+    {
+        let mut context =
+            OperationContext::with_campaign(&mut world, Some(&mut state), entity, None);
+        assert_eq!(context.units_left(), MAX_OPERATION_UNITS);
+        assert_eq!(context.read_campaign(|s| s.is_empty()), Ok(true));
+        assert_eq!(context.units_left(), MAX_OPERATION_UNITS - 1);
+        assert_eq!(
+            context.stage_campaign(|s| s.set_variable("test.a", DataValue::Bool(true))),
+            Ok(None)
+        );
+        assert_eq!(context.units_left(), MAX_OPERATION_UNITS - 2);
+    }
+    assert_eq!(state.variable("test.a"), Some(&DataValue::Bool(true)));
+
+    // With a campaign, an exhausted budget is `Budget` and the closure never runs.
+    let mut state = CampaignState::new();
+    {
+        let mut context =
+            OperationContext::with_campaign(&mut world, Some(&mut state), entity, None);
+        for _ in 0..MAX_OPERATION_UNITS {
+            context.read(|_| ()).expect("within budget");
+        }
+        assert!(!context.exhausted());
+        assert_eq!(
+            context.read_campaign(|_| panic!("not run")),
+            Err(HandlerRefusal::Budget)
+        );
+        assert!(context.exhausted());
+        assert_eq!(
+            context.stage_campaign(|_| panic!("not run")),
+            Err(HandlerRefusal::Budget)
+        );
+    }
+
+    // `new` attaches no campaign: spend first, then `campaign.absent`.
+    let mut context = OperationContext::new(&mut world, entity, None);
+    assert_eq!(
+        context.read_campaign(|_| panic!("not run")),
+        Err(HandlerRefusal::Rule("campaign.absent"))
+    );
+    assert_eq!(context.units_left(), MAX_OPERATION_UNITS - 1);
+    assert!(!context.exhausted());
+    assert_eq!(
+        context.stage_campaign(|_| panic!("not run")),
+        Err(HandlerRefusal::Rule("campaign.absent"))
+    );
+    assert_eq!(context.units_left(), MAX_OPERATION_UNITS - 2);
+    assert!(!context.exhausted());
+    while context.units_left() > 0 {
+        context.read(|_| ()).expect("within budget");
+    }
+    assert_eq!(
+        context.stage_campaign(|_| panic!("not run")),
+        Err(HandlerRefusal::Budget)
+    );
+    assert!(context.exhausted());
 }

@@ -3,8 +3,12 @@
 use crpg_core::EntityId;
 use crpg_rules::RefreshEvent;
 
+use crate::campaign::CampaignState;
 use crate::operation::{HandlerRefusal, MAX_OPERATION_UNITS};
 use crate::world::World;
+
+/// The refusal of a campaign call on a context with no campaign attached.
+pub(crate) const CAMPAIGN_ABSENT: &str = "campaign.absent";
 
 /// One store of authoritative state (ADR-0039 A1.4, A2.1): one per area
 /// `World` field except the drained event queue, in field order, then one
@@ -129,6 +133,7 @@ impl StoreSet {
 #[derive(Debug)]
 pub struct OperationContext<'w> {
     world: &'w mut World,
+    campaign: Option<&'w mut CampaignState>,
     actor: EntityId,
     target: Option<EntityId>,
     units_left: u32,
@@ -140,11 +145,24 @@ impl<'w> OperationContext<'w> {
     pub(crate) fn new(world: &'w mut World, actor: EntityId, target: Option<EntityId>) -> Self {
         Self {
             world,
+            campaign: None,
             actor,
             target,
             units_left: MAX_OPERATION_UNITS,
             exhausted: false,
         }
+    }
+
+    /// `new` with `campaign` attached (T184c).
+    pub(crate) fn with_campaign(
+        world: &'w mut World,
+        campaign: Option<&'w mut CampaignState>,
+        actor: EntityId,
+        target: Option<EntityId>,
+    ) -> Self {
+        let mut context = Self::new(world, actor, target);
+        context.campaign = campaign;
+        context
     }
 
     /// Whether a call was ever refused for want of a unit; sticky.
@@ -184,6 +202,36 @@ impl OperationContext<'_> {
     pub fn stage<R>(&mut self, change: impl FnOnce(&mut World) -> R) -> Result<R, HandlerRefusal> {
         self.spend()?;
         Ok(change(self.world))
+    }
+
+    /// Reads the staged campaign state; costs one unit.
+    ///
+    /// Refused as `Budget`, without running `read`, when no unit is left, and
+    /// as `Rule("campaign.absent")` when no campaign is attached (T184c).
+    pub fn read_campaign<R>(
+        &mut self,
+        read: impl FnOnce(&CampaignState) -> R,
+    ) -> Result<R, HandlerRefusal> {
+        self.spend()?;
+        match self.campaign.as_deref() {
+            Some(state) => Ok(read(state)),
+            None => Err(HandlerRefusal::Rule(CAMPAIGN_ABSENT)),
+        }
+    }
+
+    /// Hands the staged campaign state to `change`; costs one unit.
+    ///
+    /// Refused as `read_campaign` is. Trusted: step 6 checks the result, the
+    /// context does not (T184c).
+    pub fn stage_campaign<R>(
+        &mut self,
+        change: impl FnOnce(&mut CampaignState) -> R,
+    ) -> Result<R, HandlerRefusal> {
+        self.spend()?;
+        match self.campaign.as_deref_mut() {
+            Some(state) => Ok(change(state)),
+            None => Err(HandlerRefusal::Rule(CAMPAIGN_ABSENT)),
+        }
     }
 
     /// Applies `event` to every pool of `entity`'s record, in pool order;

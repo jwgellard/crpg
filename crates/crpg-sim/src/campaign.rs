@@ -3,12 +3,18 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crpg_core::Ulid;
+use crpg_core::{EntityId, Ulid};
 use crpg_data::DataValue;
 use serde::de::{Error as _, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::history::HistoryWorld;
+use crate::operation::{
+    Applied, HandlerRefusal, Operation, OperationRefusal, OperationRegistry, Store,
+};
+
+/// The refusal of an operation in an area the campaign does not hold.
+pub(crate) const CAMPAIGN_UNKNOWN_AREA: &str = "campaign.unknown_area";
 
 /// The refusal of an unordered or duplicated variable list.
 const VARIABLE_ORDER: &str = "campaign variables must be strictly ascending by name";
@@ -59,6 +65,30 @@ impl CampaignState {
     /// Removes `name`; returns its value.
     pub fn remove_variable(&mut self, name: &str) -> Option<DataValue> {
         self.variables.remove(name)
+    }
+
+    /// Whether `store`'s field differs between `self` and `staged`; `false`
+    /// for every store this state does not hold (A1.4, A2.6).
+    pub(crate) fn store_differs(&self, staged: &CampaignState, store: Store) -> bool {
+        let CampaignState { variables } = self;
+        match store {
+            Store::CampaignVariables => *variables != staged.variables,
+            Store::Entities
+            | Store::Transforms
+            | Store::Timeline
+            | Store::Rng
+            | Store::Tick
+            | Store::Combatants
+            | Store::Combat
+            | Store::Interners
+            | Store::Area
+            | Store::Creatures
+            | Store::Movers
+            | Store::Nav
+            | Store::Continuations
+            | Store::Dialogues
+            | Store::Quests => false,
+        }
     }
 }
 
@@ -206,6 +236,38 @@ impl Campaign {
     pub fn areas(&self) -> impl Iterator<Item = &HistoryWorld> + '_ {
         self.areas.values()
     }
+
+    /// A1.3 steps 1, 2 and 4–7 for one operation whose actor is in `area`
+    /// (T184c). Steps 1–2 refuse as the registry does; an area the campaign
+    /// does not hold is `Precondition(Rule("campaign.unknown_area"))`; else the
+    /// area's `apply_checked` runs with the campaign's state, staged and
+    /// published only after the area's commit (AT26). A refusal commits
+    /// nothing anywhere.
+    pub fn apply_operation(
+        &mut self,
+        area: Option<Ulid>,
+        registry: &OperationRegistry,
+        operation: &Operation,
+    ) -> Result<CampaignApplied, OperationRefusal> {
+        let (entry, call) = registry.check(operation)?;
+        let Some(history) = self.areas.get_mut(&area) else {
+            return Err(OperationRefusal::Precondition(HandlerRefusal::Rule(
+                CAMPAIGN_UNKNOWN_AREA,
+            )));
+        };
+        history
+            .apply_checked(entry, call, operation, Some(&mut self.state))
+            .map(CampaignApplied::Area)
+    }
+}
+
+/// What [`Campaign::apply_operation`] returns (T184c).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CampaignApplied {
+    /// Any operation but travel: the area wrapper's result.
+    Area(Applied),
+    /// `area.travel` (T184d): the traveller's new id in the destination.
+    Travel(EntityId),
 }
 
 /// The campaign's wire shape: `state` omitted when empty.
@@ -283,3 +345,6 @@ pub fn campaign_hash(campaign: &Campaign) -> [u8; 32] {
     }
     hasher.finalize().into()
 }
+
+#[cfg(test)]
+mod tests;
