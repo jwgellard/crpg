@@ -500,7 +500,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T184b | done (on the batch) | — | ADR-0039 F0c-1 part b: the Campaign container, its wire form and hash (crpg-sim; kind C, S; D95 Q1 A) |
 | T184c | done (on the batch) | — | ADR-0039 F0c-1 part c: operations through the campaign (crpg-sim; kind C, S) |
 | T184d | done (on the batch) | — | ADR-0039 F0c-1 part d: the area.travel built-in (crpg-sim; kind C, S) |
-| T184e | in progress (slot 1) | — | ADR-0039 F0c-1 part e: no silent scope, AT11 (crpg-sim; kind C) |
+| T184e | in progress (attempt 1 hang; WIP 9049546e on task/T184e-scope) | — | ADR-0039 F0c-1 part e: no silent scope, AT11 (crpg-sim; kind C) |
 | T184f | next | — | Review follow-up to T184d (`crpg-sim` tests; kind I): D2's fixture never advances area `a`'s tick, so a travel `Operation` journaled at tick 0 or at the destination's tick passes; add a D2 row with `a` ticked first (Claude reviewer low, S144) |
 | T185 | open | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C; depends on F0c-1) |
 | T186 | done (PR #120, 871f5008) | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
@@ -955,3 +955,4 @@ Record it here, one line per week.
 - 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S143-edits · Marked the eleven T183 parts and T211 done on the batch because T183 and T211 are done on the batch.
 - 2026-12-25 (UTC) · opencode-go/gpt-6-luna + S144-edits · Recorded PR #120's merged task rows and split the D95-approved T184 and T194 contracts into their ordered parts for the next wave.
 - 2026-12-25 (UTC) · claude-code/opus-5.5 (manager) + S144 handover · Marked T184a–d and T194a/b done on the batch and T184e in progress, and added T184f for the reviewer's low D2 tick gap, so the next session starts from the true state.
+- 2026-12-25 (UTC) · claude-code/opus-5.5 (manager) + S144 handover update · Marked T184e's attempt 1 hang and WIP commit so the row shows where to resume.
