@@ -739,17 +739,34 @@ fn bare_world_and_graph_declarations_still_compile() {
     }));
 }
 
+/// The ids of the definition's declared operations.
+fn declared_ids(compiled: &crpg_game::Compiled) -> Vec<String> {
+    compiled
+        .definition
+        .operations()
+        .declared_signatures()
+        .into_iter()
+        .map(|signature| signature.action_id)
+        .collect()
+}
+
 // O9
 #[test]
 fn declared_operations_without_page_calls_compile() {
     let mut pages = fixture("pages");
     add_a(&mut pages);
     add_b(&mut pages);
-    ok(&pages);
+    assert_eq!(
+        declared_ids(&ok(&pages)),
+        ["mygame.open", "mygame.teleport", "other.wave"]
+    );
 
     let mut basic = fixture("basic");
     add_a(&mut basic);
-    ok(&basic);
+    assert_eq!(
+        declared_ids(&ok(&basic)),
+        ["mygame.open", "mygame.teleport"]
+    );
 }
 
 // O10
