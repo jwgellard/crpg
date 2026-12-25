@@ -57,6 +57,9 @@ pub(crate) enum Entry {
     Combat(CombatVerb),
     /// A trusted handler (Reading 5).
     Handler(OperationHandler),
+    /// `area.travel` (T184d): run by `Campaign::apply_operation` over two
+    /// wrappers, with no handler and no staged world of its own.
+    Travel,
 }
 
 impl Entry {
@@ -65,6 +68,7 @@ impl Entry {
         match self {
             Self::Combat(verb) => verb.target_rule(),
             Self::Handler(handler) => handler.target,
+            Self::Travel => TargetRule::Forbidden,
         }
     }
 }

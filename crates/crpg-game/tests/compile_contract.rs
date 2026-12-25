@@ -11,10 +11,10 @@ use std::collections::BTreeMap;
 
 use crpg_core::{Fx16_16, Ulid};
 use crpg_data::{
-    asset_digest, read_document, validate, validate_runnable, Bounds, DataError, DataValue,
-    Diagnostic, DiagnosticCode, Digest, Document, EncounterParticipant, NodeBody, Placement,
-    PlacementsDocument, PlayerSlot, Severity, SourcePath, Transform, Trigger, ValueType, VarDecl,
-    VariableScope,
+    asset_digest, read_document, validate, validate_runnable, ActionSignature, ActionsDocument,
+    Bounds, DataError, DataValue, Diagnostic, DiagnosticCode, Digest, Document,
+    EncounterParticipant, NodeBody, Placement, PlacementsDocument, PlayerSlot, Severity,
+    SourcePath, Transform, Trigger, ValueType, VarDecl, VariableScope,
 };
 use crpg_game::{
     compile, CampaignPagesError, CompileError, Entry, GameIdentity, CONTENT_DIGEST_TAG,
@@ -633,12 +633,27 @@ fn c10_page_set_is_the_interpreters_input() {
 #[test]
 fn c11_pages_stage_refuses_after_compile_checks() {
     let mut files = fixture("pages");
+    put(
+        &mut files,
+        "actions/mygame.json",
+        &Document::Actions(ActionsDocument {
+            note: None,
+            namespace: "mygame".to_owned(),
+            actions: vec![ActionSignature {
+                action_id: "mygame.say".to_owned(),
+                parameters: vec![],
+            }],
+            checks: vec![],
+            operations: vec![],
+            triggers: vec![],
+        }),
+    );
     edit(&mut files, "areas/start/triggers.json", |document| {
         let Document::Triggers(triggers) = document else {
             panic!("the fixture triggers")
         };
         match &mut triggers.graphs[0].nodes[0].body {
-            NodeBody::Action { call } => call.action_id = "combat.use_ability".into(),
+            NodeBody::Action { call } => call.action_id = "mygame.say".into(),
             other => panic!("expected an action node, got {other:?}"),
         }
     });

@@ -8,6 +8,7 @@
 mod compile;
 mod definition;
 mod digest;
+mod operations;
 mod placed;
 mod presentation;
 mod relations;
@@ -21,6 +22,7 @@ pub use crpg_data::{
 pub use crpg_script::CampaignPagesError;
 pub use definition::{Entry, GameDefinition, GameIdentity, PageSet};
 pub use digest::CONTENT_DIGEST_TAG;
+pub use operations::{OperationEntry, OperationSource, OperationTable};
 pub use placed::{PlacedCreature, SpecTables};
 pub use presentation::Presentation;
 pub use relations::{Relations, HOSTILE_BELOW};

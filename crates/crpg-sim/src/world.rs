@@ -1451,25 +1451,46 @@ impl World {
     /// are deliberately not compared: a script batch may only rewrite script
     /// state and journal the holders it spawns or despawns.
     pub(crate) fn script_only_change(&self, staged: &World) -> bool {
-        if self.transforms != staged.transforms
-            || self.timeline != staged.timeline
-            || self.rng != staged.rng
-            || self.tick != staged.tick
-            || self.combatants != staged.combatants
-            || self.combat != staged.combat
-            || self.interners != staged.interners
-            || self.area != staged.area
-            || self.creatures != staged.creatures
-            || self.movers != staged.movers
-            || self.nav != staged.nav
-            || self.dialogues != staged.dialogues
+        let World {
+            // Compared through the holder loops below.
+            entities: _,
+            transforms,
+            timeline,
+            // Drained, never compared.
+            events: _,
+            rng,
+            tick,
+            combatants,
+            combat,
+            interners,
+            area,
+            creatures,
+            movers,
+            nav,
+            continuations,
+            dialogues,
+            // Script state: free to change.
+            quests: _,
+        } = self;
+        if *transforms != staged.transforms
+            || *timeline != staged.timeline
+            || *rng != staged.rng
+            || *tick != staged.tick
+            || *combatants != staged.combatants
+            || *combat != staged.combat
+            || *interners != staged.interners
+            || *area != staged.area
+            || *creatures != staged.creatures
+            || *movers != staged.movers
+            || *nav != staged.nav
+            || *dialogues != staged.dialogues
         {
             return false;
         }
         // Every id live in exactly one world must hold a continuation there:
         // the only entities a script batch may mint or remove are holders.
         for id in self.ids() {
-            if !staged.entities.contains(id) && !self.continuations.contains(id) {
+            if !staged.entities.contains(id) && !continuations.contains(id) {
                 return false;
             }
         }
@@ -1482,34 +1503,118 @@ impl World {
     }
 }
 
+/// What one entity holds in the per-entity stores the transfer preflight
+/// reads (ADR-0039 A2.4, A2.6). Crate-private.
+pub(crate) struct TransferHolds<'a> {
+    pub(crate) live: bool,
+    pub(crate) combatant: bool,
+    pub(crate) scheduled: bool,
+    pub(crate) transform: Option<&'a Transform>,
+    pub(crate) record: Option<&'a CreatureState>,
+    pub(crate) script_state: bool,
+}
+
 impl World {
+    /// The transfer classification of every field (A2.6): names each field,
+    /// so a new one fails to build here until travel moves, refuses or keeps it.
+    pub(crate) fn transfer_holds(&self, entity: EntityId) -> TransferHolds<'_> {
+        let World {
+            // Moved: a fresh id in the destination.
+            entities,
+            // Moved when present.
+            transforms,
+            // Refused: ScheduledEntity.
+            timeline,
+            // Not per-entity: drained at every boundary.
+            events: _,
+            // Not per-entity: stay with the area.
+            rng: _,
+            tick: _,
+            // Refused: CombatParticipant.
+            combatants,
+            // Encounter-level: stays with the area.
+            combat: _,
+            interners: _,
+            // The area identity: read through `area()`.
+            area: _,
+            // Moved when present; PlacementInUse against the destination.
+            creatures,
+            // Moved without its route by the transfer itself.
+            movers: _,
+            nav: _,
+            // Refused: ScriptState.
+            continuations,
+            dialogues,
+            // Campaign scope (A2.1): never moves with an entity.
+            quests: _,
+        } = self;
+        TransferHolds {
+            live: entities.contains(entity),
+            combatant: combatants.contains(entity),
+            scheduled: timeline.contains(entity),
+            transform: transforms.get(entity),
+            record: creatures.get(entity),
+            script_state: continuations.contains(entity) || dialogues.contains(entity),
+        }
+    }
+}
+
+impl World {
+    /// Whether `store`'s field differs between `self` and `staged`; `false` for a
+    /// store `World` does not hold (A1.4). The scope table of A2.6: it names
+    /// every field, so a new field fails to build here until it has a store.
+    pub(crate) fn store_differs(&self, staged: &World, store: Store) -> bool {
+        let World {
+            entities,
+            transforms,
+            timeline,
+            // Drained at every boundary; never a store (A1.4).
+            events: _,
+            rng,
+            tick,
+            combatants,
+            combat,
+            interners,
+            area,
+            creatures,
+            movers,
+            nav,
+            continuations,
+            dialogues,
+            quests,
+        } = self;
+        match store {
+            Store::Entities => *entities != staged.entities,
+            Store::Transforms => *transforms != staged.transforms,
+            Store::Timeline => *timeline != staged.timeline,
+            Store::Rng => *rng != staged.rng,
+            Store::Tick => *tick != staged.tick,
+            Store::Combatants => *combatants != staged.combatants,
+            Store::Combat => *combat != staged.combat,
+            Store::Interners => *interners != staged.interners,
+            Store::Area => *area != staged.area,
+            Store::Creatures => *creatures != staged.creatures,
+            Store::Movers => *movers != staged.movers,
+            Store::Nav => *nav != staged.nav,
+            Store::Continuations => *continuations != staged.continuations,
+            Store::Dialogues => *dialogues != staged.dialogues,
+            Store::Quests => *quests != staged.quests,
+            Store::CampaignVariables => false,
+        }
+    }
+
     /// The first store of [`Store::ALL`] that `declared` does not hold and
     /// whose field differs between `self` and `staged` (A1.4).
     ///
-    /// Compares each of the fifteen stores by `==`, in `Store::ALL` order,
-    /// skipping the declared ones; the drained event queue is never compared.
-    /// A new `World` field joins `Store` and this match in the same change.
+    /// Compares each store by `==` through `store_differs`, in `Store::ALL`
+    /// order, skipping the declared ones; the drained event queue is never
+    /// compared. A new `World` field joins `Store` and `store_differs` in the
+    /// same change.
     pub(crate) fn undeclared_change(&self, staged: &World, declared: StoreSet) -> Option<Store> {
         Store::ALL
             .into_iter()
             .filter(|store| !declared.contains(*store))
-            .find(|store| match store {
-                Store::Entities => self.entities != staged.entities,
-                Store::Transforms => self.transforms != staged.transforms,
-                Store::Timeline => self.timeline != staged.timeline,
-                Store::Rng => self.rng != staged.rng,
-                Store::Tick => self.tick != staged.tick,
-                Store::Combatants => self.combatants != staged.combatants,
-                Store::Combat => self.combat != staged.combat,
-                Store::Interners => self.interners != staged.interners,
-                Store::Area => self.area != staged.area,
-                Store::Creatures => self.creatures != staged.creatures,
-                Store::Movers => self.movers != staged.movers,
-                Store::Nav => self.nav != staged.nav,
-                Store::Continuations => self.continuations != staged.continuations,
-                Store::Dialogues => self.dialogues != staged.dialogues,
-                Store::Quests => self.quests != staged.quests,
-            })
+            .find(|store| self.store_differs(staged, *store))
     }
 }
 

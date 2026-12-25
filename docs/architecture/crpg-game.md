@@ -32,6 +32,7 @@ It carries `crpg-sim`'s determinism rules: no `HashMap`/`HashSet`, no `f64`,
 | `src/lib.rs` | Re-exports for callers without a `crpg-data` edge and `ENGINE_VERSION`. |
 | `src/compile.rs` | `compile`, `CompileError`, `Compiled`: the six stages and entry consistency. |
 | `src/definition.rs` | `GameDefinition`, `GameIdentity`, `Entry`, `PageSet`: the immutable definition. |
+| `src/operations.rs` | `OperationTable`, `OperationEntry`, `OperationSource` and compile's stage-4 page-call checks. |
 | `src/digest.rs` | `CONTENT_DIGEST_TAG` and the framed `content_digest`. |
 | `src/placed.rs` | `PlacedCreature` (overrides applied) and `SpecTables` for one encounter spec. |
 | `src/relations.rs` | `Relations`, `HOSTILE_BELOW`: the faction disposition table and side predicate. |
@@ -40,8 +41,9 @@ It carries `crpg-sim`'s determinism rules: no `HashMap`/`HashSet`, no `f64`,
 
 ## What exists today
 
-The T193a skeleton plus T193b's compile and T193c's placed creatures, specs,
-relations, seats and presentation. `src/lib.rs` re-exports, from
+The T193a skeleton plus T193b's compile, T193c's placed creatures, specs,
+relations, seats and presentation, T194c's operation table and stage-4 page
+checks, and T194d's per-host interpreter build. `src/lib.rs` re-exports, from
 `crpg-data`, `campaign_document_path`, `CampaignLimits`, `CAMPAIGN_LIMITS`,
 `SourcePath`, `Digest`, `DataError`, `Diagnostic`, `DiagnosticCode` and
 `Severity`, re-exports `CampaignPagesError` from `crpg-script`, exports the
@@ -54,10 +56,12 @@ Tests: `tests/reexports.rs` (five of the re-exports, by name, and the limits'
 values), `tests/source_guard.rs` (no I/O names in `src/`), `tests/compile.rs`
 (C1–C13 over byte-copied fixtures `tests/fixtures/basic` and
 `tests/fixtures/pages`, read from disk only by `tests/support/mod.rs`),
-`tests/overrides.rs` (O1–O7) and `tests/tables.rs` (T1–T4), which build their
-Q2, faction and prop additions in memory, and the unit test in `src/digest.rs`
-covering all 23 document kinds (through `include_bytes!` where a fixture file
-exists, a struct literal otherwise).
+`tests/overrides.rs` (O1–O7), `tests/tables.rs` (T1–T4), `tests/operations.rs`
+(O1–O14), which build their Q2, faction, prop and package additions in
+memory, and `tests/interpreter_build.rs` (B1–B4), and the unit tests in
+`src/digest.rs` covering all 23 document kinds (through `include_bytes!`
+where a fixture file exists, a struct literal otherwise) and in
+`src/operations.rs` (U1, U2).
 
 ## Compile stages
 
@@ -90,13 +94,18 @@ is the walker's output and `engine_version` is the engine text hosts pass
    P-2 refuses a `/stats/<k>` override whose `k` is not a key of the prefab's
    `stats`; P-3 refuses a stat the prefab has when the first ruleset declaring
    it as a base `Int` stat cannot use the raw value (fractional, or health
-   outside 1..), whether or not the placement is in an encounter.
+   outside 1..), whether or not the placement is in an encounter. After the
+   entry and override checks, stage 4 builds the operation table
+   (`OperationTable::from_loaded`) and appends `page_findings`: page call ids
+   and `World`/`Graph` variable uses are judged per Readings 7–11 (see
+   "Operations"). Findings are ordered entry, override, page, and all are
+   collected, never fail-fast.
 5. `crpg_script::campaign_interpreter(&loaded,
    PageVocabulary::builtin())`; its error is `CompileError::Pages(e)`, and
-   the interpreter is dropped. No operation table, operation-id check or
-   `World`/`Graph` use check exists yet (Reading 2; F0j-2 adds them). Pages
+   the interpreter is dropped. F0j-2 added the operation table, operation-id
+   check and `World`/`Graph` use check at stage 4 (T194c; Reading 2). Pages
    are judged with the built-in vocabulary, so a page calling an unknown
-   action is refused here (Reading 15).
+   action is refused here (Reading 15; O7).
 6. Build the `GameDefinition`: identity and digest, entry (the three ids and
    the spawn placement's authored transform), variables, the page set, area
    bounds, the placed creatures with overrides applied, relations, seats,
@@ -133,8 +142,60 @@ method and no reassignable public field. It holds:
 - `relations`: the first-wins faction disposition table (P-6).
 - `seats`: the authored or implicit seat plan (P-7).
 - `presentation`: the merged locale, combatant and ability tables (P-8).
+- `operations`: the stage-4 `OperationTable`: the sim's built-ins plus every
+  `crpg.actions/1` document's `operations`, by id (O-1, O-2).
 - Getters: `placed_creatures`, `placed_creature`, `creature_spec`,
-  `spec_tables`, `relations`, `seats`, `presentation`.
+  `spec_tables`, `relations`, `seats`, `presentation`, `operations`.
+
+## Operations
+
+`OperationTable` is the definition's operation surface (A1.2): `from_loaded`
+collects every `Document::Actions` in document key order and `build` first
+inserts the built-ins read from `crpg_sim::OperationRegistry::builtins()`
+(`OperationSource::Builtin`), then each document's `operations` in authored
+order (`OperationSource::Declared { file, target }`, from
+`operation.action_signature()`); first wins, and `actions`, `checks` and
+`triggers` add nothing (O-1). Rows are a `BTreeMap` by id; `get` looks one up,
+`ids` ascends, and `declared_signatures` returns the declared signatures
+ascending by id for `OperationRegistry::new` (O-2). The table is immutable and
+part of the definition; the content digest does not move (O-8, Reading 12).
+
+Stage 4's `page_findings` walks every `crpg.triggers/1` graph's action and
+check nodes in document key order, graphs then nodes (O-7). For each call id
+(Reading 7, 9): `quest.set` and `quest.is` pass; a table operation is refused
+while `crpg_script::PAGES_CALL_OPERATIONS` is false (`NotAllowed`) or from a
+check step (`CheckStep`); an id in an engine namespace that is not in the
+table is refused (`Unknown`); any other id is left to stage 5, and compile
+never repeats `validate_runnable`'s `unknown_action` (O-3). All three faults
+emit `DiagnosticCode::UnknownAction` at
+`/graphs/{g}/nodes/{j}/body/call/action_id` with the messages of O-4.
+
+Each call's argument values are walked in pre-order (lists by index, maps by
+ascending key, map keys not inspected); a `DataValue::Text` equal to the name
+of any `World`- or `Graph`-scoped `VarDecl` of a `crpg.variables/1`,
+`crpg.world/1` or a triggers graph's `locals` (standalone graphs excluded) is
+refused as `UnsupportedVariableScope` at the argument key's escaped pointer,
+once per (node, key, name), with the word of the first such declaration in
+key then authored order (O-5, O-6, Reading 11). Declarations stay valid and
+keep their `not_executed` warning (O-8). A node's call finding comes before
+its use findings; one node can give both (O-6, O-7).
+
+## The host interpreter
+
+`GameDefinition::build_interpreter(&self, vocabulary: PageVocabulary) ->
+Result<Interpreter, Vec<PageProblem>>` builds a fresh page interpreter for
+one host (ADR-0039 A3.4, Reading 13): it passes the compiled `PageSet`'s
+pages, quests and subject index to `Interpreter::new` with the host's
+vocabulary (the built-ins plus its trusted extras) and nothing else. It
+parses and validates no document, does no I/O and keeps no interpreter; every
+call builds a new one and the definition is unchanged (I-1, I-3). `PageSet`
+holds exactly `campaign_interpreter`'s inputs, so the result is `Ok` for
+every compiled definition and every vocabulary `PageVocabulary::builtin` or
+`PageVocabulary::new` builds, and it runs the pages as `campaign_interpreter`
+on the same campaign and vocabulary does; the `Err` arm stays fail-closed
+and returns `PageProblem`s, never a panic (I-2). A host calls it at every
+`attach` because `Interpreter` is not `Clone` and `Host::restore` leaves pages
+unbound.
 
 ## The digest
 
@@ -235,7 +296,6 @@ differently; F0l takes presentation from the attaching definition.
 ## What is planned
 
 - T193d: cross-layer tests in `crpg-testkit` over the shipped campaigns.
-- F0j-2: operations.
 - Callers: F0l (host `start`/`attach`, grants, the save digest), F0m-1 (the
   bridge), F0n (`crpgc validate`/`play`) and F0r (hostility in the sim and AI).
 
@@ -260,3 +320,5 @@ edge): a caller copies the four same-named fields (`file_bytes`, `entries`,
 - 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + T193b review fix · Corrected how the digest unit test builds its 23 kinds (nine are struct literals, not `include_bytes!`), as the Claude reviewer found.
 - 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c · Added the four T193c modules, "Placed creatures and specs", "Relations", "Seats" and "Presentation", the stage-4 override refusals, and the definition's new fields and getters (Readings 8–14).
 - 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T183f · Recorded that `Relations` wraps `crpg_sim::Hostility` with one re-exported threshold and that `SpecTables` carries the definition's table into every `EncounterSpec`, so specs honour authored relations.
+- 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194c · Added `src/operations.rs`, the stage-4 page checks, the definition's `operations` field and the Operations section (O-1–O-8, Readings 7–12).
+- 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194d · Added "The host interpreter" section for `GameDefinition::build_interpreter`, the `tests/interpreter_build.rs` fixtures and the T194d status in "What exists today" and "What is planned".

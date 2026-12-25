@@ -51,7 +51,8 @@ python -m unittest discover -s tools/lint -p "test_*.py"
 - **Compile reports all findings in stage order and never sorts or drops
   them.** `Compiled.findings` is `validate` then `validate_runnable`; stage
   4's findings append after them when they refuse (B-4). Compile's own
-  refusals reuse existing `crpg-data` diagnostic codes (Reading 4) and must
+  refusals reuse existing `crpg-data` diagnostic codes (Reading 4), except
+  `unsupported_variable_scope`, the one code compile owns (T194), and must
   not re-implement a `crpg-data` rule; entry consistency is the check
   `crpg-data` does not make (Reading 5).
 - **`src/` tests read fixtures with `include_bytes!`.** `tests/source_guard.rs`
@@ -82,6 +83,11 @@ python -m unittest discover -s tools/lint -p "test_*.py"
 - **Never take sides from display text.** Sides come from effective factions
   and `Relations`; `Presentation` names and sides are display only and must
   not drive grants, hostility or simulation rules. — 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c.
+- **Built-ins are read from the sim.** `OperationTable` takes its built-in rows from `crpg_sim::OperationRegistry::builtins()`, and tests compare against that registry, never a hard-coded list; a new sim built-in enters the table with no edit here. — 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194c.
+- **`PAGES_CALL_OPERATIONS` is read once.** `compile` passes `crpg_script::PAGES_CALL_OPERATIONS` as a `bool` into `page_findings`; nothing else reads it, and there is no `cfg` or environment switch. Test O3 reads the constant too, so F0i's flip breaks no test here. — 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194c.
+- **Stage 4 judges engine ids and table operations only.** Stage 4 never repeats `validate_runnable`'s `unknown_action`: only an engine-namespace id missing from the table and a table operation (gated or from a check step) are compile's; package-namespace ids and declared page actions/checks are left to stage 5. — 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194c.
+- **A page names a variable only by a `Text` argument.** No expression reaches compile, so `page_findings` scans `DataValue::Text` argument values for `World`/`Graph` variable names; a row that runs expressions or adds a store must extend `page_findings`, and standalone graphs are neither walked nor counted. — 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194c.
+- **The host build parses and validates nothing.** `build_interpreter` only calls `Interpreter::new` over the compiled `PageSet` and the host's `PageVocabulary`; a host calls it at every `attach` because `Interpreter` is not `Clone` and `Host::restore` leaves pages unbound (ADR-0039 A3.4, T194d). — 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194d.
 
 ## Agent log
 
@@ -91,3 +97,5 @@ python -m unittest discover -s tools/lint -p "test_*.py"
 - 2026-12-23 (UTC) · opencode-go/deepseek-v4.1-flash + T193c · Added the four T193c traps (specs keyed by placement id, replace-only overrides, first-wins relations, never taking sides from display text) so later host and sim work keeps the definition's authority.
 - 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T183f · Added the trap that `Relations` wraps `crpg_sim::Hostility` with one re-exported threshold and `SpecTables` carries that table into every encounter spec.
 - 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211d · Superseded the stale first-wins duplicate-relations wait clause: `crpg-data` now refuses duplicate relations as `duplicate_relation` while `Relations` remains first-wins, and the two old first-wins test blocks now pin the exact refusal.
+- 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194c · Added the four traps (sim-read built-ins, single read of `PAGES_CALL_OPERATIONS`, stage 4's engine-id-only scope, `Text`-only variable use) and narrowed the code-reuse bullet for `unsupported_variable_scope`.
+- 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194d · Added the host-interpreter trap that `build_interpreter` parses and validates nothing and hosts rebuild it at every `attach` because `Interpreter` is not `Clone` and `Host::restore` leaves pages unbound.

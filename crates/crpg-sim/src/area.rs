@@ -110,22 +110,27 @@ impl std::error::Error for AreaError {
 }
 
 /// Checks the pinned transfer preconditions in order, read-only.
-fn preflight(source: &World, destination: &World, entity: EntityId) -> Result<(), AreaError> {
+pub(crate) fn preflight(
+    source: &World,
+    destination: &World,
+    entity: EntityId,
+) -> Result<(), AreaError> {
     let from = source.area().ok_or(AreaError::UnboundSource)?;
     let to = destination.area().ok_or(AreaError::UnboundDestination)?;
     if from == to {
         return Err(AreaError::SameArea { area: from });
     }
-    if !source.contains(entity) {
+    let holds = source.transfer_holds(entity);
+    if !holds.live {
         return Err(AreaError::AbsentEntity { entity });
     }
-    if source.combatants().contains(entity) {
+    if holds.combatant {
         return Err(AreaError::CombatParticipant { entity });
     }
-    if source.timeline().contains(entity) {
+    if holds.scheduled {
         return Err(AreaError::ScheduledEntity { entity });
     }
-    if let Some(transform) = source.transforms().get(entity) {
+    if let Some(transform) = holds.transform {
         let finite = transform
             .position
             .iter()
@@ -136,7 +141,7 @@ fn preflight(source: &World, destination: &World, entity: EntityId) -> Result<()
         }
     }
     // T139 T1: one record per placement across areas (B2, K10).
-    if let Some(record) = source.creatures().get(entity) {
+    if let Some(record) = holds.record {
         let placement = record.placement();
         let held = destination
             .creatures()
@@ -152,7 +157,7 @@ fn preflight(source: &World, destination: &World, entity: EntityId) -> Result<()
     }
     // T052 (Reading 10): a continuation or an open dialogue cannot move, and
     // would otherwise be silently dropped. Checked last.
-    if source.continuations().contains(entity) || source.dialogues().contains(entity) {
+    if holds.script_state {
         return Err(AreaError::ScriptState { entity });
     }
     Ok(())

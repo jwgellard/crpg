@@ -476,43 +476,52 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 
 | Task | Status | Merged | Summary |
 |---|---|---|---|
-| T174 | in progress | — | ADR-0039 S0a: Server fence walks the source tree (`crpg-server` (tests); kind C; depends on Acceptance) |
-| T175 | on branch | — | ADR-0039 S0b: Sim content scans walk directories (`crpg-sim` (tests); kind C; depends on Acceptance) |
-| T176 | on branch | — | ADR-0039 F0x: Interim dedicated-server guard (`crpg-server`; kind C; depends on Acceptance) |
-| T177 | on branch | — | ADR-0039 F0d-1: Host split, part 1 (`crpg-server`; kind C; depends on S0a) |
-| T178 | on branch | — | ADR-0039 F0d-2: Host split, part 2 (`crpg-server`; kind C; depends on F0d-1 (T177) and T207) |
-| T179 | on branch | — | ADR-0039 F0d-3: Shared server test support (`crpg-server` (tests); kind C; depends on F0d-1) |
-| T180 | on branch | — | ADR-0039 S1: Sim combat split (`crpg-sim`; kind C; depends on S0b) |
-| T181 | on branch | — | ADR-0039 F0a: Rules view of a record (`crpg-sim`; kind C; depends on S1) |
-| T182 | done (contract approved D90; all parts with two-keys tests on the batch) | — | ADR-0039 F0b: Operation path in the sim (`crpg-sim`; kind C, S; depends on F0a; F0q (data step: the engine namespace constant)) |
-| T183a | done (on the batch) | — | ADR-0039 F0r part a: the predicate in the sim (crpg-sim; kind C, S; contract approved D93) |
-| T183l | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-cli; one unit with T183a, same worker and session; see tasks/T183.md) |
-| T183g | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-game; one unit with T183a, same worker and session; see tasks/T183.md) |
-| T183o | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-godot; one unit with T183a, same worker and session; see tasks/T183.md) |
-| T183n | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-net, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
-| T183p | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-script, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
-| T183t | done (on the batch) | — | ADR-0039 F0r companion of T183a (crpg-testkit, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
-| T183b | done (on the batch) | — | ADR-0039 F0r part b: fight liveness follows the predicate (crpg-sim; kind C, S; D93 Q1 A) |
-| T183c | done (on the batch) | — | ADR-0039 F0r part c: `Sides::hostile` reads the predicate (crpg-ai; kind C) |
-| T183d | done (on the batch) | — | ADR-0039 F0r part d: the AI and the sim agree (crpg-testkit; kind C) |
-| T183f | done (on the batch) | — | ADR-0039 F0r part f: the definition fills the spec (crpg-game; kind C; D93 Q2 A) |
-| T184 | open | — | ADR-0039 F0c-1: The `Campaign` object, additive (`crpg-sim`; kind C, S; depends on F0b) |
-| T185 | open | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C; depends on F0c-1) |
-| T186 | on branch | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
-| T187a | on branch | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-data`; kind C; depends on Acceptance (script step: the data step)) |
-| T187b | on branch | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-script`; kind C; depends on Acceptance (script step: the data step)) |
-| T188 | on branch | — | ADR-0039 F0s: Content limits in the loader (`crpg-data`; kind C; depends on F0q (crate order)) |
-| T189 | on branch | — | ADR-0039 F13a: The `crpg.actions/1` package document (`crpg-data`; kind C; depends on F0q (crate order)); verified, two-keys tests and Claude review done, waits on the user's schema review |
+| T174 | done (PR #120, 871f5008) | — | ADR-0039 S0a: Server fence walks the source tree (`crpg-server` (tests); kind C; depends on Acceptance) |
+| T175 | done (PR #120, 871f5008) | — | ADR-0039 S0b: Sim content scans walk directories (`crpg-sim` (tests); kind C; depends on Acceptance) |
+| T176 | done (PR #120, 871f5008) | — | ADR-0039 F0x: Interim dedicated-server guard (`crpg-server`; kind C; depends on Acceptance) |
+| T177 | done (PR #120, 871f5008) | — | ADR-0039 F0d-1: Host split, part 1 (`crpg-server`; kind C; depends on S0a) |
+| T178 | done (PR #120, 871f5008) | — | ADR-0039 F0d-2: Host split, part 2 (`crpg-server`; kind C; depends on F0d-1 (T177) and T207) |
+| T179 | done (PR #120, 871f5008) | — | ADR-0039 F0d-3: Shared server test support (`crpg-server` (tests); kind C; depends on F0d-1) |
+| T180 | done (PR #120, 871f5008) | — | ADR-0039 S1: Sim combat split (`crpg-sim`; kind C; depends on S0b) |
+| T181 | done (PR #120, 871f5008) | — | ADR-0039 F0a: Rules view of a record (`crpg-sim`; kind C; depends on S1) |
+| T182 | done (PR #120, 871f5008) | — | ADR-0039 F0b: Operation path in the sim (`crpg-sim`; kind C, S; depends on F0a; F0q (data step: the engine namespace constant)) |
+| T183a | done (PR #120, 871f5008) | — | ADR-0039 F0r part a: the predicate in the sim (crpg-sim; kind C, S; contract approved D93) |
+| T183l | done (PR #120, 871f5008) | — | ADR-0039 F0r companion of T183a (crpg-cli; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183g | done (PR #120, 871f5008) | — | ADR-0039 F0r companion of T183a (crpg-game; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183o | done (PR #120, 871f5008) | — | ADR-0039 F0r companion of T183a (crpg-godot; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183n | done (PR #120, 871f5008) | — | ADR-0039 F0r companion of T183a (crpg-net, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183p | done (PR #120, 871f5008) | — | ADR-0039 F0r companion of T183a (crpg-script, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183t | done (PR #120, 871f5008) | — | ADR-0039 F0r companion of T183a (crpg-testkit, tests; one unit with T183a, same worker and session; see tasks/T183.md) |
+| T183b | done (PR #120, 871f5008) | — | ADR-0039 F0r part b: fight liveness follows the predicate (crpg-sim; kind C, S; D93 Q1 A) |
+| T183c | done (PR #120, 871f5008) | — | ADR-0039 F0r part c: `Sides::hostile` reads the predicate (crpg-ai; kind C) |
+| T183d | done (PR #120, 871f5008) | — | ADR-0039 F0r part d: the AI and the sim agree (crpg-testkit; kind C) |
+| T183f | done (PR #120, 871f5008) | — | ADR-0039 F0r part f: the definition fills the spec (crpg-game; kind C; D93 Q2 A) |
+| T184a | done (on the batch) | — | ADR-0039 F0c-1 part a: the store vocabulary and campaign state (crpg-sim; kind C; contract approved D95) |
+| T184b | done (on the batch) | — | ADR-0039 F0c-1 part b: the Campaign container, its wire form and hash (crpg-sim; kind C, S; D95 Q1 A) |
+| T184c | done (on the batch) | — | ADR-0039 F0c-1 part c: operations through the campaign (crpg-sim; kind C, S) |
+| T184d | done (on the batch) | — | ADR-0039 F0c-1 part d: the area.travel built-in (crpg-sim; kind C, S) |
+| T184e | done (on the batch) | — | ADR-0039 F0c-1 part e: no silent scope, AT11 (crpg-sim; kind C) |
+| T184f | done (on the batch) | — | Review follow-up to T184d (`crpg-sim` tests; kind I): D2's fixture never advances area `a`'s tick, so a travel `Operation` journaled at tick 0 or at the destination's tick passes; add a D2 row with `a` ticked first (Claude reviewer low, S144) |
+| T185 | next (contract; both blind drafts on `task/T185-contract`, architect pass next) | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C; depends on F0c-1) |
+| T186 | done (PR #120, 871f5008) | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
+| T187a | done (PR #120, 871f5008) | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-data`; kind C; depends on Acceptance (script step: the data step)) |
+| T187b | done (PR #120, 871f5008) | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-script`; kind C; depends on Acceptance (script step: the data step)) |
+| T188 | done (PR #120, 871f5008) | — | ADR-0039 F0s: Content limits in the loader (`crpg-data`; kind C; depends on F0q (crate order)) |
+| T189 | done (PR #120, 871f5008) | — | ADR-0039 F13a: The `crpg.actions/1` package document (`crpg-data`; kind C; depends on F0q (crate order)); verified, two-keys tests and Claude review done, waits on the user's schema review |
 | T190 | open | — | ADR-0039 F0c-2b: Quest move, step 2 (`crpg-script`; kind C; depends on F0c-2a) |
 | T191 | open | — | ADR-0039 F0i: Page bridge (`crpg-script`; kind C; depends on F0b, F0c-2b) |
-| T192 | in progress | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
-| T193 | done (contract approved D91; T193l on master, PR #119; T193a–d on the batch) | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
-| T194 | open | — | ADR-0039 F0j-2: Operations in the definition (`crpg-game`; kind C; depends on F0j-1, F0b, F0q (script step)) |
-| T195 | done (contract approved D92; T195a–c with two-keys tests on the batch) | — | ADR-0039 F0e: Host: one operation entry (`crpg-server`; kind C, S; depends on F0b, F0d-2, F0d-3) |
-| T195a | done (on the batch) | — | ADR-0039 F0e part a: Accepted evidence (crpg-server; kind C, S) |
-| T195b | done (on the batch) | — | ADR-0039 F0e part b: the one operation entry (crpg-server; kind C, S) |
-| T195c | done (on the batch) | — | ADR-0039 F0e part c: `Intent::Operation` and AT20 (crpg-server; kind C, S) |
-| T211 | done (contract approved D94; T211a–d on the batch) | — | crpg-data follow-ups: duplicate faction relation refused (D91 Q2 A, T183 Reading 15); `/relations` not_executed owner F0r→F0l; `/faction` row deleted and `/stats/*` narrowed (T193c follow-up) (`crpg-data` + companions; kind C) |
+| T192 | done (PR #120, 871f5008) | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
+| T193 | done (PR #120, 871f5008) | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
+| T194a | done (on the batch) | — | ADR-0039 F0j-2 part a: the unsupported_variable_scope code (crpg-data; kind C; one unit with T194b; D95 Q2 A) |
+| T194b | done (on the batch) | — | ADR-0039 F0j-2 part b: its editor hint (crpg-edit; kind C; one unit with T194a) |
+| T194c | done (on the batch) | — | ADR-0039 F0j-2 part c: operation table and compile's page-call and variable checks (crpg-game; kind C) |
+| T194d | done (on the batch) | — | ADR-0039 F0j-2 part d: the per-host interpreter build (crpg-game; kind C). For F13's contract: compile's stage 5 judges pages with `PageVocabulary::builtin()` (`compile.rs:122`), so no page that calls a host extra compiles yet; F13 must lift that and add the test that kills the `vocabulary` to `builtin()` mutant in `build_interpreter`, equivalent until then |
+| T195 | done (PR #120, 871f5008) | — | ADR-0039 F0e: Host: one operation entry (`crpg-server`; kind C, S; depends on F0b, F0d-2, F0d-3) |
+| T195a | done (PR #120, 871f5008) | — | ADR-0039 F0e part a: Accepted evidence (crpg-server; kind C, S) |
+| T195b | done (PR #120, 871f5008) | — | ADR-0039 F0e part b: the one operation entry (crpg-server; kind C, S) |
+| T195c | done (PR #120, 871f5008) | — | ADR-0039 F0e part c: `Intent::Operation` and AT20 (crpg-server; kind C, S) |
+| T211 | done (PR #120, 871f5008) | — | crpg-data follow-ups: duplicate faction relation refused (D91 Q2 A, T183 Reading 15); `/relations` not_executed owner F0r→F0l; `/faction` row deleted and `/stats/*` narrowed (T193c follow-up) (`crpg-data` + companions; kind C) |
+| T212 | done (on the batch) | — | F0c-1 follow-up: the three campaign-variable `not_executed` rows say "not read or written until var.set" with owner F4, and the `on_rest` row's owner is F0i (T184 and T195 "Manager edits", D95/D92) (`crpg-data`; kind I) |
 | T196 | open | — | ADR-0039 F0l: Host bootstrap (`crpg-server`; kind C, S; depends on F0e, F0j-2, F0k, F0r) |
 | T197 | open | — | ADR-0039 F0m-1: Godot embedding on the definition (`crpg-godot`; kind C; depends on F0l, F0k) |
 | T198 | open | — | ADR-0039 F0m-2: Godot single-player save and load through `attach` (`crpg-godot`; kind C; depends on F0m-1) |
@@ -524,12 +533,12 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T204 | open | — | ADR-0039 F0h: Host v5 sessions (`crpg-server`; kind C, S, H-filter; depends on F0f, F0g) |
 | T205 | open | — | ADR-0039 F0m-3: Godot reads offers from its link (`crpg-godot`; kind C; depends on F0h; F0c-2c (crate order)) |
 | T206 | open | — | ADR-0039 F0o: Bridge: generic verbs and columns (`crpg-godot`; kind C; depends on F0h, F0m-3) |
-| T207 | on branch | — | D88 Q2: Narrow the `host/` production globs to explicit imports and trim `host.rs`'s import block (`crpg-server`; kind I; depends on F0d-1 (T177)) |
-| T208 | on branch | — | D88 Q2: Narrow the `combat/` production globs to explicit imports and trim `combat/mod.rs`'s import block (`crpg-sim`; kind I; depends on S1 (T180)) |
-| T209 | on the batch (mgr/session-130-batch) | — | ADR-0039 S2: Sim history split, move-only (`crpg-sim`; kind C; depends on S1) |
-| T210 | done on the batch (commit 71f866c) | — | Tooling follow-up (`tools/tests`; kind I): `test_authorbench.py:173` pins 23 schema files but the tree has more since T167b; count them from the brief's source or update the pin and its brief text (line 125) |
-| T188c | on branch | — | Review follow-up to T188 (`crpg-data` tests; kind I): two low test gaps from the Claude review: pin the entries-before-depth/file/total precedence, and put a malformed document before the over-limit one for Depth, FileBytes and TotalBytes so an interleaved check fails |
-| T189d | on branch | — | Review follow-up to T189 (`crpg-data` tests; kind I): two low test gaps from the Claude review: a trigger id equal to an action, check or operation id is accepted (triggers are a separate list); pin the remaining list orders (operations before triggers, checks before operations, rule (6) across checks and operations); also fix `docs/architecture/crpg-cli.md:177`'s stale stem count |
+| T207 | done (PR #120, 871f5008) | — | D88 Q2: Narrow the `host/` production globs to explicit imports and trim `host.rs`'s import block (`crpg-server`; kind I; depends on F0d-1 (T177)) |
+| T208 | done (PR #120, 871f5008) | — | D88 Q2: Narrow the `combat/` production globs to explicit imports and trim `combat/mod.rs`'s import block (`crpg-sim`; kind I; depends on S1 (T180)) |
+| T209 | done (PR #120, 871f5008) | — | ADR-0039 S2: Sim history split, move-only (`crpg-sim`; kind C; depends on S1) |
+| T210 | done (PR #120, 871f5008) | — | Tooling follow-up (`tools/tests`; kind I): `test_authorbench.py:173` pins 23 schema files but the tree has more since T167b; count them from the brief's source or update the pin and its brief text (line 125) |
+| T188c | done (PR #120, 871f5008) | — | Review follow-up to T188 (`crpg-data` tests; kind I): two low test gaps from the Claude review: pin the entries-before-depth/file/total precedence, and put a malformed document before the over-limit one for Depth, FileBytes and TotalBytes so an interleaved check fails |
+| T189d | done (PR #120, 871f5008) | — | Review follow-up to T189 (`crpg-data` tests; kind I): two low test gaps from the Claude review: a trigger id equal to an action, check or operation id is accepted (triggers are a separate list); pin the remaining list orders (operations before triggers, checks before operations, rule (6) across checks and operations); also fix `docs/architecture/crpg-cli.md:177`'s stale stem count |
 
 Ready here means the contract may be written now.
 
@@ -945,3 +954,9 @@ Record it here, one line per week.
 - 2026-12-24 (UTC) · claude-code/opus-5.5 (manager) + S140 · Marked T195 and T195c done on the batch and added the T211 draft row for the crpg-data follow-ups the T183 and T193 contracts handed off.
 - 2026-12-24 (UTC) · claude-code/opus-5.5 (manager) + D94 · Marked T211 approved, starting after T183f, as the user approved its contract.
 - 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S143-edits · Marked the eleven T183 parts and T211 done on the batch because T183 and T211 are done on the batch.
+- 2026-12-25 (UTC) · opencode-go/gpt-6-luna + S144-edits · Recorded PR #120's merged task rows and split the D95-approved T184 and T194 contracts into their ordered parts for the next wave.
+- 2026-12-25 (UTC) · claude-code/opus-5.5 (manager) + S144 handover · Marked T184a–d and T194a/b done on the batch and T184e in progress, and added T184f for the reviewer's low D2 tick gap, so the next session starts from the true state.
+- 2026-12-25 (UTC) · claude-code/opus-5.5 (manager) + S144 handover update · Marked T184e's attempt 1 hang and WIP commit so the row shows where to resume.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S145 handover · Marked T184e and T194c done on the batch and T185 next with its fact pack, so the rows match the branch.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S146 wave start · Added T212 for the campaign-variable `not_executed` rows T184 handed off and marked T194d and T185 in progress, so the rows match the runs.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S146 handover · Marked T194d, T184f and T212 done on the batch, T185 ready for the architect, and noted what F13 must lift for host extras, so the rows match PR #121.

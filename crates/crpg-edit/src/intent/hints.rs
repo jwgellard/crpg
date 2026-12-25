@@ -176,5 +176,8 @@ pub(crate) fn diagnostic_hint(code: DiagnosticCode) -> Option<&'static str> {
         DiagnosticCode::DuplicateRelation => {
             Some("remove one of the two relations to the same faction")
         }
+        DiagnosticCode::UnsupportedVariableScope => Some(
+            "set the variable's scope to campaign or area, or remove the argument that names it",
+        ),
     }
 }

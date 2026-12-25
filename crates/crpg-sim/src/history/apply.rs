@@ -6,12 +6,16 @@
 //! calls `commit`, the only writer of the journal. No text here encodes JSON:
 //! the call text is the registry's, written by `crpg-data` (the T8 guard).
 
+use crpg_core::EntityId;
+
+use crate::area::{preflight, transfer_history_entity};
+use crate::campaign::CampaignState;
 use crate::combat::{
     perform_action_tracked, validate_action, ActionOutcome, CombatAction, CombatError,
 };
 use crate::operation::{
-    Applied, Entry, HandlerRefusal, Operation, OperationContext, OperationRefusal,
-    OperationRegistry, Store, COMBAT_CHANGES,
+    travel_refusal, Applied, Entry, HandlerRefusal, Operation, OperationContext, OperationRefusal,
+    OperationRegistry, Store, AREA_NO_CAMPAIGN, COMBAT_CHANGES,
 };
 
 use super::event::{HistoryError, HistoryEvent};
@@ -49,6 +53,20 @@ impl HistoryWorld {
         operation: &Operation,
     ) -> Result<Applied, OperationRefusal> {
         let (entry, call) = registry.check(operation)?;
+        self.apply_checked(entry, call, operation, None)
+    }
+
+    /// A1.3 steps 4–7 for an entry that passed steps 1–2, with the campaign's
+    /// state when the operation runs in a campaign (T184c). The staged state is
+    /// published only after `commit` succeeded; every refusal leaves the wrapper
+    /// and the state byte-identical (AT26).
+    pub(crate) fn apply_checked(
+        &mut self,
+        entry: &Entry,
+        call: String,
+        operation: &Operation,
+        campaign: Option<&mut CampaignState>,
+    ) -> Result<Applied, OperationRefusal> {
         let handler = match entry {
             Entry::Combat(verb) => {
                 return match self.apply_combat(&verb.action(operation)) {
@@ -66,16 +84,37 @@ impl HistoryWorld {
                 };
             }
             Entry::Handler(handler) => handler,
+            Entry::Travel => {
+                return Err(OperationRefusal::Precondition(HandlerRefusal::Rule(
+                    AREA_NO_CAMPAIGN,
+                )));
+            }
         };
         (handler.precondition)(&self.world, operation).map_err(OperationRefusal::Precondition)?;
         let mut staged = self.world.clone();
-        let mut context = OperationContext::new(&mut staged, operation.actor, operation.target);
+        let mut staged_state = campaign.as_deref().cloned();
+        let mut context = OperationContext::with_campaign(
+            &mut staged,
+            staged_state.as_mut(),
+            operation.actor,
+            operation.target,
+        );
         let ran = (handler.run)(&mut context, operation);
         if context.exhausted() {
             return Err(OperationRefusal::Budget);
         }
         ran.map_err(OperationRefusal::Run)?;
-        if let Some(store) = self.world.undeclared_change(&staged, handler.changes) {
+        let undeclared = Store::ALL
+            .into_iter()
+            .filter(|store| !handler.changes.contains(*store))
+            .find(|store| {
+                self.world.store_differs(&staged, *store)
+                    || match (campaign.as_deref(), staged_state.as_ref()) {
+                        (Some(live), Some(next)) => live.store_differs(next, *store),
+                        _ => false,
+                    }
+            });
+        if let Some(store) = undeclared {
             return Err(OperationRefusal::NotAllowedChange { store });
         }
         let drained = staged.events_mut().drain();
@@ -92,7 +131,42 @@ impl HistoryWorld {
         }
         self.commit(staged, events, tick)
             .map_err(OperationRefusal::Commit)?;
+        if let (Some(live), Some(next)) = (campaign, staged_state) {
+            *live = next;
+        }
         Ok(Applied::Done)
+    }
+
+    /// `area.travel` steps 4–7 (T184d): `self` is the actor's area,
+    /// `destination` another held area. Runs `preflight` read-only; then, on
+    /// clones, commits `Operation` to the source and calls
+    /// `transfer_history_entity`; publishes both clones only if both succeed.
+    /// Returns the new destination id.
+    pub(crate) fn apply_travel(
+        &mut self,
+        destination: &mut HistoryWorld,
+        operation: &Operation,
+        call: String,
+    ) -> Result<EntityId, OperationRefusal> {
+        preflight(&self.world, &destination.world, operation.actor).map_err(travel_refusal)?;
+        let mut source = self.clone();
+        let world = source.world.clone();
+        let tick = world.tick();
+        let event = HistoryEvent::Operation {
+            id: operation.id.clone(),
+            actor: operation.actor,
+            target: None,
+            call,
+        };
+        source
+            .commit(world, vec![event], tick)
+            .map_err(OperationRefusal::Commit)?;
+        let mut staged = destination.clone();
+        let moved = transfer_history_entity(&mut source, &mut staged, operation.actor)
+            .map_err(travel_refusal)?;
+        *self = source;
+        *destination = staged;
+        Ok(moved)
     }
 
     /// Steps 4–7 of a combat built-in: the one path for `perform_action` and
