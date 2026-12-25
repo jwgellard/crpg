@@ -23,13 +23,15 @@ use crpg_script::{
     ProblemCode, ScriptEvent, SliceCause, SliceOutcome, SubjectIndex, MAX_EXECUTION_UNITS,
     MAX_NODE_DISPATCHES, MAX_PAGE_EFFECTS, MAX_SLICES_PER_ADVANCE,
 };
-use crpg_sim::{state_hash, tick, EntityMeta, ScriptContinuation, SimEvent, World};
+use crpg_sim::{
+    state_hash, tick, CampaignState, EntityMeta, ScriptContinuation, SimEvent, StagedState, World,
+};
 use serde_json::json;
 
 use support::{
-    died, edge, eid, is, node, page, page_with_trigger, quest_q, quest_q2, quest_q3, quests, set,
-    set_call, subject_index, uid, wait, CombatFixture, P, P2, PREFAB_BOSS, PREFAB_WOLF, Q, Q2, Q3,
-    S1, S2, S3, S4, S5, S6,
+    camp, died, edge, eid, is, node, page, page_with_trigger, quest_q, quest_q2, quest_q3, quests,
+    restage, set, set_call, stage, subject_index, uid, wait, CombatFixture, P, P2, PREFAB_BOSS,
+    PREFAB_WOLF, Q, Q2, Q3, S1, S2, S3, S4, S5, S6,
 };
 
 // ---------------------------------------------------------------------------
@@ -61,21 +63,21 @@ fn quest_change(quest: Option<u128>, state: Option<u128>) -> Trigger {
     }
 }
 
-fn world_with_quests(pairs: &[(u128, u128)]) -> World {
-    let mut world = World::new(1);
+fn world_with_quests(pairs: &[(u128, u128)]) -> StagedState {
+    let mut staged = stage(World::new(1));
     for (quest, state) in pairs {
-        world.set_quest_state(uid(*quest), uid(*state));
+        staged.set_quest_state(uid(*quest), uid(*state));
     }
-    world
+    staged
 }
 
 fn advance_now(
     interpreter: &Interpreter,
-    world: &mut World,
+    staged: &mut StagedState,
     events: &[ScriptEvent],
     limits: Limits,
 ) -> AdvanceReport {
-    interpreter.advance(world, events, limits)
+    interpreter.advance_staged(staged, events, limits)
 }
 
 fn completed(report: &AdvanceReport, index: usize) -> bool {
@@ -200,11 +202,11 @@ fn b1_handlers_read_and_write_quest_state() {
         vec![edge(101, Port::True, 102)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = world_with_quests(&[(Q, S1)]);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = world_with_quests(&[(Q, S1)]);
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 1);
     assert!(completed(&report, 0));
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S2)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S2)));
 
     // Control: the check is false on an empty world, so nothing is written.
     let pages = vec![page_with_trigger(
@@ -214,15 +216,20 @@ fn b1_handlers_read_and_write_quest_state() {
         vec![edge(101, Port::True, 102)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = World::new(1);
-    let before = state_hash(&world);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let before = state_hash(staged.world());
+    let before_camp = serde_json::to_vec(&camp(&staged)).expect("serializes");
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 1);
     assert!(completed(&report, 0));
     assert_eq!(report.slices[0].dispatches, 1);
     assert_eq!(report.slices[0].units, 1);
-    assert_eq!(world.quest_state(uid(Q)), None);
-    assert_eq!(state_hash(&world), before);
+    assert_eq!(staged.quest_state(uid(Q)), None);
+    assert_eq!(state_hash(staged.world()), before);
+    assert_eq!(
+        serde_json::to_vec(&camp(&staged)).expect("serializes"),
+        before_camp
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -683,8 +690,8 @@ fn b3_subjects_match_placement_prefab_and_tag() {
         ],
     ] {
         let interp = support::interpreter(pages, vec![quest_q()]);
-        let mut world = World::new(1);
-        let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+        let mut staged = stage(World::new(1));
+        let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
         let graphs: Vec<Ulid> = report.slices.iter().map(|slice| slice.graph).collect();
         assert_eq!(graphs, vec![uid(1), uid(2), uid(3)]);
         assert!(report
@@ -702,8 +709,8 @@ fn b3_subjects_match_placement_prefab_and_tag() {
 
     // An unindexed placement matches no prefab or tag page.
     let interp = support::interpreter(vec![prefab_page.clone(), tag_page.clone()], vec![quest_q()]);
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[died(13)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[died(13)], Limits::DEFAULT);
     assert!(report.slices.is_empty());
 
     // Control: Tag "wolfpack" runs on P2.
@@ -718,8 +725,8 @@ fn b3_subjects_match_placement_prefab_and_tag() {
         Vec::new(),
     );
     let interp = support::interpreter(vec![wolfpack], vec![quest_q()]);
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[died(P2)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[died(P2)], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 1);
     assert_eq!(report.slices[0].graph, uid(3));
 }
@@ -734,8 +741,8 @@ fn b3_any_subject_matches_every_death() {
     )];
     for placement in [P, P2, 13] {
         let interp = support::interpreter(pages.clone(), vec![quest_q()]);
-        let mut world = World::new(1);
-        let report = advance_now(&interp, &mut world, &[died(placement)], Limits::DEFAULT);
+        let mut staged = stage(World::new(1));
+        let report = advance_now(&interp, &mut staged, &[died(placement)], Limits::DEFAULT);
         assert_eq!(report.slices.len(), 1);
         assert_eq!(report.slices[0].graph, uid(1));
         assert!(completed(&report, 0));
@@ -749,19 +756,19 @@ fn b3_any_subject_matches_every_death() {
     }
     // Two deaths in one call run the page twice; the second set is a no-op.
     let interp = support::interpreter(pages.clone(), vec![quest_q()]);
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[died(P), died(P2)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[died(P), died(P2)], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 2);
     assert_eq!(report.slices[0].cause, SliceCause::Event { index: 0 });
     assert_eq!(report.slices[1].cause, SliceCause::Event { index: 1 });
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S1)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S1)));
 
     // Controls: Any never fires on a quest event or an empty intake.
     let interp = support::interpreter(pages, vec![quest_q(), quest_q2()]);
-    let mut world = World::new(1);
+    let mut staged = stage(World::new(1));
     let report = advance_now(
         &interp,
-        &mut world,
+        &mut staged,
         &[ScriptEvent::QuestEntered {
             quest: uid(Q),
             state: uid(S1),
@@ -769,8 +776,8 @@ fn b3_any_subject_matches_every_death() {
         Limits::DEFAULT,
     );
     assert!(report.slices.is_empty());
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     assert!(report.slices.is_empty());
 
     // An empty subject is still refused at startup.
@@ -806,8 +813,8 @@ fn b3_quest_trigger_runs_on_raised_and_fed_events() {
         Vec::new(),
     );
     let interp = support::interpreter(vec![setter, watcher], vec![quest_q(), quest_q2()]);
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 2);
     assert_eq!(report.slices[0].graph, uid(1));
     assert_eq!(report.slices[1].graph, uid(2));
@@ -824,8 +831,8 @@ fn b3_quest_trigger_runs_on_raised_and_fed_events() {
             },
         ]
     );
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S1)));
-    assert_eq!(world.quest_state(uid(Q2)), Some(uid(S4)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S1)));
+    assert_eq!(staged.quest_state(uid(Q2)), Some(uid(S4)));
 
     // Control: feeding the quest event alone runs only the watcher.
     let setter = page_with_trigger(
@@ -841,10 +848,10 @@ fn b3_quest_trigger_runs_on_raised_and_fed_events() {
         Vec::new(),
     );
     let interp = support::interpreter(vec![setter, watcher], vec![quest_q(), quest_q2()]);
-    let mut world = World::new(1);
+    let mut staged = stage(World::new(1));
     let report = advance_now(
         &interp,
-        &mut world,
+        &mut staged,
         &[ScriptEvent::QuestEntered {
             quest: uid(Q),
             state: uid(S1),
@@ -853,7 +860,7 @@ fn b3_quest_trigger_runs_on_raised_and_fed_events() {
     );
     assert_eq!(report.slices.len(), 1);
     assert_eq!(report.slices[0].graph, uid(2));
-    assert_eq!(world.quest_state(uid(Q2)), Some(uid(S4)));
+    assert_eq!(staged.quest_state(uid(Q2)), Some(uid(S4)));
 }
 
 // ---------------------------------------------------------------------------
@@ -904,19 +911,24 @@ fn b4_from_sim_reads_stores_never_the_queue() {
     // Control: a queued event is never read; an empty intake runs nothing.
     let pages = vec![page(1, vec![node(101, set(Q, S2))], Vec::new())];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = World::new(1);
-    world.spawn_continuation(ScriptContinuation {
+    let mut staged = stage(World::new(1));
+    staged.spawn_continuation(ScriptContinuation {
         graph: uid(1),
         node: uid(101),
         remaining: 5,
     });
-    let queued = world.events().len();
+    let queued = staged.world().events().len();
     assert!(queued > 0, "the queue holds the spawn");
-    let before = state_hash(&world);
-    let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    let before = state_hash(staged.world());
+    let before_camp = serde_json::to_vec(&camp(&staged)).expect("serializes");
+    let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     assert!(report.slices.is_empty());
-    assert_eq!(world.events().len(), queued);
-    assert_eq!(state_hash(&world), before);
+    assert_eq!(staged.world().events().len(), queued);
+    assert_eq!(state_hash(staged.world()), before);
+    assert_eq!(
+        serde_json::to_vec(&camp(&staged)).expect("serializes"),
+        before_camp
+    );
 }
 
 #[test]
@@ -928,13 +940,13 @@ fn b4_no_page_runs_without_its_event() {
         vec![edge(101, Port::True, 102)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = world_with_quests(&[(Q, S1)]);
+    let mut staged = world_with_quests(&[(Q, S1)]);
     for _ in 0..3 {
-        tick(&mut world);
-        let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+        restage(&mut staged, |w, _| tick(w));
+        let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
         assert!(report.slices.is_empty(), "a check runs only inside a slice");
     }
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S1)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S1)));
 }
 
 // ---------------------------------------------------------------------------
@@ -954,19 +966,19 @@ fn b5_events_before_resumes_and_the_cap() {
     let setter = |id: u128| page(id, vec![node(150 + id, set(Q2, S4))], Vec::new());
     let pages = vec![setter(1), setter(2), suspended];
     let interp = support::interpreter(pages, vec![quest_q(), quest_q2()]);
-    let mut world = World::new(1);
-    world.spawn_continuation(ScriptContinuation {
+    let mut staged = stage(World::new(1));
+    staged.spawn_continuation(ScriptContinuation {
         graph: uid(4),
         node: uid(140),
         remaining: 0,
     });
-    world.spawn_continuation(ScriptContinuation {
+    staged.spawn_continuation(ScriptContinuation {
         graph: uid(4),
         node: uid(140),
         remaining: 0,
     });
     let limits = Limits::lowered(1024, 100_000, 3).expect("a lowered cap");
-    let report = advance_now(&interp, &mut world, &[died(P), died(P)], limits);
+    let report = advance_now(&interp, &mut staged, &[died(P), died(P)], limits);
     assert_eq!(report.slices.len(), 3);
     assert_eq!(
         report
@@ -990,7 +1002,7 @@ fn b5_events_before_resumes_and_the_cap() {
     assert_eq!(report.skipped_firings, 1);
     assert_eq!(report.deferred_resumes, 2);
 
-    let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 2);
     assert_eq!(
         report.raised,
@@ -1007,8 +1019,8 @@ fn b5_default_cap_skips_the_257th_firing() {
         .map(|id| page(id, vec![node(900_000 + id, set(Q, S1))], Vec::new()))
         .collect();
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 256);
     assert_eq!(report.slices[0].graph, uid(10_001));
     assert_eq!(report.slices[255].graph, uid(10_256));
@@ -1023,9 +1035,9 @@ fn b5_faulted_and_stale_slices_count_against_the_cap() {
         .map(|id| page(id, vec![node(500 + id, set(Q, S2))], Vec::new()))
         .collect();
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = World::new(1);
+    let mut staged = stage(World::new(1));
     let limits = Limits::lowered(1024, 100_000, 2).expect("a lowered cap");
-    let report = advance_now(&interp, &mut world, &[died(P)], limits);
+    let report = advance_now(&interp, &mut staged, &[died(P)], limits);
     assert_eq!(report.slices.len(), 2);
     for slice in &report.slices {
         assert!(matches!(
@@ -1036,28 +1048,28 @@ fn b5_faulted_and_stale_slices_count_against_the_cap() {
     }
     assert_eq!(report.skipped_firings, 1);
     assert!(report.raised.is_empty());
-    assert_eq!(world.quest_state(uid(Q)), None);
+    assert_eq!(staged.quest_state(uid(Q)), None);
 
     // Stale slices count too; the third holder is left for the next call.
     let interp = support::interpreter(Vec::new(), Vec::new());
-    let mut world = World::new(1);
+    let mut staged = stage(World::new(1));
     for _ in 0..3 {
-        world.spawn_continuation(ScriptContinuation {
+        staged.spawn_continuation(ScriptContinuation {
             graph: uid(99),
             node: uid(98),
             remaining: 0,
         });
     }
-    let stale = advance_now(&interp, &mut world, &[], limits);
+    let stale = advance_now(&interp, &mut staged, &[], limits);
     assert_eq!(stale.slices.len(), 2);
     assert!(matches!(
         stale.slices[0].outcome,
         SliceOutcome::Faulted(Fault::StaleContinuation { .. })
     ));
     assert_eq!(stale.deferred_resumes, 1);
-    assert!(!world.contains(eid(0)));
-    assert!(!world.contains(eid(1)));
-    assert!(world.contains(eid(2)));
+    assert!(!staged.world().contains(eid(0)));
+    assert!(!staged.world().contains(eid(1)));
+    assert!(staged.world().contains(eid(2)));
 }
 
 #[test]
@@ -1075,10 +1087,10 @@ fn b5_a_runaway_quest_chain_stops_at_the_cap() {
         Vec::new(),
     );
     let interp = support::interpreter(vec![up, down], vec![quest_q3()]);
-    let mut world = world_with_quests(&[(Q3, S5)]);
+    let mut staged = world_with_quests(&[(Q3, S5)]);
     let report = advance_now(
         &interp,
-        &mut world,
+        &mut staged,
         &[ScriptEvent::QuestEntered {
             quest: uid(Q3),
             state: uid(S5),
@@ -1094,7 +1106,7 @@ fn b5_a_runaway_quest_chain_stops_at_the_cap() {
     }
     assert_eq!(report.raised.len(), 256);
     assert_eq!(report.skipped_firings, 1);
-    assert_eq!(world.quest_state(uid(Q3)), Some(uid(S5)));
+    assert_eq!(staged.quest_state(uid(Q3)), Some(uid(S5)));
 }
 
 // ---------------------------------------------------------------------------
@@ -1105,8 +1117,8 @@ fn b5_a_runaway_quest_chain_stops_at_the_cap() {
 fn b6_mvp_page_completes_on_death() {
     let pages = vec![page(1, vec![node(101, set(Q, S2))], Vec::new())];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = world_with_quests(&[(Q, S1)]);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = world_with_quests(&[(Q, S1)]);
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 1);
     let slice = &report.slices[0];
     assert_eq!(slice.graph, uid(1));
@@ -1120,7 +1132,7 @@ fn b6_mvp_page_completes_on_death() {
             state: uid(S2)
         }]
     );
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S2)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S2)));
     assert_eq!(report.skipped_firings, 0);
     assert_eq!(report.deferred_resumes, 0);
 
@@ -1128,12 +1140,17 @@ fn b6_mvp_page_completes_on_death() {
     let pages = vec![page(1, vec![node(101, set(Q, S2))], Vec::new())];
     let interp = support::interpreter(pages, vec![quest_q()]);
     for events in [vec![died(P2)], Vec::new()] {
-        let mut world = world_with_quests(&[(Q, S1)]);
-        let before = state_hash(&world);
-        let report = advance_now(&interp, &mut world, &events, Limits::DEFAULT);
+        let mut staged = world_with_quests(&[(Q, S1)]);
+        let before = state_hash(staged.world());
+        let before_camp = serde_json::to_vec(&camp(&staged)).expect("serializes");
+        let report = advance_now(&interp, &mut staged, &events, Limits::DEFAULT);
         assert!(report.slices.is_empty());
         assert!(report.raised.is_empty());
-        assert_eq!(state_hash(&world), before);
+        assert_eq!(state_hash(staged.world()), before);
+        assert_eq!(
+            serde_json::to_vec(&camp(&staged)).expect("serializes"),
+            before_camp
+        );
     }
 }
 
@@ -1147,13 +1164,13 @@ fn b6_checks_gate_and_authored_order_decides_moves() {
         vec![edge(101, Port::True, 102)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = world_with_quests(&[(Q, S1)]);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = world_with_quests(&[(Q, S1)]);
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert_eq!(
         (report.slices[0].dispatches, report.slices[0].units),
         (2, 3)
     );
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S2)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S2)));
 
     let pages = vec![page_with_trigger(
         1,
@@ -1162,14 +1179,14 @@ fn b6_checks_gate_and_authored_order_decides_moves() {
         vec![edge(101, Port::True, 102)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert_eq!(
         (report.slices[0].dispatches, report.slices[0].units),
         (1, 1)
     );
     assert!(completed(&report, 0));
-    assert_eq!(world.quest_state(uid(Q)), None);
+    assert_eq!(staged.quest_state(uid(Q)), None);
 
     // A false edge runs its own action.
     let pages = vec![page_with_trigger(
@@ -1183,13 +1200,13 @@ fn b6_checks_gate_and_authored_order_decides_moves() {
         vec![edge(101, Port::True, 102), edge(101, Port::False, 103)],
     )];
     let interp = support::interpreter(pages, vec![quest_q(), quest_q2()]);
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert_eq!(
         (report.slices[0].dispatches, report.slices[0].units),
         (2, 3)
     );
-    assert_eq!(world.quest_state(uid(Q2)), Some(uid(S4)));
+    assert_eq!(staged.quest_state(uid(Q2)), Some(uid(S4)));
 
     // Authored order decides: S1 then S2 commits both; S2 then S1 refuses.
     let pages = vec![page(
@@ -1198,8 +1215,8 @@ fn b6_checks_gate_and_authored_order_decides_moves() {
         vec![edge(101, Port::Next, 102)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert_eq!(
         (report.slices[0].dispatches, report.slices[0].units),
         (2, 4)
@@ -1224,8 +1241,8 @@ fn b6_checks_gate_and_authored_order_decides_moves() {
         vec![edge(101, Port::Next, 102)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(matches!(
         report.slices[0].outcome,
         SliceOutcome::Faulted(Fault::QuestMoveRefused { .. })
@@ -1234,7 +1251,7 @@ fn b6_checks_gate_and_authored_order_decides_moves() {
         (report.slices[0].dispatches, report.slices[0].units),
         (1, 2)
     );
-    assert_eq!(world.quest_state(uid(Q)), None);
+    assert_eq!(staged.quest_state(uid(Q)), None);
 }
 
 #[test]
@@ -1256,8 +1273,8 @@ fn b6_budgets_abort_exactly_at_the_limit() {
             .collect();
         let pages = vec![page_with_trigger(1, death_placement(P), nodes, edges)];
         let interp = support::interpreter(pages, vec![quest_q()]);
-        let mut world = world_with_quests(&[(Q, S1)]);
-        let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+        let mut staged = world_with_quests(&[(Q, S1)]);
+        let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
         assert_eq!(report.slices.len(), 1);
         if expected {
             assert!(completed(&report, 0));
@@ -1289,16 +1306,16 @@ fn b6_budgets_abort_exactly_at_the_limit() {
     };
     let limits = Limits::lowered(1024, 10, 256).expect("a lowered unit budget");
     let interp = support::interpreter(pages(5), vec![quest_q()]);
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[died(P)], limits);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[died(P)], limits);
     assert!(completed(&report, 0));
     assert_eq!(
         (report.slices[0].dispatches, report.slices[0].units),
         (5, 10)
     );
     let interp = support::interpreter(pages(6), vec![quest_q()]);
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[died(P)], limits);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[died(P)], limits);
     assert!(matches!(
         report.slices[0].outcome,
         SliceOutcome::Faulted(Fault::Budget {
@@ -1332,8 +1349,8 @@ fn b6_a_fault_touches_only_its_slice() {
         page(3, vec![node(301, set(Q, S2))], Vec::new()),
     ];
     let interp = support::interpreter(pages, vec![quest_q(), quest_q2()]);
-    let mut world = world_with_quests(&[(Q, S1)]);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = world_with_quests(&[(Q, S1)]);
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 3);
     assert!(completed(&report, 0));
     assert!(matches!(
@@ -1341,8 +1358,8 @@ fn b6_a_fault_touches_only_its_slice() {
         SliceOutcome::Faulted(Fault::Budget { .. })
     ));
     assert!(completed(&report, 2));
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S2)));
-    assert_eq!(world.quest_state(uid(Q2)), Some(uid(S4)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S2)));
+    assert_eq!(staged.quest_state(uid(Q2)), Some(uid(S4)));
 }
 
 fn many_handler(context: &PageContext, call: &ActionCall) -> Result<Vec<PageEffect>, HandlerError> {
@@ -1460,8 +1477,8 @@ fn b6_handler_errors_and_the_effect_limit() {
     )];
     let interp = Interpreter::new(pages, &[quest_q()], subject_index(), vocabulary)
         .expect("the extra page is valid");
-    let mut world = world_with_quests(&[(Q, S1)]);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = world_with_quests(&[(Q, S1)]);
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(completed(&report, 0));
     assert_eq!(
         (report.slices[0].dispatches, report.slices[0].units),
@@ -1481,8 +1498,8 @@ fn b6_handler_errors_and_the_effect_limit() {
     )];
     let interp = Interpreter::new(pages, &[quest_q()], subject_index(), vocabulary)
         .expect("the extra page is valid");
-    let mut world = world_with_quests(&[(Q, S1)]);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = world_with_quests(&[(Q, S1)]);
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(matches!(
         report.slices[0].outcome,
         SliceOutcome::Faulted(Fault::EffectLimit { node }) if node == uid(101)
@@ -1508,8 +1525,8 @@ fn b6_handler_errors_and_the_effect_limit() {
     )];
     let interp = Interpreter::new(pages, &[quest_q()], subject_index(), vocabulary)
         .expect("the extra page is valid");
-    let mut world = world_with_quests(&[(Q, S1)]);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = world_with_quests(&[(Q, S1)]);
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(matches!(
         report.slices[0].outcome,
         SliceOutcome::Faulted(Fault::Handler { .. })
@@ -1534,9 +1551,10 @@ fn b7_a_refused_move_discards_the_whole_slice() {
         vec![edge(101, Port::Next, 102)],
     )];
     let interp = support::interpreter(pages, vec![quest_q(), quest_q2()]);
-    let mut world = World::new(1);
-    let before = state_hash(&world);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let before = state_hash(staged.world());
+    let before_camp = serde_json::to_vec(&camp(&staged)).expect("serializes");
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 1);
     assert!(matches!(
         report.slices[0].outcome,
@@ -1547,9 +1565,13 @@ fn b7_a_refused_move_discards_the_whole_slice() {
         (2, 4)
     );
     assert!(report.raised.is_empty());
-    assert_eq!(world.quest_state(uid(Q)), None);
-    assert_eq!(world.quest_state(uid(Q2)), None);
-    assert_eq!(state_hash(&world), before);
+    assert_eq!(staged.quest_state(uid(Q)), None);
+    assert_eq!(staged.quest_state(uid(Q2)), None);
+    assert_eq!(state_hash(staged.world()), before);
+    assert_eq!(
+        serde_json::to_vec(&camp(&staged)).expect("serializes"),
+        before_camp
+    );
 
     // Control: from S1 the same slice commits both writes.
     let pages = vec![page(
@@ -1558,15 +1580,15 @@ fn b7_a_refused_move_discards_the_whole_slice() {
         vec![edge(101, Port::Next, 102)],
     )];
     let interp = support::interpreter(pages, vec![quest_q(), quest_q2()]);
-    let mut world = world_with_quests(&[(Q, S1)]);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = world_with_quests(&[(Q, S1)]);
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(completed(&report, 0));
     assert_eq!(
         (report.slices[0].dispatches, report.slices[0].units),
         (2, 4)
     );
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S2)));
-    assert_eq!(world.quest_state(uid(Q2)), Some(uid(S4)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S2)));
+    assert_eq!(staged.quest_state(uid(Q2)), Some(uid(S4)));
 }
 
 #[test]
@@ -1584,9 +1606,10 @@ fn b7_unknown_quest_and_stale_state_are_refused() {
     // No rule for u(99): the slice faults and nothing is raised.
     let pages = vec![page(1, vec![node(101, raw(99, S1))], Vec::new())];
     let interp = Interpreter::new(pages, &[quest_q()], subject_index(), vocabulary).expect("valid");
-    let mut world = world_with_quests(&[(Q, S1)]);
-    let before = state_hash(&world);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = world_with_quests(&[(Q, S1)]);
+    let before = state_hash(staged.world());
+    let before_camp = serde_json::to_vec(&camp(&staged)).expect("serializes");
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(matches!(
         report.slices[0].outcome,
         SliceOutcome::Faulted(Fault::QuestMoveRefused {
@@ -1601,38 +1624,55 @@ fn b7_unknown_quest_and_stale_state_are_refused() {
         (1, 2)
     );
     assert!(report.raised.is_empty());
-    assert_eq!(state_hash(&world), before);
+    assert_eq!(state_hash(staged.world()), before);
+    assert_eq!(
+        serde_json::to_vec(&camp(&staged)).expect("serializes"),
+        before_camp
+    );
 
     // A state outside the quest's states faults even when it equals `from`.
     let vocabulary = vocab_raw();
     let pages = vec![page(1, vec![node(101, raw(Q, 98))], Vec::new())];
     let interp = Interpreter::new(pages, &[quest_q()], subject_index(), vocabulary).expect("valid");
-    let mut world = World::new(1);
-    world.set_quest_state(uid(Q), uid(98));
-    let before = state_hash(&world);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    staged.set_quest_state(uid(Q), uid(98));
+    let before = state_hash(staged.world());
+    let before_camp = serde_json::to_vec(&camp(&staged)).expect("serializes");
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(matches!(
         report.slices[0].outcome,
         SliceOutcome::Faulted(Fault::QuestMoveRefused { .. })
     ));
-    assert_eq!(state_hash(&world), before);
+    assert_eq!(state_hash(staged.world()), before);
+    assert_eq!(
+        serde_json::to_vec(&camp(&staged)).expect("serializes"),
+        before_camp
+    );
 
     // Controls: setting the current state changes nothing; moving forward raises.
     let vocabulary = vocab_raw();
     let pages = vec![page(1, vec![node(101, raw(Q, S1))], Vec::new())];
     let interp = Interpreter::new(pages, &[quest_q()], subject_index(), vocabulary).expect("valid");
-    let mut world = world_with_quests(&[(Q, S1)]);
-    let bytes = serde_json::to_vec(&world).expect("serializes");
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = world_with_quests(&[(Q, S1)]);
+    let bytes = serde_json::to_vec(staged.world()).expect("serializes");
+    let camp_bytes = serde_json::to_vec(&camp(&staged)).expect("serializes");
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(completed(&report, 0));
     assert!(report.raised.is_empty());
-    assert_eq!(serde_json::to_vec(&world).expect("serializes"), bytes);
+    assert_eq!(
+        serde_json::to_vec(staged.world()).expect("serializes"),
+        bytes
+    );
+    assert_eq!(
+        serde_json::to_vec(&camp(&staged)).expect("serializes"),
+        camp_bytes
+    );
 
     let vocabulary = vocab_raw();
     let pages = vec![page(1, vec![node(101, raw(Q, S2))], Vec::new())];
     let interp = Interpreter::new(pages, &[quest_q()], subject_index(), vocabulary).expect("valid");
-    let mut world = world_with_quests(&[(Q, S1)]);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = world_with_quests(&[(Q, S1)]);
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(completed(&report, 0));
     assert_eq!(
         report.raised,
@@ -1655,14 +1695,14 @@ fn b8_a_faulted_resume_ends_its_continuation() {
         vec![edge(101, Port::Next, 102)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(matches!(
         report.slices[0].outcome,
         SliceOutcome::Suspended { remaining: 1, .. }
     ));
-    tick(&mut world);
-    let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    restage(&mut staged, |w, _| tick(w));
+    let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     assert!(matches!(
         report.slices[0].outcome,
         SliceOutcome::Faulted(Fault::QuestMoveRefused { .. })
@@ -1671,7 +1711,7 @@ fn b8_a_faulted_resume_ends_its_continuation() {
         (report.slices[0].dispatches, report.slices[0].units),
         (1, 2)
     );
-    assert!(world.continuations().is_empty());
+    assert!(staged.world().continuations().is_empty());
 
     // Control: from S1 the resumed move commits.
     let pages = vec![page(
@@ -1680,17 +1720,17 @@ fn b8_a_faulted_resume_ends_its_continuation() {
         vec![edge(101, Port::Next, 102)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = World::new(1);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(matches!(
         report.slices[0].outcome,
         SliceOutcome::Suspended { .. }
     ));
-    world.set_quest_state(uid(Q), uid(S1));
-    tick(&mut world);
-    let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    staged.set_quest_state(uid(Q), uid(S1));
+    restage(&mut staged, |w, _| tick(w));
+    let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     assert!(completed(&report, 0));
-    assert!(world.continuations().is_empty());
+    assert!(staged.world().continuations().is_empty());
 }
 
 #[test]
@@ -1706,13 +1746,13 @@ fn b8_stale_continuations_are_removed_and_reported() {
         vec![edge(101, Port::Next, 102), edge(102, Port::Next, 103)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = World::new(1);
-    world.spawn_continuation(ScriptContinuation {
+    let mut staged = stage(World::new(1));
+    staged.spawn_continuation(ScriptContinuation {
         graph: uid(99),
         node: uid(98),
         remaining: 0,
     });
-    let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 1);
     assert_eq!(report.slices[0].graph, uid(99));
     assert_eq!(
@@ -1727,7 +1767,7 @@ fn b8_stale_continuations_are_removed_and_reported() {
         (report.slices[0].dispatches, report.slices[0].units),
         (0, 0)
     );
-    assert!(!world.contains(eid(0)));
+    assert!(!staged.world().contains(eid(0)));
 
     // The same for a live graph at an action node.
     let pages = vec![page(
@@ -1740,13 +1780,13 @@ fn b8_stale_continuations_are_removed_and_reported() {
         vec![edge(101, Port::Next, 102), edge(102, Port::Next, 103)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = World::new(1);
-    world.spawn_continuation(ScriptContinuation {
+    let mut staged = stage(World::new(1));
+    staged.spawn_continuation(ScriptContinuation {
         graph: uid(1),
         node: uid(101),
         remaining: 0,
     });
-    let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     assert!(matches!(
         report.slices[0].outcome,
         SliceOutcome::Faulted(Fault::StaleContinuation { .. })
@@ -1763,19 +1803,19 @@ fn b8_stale_continuations_are_removed_and_reported() {
         vec![edge(101, Port::Next, 102), edge(102, Port::Next, 103)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = world_with_quests(&[(Q, S1)]);
-    world.spawn_continuation(ScriptContinuation {
+    let mut staged = world_with_quests(&[(Q, S1)]);
+    staged.spawn_continuation(ScriptContinuation {
         graph: uid(1),
         node: uid(102),
         remaining: 0,
     });
-    let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     assert!(completed(&report, 0));
     assert_eq!(
         (report.slices[0].dispatches, report.slices[0].units),
         (1, 2)
     );
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S2)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S2)));
 }
 
 // ---------------------------------------------------------------------------
@@ -1794,12 +1834,12 @@ fn b9_wait_suspends_commits_and_resumes() {
         vec![edge(101, Port::Next, 102), edge(102, Port::Next, 103)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = World::new(1);
+    let mut staged = stage(World::new(1));
     for _ in 0..5 {
-        tick(&mut world);
+        restage(&mut staged, |w, _| tick(w));
     }
-    assert_eq!(world.tick().get(), 5);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    assert_eq!(staged.world().tick().get(), 5);
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 1);
     assert_eq!(report.slices[0].graph, uid(1));
     assert!(matches!(
@@ -1810,9 +1850,9 @@ fn b9_wait_suspends_commits_and_resumes() {
         (report.slices[0].dispatches, report.slices[0].units),
         (2, 3)
     );
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S1)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S1)));
     assert_eq!(
-        world.continuations().get(eid(0)),
+        staged.world().continuations().get(eid(0)),
         Some(&ScriptContinuation {
             graph: uid(1),
             node: uid(102),
@@ -1820,15 +1860,15 @@ fn b9_wait_suspends_commits_and_resumes() {
         })
     );
 
-    tick(&mut world);
-    let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    restage(&mut staged, |w, _| tick(w));
+    let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     assert!(report.slices.is_empty(), "tick 6 is not due yet");
-    tick(&mut world);
-    let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    restage(&mut staged, |w, _| tick(w));
+    let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     assert!(report.slices.is_empty(), "tick 7 is not due yet");
-    tick(&mut world);
-    assert_eq!(world.tick().get(), 8);
-    let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    restage(&mut staged, |w, _| tick(w));
+    assert_eq!(staged.world().tick().get(), 8);
+    let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 1);
     assert_eq!(
         report.slices[0].cause,
@@ -1839,9 +1879,9 @@ fn b9_wait_suspends_commits_and_resumes() {
         (report.slices[0].dispatches, report.slices[0].units),
         (1, 2)
     );
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S2)));
-    assert!(world.continuations().is_empty());
-    assert!(!world.contains(eid(0)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S2)));
+    assert!(staged.world().continuations().is_empty());
+    assert!(!staged.world().contains(eid(0)));
 }
 
 #[test]
@@ -1856,9 +1896,9 @@ fn b9_wait_zero_and_a_second_wait_keep_one_holder() {
         vec![edge(101, Port::Next, 102), edge(102, Port::Next, 103)],
     )];
     let interp = support::interpreter(pages, vec![quest_q()]);
-    let mut world = World::new(1);
-    let before_len = world.len();
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = stage(World::new(1));
+    let before_len = staged.world().len();
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 1);
     assert!(matches!(
         report.slices[0].outcome,
@@ -1869,9 +1909,9 @@ fn b9_wait_zero_and_a_second_wait_keep_one_holder() {
         (1, 1)
     );
 
-    tick(&mut world);
-    let during_len = world.len();
-    let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    restage(&mut staged, |w, _| tick(w));
+    let during_len = staged.world().len();
+    let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     assert_eq!(report.slices.len(), 1);
     assert_eq!(
         report.slices[0].cause,
@@ -1885,19 +1925,19 @@ fn b9_wait_zero_and_a_second_wait_keep_one_holder() {
         (report.slices[0].dispatches, report.slices[0].units),
         (1, 1)
     );
-    assert_eq!(world.len(), during_len);
-    assert_eq!(world.len(), before_len + 1);
+    assert_eq!(staged.world().len(), during_len);
+    assert_eq!(staged.world().len(), before_len + 1);
 
-    tick(&mut world);
-    tick(&mut world);
-    let report = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    restage(&mut staged, |w, _| tick(w));
+    restage(&mut staged, |w, _| tick(w));
+    let report = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     assert!(completed(&report, 0));
     assert_eq!(
         (report.slices[0].dispatches, report.slices[0].units),
         (1, 2)
     );
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S1)));
-    assert!(!world.contains(eid(0)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S1)));
+    assert!(!staged.world().contains(eid(0)));
 }
 
 // ---------------------------------------------------------------------------
@@ -1922,15 +1962,15 @@ fn b10_e1_pages_run_checks_then_actions_in_order() {
         ],
     )];
     let interp = support::interpreter(pages, vec![quest_q(), quest_q2(), quest_q3()]);
-    let mut world = world_with_quests(&[(Q, S1), (Q3, S5)]);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = world_with_quests(&[(Q, S1), (Q3, S5)]);
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(completed(&report, 0));
     assert_eq!(
         (report.slices[0].dispatches, report.slices[0].units),
         (4, 6)
     );
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S2)));
-    assert_eq!(world.quest_state(uid(Q2)), Some(uid(S4)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S2)));
+    assert_eq!(staged.quest_state(uid(Q2)), Some(uid(S4)));
 
     // The second check fails: the actions never run.
     let pages = vec![page(
@@ -1943,14 +1983,14 @@ fn b10_e1_pages_run_checks_then_actions_in_order() {
         vec![edge(101, Port::True, 102), edge(102, Port::True, 103)],
     )];
     let interp = support::interpreter(pages, vec![quest_q(), quest_q3()]);
-    let mut world = world_with_quests(&[(Q, S1), (Q3, S5)]);
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let mut staged = world_with_quests(&[(Q, S1), (Q3, S5)]);
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(completed(&report, 0));
     assert_eq!(
         (report.slices[0].dispatches, report.slices[0].units),
         (2, 2)
     );
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S1)));
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S1)));
 }
 
 // ---------------------------------------------------------------------------
@@ -1970,34 +2010,46 @@ fn b11_save_and_load_mid_wait_is_identical() {
     )];
     let build = || support::interpreter(pages.clone(), vec![quest_q()]);
     let interp = build();
-    let mut world = World::new(1);
+    let mut staged = stage(World::new(1));
     for _ in 0..5 {
-        tick(&mut world);
+        restage(&mut staged, |w, _| tick(w));
     }
-    let report = advance_now(&interp, &mut world, &[died(P)], Limits::DEFAULT);
+    let report = advance_now(&interp, &mut staged, &[died(P)], Limits::DEFAULT);
     assert!(matches!(
         report.slices[0].outcome,
         SliceOutcome::Suspended { remaining: 3, .. }
     ));
 
-    let json = serde_json::to_string(&world).expect("the world serializes");
-    let mut loaded: World = serde_json::from_str(&json).expect("the save loads");
-    assert_eq!(state_hash(&loaded), state_hash(&world));
+    let (world_half, camp_half) = staged.clone().into_parts();
+    let json = serde_json::to_string(&world_half).expect("the world serializes");
+    let camp_json = serde_json::to_string(&camp_half).expect("the campaign serializes");
+    let loaded_world: World = serde_json::from_str(&json).expect("the save loads");
+    let loaded_camp: CampaignState = serde_json::from_str(&camp_json).expect("the save loads");
+    let mut loaded = StagedState::new(loaded_world, loaded_camp);
+    assert_eq!(state_hash(loaded.world()), state_hash(staged.world()));
     assert_eq!(
-        serde_json::to_vec(&loaded).expect("serializes"),
-        serde_json::to_vec(&world).expect("serializes")
+        serde_json::to_vec(loaded.world()).expect("serializes"),
+        serde_json::to_vec(staged.world()).expect("serializes")
+    );
+    assert_eq!(
+        serde_json::to_vec(&camp(&loaded)).expect("serializes"),
+        serde_json::to_vec(&camp(&staged)).expect("serializes")
     );
 
     let second = build();
     for _ in 0..3 {
-        tick(&mut world);
-        tick(&mut loaded);
+        restage(&mut staged, |w, _| tick(w));
+        restage(&mut loaded, |w, _| tick(w));
     }
-    let left = advance_now(&interp, &mut world, &[], Limits::DEFAULT);
+    let left = advance_now(&interp, &mut staged, &[], Limits::DEFAULT);
     let right = advance_now(&second, &mut loaded, &[], Limits::DEFAULT);
     assert_eq!(format!("{left:?}"), format!("{right:?}"));
-    assert_eq!(state_hash(&loaded), state_hash(&world));
-    assert_eq!(world.quest_state(uid(Q)), Some(uid(S2)));
+    assert_eq!(state_hash(loaded.world()), state_hash(staged.world()));
+    assert_eq!(
+        serde_json::to_vec(&camp(&loaded)).expect("serializes"),
+        serde_json::to_vec(&camp(&staged)).expect("serializes")
+    );
+    assert_eq!(staged.quest_state(uid(Q)), Some(uid(S2)));
     assert_eq!(loaded.quest_state(uid(Q)), Some(uid(S2)));
 }
 
@@ -2011,10 +2063,14 @@ fn b11_equal_inputs_give_equal_reports_and_bytes() {
     let left_report = advance_now(&first, &mut left, &[died(P)], Limits::DEFAULT);
     let right_report = advance_now(&second, &mut right, &[died(P)], Limits::DEFAULT);
     assert_eq!(format!("{left_report:?}"), format!("{right_report:?}"));
-    assert_eq!(state_hash(&left), state_hash(&right));
+    assert_eq!(state_hash(left.world()), state_hash(right.world()));
     assert_eq!(
-        serde_json::to_vec(&left).expect("serializes"),
-        serde_json::to_vec(&right).expect("serializes")
+        serde_json::to_vec(left.world()).expect("serializes"),
+        serde_json::to_vec(right.world()).expect("serializes")
+    );
+    assert_eq!(
+        serde_json::to_vec(&camp(&left)).expect("serializes"),
+        serde_json::to_vec(&camp(&right)).expect("serializes")
     );
 }
 
