@@ -2248,6 +2248,17 @@ this section wins.
 - The `crpg-server` to `crpg-game` edge is approved (D97 item 4).
 - The contracts for F0m-1, F0m-2, F0f, F11, F13 and F0i-2 start from the "Manager edits this contract implies" sections of `tasks/T190.md` and `tasks/T196.md`.
 
+### Notes from the F0n contract (D98, 2026-12-25)
+- **Row F0n** also touches `crpg-data`, test fixtures only: the compile
+  manifest and its snapshots (T199b).
+- **A3.3.** T199a passes `crpg_data::CAMPAIGN_LIMITS` and
+  `crpg_data::campaign_document_path` directly. They are the items
+  `crpg-game` re-exports, and T199a has no `crpg-game` edge yet.
+- **AT22.** "No walker remains in `crpg-cli`" covers product code. The
+  test-only `read_dir` collectors in `tests/play.rs` and `tests/demo.rs` stay
+  as independent oracles. The `crpg-testkit` half (the moved refusal cases
+  run with the real classifier) goes to F0m-1's contract (T197).
+
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Filed the product-scope ADR as Proposed from D85 and the T169 fact pack, after checking the engine's state at `53cf475`. It gives a tiered range table across seven layers, the three-layer test, the extension route, the game-creator persona, tier-2 guards, an ordered follow-on list and ten open questions, so that T171, T172 and the held M6 contracts have one scope to cite.
@@ -2262,3 +2273,4 @@ this section wins.
 - 2026-12-25 (UTC) · opencode-go/gpt-6-luna + S144-edits · Added the D95 notes for the approved T184 and T194 contracts because PR #120 merged and their manager-edit implications guide the next contracts.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + user decision on T185's manager edits · Split row F0i into a sim step and a script step and made F11 wait for F0c-2d, because the T185 contract showed the script crate cannot reach the operation path alone and a second held area has no quest answer before the storage move.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D97 · Added the notes the approved T190 and T196 contracts imply, so the opening rule, the attach gate and the adapter's deletion row match what will be built.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D98 · Added the dated notes the approved T199 contract implies, so row F0n, A3.3 and AT22 match what will be built.
