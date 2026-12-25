@@ -120,16 +120,17 @@ pub(crate) fn preflight(
     if from == to {
         return Err(AreaError::SameArea { area: from });
     }
-    if !source.contains(entity) {
+    let holds = source.transfer_holds(entity);
+    if !holds.live {
         return Err(AreaError::AbsentEntity { entity });
     }
-    if source.combatants().contains(entity) {
+    if holds.combatant {
         return Err(AreaError::CombatParticipant { entity });
     }
-    if source.timeline().contains(entity) {
+    if holds.scheduled {
         return Err(AreaError::ScheduledEntity { entity });
     }
-    if let Some(transform) = source.transforms().get(entity) {
+    if let Some(transform) = holds.transform {
         let finite = transform
             .position
             .iter()
@@ -140,7 +141,7 @@ pub(crate) fn preflight(
         }
     }
     // T139 T1: one record per placement across areas (B2, K10).
-    if let Some(record) = source.creatures().get(entity) {
+    if let Some(record) = holds.record {
         let placement = record.placement();
         let held = destination
             .creatures()
@@ -156,7 +157,7 @@ pub(crate) fn preflight(
     }
     // T052 (Reading 10): a continuation or an open dialogue cannot move, and
     // would otherwise be silently dropped. Checked last.
-    if source.continuations().contains(entity) || source.dialogues().contains(entity) {
+    if holds.script_state {
         return Err(AreaError::ScriptState { entity });
     }
     Ok(())

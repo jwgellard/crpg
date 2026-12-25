@@ -223,6 +223,10 @@ impl Campaign {
         area: Option<Ulid>,
         change: impl FnOnce(&mut HistoryWorld) -> R,
     ) -> Option<R> {
+        // A2.6, the script site: a closure here, a script batch through
+        // `HistoryWorld::run_script` included, reaches one area's `World` only, so no
+        // campaign field is script state. F0c-2a replaces this line.
+        let CampaignState { variables: _ } = &self.state;
         let held = self.areas.get_mut(&area)?;
         let result = change(held);
         assert_eq!(
@@ -276,6 +280,10 @@ impl Campaign {
         operation: &Operation,
         call: String,
     ) -> Result<EntityId, OperationRefusal> {
+        // A2.6, the transfer site: campaign state belongs to the campaign and never
+        // moves with an entity (A2.4); a field travel must move or refuse is
+        // classified here.
+        let CampaignState { variables: _ } = &self.state;
         let to = Some(travel_destination(operation));
         if !self.areas.contains_key(&to) {
             return Err(OperationRefusal::Precondition(HandlerRefusal::Rule(
