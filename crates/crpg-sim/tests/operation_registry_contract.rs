@@ -602,6 +602,7 @@ fn g5_stores_and_scopes() {
         Store::Continuations,
         Store::Dialogues,
         Store::Quests,
+        Store::CampaignVariables,
     ];
     assert_eq!(Store::ALL, expected);
 
@@ -621,6 +622,7 @@ fn g5_stores_and_scopes() {
         (Store::Continuations, Scope::Area),
         (Store::Dialogues, Scope::Area),
         (Store::Quests, Scope::Campaign),
+        (Store::CampaignVariables, Scope::Campaign),
     ];
     for (store, expected_scope) in scopes {
         assert_eq!(store.scope(), expected_scope, "scope of {store:?}");

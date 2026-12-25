@@ -74,6 +74,14 @@ fn donor() -> World {
     world
 }
 
+/// Every store of `Store::ALL` but `CampaignVariables`.
+fn world_stores() -> Vec<Store> {
+    Store::ALL
+        .into_iter()
+        .filter(|store| *store != Store::CampaignVariables)
+        .collect()
+}
+
 /// Whether `store`'s field differs between the two worlds.
 fn field_differs(store: Store, left: &World, right: &World) -> bool {
     match store {
@@ -92,6 +100,7 @@ fn field_differs(store: Store, left: &World, right: &World) -> bool {
         Store::Continuations => left.continuations != right.continuations,
         Store::Dialogues => left.dialogues != right.dialogues,
         Store::Quests => left.quests != right.quests,
+        Store::CampaignVariables => false,
     }
 }
 
@@ -113,6 +122,7 @@ fn graft(into: &mut World, from: &World, store: Store) {
         Store::Continuations => into.continuations = from.continuations.clone(),
         Store::Dialogues => into.dialogues = from.dialogues.clone(),
         Store::Quests => into.quests = from.quests.clone(),
+        Store::CampaignVariables => {}
     }
 }
 
@@ -124,7 +134,7 @@ fn every_store_is_compared() {
     let donor = donor();
 
     // The fixture checks itself: each compared field differs.
-    for store in Store::ALL {
+    for store in world_stores() {
         assert!(
             field_differs(store, &base, &donor),
             "the donor must differ from the base in {store:?}"
@@ -132,7 +142,7 @@ fn every_store_is_compared() {
     }
 
     // Each store alone is found, and a declaration of it hides it.
-    for store in Store::ALL {
+    for store in world_stores() {
         let mut changed = base.clone();
         graft(&mut changed, &donor, store);
         assert_eq!(
@@ -148,13 +158,13 @@ fn every_store_is_compared() {
     }
 
     // The first undeclared difference in `Store::ALL` order wins.
-    for k in 0..=Store::ALL.len() {
-        let declared = Store::ALL[..k]
+    for k in 0..=world_stores().len() {
+        let declared = world_stores()[..k]
             .iter()
             .fold(StoreSet::EMPTY, |set, store| set.with(*store));
         assert_eq!(
             base.undeclared_change(&donor, declared),
-            Store::ALL.get(k).copied(),
+            world_stores().get(k).copied(),
             "with the first {k} stores declared"
         );
     }
@@ -170,4 +180,25 @@ fn every_store_is_compared() {
     assert_ne!(with_event.events, base.events);
     assert_eq!(base.undeclared_change(&with_event, StoreSet::EMPTY), None);
     assert_eq!(base.undeclared_change(&base.clone(), StoreSet::EMPTY), None);
+}
+
+/// A3: a `World` never differs in a campaign store (T184a A-3).
+#[test]
+fn the_world_never_differs_in_a_campaign_store() {
+    let base = base();
+    let donor = donor();
+    assert!(!base.store_differs(&donor, Store::CampaignVariables));
+    for store in world_stores() {
+        let differs = base.store_differs(&donor, store);
+        assert!(differs, "the donor must differ in {store:?}");
+        assert_eq!(
+            differs,
+            field_differs(store, &base, &donor),
+            "{store:?} must match field_differs"
+        );
+    }
+    let set = world_stores()
+        .into_iter()
+        .fold(StoreSet::EMPTY, |set, store| set.with(store));
+    assert_eq!(base.undeclared_change(&donor, set), None);
 }

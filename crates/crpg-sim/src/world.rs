@@ -1483,33 +1483,61 @@ impl World {
 }
 
 impl World {
+    /// Whether `store`'s field differs between `self` and `staged`; `false` for a
+    /// store `World` does not hold (A1.4). The scope table of A2.6: it names
+    /// every field, so a new field fails to build here until it has a store.
+    pub(crate) fn store_differs(&self, staged: &World, store: Store) -> bool {
+        let World {
+            entities,
+            transforms,
+            timeline,
+            // Drained at every boundary; never a store (A1.4).
+            events: _,
+            rng,
+            tick,
+            combatants,
+            combat,
+            interners,
+            area,
+            creatures,
+            movers,
+            nav,
+            continuations,
+            dialogues,
+            quests,
+        } = self;
+        match store {
+            Store::Entities => *entities != staged.entities,
+            Store::Transforms => *transforms != staged.transforms,
+            Store::Timeline => *timeline != staged.timeline,
+            Store::Rng => *rng != staged.rng,
+            Store::Tick => *tick != staged.tick,
+            Store::Combatants => *combatants != staged.combatants,
+            Store::Combat => *combat != staged.combat,
+            Store::Interners => *interners != staged.interners,
+            Store::Area => *area != staged.area,
+            Store::Creatures => *creatures != staged.creatures,
+            Store::Movers => *movers != staged.movers,
+            Store::Nav => *nav != staged.nav,
+            Store::Continuations => *continuations != staged.continuations,
+            Store::Dialogues => *dialogues != staged.dialogues,
+            Store::Quests => *quests != staged.quests,
+            Store::CampaignVariables => false,
+        }
+    }
+
     /// The first store of [`Store::ALL`] that `declared` does not hold and
     /// whose field differs between `self` and `staged` (A1.4).
     ///
-    /// Compares each of the fifteen stores by `==`, in `Store::ALL` order,
-    /// skipping the declared ones; the drained event queue is never compared.
-    /// A new `World` field joins `Store` and this match in the same change.
+    /// Compares each store by `==` through `store_differs`, in `Store::ALL`
+    /// order, skipping the declared ones; the drained event queue is never
+    /// compared. A new `World` field joins `Store` and `store_differs` in the
+    /// same change.
     pub(crate) fn undeclared_change(&self, staged: &World, declared: StoreSet) -> Option<Store> {
         Store::ALL
             .into_iter()
             .filter(|store| !declared.contains(*store))
-            .find(|store| match store {
-                Store::Entities => self.entities != staged.entities,
-                Store::Transforms => self.transforms != staged.transforms,
-                Store::Timeline => self.timeline != staged.timeline,
-                Store::Rng => self.rng != staged.rng,
-                Store::Tick => self.tick != staged.tick,
-                Store::Combatants => self.combatants != staged.combatants,
-                Store::Combat => self.combat != staged.combat,
-                Store::Interners => self.interners != staged.interners,
-                Store::Area => self.area != staged.area,
-                Store::Creatures => self.creatures != staged.creatures,
-                Store::Movers => self.movers != staged.movers,
-                Store::Nav => self.nav != staged.nav,
-                Store::Continuations => self.continuations != staged.continuations,
-                Store::Dialogues => self.dialogues != staged.dialogues,
-                Store::Quests => self.quests != staged.quests,
-            })
+            .find(|store| self.store_differs(staged, *store))
     }
 }
 

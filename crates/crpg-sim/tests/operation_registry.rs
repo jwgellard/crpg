@@ -489,12 +489,13 @@ fn stores_and_scopes() {
             Nav,
             Continuations,
             Dialogues,
-            Quests
+            Quests,
+            CampaignVariables
         ]
     );
     for store in Store::ALL {
         let expected = match store {
-            Quests => Scope::Campaign,
+            Quests | CampaignVariables => Scope::Campaign,
             Timeline | Combatants | Combat => Scope::Encounter,
             _ => Scope::Area,
         };
