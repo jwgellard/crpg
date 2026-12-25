@@ -496,12 +496,12 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T183c | done (PR #120, 871f5008) | — | ADR-0039 F0r part c: `Sides::hostile` reads the predicate (crpg-ai; kind C) |
 | T183d | done (PR #120, 871f5008) | — | ADR-0039 F0r part d: the AI and the sim agree (crpg-testkit; kind C) |
 | T183f | done (PR #120, 871f5008) | — | ADR-0039 F0r part f: the definition fills the spec (crpg-game; kind C; D93 Q2 A) |
-| T184a | done (on the batch) | — | ADR-0039 F0c-1 part a: the store vocabulary and campaign state (crpg-sim; kind C; contract approved D95) |
-| T184b | done (on the batch) | — | ADR-0039 F0c-1 part b: the Campaign container, its wire form and hash (crpg-sim; kind C, S; D95 Q1 A) |
-| T184c | done (on the batch) | — | ADR-0039 F0c-1 part c: operations through the campaign (crpg-sim; kind C, S) |
-| T184d | done (on the batch) | — | ADR-0039 F0c-1 part d: the area.travel built-in (crpg-sim; kind C, S) |
-| T184e | done (on the batch) | — | ADR-0039 F0c-1 part e: no silent scope, AT11 (crpg-sim; kind C) |
-| T184f | done (on the batch) | — | Review follow-up to T184d (`crpg-sim` tests; kind I): D2's fixture never advances area `a`'s tick, so a travel `Operation` journaled at tick 0 or at the destination's tick passes; add a D2 row with `a` ticked first (Claude reviewer low, S144) |
+| T184a | done (PR #121, 19d65704) | — | ADR-0039 F0c-1 part a: the store vocabulary and campaign state (crpg-sim; kind C; contract approved D95) |
+| T184b | done (PR #121, 19d65704) | — | ADR-0039 F0c-1 part b: the Campaign container, its wire form and hash (crpg-sim; kind C, S; D95 Q1 A) |
+| T184c | done (PR #121, 19d65704) | — | ADR-0039 F0c-1 part c: operations through the campaign (crpg-sim; kind C, S) |
+| T184d | done (PR #121, 19d65704) | — | ADR-0039 F0c-1 part d: the area.travel built-in (crpg-sim; kind C, S) |
+| T184e | done (PR #121, 19d65704) | — | ADR-0039 F0c-1 part e: no silent scope, AT11 (crpg-sim; kind C) |
+| T184f | done (PR #121, 19d65704) | — | Review follow-up to T184d (`crpg-sim` tests; kind I): D2's fixture never advances area `a`'s tick, so a travel `Operation` journaled at tick 0 or at the destination's tick passes; add a D2 row with `a` ticked first (Claude reviewer low, S144) |
 | T185 | next (contract; both blind drafts on `task/T185-contract`, architect pass next) | — | ADR-0039 F0c-2a: Quest move, step 1 (`crpg-sim`; kind C; depends on F0c-1) |
 | T186 | done (PR #120, 871f5008) | — | ADR-0039 F0p: Section A data fields (`crpg-data`; kind C, S; depends on Acceptance) |
 | T187a | done (PR #120, 871f5008) | — | ADR-0039 F0q: Executable set and `not_executed` (`crpg-data`; kind C; depends on Acceptance (script step: the data step)) |
@@ -512,16 +512,16 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T191 | open | — | ADR-0039 F0i: Page bridge (`crpg-script`; kind C; depends on F0b, F0c-2b) |
 | T192 | done (PR #120, 871f5008) | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
 | T193 | done (PR #120, 871f5008) | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
-| T194a | done (on the batch) | — | ADR-0039 F0j-2 part a: the unsupported_variable_scope code (crpg-data; kind C; one unit with T194b; D95 Q2 A) |
-| T194b | done (on the batch) | — | ADR-0039 F0j-2 part b: its editor hint (crpg-edit; kind C; one unit with T194a) |
-| T194c | done (on the batch) | — | ADR-0039 F0j-2 part c: operation table and compile's page-call and variable checks (crpg-game; kind C) |
-| T194d | done (on the batch) | — | ADR-0039 F0j-2 part d: the per-host interpreter build (crpg-game; kind C). For F13's contract: compile's stage 5 judges pages with `PageVocabulary::builtin()` (`compile.rs:122`), so no page that calls a host extra compiles yet; F13 must lift that and add the test that kills the `vocabulary` to `builtin()` mutant in `build_interpreter`, equivalent until then |
+| T194a | done (PR #121, 19d65704) | — | ADR-0039 F0j-2 part a: the unsupported_variable_scope code (crpg-data; kind C; one unit with T194b; D95 Q2 A) |
+| T194b | done (PR #121, 19d65704) | — | ADR-0039 F0j-2 part b: its editor hint (crpg-edit; kind C; one unit with T194a) |
+| T194c | done (PR #121, 19d65704) | — | ADR-0039 F0j-2 part c: operation table and compile's page-call and variable checks (crpg-game; kind C) |
+| T194d | done (PR #121, 19d65704) | — | ADR-0039 F0j-2 part d: the per-host interpreter build (crpg-game; kind C). For F13's contract: compile's stage 5 judges pages with `PageVocabulary::builtin()` (`compile.rs:122`), so no page that calls a host extra compiles yet; F13 must lift that and add the test that kills the `vocabulary` to `builtin()` mutant in `build_interpreter`, equivalent until then |
 | T195 | done (PR #120, 871f5008) | — | ADR-0039 F0e: Host: one operation entry (`crpg-server`; kind C, S; depends on F0b, F0d-2, F0d-3) |
 | T195a | done (PR #120, 871f5008) | — | ADR-0039 F0e part a: Accepted evidence (crpg-server; kind C, S) |
 | T195b | done (PR #120, 871f5008) | — | ADR-0039 F0e part b: the one operation entry (crpg-server; kind C, S) |
 | T195c | done (PR #120, 871f5008) | — | ADR-0039 F0e part c: `Intent::Operation` and AT20 (crpg-server; kind C, S) |
 | T211 | done (PR #120, 871f5008) | — | crpg-data follow-ups: duplicate faction relation refused (D91 Q2 A, T183 Reading 15); `/relations` not_executed owner F0r→F0l; `/faction` row deleted and `/stats/*` narrowed (T193c follow-up) (`crpg-data` + companions; kind C) |
-| T212 | done (on the batch) | — | F0c-1 follow-up: the three campaign-variable `not_executed` rows say "not read or written until var.set" with owner F4, and the `on_rest` row's owner is F0i (T184 and T195 "Manager edits", D95/D92) (`crpg-data`; kind I) |
+| T212 | done (PR #121, 19d65704) | — | F0c-1 follow-up: the three campaign-variable `not_executed` rows say "not read or written until var.set" with owner F4, and the `on_rest` row's owner is F0i (T184 and T195 "Manager edits", D95/D92) (`crpg-data`; kind I) |
 | T196 | open | — | ADR-0039 F0l: Host bootstrap (`crpg-server`; kind C, S; depends on F0e, F0j-2, F0k, F0r) |
 | T197 | open | — | ADR-0039 F0m-1: Godot embedding on the definition (`crpg-godot`; kind C; depends on F0l, F0k) |
 | T198 | open | — | ADR-0039 F0m-2: Godot single-player save and load through `attach` (`crpg-godot`; kind C; depends on F0m-1) |
@@ -960,3 +960,4 @@ Record it here, one line per week.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S145 handover · Marked T184e and T194c done on the batch and T185 next with its fact pack, so the rows match the branch.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S146 wave start · Added T212 for the campaign-variable `not_executed` rows T184 handed off and marked T194d and T185 in progress, so the rows match the runs.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S146 handover · Marked T194d, T184f and T212 done on the batch, T185 ready for the architect, and noted what F13 must lift for host extras, so the rows match PR #121.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S147 wave start · Marked T184a–f, T194a–d and T212 done with PR #121 (the user approved T184b–d), so the rows match `master`; fact packs for T190/T191, T196, T199 and T200 are running.
