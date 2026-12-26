@@ -78,7 +78,7 @@ the thirteen area files, and each method lives in its area's file.
 | File | What it holds | Main methods / items |
 |---|---|---|
 | `src/host.rs` | The `Host` struct, its public and private types, constants and `check_time` | `new`, `from_history`, `assemble`, `restore`, `protocol`, `incarnation`, `epoch`, `server_tick`, `executions`, `authority_hash`, `bind_event_pages`, `event_pages_bound`, `take_page_runs`, `quest_state`, `quest_count`, `last_combat_error`, `is_closed`, `history`, `has_staged_ingress`, `session_count`, `last_now_ms`, `retained_captures`, `check_time` |
-| `src/host/ai.rs` | The MVP AI driver (T153) | `AiBudget`, `AiReport`, `AiStep`, `MVP_AI_BUDGET`, `AiTurn`; `drive_ai` and its turn-based and real-time steps |
+| `src/host/ai.rs` | The MVP AI driver (T153) and its host-side reads (T196d) | `AiBudget`, `AiReport`, `AiStep`, `MVP_AI_BUDGET`, `AiTurn`; `drive_ai`, `ai_actors`, `ai_sides` and `drive_ai`'s turn-based and real-time steps |
 | `src/host/pages.rs` | Event-page passes (T168b) | `BoundPages`; `page_events`, `run_page_pass_range`, `run_page_pass` |
 | `src/host/frames.rs` | Frame encoding, staging commits and egress pacing helpers | `map_codec`, `move_codec_code`, `health_op`, `turn_op`, `encode_frame`, `push_frames`, `commit_v3_stage`, `pace_session`, `project_session_samples`, `queue_samples` |
 | `src/host/grants.rs` | Grant normalization, narrowing tests, lookup and entity mapping | `normalize_fact_grants`, `normalize_control`, `normalize_grants`, `lookup`, `is_narrowing`, `plan_map`, `id_map` |
@@ -89,7 +89,7 @@ the thirteen area files, and each method lives in its area's file.
 | `src/host/read.rs` | Read-only session queries | `legal_intents`, `legal_orders`, `replica_id` |
 | `src/host/approach.rs` | Real-time and turn-based approach orders, intents and step | `approach_orders`, `approach_intents`, `turn_approach`, `approach`, `approach_step` |
 | `src/host/bindings.rs` | Peer bindings, session setup, grants and control | `bind_peer`, `bind_snapshot_peer`, `bind`, `session_epoch`, `blank_session`, `bind_v3_peer`, `bind_v4_peer`, `set_position_withheld`, `session_wire`, `set_fact_grants`, `set_pause_rights`, `pause_rights`, `unbind_peer`, `fence`, `set_grants`, `set_v3_grants`, `set_control` |
-| `src/host/bootstrap.rs` | The one `start`/`attach` binding of a compiled definition (T196b, T196c) | `Bootstrap`, `BootstrapError`, `SeatGrant`, `Attachment`, `HOST_OPERATION_BUNDLE`, `Prepared`; `start`, `attach`, `is_attached`, `definition_digest`, `seat_grants`, `placements`, `area`, `opening`, `derive_seats`, `prepare`, `install` |
+| `src/host/bootstrap.rs` | The one `start`/`attach` binding of a compiled definition (T196b–T196d) | `Bootstrap`, `BootstrapError`, `SeatGrant`, `Attachment` (digest, seats, seated), `HOST_OPERATION_BUNDLE`, `Prepared`; `start`, `attach`, `is_attached`, `definition_digest`, `seat_grants`, `placements`, `area`, `opening`, `derive_seats`, `prepare`, `install` |
 | `src/host/admission.rs` | Lane-0 ingestion, the admission pipeline and rejections | `ingest`, `pump`, `release_ingress`, `restage_front`, `decode`, `canonical`, `admit`, `reject`, `cache_hit`, `receipt_frame`, `commit_rejection` |
 | `src/host/accept.rs` | Accepted-command commit, captures and capture reading | `commit_accepted`, `capture_accepted`, `receipt_template_len`, `accepted_room`, `room`, `room_for`, `chunk_frames`, `state_frames`, `read_captures`, `read_capture_entries`, `acknowledge_captures`, `capture_acknowledged`, `last_capture` |
 | `src/host/replication.rs` | Snapshot staging, paging and v3/v4 publication | `stage_snapshot`, `host_input`, `plan_stage`, `plan_v3_stage`, `plan_v4_stage`, `close_throttle`, `pace`, `try_resync`, `plan_page`, `plan_v3_page`, `plan_v4_page`, `decide_v3`, `decide_v3_pages`, `commit_v3`, `publish_v3`, `publish_v3_with`, `heartbeat_for` |
@@ -1821,9 +1821,11 @@ intent body's half is F0g's.
 T196b adds the one binding of a compiled `crpg_game::GameDefinition` to a
 `Host`: `Host::attach`, `Host::is_attached`, `Host::definition_digest`,
 `Bootstrap` and `BootstrapError`; T196c adds `Host::start`,
-`Host::seat_grants`, `Host::placements`, `Host::area` and `SeatGrant`. All
-live in `src/host/bootstrap.rs` and are re-exported from `host` (the AI
-driver, the save header and `serve` arrive in the later T196 parts).
+`Host::seat_grants`, `Host::placements`, `Host::area` and `SeatGrant`. T196d
+adds `Host::ai_actors` and `Host::ai_sides` in `src/host/ai.rs`, the
+attachment's `seated` set in `src/host/bootstrap.rs`, and the one AI driver
+`AiDriver` with `AI_STEP_DELAY_MS` in `src/run.rs` (the save header and
+`serve` arrive in the later T196 parts).
 
 - **`Bootstrap`.** What a hosting brings: its `HostSettings` (its preset plus
   the hosting's own overrides) and its trusted `HandlerBinding`s (empty until
@@ -1838,10 +1840,12 @@ driver, the save header and `serve` arrive in the later T196 parts).
   `OperationRegistry::builtins()`'s identity and ids.
 - **`attach` install (B-2).** After every check passes: bind the baked mesh,
   bind the interpreter with `Limits::DEFAULT`, apply the bootstrap settings at
-  `now_ms`, replace the registry, and record `Attachment { digest }` holding
-  `definition.identity().digest`. A refused `attach` changes nothing (B-3):
-  every check precedes the install, and a host-side `Invariant` from the
-  install steps is reported as `BootstrapError::Host`.
+  `now_ms`, replace the registry, and record `Attachment { digest, seats,
+  seated }` holding `definition.identity().digest`, the seat grants and the
+  union of every slot's `controls` (`seated`, read by `ai_actors`). A refused
+  `attach` changes nothing (B-3): every check precedes the install, and a
+  host-side `Invariant` from the install steps is reported as
+  `BootstrapError::Host`.
 - **Reads and errors (B-4).** `is_attached()` is `attachment.is_some()`;
   `definition_digest()` is the attached digest. `BootstrapError`'s `Display`
   delegates for `Host` and `Registry` and renders every other variant as
@@ -1895,9 +1899,31 @@ driver, the save header and `serve` arrive in the later T196 parts).
   ascending by entity; `area()` is `world.area()`. `start` reads no file and
   takes no entity id: control comes only from placements through the seat
   plan.
+- **AI actors and sides (D-1).** `ai_actors()` is empty before `attach`;
+  otherwise it is every combatant whose placement is not in `Attachment`'s
+  `seated` union, ascending by entity. `ai_sides()` is
+  `crpg_ai::Sides::of_encounter(world)`, so relations and hostility arrive
+  through the encounter spec and the active encounter's table.
+- **The AI driver (D-2–D-5).** `run::AiDriver { delay_ms, due }` holds only
+  the delay (`AI_STEP_DELAY_MS`, 600 ms by default; `with_delay` overrides it)
+  and the due time while armed: no session, no RNG, never saved. `step(host,
+  now_ms)` refuses a closed host with `Err(Closed)` first, leaving the driver
+  unchanged; then reads `actors = host.ai_actors()` and `host.ai_due(&actors)`.
+  Not due: disarm. Disarmed: arm at `now_ms.saturating_add(delay_ms)`. Armed
+  and `now_ms >= due`: disarm, read `host.ai_sides()`, and call
+  `host.drive_ai(&sides, &actors, MVP_AI_BUDGET)` once, discarding the report.
+  `step_quic` is the same over `quic.host()` for the reads and
+  `quic.drive_ai` for the act, with no closed arm (`QuicHost` never holds a
+  closed `Host`). `into_hook`/`into_quic_hook` box `step`/`step_quic` on the
+  moved driver for `LocalHost::set_ai`/`QuicHosting::set_ai`, so both hostings
+  run it at the existing AI stage of the unchanged cycle order. A seat with no
+  client is never AI-driven (Decision 4); `drive_ai` and its budget, report and
+  hooks are unchanged; `run.rs` still names no `crpg_ai` type.
 - **Tests.** `tests/host_start.rs` (C1–C12), `tests/host_attach.rs` (B1–B5,
-  B7) and the unit test `g25` (B6); `tests/support/definition.rs` carries the
-  shared campaign helpers including `ent(h, p)`.
+  B7), `tests/host_ai_driver.rs` (D1–D7; its D6 loopback helper copies
+  `run_dedicated.rs`'s private `bind_dual`) and the unit test `g25` (B6);
+  `tests/support/definition.rs` carries the shared campaign helpers including
+  `ent(h, p)`.
 
 ## Agent log
 
@@ -1948,3 +1974,4 @@ driver, the save header and `serve` arrive in the later T196 parts).
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196b · Added "Host bootstrap (T196)" for the `attach` binding (`Bootstrap`, `BootstrapError`, check and install order, reads and tests), the `bootstrap.rs` file-map row, and the `crpg-game` edge in the diagram and edge paragraph, so the doc describes the attach binding F0l part b lands.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196b fix · Recorded that the `attach` tests pin the registry install, the `AlreadyAttached` precedence and the `now_ms` that `attach` records, so the doc names the check and install points the tests guard.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196c · Extended "Host bootstrap (T196)" and the `bootstrap.rs` file-map row with `Host::start`, the opening rule, seat members, seat grants, `placements` and `area`, so the doc describes the `start` half of F0l part c.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196d · Extended "Host bootstrap (T196)" with `Host::{ai_actors, ai_sides}`, `Attachment`'s `seated` set and `run::AiDriver`/`AI_STEP_DELAY_MS` (pacer, hooks, tests D1–D7), and updated the `ai.rs` and `bootstrap.rs` file-map rows, so the doc describes the one AI driver F0l part d lands.
