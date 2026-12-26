@@ -530,6 +530,15 @@ class CliBehaviour(unittest.TestCase):
         self.assertTrue(result.stdout.startswith("# Brief — T900 · synthetic brief fixture"))
         self.assertIn('§"Re-contract — 2026-10-06 (UTC): the second contract"', result.stdout)
 
+    def test_read_first_points_at_the_atlas(self) -> None:
+        # T225: workers ask the CRPG Atlas before grep, at the checkout's graph.
+        result = self.repo.run_brief("T900")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        read_first = result.stdout.split("## Read first", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("python tools/crpg-atlas/atlas.py --graph ", read_first)
+        self.assertIn("/.atlas/graph.json where|deps|tests|why <text>", read_first)
+        self.assertNotIn("\\", read_first)
+
     def test_out_writes_the_file(self) -> None:
         target = self.repo.tmp / "out.md"
         result = self.repo.run_brief("T900", "--out", str(target))
