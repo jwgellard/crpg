@@ -385,14 +385,16 @@ thirty reviews.
 
 **No Claude model through Go; benchmarks are small and asked for (the user, 2026-12-03).** Claude models, Haiku included, run only as Claude Code agents, never as `opencode-go/claude-*`, because Go quota is for the other labs. A benchmark or measurement batch (`tools/agents/authorbench`, a bake-off) runs only the models in `tools/agents/authorbench/models.txt` (DeepSeek V4.1 Flash and Muse Spark) unless the user approves more, and the manager asks the user, with a dollar estimate, before starting one: the November authorbench baseline (five models including GLM-5.3, DeepSeek V4 Pro and Go Haiku) took about $51 of Go quota, half the month, in three days.
 
+**Go Muse Spark out of routing (the user, 2026-12-27).** It last finished a run on 2026-12-02 and refused all 12 starts since 2026-12-17 with `model`. Its rows moved to the next model; it returns once a scout run on it succeeds.
+
 | Work | Free first (Zen) | Paid Go, first | Paid Go, second (another lab) | Then |
 |---|---|---|---|---|
-| I outside the S-set, routine | `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/muse-spark-1.3-contributor` | Claude `implementer` |
+| I outside the S-set, routine | `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/mimo-v2.6-pro` | Claude `implementer` |
 | I outside the S-set, harder or after one failure | `opencode/deepseek-v4.1-flash-free` (not after a failed DeepSeek run: then paid Go, another lab) | `opencode-go/deepseek-v4.1-flash`; `opencode-go/deepseek-v4-pro` only when the contract names it or after a failed Flash run | `opencode-go/mimo-v2.6-pro` | Claude `implementer` |
-| Tests from a contract ("two keys") | A lab other than the implementer's: `opencode/deepseek-v4.1-flash-free` | `opencode-go/muse-spark-1.3-contributor` (when the implementer is not Muse Spark) | `opencode-go/deepseek-v4.1-flash`; `opencode-go/deepseek-v4-pro` only after a failed tests run | Claude `implementer` |
+| Tests from a contract ("two keys") | A lab other than the implementer's: `opencode/deepseek-v4.1-flash-free` | `opencode-go/mimo-v2.6-pro` (when the implementer is not MiMo) | `opencode-go/deepseek-v4.1-flash`; `opencode-go/deepseek-v4-pro` only after a failed tests run | Claude `implementer` |
 | First-pass review | Up to three `opencode-go/beam-free` reviews, collated (§1 item 13; not evidence, D38), plus `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/deepseek-v4-pro` or `opencode-go/mimo-v2.6-pro` | — |
-| Scouting | `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/muse-spark-1.3-contributor` | Built-in `Explore` |
-| Bookkeeping, commit and PR text | — (start on paid Go) | `opencode-go/muse-spark-1.3-contributor` | `opencode-go/gpt-6-luna` | Claude `bookkeeper` |
+| Scouting | `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/mimo-v2.6-pro` | Built-in `Explore` |
+| Bookkeeping, commit and PR text | — (start on paid Go) | `opencode-go/gpt-6-luna` | — | Claude `bookkeeper` |
 | G: content through `crpgc validate --json` | `opencode/glm-5.3-flash-free` or `opencode/deepseek-v4.1-flash-free` | `opencode-go/deepseek-v4.1-flash` | `opencode-go/glm-5.3-flash` | — |
 | S-set, A, C, core review | Claude only (`docs/AGENT_TEAM_PLAN.md` §§4.2–4.3) | — | — | — |
 
@@ -594,3 +596,4 @@ whenever Zen or Go changes its model list:
 - 2026-11-30 (UTC) · claude-code/opus-5.5 (manager) + M4 exit Q4 · Took free Muse Spark out of the free-first column, as the user chose, because it has refused with `model` at every session start since session 105; it returns once a scout run on it succeeds.
 - 2026-12-03 (UTC) · claude-code/opus-5.5 + user: cut Go spend · Made DeepSeek V4 Pro an escalation (contract names it, or after a failed run) and put two-keys tests on Muse Spark first, because Pro cost about six times a Flash run and Go's monthly quota ran out 12 days early.
 - 2026-12-03 (UTC) · claude-code/opus-5.5 + user: cut benchmarking, no Claude via Go · Took Go Haiku out of routing and limited benchmarks to the two cheap Go models with the user's OK on a dollar estimate first, because the November authorbench baseline used half the month's Go quota.
+- 2026-12-27 (UTC) · claude-code/opus-5.5 (manager) + user: stop using Muse Spark · Took Go Muse Spark out of the routing table (MiMo-V2.6-Pro takes its implement, tests and scouting places, GPT-6 Luna bookkeeping first), because it refused all 12 starts since 2026-12-17.
