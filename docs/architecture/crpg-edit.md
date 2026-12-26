@@ -196,8 +196,9 @@ entries on a private copy so each later step reads the one before, then hands
 the commands and the handles it binds (`@main.started`, `@d.line`) to the
 driver, which binds them once the batch stages. Short names and locale keys
 are generated free (`-2`, `-3`), a creature's placeholder stats follow the
-encounter completeness rule, and a ruleset is only ever copied from one
-already in the campaign. `place` builds a placement and its text; `move`
+encounter completeness rule, and a ruleset is copied when `from` is given,
+otherwise it is a minimal ruleset with one ability and one outcome table
+(T216). `place` builds a placement and its text; `move`
 replaces only the parts given; `start` is one `SetValue` of `/entry`; `connect`
 sets a dialogue node's continuation or appends a quest transition.
 
@@ -205,6 +206,12 @@ Contract readings T103e made that the contract does not spell out:
 - `create` takes a fixed set of members per kind: `variable` takes only
   `slug`, `type` and `value`; `dialogue-line` takes no `name`; any other
   member is `unknown_field` at `/ops/<i>/<member>`.
+- A from-less `create ruleset` (T216) writes the minimal ruleset, ability and
+  outcome table; ids are drawn in first-use order `[ruleset, pool, ability,
+  table]`, and the neutral defaults are stats `health` and `attribute`, dice
+  `1d1`, the ability ends the turn, is defended by the actor's own attribute,
+  needs a non-actor target and does 0 damage on a success, one action point
+  refilled every turn (`on_turn_start`), and version `0.1.0`.
 - `move` with none of `at`, `rotation`, `scale` is `bad_value` at `/ops/<i>`,
   message "move needs at, rotation or scale".
 - A `dialogue-choice` with no `text` writes the text `...`, as a line does.
@@ -305,3 +312,4 @@ unchanged.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103e fix A · Recorded the contract readings the first attempt made silently (create member table, move with no part, choice default text, ability with no ability, locale dedupe, handle binding), so a later reader finds them here and not in the code.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103f · Added a paragraph on `on` and listed the contract readings the part made, so the page shape, the check order and the choices the contract leaves open are described next to the rest of the intent layer.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T215 · Made the `on` page with no `area` land in the campaign entry area's `triggers.json` (created when absent) and recorded its two entry refusals and the removed free-standing slug path arm, so the architecture matches the one storage path `on` now has.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T216 · Recorded the from-less `create ruleset`: a minimal ruleset, ability and outcome table with id order `[ruleset, pool, ability, table]` and the neutral defaults, so the blank starting ruleset is described beside the copy path it falls back from.

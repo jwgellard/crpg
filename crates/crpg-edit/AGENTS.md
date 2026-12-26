@@ -146,7 +146,10 @@ dev edge or a feature, needs its own approved record.
   inside its value. Handles bind in the driver only after the operation's
   commands stage (`Built.handles`), so a recipe never sees its own handle. A
   new kind adds its member list to `takes`, its ids to B-ID's order and a
-  test; it never writes a second key or slug generator.
+  test; it never writes a second key or slug generator. The from-less `ruleset`
+  is the one recipe that writes companion documents (ability and outcome
+  table), and its child slugs are made free against their kind and directory
+  with `-2`, `-3`, ….
 - **`on` reads calls from `page_actions()`/`page_checks()`.** `intent/pages.rs`
   builds the page (entry, `Check` then `Action`/`Wait` nodes, `true` edges
   from the checks, `next` edges between steps) from T053a's types and the
@@ -199,3 +202,4 @@ Never weaken an existing test to make a build pass.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103e · Added the `create` recipe trap (staged build order, `set` pointer rewrite, handles bound by the driver) and moved the surface to every operation but `on`, so the next recipe or world operation extends the same path.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103f · Moved the surface to every operation including `on` and added the `on` trap (signatures from `crpg-data`, id order, `scalar` coverage), so the next declared action or trigger extends the same path.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T215 · Extended the `on` trap to say a no-area page is stored in the entry area's triggers, never as a standalone graph, so later page work keeps the single insert-or-create path.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T216 · Noted that the from-less `ruleset` recipe is the one `create` that writes companion documents and that its child slugs are made free, so later recipes extend the same free-slug helper.

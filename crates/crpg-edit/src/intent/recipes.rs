@@ -11,12 +11,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crpg_core::{Fx16_16, Ulid};
 use crpg_data::{
-    canonical_json, Ability, Area, Bounds, Creature, DataValue, Dialogue, DialogueBody,
-    DialogueNode, Document, Effect, EffectAimWire, EffectModifierWire, EffectOpWire,
-    EffectTargetWire, Encounter, EncounterParticipant, Faction, IndexEntry, Item, JsonValue,
-    LocaleDocument, ObjectKind, OutcomeBandWire, OutcomeTable, OutcomeWire, PackageId,
-    PlacementsDocument, PolicyWire, Prop, Quest, QuestState, QuestTransition, SourcePath,
-    StatKindWire, ValueType, VarDecl, VariableScope, VariablesDocument, World,
+    canonical_json, Ability, ActionPoolTemplate, Area, Bounds, Creature, DamageEntry, DataValue,
+    DefenseWire, Dialogue, DialogueBody, DialogueNode, Document, Effect, EffectAimWire,
+    EffectModifierWire, EffectOpWire, EffectTargetWire, Encounter, EncounterParticipant, Faction,
+    IndexEntry, Item, JsonValue, LocaleDocument, ObjectKind, OutcomeBandWire, OutcomeTable,
+    OutcomeWire, PackageId, PlacementsDocument, PolicyWire, Prop, Quest, QuestState,
+    QuestTransition, RefreshWire, Ruleset, SourcePath, StatDecl, StatKindWire, ValueType, VarDecl,
+    VariableScope, VariablesDocument, World,
 };
 
 use crate::intent::hints::join_words;
@@ -1493,7 +1494,8 @@ fn compile_ability(
     stager.finish(ctx, &create.set, id, texts, handles_of(create, id, &[]))
 }
 
-/// `ruleset` (K3, B-K9): a copy of a ruleset already in the campaign.
+/// `ruleset` (K3, B-K9): a copy of a ruleset already in the campaign, or
+/// without `from` the minimal set of T216 (B2).
 fn compile_ruleset(
     ctx: &CompileCtx<'_>,
     create: &CreateOp,
@@ -1508,7 +1510,7 @@ fn compile_ruleset(
         &|slug| vec![format!("rulesets/{slug}.json")],
     )?;
     let Some(from) = &create.from else {
-        return Err(needs(ctx, "from", "from, a reference to a ruleset"));
+        return compile_blank_ruleset(ctx, create, &slug, fresh);
     };
     let source_id = resolve_kind(ctx, from, &member(ctx, "from"), &[ObjectKind::Ruleset])?;
     let Some((Document::Ruleset(source), _)) = doc_at(ctx.stage, source_id) else {
@@ -1677,6 +1679,209 @@ fn compile_ruleset(
         });
     }
     stager.finish(ctx, &create.set, id, texts, handles_of(create, id, &[]))
+}
+
+/// A child slug made free against `kind`'s objects and `directory`'s
+/// documents by appending `-2`, `-3`, … (T216 B6).
+fn free_child_slug(
+    stage: &CampaignDocument,
+    kind: ObjectKind,
+    directory: &str,
+    base: &str,
+) -> String {
+    let taken = |slug: &str| {
+        slug_taken(stage, kind, slug)
+            || source_path(&format!("{directory}/{slug}.json"))
+                .is_some_and(|path| stage.campaign().documents.contains_key(&path))
+    };
+    let mut candidate = base.to_owned();
+    let mut n = 2_u64;
+    while taken(&candidate) {
+        candidate = format!("{base}-{n}");
+        n += 1;
+    }
+    candidate
+}
+
+/// The ruleset without `from`: the minimal set of three documents, a ruleset
+/// with one ability and one outcome table (T216 B2–B8).
+fn compile_blank_ruleset(
+    ctx: &CompileCtx<'_>,
+    create: &CreateOp,
+    slug: &str,
+    fresh: &mut dyn Iterator<Item = Ulid>,
+) -> Result<Built, OpError> {
+    let package: PackageId = slug.parse().map_err(|_| {
+        bad_value(
+            ctx,
+            member(ctx, "slug"),
+            format!("{slug} is not a package name"),
+            "a slug usable as a package name",
+        )
+    })?;
+    let ability_slug = free_child_slug(
+        ctx.stage,
+        ObjectKind::Ability,
+        "abilities",
+        &format!("{slug}-ability"),
+    );
+    let table_slug = free_child_slug(
+        ctx.stage,
+        ObjectKind::OutcomeTable,
+        "outcome_tables",
+        &format!("{slug}-outcome-table"),
+    );
+    let ids = draw(ctx, fresh, 4)?;
+    let (id, pool_id, ability_id, table_id) = (ids[0], ids[1], ids[2], ids[3]);
+    let ruleset_key = free_key(ctx.stage, "ruleset", slug);
+    let ability_key = free_key(ctx.stage, "ability", &ability_slug);
+    let table_key = free_key(ctx.stage, "outcome_table", &table_slug);
+    let mut stager = Stager::new(ctx);
+    stager.create_document(
+        ctx,
+        &format!("rulesets/{slug}.json"),
+        Document::Ruleset(minimal_ruleset(
+            id,
+            pool_id,
+            ability_id,
+            slug,
+            &ruleset_key,
+            package,
+        )),
+    )?;
+    stager.create_document(
+        ctx,
+        &format!("abilities/{ability_slug}.json"),
+        Document::Ability(minimal_ability(
+            ability_id,
+            table_id,
+            &ability_slug,
+            &ability_key,
+        )),
+    )?;
+    stager.create_document(
+        ctx,
+        &format!("outcome_tables/{table_slug}.json"),
+        Document::OutcomeTable(minimal_table(table_id, &table_slug, &table_key)),
+    )?;
+    let texts = vec![
+        TextWrite {
+            key: ruleset_key,
+            id,
+            field: "/name",
+            text: display(create, slug),
+        },
+        TextWrite {
+            key: ability_key,
+            id: ability_id,
+            field: "/name",
+            text: ability_slug.clone(),
+        },
+        TextWrite {
+            key: table_key,
+            id: table_id,
+            field: "/name",
+            text: table_slug.clone(),
+        },
+    ];
+    stager.finish(ctx, &create.set, id, texts, handles_of(create, id, &[]))
+}
+
+/// The minimal ruleset document (T216 B3).
+fn minimal_ruleset(
+    id: Ulid,
+    pool_id: Ulid,
+    ability_id: Ulid,
+    slug: &str,
+    name: &str,
+    package: PackageId,
+) -> Ruleset {
+    Ruleset {
+        id,
+        slug: slug.to_owned(),
+        name: name.to_owned(),
+        note: None,
+        package,
+        version: "0.1.0".parse().expect("0.1.0 is a version"),
+        stats: vec![
+            StatDecl {
+                name: "health".to_owned(),
+                kind: StatKindWire::Int,
+                derived: None,
+            },
+            StatDecl {
+                name: "attribute".to_owned(),
+                kind: StatKindWire::Int,
+                derived: None,
+            },
+        ],
+        health_stat: "health".to_owned(),
+        attributes: vec!["attribute".to_owned()],
+        pools: vec![ActionPoolTemplate {
+            id: pool_id,
+            max: 1,
+            refresh: RefreshWire::OnTurnStart,
+        }],
+        abilities: vec![ability_id],
+        round_ticks: None,
+        initiative: None,
+        creature_persistence: None,
+        late_join: None,
+        effects_on_exit: None,
+        movement: None,
+        preview: None,
+    }
+}
+
+/// The minimal ability document (T216 B4).
+fn minimal_ability(id: Ulid, table: Ulid, slug: &str, name: &str) -> Ability {
+    Ability {
+        id,
+        slug: slug.to_owned(),
+        name: name.to_owned(),
+        note: None,
+        dice: "1d1".to_owned(),
+        attribute: "attribute".to_owned(),
+        outcome_table: table,
+        damage: vec![DamageEntry {
+            outcome: OutcomeWire::Success,
+            amount: 0,
+            dice: None,
+        }],
+        cost: 1,
+        extra_costs: Vec::new(),
+        ends_turn: true,
+        effect: None,
+        defense: DefenseWire::ActorAttribute,
+        natural_die: None,
+        requires_target: true,
+        allow_self_target: false,
+        recovery_ticks: None,
+        repeats_in_real_time: None,
+        bonus_stats: None,
+        range: None,
+    }
+}
+
+/// The minimal outcome table document (T216 B5).
+fn minimal_table(id: Ulid, slug: &str, name: &str) -> OutcomeTable {
+    OutcomeTable {
+        id,
+        slug: slug.to_owned(),
+        name: name.to_owned(),
+        note: None,
+        bands: vec![
+            OutcomeBandWire {
+                min_margin: i64::MIN,
+                outcome: OutcomeWire::Success,
+            },
+            OutcomeBandWire {
+                min_margin: 1,
+                outcome: OutcomeWire::Failure,
+            },
+        ],
+        natural_rules: Vec::new(),
+    }
 }
 
 // --- variables (R10) --------------------------------------------------------
