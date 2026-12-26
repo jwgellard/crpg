@@ -1,0 +1,936 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRPG Atlas spike — React Flow + ELK</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xyflow/react@12.3.5/dist/style.css">
+<style>
+  html, body, #root { height: 100%; margin: 0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 12px; color: #111; background: #fff; }
+  .app { display: flex; flex-direction: column; height: 100%; }
+  header { border-bottom: 1px solid #d0d7de; padding: 6px 10px; background: #f6f8fa; flex: 0 0 auto; }
+  .title-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; margin-bottom: 5px; }
+  .title-row strong { font-size: 14px; }
+  .commit-marker { color: #24292f; font-size: 11px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px; }
+  .controls button, .controls select, .controls input[type="search"] { font: inherit; padding: 2px 6px; }
+  .controls button.active { background: #0969da; color: #fff; border: 1px solid #0550ae; }
+  .search { display: inline-flex; gap: 4px; }
+  .search-results { display: flex; flex-direction: column; max-height: 140px; overflow: auto; border: 1px solid #d0d7de; background: #fff; margin: 4px 0; position: relative; z-index: 20; }
+  .search-hit { text-align: left; border: 0; border-bottom: 1px solid #eef1f4; background: #fff; padding: 3px 6px; cursor: pointer; font: inherit; }
+  .search-hit:hover { background: #eef6ff; }
+  .tag { display: inline-block; min-width: 52px; color: #57606a; }
+  .status { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 11px; margin: 3px 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 10px; color: #57606a; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .swatch { display: inline-block; width: 20px; height: 0; border-top: 2px solid #57606a; }
+  .swatch.box { height: 11px; border: 1px solid #57606a; }
+  .swatch.box.crate { border: 2px solid #1d4ed8; background: #dbeafe; }
+  .swatch.box.package { border: 2px dashed #4b5563; background: #f3f4f6; }
+  .main { display: flex; flex: 1 1 auto; min-height: 0; }
+  .canvas { flex: 1 1 auto; min-width: 0; position: relative; }
+  .canvas .react-flow { width: 100%; height: 100%; }
+  .side { width: 340px; flex: 0 0 340px; border-left: 1px solid #d0d7de; overflow: auto; padding: 8px; background: #fafbfc; font-size: 11px; box-sizing: border-box; }
+  .side h3 { margin: 0 0 6px 0; font-size: 13px; }
+  .side h4 { margin: 10px 0 4px 0; font-size: 11px; }
+  .fields { border-collapse: collapse; width: 100%; }
+  .fields th { text-align: left; vertical-align: top; color: #57606a; font-weight: 600; padding: 2px 6px 2px 0; width: 92px; white-space: nowrap; }
+  .fields td { vertical-align: top; padding: 2px 0; word-break: break-word; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; }
+  .small { font-size: 10px; }
+  .muted { color: #6e7781; }
+  .json { margin: 0; white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; }
+  .link { border: 0; background: none; color: #0969da; cursor: pointer; padding: 0; font: inherit; text-decoration: underline; text-align: left; }
+  .edge-list { margin: 0; padding-left: 16px; }
+  .edge-list li { margin-bottom: 3px; }
+  .edge-card { border: 1px solid #d0d7de; border-radius: 4px; padding: 6px; margin-bottom: 8px; background: #fff; }
+  .banner { padding: 10px; margin: 10px; border: 1px solid #d0d7de; background: #fff; }
+  .banner.error { border-color: #cf222e; color: #82071e; background: #ffebe9; }
+  .atlas-node-box { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 2px 6px; border-radius: 6px; font: 11px/1.15 system-ui, sans-serif; text-align: center; overflow: hidden; word-break: break-word; }
+  .react-flow__handle { width: 6px; height: 6px; background: #57606a; border: 1px solid #fff; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@18.3.1",
+    "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime",
+    "react-dom": "https://esm.sh/react-dom@18.3.1?external=react",
+    "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?external=react",
+    "@xyflow/react": "https://esm.sh/@xyflow/react@12.3.5?external=react,react-dom,react/jsx-runtime",
+    "elkjs": "https://esm.sh/elkjs@0.9.3/lib/elk.bundled.js",
+    "htm": "https://esm.sh/htm@3.1.1"
+  }
+}
+</script>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  ReactFlow,
+  ReactFlowProvider,
+  Background,
+  Controls,
+  Handle,
+  Position,
+  MarkerType,
+  useReactFlow,
+} from '@xyflow/react';
+import ELKModule from 'elkjs';
+import htm from 'htm';
+
+const html = htm.bind(React.createElement);
+const ELKClass = ELKModule && ELKModule.default ? ELKModule.default : ELKModule;
+const elk = typeof ELKClass === 'function' ? new ELKClass() : ELKClass;
+
+const SAMPLE_URL = '../../../../docs/architecture-explorer/sample-graph.json';
+
+const EVIDENCE_STYLE = {
+  observed_exact: { color: '#0969da', dash: null, border: 'solid', label: 'observed_exact (solid)' },
+  observed_structural: { color: '#57606a', dash: null, border: 'solid', label: 'observed_structural (solid)' },
+  documented: { color: '#8250df', dash: '2 4', border: 'dotted', label: 'documented (dotted)' },
+  reviewed_manual: { color: '#1a7f37', dash: '10 4', border: 'dashed', label: 'reviewed_manual (long dash)' },
+  inferred: { color: '#bf8700', dash: '6 4', border: 'dashed', label: 'inferred (dashed)' },
+  unknown_or_unresolved: { color: '#cf222e', dash: '3 3', border: 'dashed', label: 'unknown_or_unresolved (dashed)' },
+};
+
+const NODE_STYLE = {
+  crate: { background: '#dbeafe', border: '2px solid #1d4ed8', color: '#0b2a66' },
+  package: { background: '#f3f4f6', border: '2px dashed #4b5563', color: '#374151' },
+  module: { background: '#dcfce7', border: '1px solid #15803d', color: '#14532d' },
+  file: { background: '#fef9c3', border: '1px solid #a16207', color: '#713f12' },
+  symbol: { background: '#ede9fe', border: '1px solid #6d28d9', color: '#3b0764' },
+  test: { background: '#ffedd5', border: '1px solid #c2410c', color: '#7c2d12' },
+  document: { background: '#f1f5f9', border: '1px solid #475569', color: '#1e293b' },
+  adr: { background: '#f1f5f9', border: '1px solid #475569', color: '#1e293b' },
+  task: { background: '#f1f5f9', border: '1px solid #475569', color: '#1e293b' },
+  feature: { background: '#fce7f3', border: '1px solid #be185d', color: '#831843' },
+};
+
+const FALLBACK_NODE_STYLE = { background: '#ffffff', border: '1px solid #57606a', color: '#111' };
+
+function isSubsequence(query, text) {
+  const q = String(query || '').toLowerCase();
+  const s = String(text || '').toLowerCase();
+  let i = 0;
+  for (let j = 0; j < s.length && i < q.length; j += 1) {
+    if (s[j] === q[i]) i += 1;
+  }
+  return i === q.length;
+}
+
+function matchRank(node, query) {
+  const q = String(query || '').toLowerCase();
+  const name = String(node.name || '').toLowerCase();
+  const path = String(node.path || '').toLowerCase();
+  const qual = String(node.qualified_name || '').toLowerCase();
+  if (!q) return null;
+  if (name === q) return 0;
+  if (name.startsWith(q)) return 1;
+  if (isSubsequence(q, name)) return 2;
+  if (isSubsequence(q, path) || isSubsequence(q, qual)) return 3;
+  return null;
+}
+
+function dimensionsFor(node, view) {
+  if (view === 'A') return { width: 180, height: 38 };
+  if (node.kind === 'crate') return { width: 170, height: 38 };
+  if (node.kind === 'module') return { width: 170, height: 34 };
+  if (node.kind === 'file') return { width: 160, height: 30 };
+  if (node.kind === 'symbol') return { width: 180, height: 32 };
+  return { width: 170, height: 32 };
+}
+
+function labelFor(node) {
+  if (node.kind === 'package') return node.qualified_name || node.name;
+  return node.name;
+}
+
+function makeBaseNode(node, view) {
+  const dims = dimensionsFor(node, view);
+  const style = NODE_STYLE[node.kind] || FALLBACK_NODE_STYLE;
+  return {
+    id: node.id,
+    kind: node.kind,
+    label: labelFor(node),
+    width: dims.width,
+    height: dims.height,
+    boxStyle: { background: style.background, border: style.border, color: style.color },
+  };
+}
+
+function pickEvidenceClass(edgeById, refs) {
+  const order = ['unknown_or_unresolved', 'inferred', 'reviewed_manual', 'documented', 'observed_structural', 'observed_exact'];
+  for (const cls of order) {
+    for (const id of refs) {
+      const edge = edgeById.get(id);
+      if (edge && edge.evidence_class === cls) return cls;
+    }
+  }
+  return 'observed_structural';
+}
+
+function buildIndex(graph) {
+  const nodeById = new Map();
+  const edgeById = new Map();
+  const containsChildren = new Map();
+  const containsParents = new Map();
+  const edgesByFrom = new Map();
+  const edgesByTo = new Map();
+
+  for (const node of graph.nodes) nodeById.set(node.id, node);
+  for (const edge of graph.edges) {
+    edgeById.set(edge.id, edge);
+    if (edge.to) {
+      if (!edgesByFrom.has(edge.from)) edgesByFrom.set(edge.from, []);
+      edgesByFrom.get(edge.from).push(edge);
+      if (!edgesByTo.has(edge.to)) edgesByTo.set(edge.to, []);
+      edgesByTo.get(edge.to).push(edge);
+    }
+    if (edge.kind === 'contains' && edge.to) {
+      if (!containsChildren.has(edge.from)) containsChildren.set(edge.from, []);
+      containsChildren.get(edge.from).push(edge.to);
+      if (!containsParents.has(edge.to)) containsParents.set(edge.to, []);
+      containsParents.get(edge.to).push(edge.from);
+    }
+  }
+
+  function descendantsOf(id) {
+    const out = new Set();
+    const stack = [id];
+    while (stack.length) {
+      const cur = stack.pop();
+      for (const child of containsChildren.get(cur) || []) {
+        if (!out.has(child)) {
+          out.add(child);
+          stack.push(child);
+        }
+      }
+    }
+    return out;
+  }
+
+  const crates = graph.nodes.filter((n) => n.kind === 'crate');
+  const descByCrate = new Map();
+  const nodeToCrate = new Map();
+  for (const crate of crates) {
+    const desc = descendantsOf(crate.id);
+    descByCrate.set(crate.id, desc);
+    nodeToCrate.set(crate.id, crate.id);
+    for (const id of desc) {
+      if (!nodeToCrate.has(id)) nodeToCrate.set(id, crate.id);
+    }
+  }
+
+  return { nodeById, edgeById, containsChildren, containsParents, edgesByFrom, edgesByTo, crates, descByCrate, nodeToCrate };
+}
+
+function buildViewA(graph, idx) {
+  const allowed = new Set();
+  for (const n of graph.nodes) {
+    if (n.kind === 'crate' || n.kind === 'package') allowed.add(n.id);
+  }
+  const nodes = [];
+  for (const n of graph.nodes) {
+    if (allowed.has(n.id)) nodes.push(makeBaseNode(n, 'A'));
+  }
+  const edges = [];
+  for (const e of graph.edges) {
+    if (e.kind !== 'depends_on' || !e.to) continue;
+    if (!allowed.has(e.from) || !allowed.has(e.to)) continue;
+    edges.push({ id: e.id, source: e.from, target: e.to, kind: e.kind, evidenceClass: e.evidence_class, refs: [e.id] });
+  }
+  return { nodes, edges, nullTargetIds: [] };
+}
+
+function buildViewB(graph, idx, crateId, includeSymbols) {
+  const desc = idx.descByCrate.get(crateId) || new Set();
+  const shown = new Set([crateId]);
+  for (const id of desc) {
+    const n = idx.nodeById.get(id);
+    if (!n) continue;
+    if (n.kind === 'module' || n.kind === 'file') shown.add(id);
+    else if (includeSymbols && n.kind === 'symbol') shown.add(id);
+  }
+  const kindOrder = { crate: 0, module: 1, file: 2, symbol: 3 };
+  const nodeList = [...shown]
+    .map((id) => idx.nodeById.get(id))
+    .filter(Boolean)
+    .sort((a, b) => (kindOrder[a.kind] ?? 9) - (kindOrder[b.kind] ?? 9) || a.name.localeCompare(b.name));
+  const nodes = nodeList.map((n) => makeBaseNode(n, 'B'));
+
+  function anchorFor(nodeId) {
+    const seen = new Set();
+    let frontier = [nodeId];
+    while (frontier.length) {
+      const next = [];
+      for (const id of frontier) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        if (shown.has(id)) return id;
+        for (const parent of idx.containsParents.get(id) || []) next.push(parent);
+      }
+      frontier = next;
+    }
+    return null;
+  }
+
+  const edges = [];
+  for (const e of graph.edges) {
+    if (e.kind === 'contains' && e.to && shown.has(e.from) && shown.has(e.to)) {
+      edges.push({ id: e.id, source: e.from, target: e.to, kind: 'contains', evidenceClass: e.evidence_class, refs: [e.id] });
+    }
+  }
+
+  const groups = new Map();
+  for (const e of graph.edges) {
+    if (e.kind !== 'imports' || !e.to) continue;
+    const source = anchorFor(e.from);
+    if (!source || !shown.has(source)) continue;
+    const target = anchorFor(e.to);
+    if (!target || !shown.has(target)) continue;
+    const key = source + ' => ' + target;
+    let group = groups.get(key);
+    if (!group) {
+      group = { source, target, refs: [] };
+      groups.set(key, group);
+    }
+    group.refs.push(e.id);
+  }
+  for (const [key, group] of groups) {
+    edges.push({
+      id: 'view:imports:' + key,
+      source: group.source,
+      target: group.target,
+      kind: 'imports',
+      evidenceClass: pickEvidenceClass(idx.edgeById, group.refs),
+      refs: group.refs,
+    });
+  }
+  return { nodes, edges, nullTargetIds: [] };
+}
+
+function buildViewC(graph, idx) {
+  const nodes = graph.nodes.map((n) => makeBaseNode(n, 'C'));
+  const edges = [];
+  const nullTargetIds = [];
+  for (const e of graph.edges) {
+    if (!e.to) {
+      nullTargetIds.push(e.id);
+      continue;
+    }
+    if (!idx.nodeById.has(e.from) || !idx.nodeById.has(e.to)) continue;
+    edges.push({ id: e.id, source: e.from, target: e.to, kind: e.kind, evidenceClass: e.evidence_class, refs: [e.id] });
+  }
+  return { nodes, edges, nullTargetIds };
+}
+
+function AtlasNode({ data }) {
+  return html`
+    <div className="atlas-node-box" style=${data.boxStyle} title=${data.title}>
+      <${Handle} type="target" position=${Position.Top} />
+      <span>${data.label}</span>
+      <${Handle} type="source" position=${Position.Bottom} />
+    </div>
+  `;
+}
+
+const nodeTypes = { atlas: AtlasNode };
+
+function NodePanel({ node, baseEdges, idx, onSelectEdge }) {
+  const incident = baseEdges.filter((e) => e.source === node.id || e.target === node.id);
+  const outEdges = baseEdges.filter((e) => e.source === node.id);
+  const inEdges = baseEdges.filter((e) => e.target === node.id);
+  const classes = [...new Set(incident.map((e) => e.evidenceClass))];
+
+  const edgeRow = (e, dir) => {
+    const otherId = dir === 'out' ? e.target : e.source;
+    const other = idx.nodeById.get(otherId);
+    return html`
+      <li key=${e.id}>
+        <button className="link" onClick=${() => onSelectEdge(e.id)}>${e.kind} (${e.evidenceClass}${e.refs.length > 1 ? ' · ' + e.refs.length + ' edges' : ''})</button>
+        <span>${dir === 'out' ? '→' : '←'} ${other ? other.kind + ':' + other.name : otherId}</span>
+      </li>
+    `;
+  };
+
+  return html`
+    <div>
+      <h3>Node</h3>
+      <table className="fields">
+        <tbody>
+          <tr><th>kind</th><td>${node.kind}</td></tr>
+          <tr><th>name</th><td>${node.name}</td></tr>
+          <tr><th>id</th><td className="mono">${node.id}</td></tr>
+          ${node.qualified_name ? html`<tr><th>qualified_name</th><td className="mono">${node.qualified_name}</td></tr>` : null}
+          ${node.path ? html`<tr><th>path</th><td className="mono">${node.path}</td></tr>` : html`<tr><th>path</th><td className="muted">(none; external package)</td></tr>`}
+          ${node.span
+            ? html`<tr><th>span</th><td className="mono">${node.span.path}:${node.span.start_line}-${node.span.end_line}</td></tr>`
+            : html`<tr><th>span</th><td className="muted">${node.provenance && node.provenance.no_span_reason ? node.provenance.no_span_reason : '(none)'}</td></tr>`}
+          <tr>
+            <th>extractor</th>
+            <td>
+              ${node.provenance && node.provenance.extractor
+                ? `${node.provenance.extractor.name} ${node.provenance.extractor.version}`
+                : '(none)'}
+              ${node.provenance && node.provenance.extractor && node.provenance.extractor.method
+                ? html`<div className="muted">${node.provenance.extractor.method}</div>`
+                : null}
+            </td>
+          </tr>
+          <tr>
+            <th>evidence class</th>
+            <td>
+              ${classes.length ? classes.join(', ') : 'no incident edges in this view'}
+              <div className="muted">nodes have no evidence_class field in schema 0.1; these are its incident edges' classes</div>
+            </td>
+          </tr>
+          ${node.attrs ? html`<tr><th>attrs</th><td><pre className="json">${JSON.stringify(node.attrs, null, 2)}</pre></td></tr>` : null}
+        </tbody>
+      </table>
+      <h4>Out edges (${outEdges.length})</h4>
+      ${outEdges.length ? html`<ul className="edge-list">${outEdges.map((e) => edgeRow(e, 'out'))}</ul>` : html`<p className="muted">none in this view</p>`}
+      <h4>In edges (${inEdges.length})</h4>
+      ${inEdges.length ? html`<ul className="edge-list">${inEdges.map((e) => edgeRow(e, 'in'))}</ul>` : html`<p className="muted">none in this view</p>`}
+    </div>
+  `;
+}
+
+function EdgePanel({ refIds, idx, onSelectNode }) {
+  const edges = refIds.map((id) => idx.edgeById.get(id)).filter(Boolean);
+  return html`
+    <div>
+      <h3>Edge evidence${edges.length > 1 ? ` (${edges.length} edges)` : ''}</h3>
+      ${edges.map((e) => {
+        const from = idx.nodeById.get(e.from);
+        const to = e.to ? idx.nodeById.get(e.to) : null;
+        return html`
+          <div key=${e.id} className="edge-card">
+            <div className="mono small">${e.id}</div>
+            <table className="fields">
+              <tbody>
+                <tr><th>kind</th><td>${e.kind}</td></tr>
+                <tr><th>from</th><td><button className="link" onClick=${() => onSelectNode(e.from)}>${from ? from.kind + ':' + from.name : e.from}</button></td></tr>
+                <tr>
+                  <th>to</th>
+                  <td>
+                    ${e.to
+                      ? html`<button className="link" onClick=${() => onSelectNode(e.to)}>${to ? to.kind + ':' + to.name : e.to}</button>`
+                      : html`<span className="muted">null (unresolved, no target)</span>`}
+                  </td>
+                </tr>
+                <tr><th>evidence_class</th><td>${e.evidence_class}</td></tr>
+                <tr>
+                  <th>extractor</th>
+                  <td>
+                    ${e.extractor.name} ${e.extractor.version}
+                    ${e.extractor.method ? html`<div className="muted">${e.extractor.method}</div>` : null}
+                  </td>
+                </tr>
+                ${e.sources
+                  ? html`<tr><th>sources</th><td>${e.sources.map((s, i) => html`
+                      <div key=${i} className="mono">${s.path}:${s.start_line}-${s.end_line}${s.text ? html`<span className="muted"> — ${s.text}</span>` : null}</div>
+                    `)}</td></tr>`
+                  : null}
+                ${e.no_source_reason ? html`<tr><th>no_source_reason</th><td>${e.no_source_reason}</td></tr>` : null}
+                ${e.unresolved
+                  ? html`<tr>
+                      <th>unresolved</th>
+                      <td>
+                        ${e.unresolved.reason}
+                        ${e.unresolved.candidates && e.unresolved.candidates.length
+                          ? html`<ul>${e.unresolved.candidates.map((c, i) => html`
+                              <li key=${i} className="mono">${c.display} — ${c.path}:${c.start_line}${c.node_id ? ' (' + c.node_id + ')' : ''}</li>
+                            `)}</ul>`
+                          : null}
+                      </td>
+                    </tr>`
+                  : null}
+                ${e.attrs ? html`<tr><th>attrs</th><td><pre className="json">${JSON.stringify(e.attrs, null, 2)}</pre></td></tr>` : null}
+              </tbody>
+            </table>
+          </div>
+        `;
+      })}
+    </div>
+  `;
+}
+
+function AtlasApp() {
+  const rf = useReactFlow();
+  const [graph, setGraph] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [view, setView] = useState('A');
+  const [selectedCrate, setSelectedCrate] = useState(null);
+  const [showSymbols, setShowSymbols] = useState(false);
+  const [selection, setSelection] = useState(null);
+  const [baseNodes, setBaseNodes] = useState([]);
+  const [baseEdges, setBaseEdges] = useState([]);
+  const [layoutMs, setLayoutMs] = useState(null);
+  const [layoutInfo, setLayoutInfo] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [viewError, setViewError] = useState(null);
+  const [layoutSeq, setLayoutSeq] = useState(0);
+  const [query, setQuery] = useState('');
+  const [showResults, setShowResults] = useState(false);
+  const seqRef = useRef(0);
+  const pendingFocusRef = useRef(null);
+
+  const idx = useMemo(() => (graph ? buildIndex(graph) : null), [graph]);
+
+  const acceptGraph = useCallback((json) => {
+    if (!json || !Array.isArray(json.nodes) || !Array.isArray(json.edges) || !json.snapshot) {
+      setLoadError('The selected file is not a crpg-atlas-graph JSON snapshot (missing nodes, edges or snapshot).');
+      return;
+    }
+    setLoadError(null);
+    setGraph(json);
+    setView('A');
+    setSelectedCrate(null);
+    setShowSymbols(false);
+    setSelection(null);
+    setQuery('');
+    setShowResults(false);
+    setBaseNodes([]);
+    setBaseEdges([]);
+    setLayoutMs(null);
+    setLayoutInfo(null);
+    pendingFocusRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(SAMPLE_URL)
+      .then((response) => {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.json();
+      })
+      .then((json) => {
+        if (!cancelled) acceptGraph(json);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLoadError(
+          'Could not fetch ' + SAMPLE_URL + ' (' + err.message + '). Serve the repository root with "python -m http.server" and open /tools/crpg-atlas/spike/render/atlas-reactflow.html, or choose sample-graph.json with the file picker.'
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [acceptGraph]);
+
+  const onFileChange = async (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      acceptGraph(JSON.parse(text));
+    } catch (err) {
+      setLoadError('Could not read the chosen JSON file: ' + err.message);
+    }
+    event.target.value = '';
+  };
+
+  useEffect(() => {
+    if (!graph || !idx) return undefined;
+    let cancelled = false;
+    const seq = seqRef.current + 1;
+    seqRef.current = seq;
+    setLoading(true);
+    setViewError(null);
+
+    (async () => {
+      try {
+        let built;
+        if (view === 'A') built = buildViewA(graph, idx);
+        else if (view === 'B') {
+          built = selectedCrate
+            ? buildViewB(graph, idx, selectedCrate, showSymbols)
+            : { nodes: [], edges: [], nullTargetIds: [] };
+        } else built = buildViewC(graph, idx);
+
+        let laid = { children: [] };
+        let ms = 0;
+        if (built.nodes.length > 0) {
+          const elkGraph = {
+            id: 'root',
+            layoutOptions: {
+              'elk.algorithm': 'layered',
+              'elk.direction': 'DOWN',
+              'elk.spacing.nodeNode': '30',
+              'elk.layered.spacing.nodeNodeBetweenLayers': '55',
+              'elk.layered.spacing.edgeNodeBetweenLayers': '25',
+              'elk.padding': '[top=15,left=15,bottom=15,right=15]',
+            },
+            children: built.nodes.map((n) => ({ id: n.id, width: n.width, height: n.height })),
+            edges: built.edges.map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] })),
+          };
+          const t0 = performance.now();
+          laid = await elk.layout(elkGraph);
+          ms = performance.now() - t0;
+        }
+        if (cancelled || seq !== seqRef.current) return;
+        const positionById = new Map();
+        for (const child of laid.children || []) {
+          positionById.set(child.id, { x: child.x || 0, y: child.y || 0 });
+        }
+        const nodesWithPositions = built.nodes.map((n) => {
+          const p = positionById.get(n.id) || { x: 0, y: 0 };
+          return { ...n, x: p.x, y: p.y };
+        });
+        setBaseNodes(nodesWithPositions);
+        setBaseEdges(built.edges);
+        setLayoutMs(ms);
+        setLayoutInfo({
+          view,
+          nodeCount: built.nodes.length,
+          edgeCount: built.edges.length,
+          refEdgeCount: built.edges.reduce((sum, e) => sum + e.refs.length, 0),
+          fileNodeCount: graph.nodes.length,
+          fileEdgeCount: graph.edges.length,
+          nullTargetIds: built.nullTargetIds || [],
+          crateName: view === 'B' && selectedCrate ? (idx.nodeById.get(selectedCrate) || {}).name || null : null,
+        });
+        setLayoutSeq((s) => s + 1);
+        setLoading(false);
+      } catch (err) {
+        if (!cancelled && seq === seqRef.current) {
+          setViewError(String(err && err.message ? err.message : err));
+          setLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [graph, idx, view, selectedCrate, showSymbols]);
+
+  useEffect(() => {
+    if (!layoutSeq || !baseNodes.length) return undefined;
+    const timer = setTimeout(() => {
+      const focusId = pendingFocusRef.current;
+      if (focusId) {
+        const hit = baseNodes.find((n) => n.id === focusId);
+        if (hit) {
+          pendingFocusRef.current = null;
+          rf.setCenter(hit.x + hit.width / 2, hit.y + hit.height / 2, { zoom: 1.15, duration: 250 });
+          return;
+        }
+      }
+      rf.fitView({ padding: 0.12, duration: 150, maxZoom: 1.25 });
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [layoutSeq, baseNodes, rf]);
+
+  const highlightedIds = useMemo(() => {
+    if (!selection || selection.type !== 'node') return null;
+    const ids = new Set([selection.id]);
+    for (const e of baseEdges) {
+      if (e.source === selection.id) ids.add(e.target);
+      if (e.target === selection.id) ids.add(e.source);
+    }
+    return ids;
+  }, [selection, baseEdges]);
+
+  const displayNodes = useMemo(() => baseNodes.map((n) => {
+    const isSelected = selection && selection.type === 'node' && selection.id === n.id;
+    const isNeighbor = highlightedIds ? highlightedIds.has(n.id) : false;
+    const dim = highlightedIds ? !isNeighbor : false;
+    const boxStyle = {
+      ...n.boxStyle,
+      boxShadow: isSelected
+        ? '0 0 0 3px rgba(9,105,218,0.55)'
+        : (highlightedIds && isNeighbor ? '0 0 0 2px rgba(9,105,218,0.25)' : 'none'),
+    };
+    return {
+      id: n.id,
+      type: 'atlas',
+      position: { x: n.x, y: n.y },
+      width: n.width,
+      height: n.height,
+      style: { width: n.width, height: n.height, opacity: dim ? 0.18 : 1 },
+      data: { label: n.label, title: n.id, boxStyle },
+    };
+  }), [baseNodes, selection, highlightedIds]);
+
+  const displayEdges = useMemo(() => baseEdges.map((e) => {
+    const st = EVIDENCE_STYLE[e.evidenceClass] || EVIDENCE_STYLE.observed_structural;
+    const isSelected = selection && selection.type === 'edge' && selection.id === e.id;
+    let opacity = 1;
+    if (selection && selection.type === 'node') {
+      opacity = (e.source === selection.id || e.target === selection.id) ? 1 : 0.15;
+    } else if (selection && selection.type === 'edge') {
+      opacity = isSelected ? 1 : 0.45;
+    }
+    const style = {
+      stroke: st.color,
+      strokeWidth: isSelected ? 3 : 1.7,
+      opacity,
+      ...(st.dash ? { strokeDasharray: st.dash } : {}),
+    };
+    return {
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      style,
+      markerEnd: { type: MarkerType.ArrowClosed, color: st.color, width: 12, height: 12 },
+      interactionWidth: 14,
+      data: { refs: e.refs, kind: e.kind, evidenceClass: e.evidenceClass },
+      zIndex: isSelected ? 1000 : 0,
+    };
+  }), [baseEdges, selection]);
+
+  const searchResults = useMemo(() => {
+    if (!graph) return [];
+    const q = query.trim();
+    if (!q) return [];
+    return graph.nodes
+      .map((node) => ({ node, rank: matchRank(node, q) }))
+      .filter((item) => item.rank !== null)
+      .sort((a, b) => a.rank - b.rank || a.node.name.length - b.node.name.length || a.node.id.localeCompare(b.node.id))
+      .slice(0, 12)
+      .map((item) => item.node);
+  }, [graph, query]);
+
+  const centerOnNode = useCallback((nodeId) => {
+    const hit = baseNodes.find((n) => n.id === nodeId);
+    if (!hit) return false;
+    rf.setCenter(hit.x + hit.width / 2, hit.y + hit.height / 2, { zoom: 1.15, duration: 250 });
+    return true;
+  }, [baseNodes, rf]);
+
+  const selectSearchResult = useCallback((node) => {
+    if (!idx) return;
+    setShowResults(false);
+    pendingFocusRef.current = node.id;
+    setSelection({ type: 'node', id: node.id });
+
+    if (node.kind === 'crate' || node.kind === 'package') {
+      if (view !== 'A') {
+        setView('A');
+      } else if (centerOnNode(node.id)) {
+        pendingFocusRef.current = null;
+      }
+      return;
+    }
+
+    if (node.kind === 'module' || node.kind === 'file' || node.kind === 'symbol') {
+      const crateId = idx.nodeToCrate.get(node.id);
+      if (crateId) {
+        const wantSymbols = node.kind === 'symbol' ? true : showSymbols;
+        if (view !== 'B' || selectedCrate !== crateId || showSymbols !== wantSymbols) {
+          setView('B');
+          setSelectedCrate(crateId);
+          setShowSymbols(wantSymbols);
+          return;
+        }
+        if (centerOnNode(node.id)) pendingFocusRef.current = null;
+        return;
+      }
+    }
+
+    if (view !== 'C') {
+      setView('C');
+    } else if (centerOnNode(node.id)) {
+      pendingFocusRef.current = null;
+    }
+  }, [idx, view, selectedCrate, showSymbols, centerOnNode]);
+
+  const openCrate = useCallback((crateId) => {
+    setSelectedCrate(crateId);
+    setShowSymbols(false);
+    setView('B');
+    setSelection(null);
+  }, []);
+
+  const handleNodeClick = useCallback((_event, rfNode) => {
+    if (view === 'A') {
+      const orig = idx && idx.nodeById.get(rfNode.id);
+      if (orig && orig.kind === 'crate') {
+        openCrate(orig.id);
+        return;
+      }
+    }
+    setSelection({ type: 'node', id: rfNode.id });
+  }, [view, idx, openCrate]);
+
+  const handleEdgeClick = useCallback((_event, rfEdge) => {
+    setSelection({ type: 'edge', id: rfEdge.id });
+  }, []);
+
+  let sidePanel = null;
+  if (idx && selection && selection.type === 'node') {
+    const node = idx.nodeById.get(selection.id);
+    if (node) {
+      sidePanel = html`<${NodePanel}
+        node=${node}
+        baseEdges=${baseEdges}
+        idx=${idx}
+        onSelectEdge=${(id) => setSelection({ type: 'edge', id })}
+      />`;
+    }
+  } else if (idx && selection && selection.type === 'edge') {
+    const base = baseEdges.find((e) => e.id === selection.id);
+    const refIds = base ? base.refs : [selection.id];
+    sidePanel = html`<${EdgePanel}
+      refIds=${refIds}
+      idx=${idx}
+      onSelectNode=${(id) => setSelection({ type: 'node', id })}
+    />`;
+  } else {
+    sidePanel = html`<p className="muted">
+      Click a node to highlight its direct dependencies and dependants and show its fields.
+      Click an edge to see its evidence. Click a crate in view A to drill down.
+      Search matches node name or path by case-insensitive subsequence.
+    </p>`;
+  }
+
+  const crates = idx ? [...idx.crates].sort((a, b) => a.name.localeCompare(b.name)) : [];
+
+  return html`
+    <div className="app">
+      <header>
+        <div className="title-row">
+          <strong>CRPG Atlas spike — React Flow + ELK</strong>
+          ${graph ? html`
+            <span className="commit-marker">
+              schema <b>${graph.schema_version}</b> ·
+              commit <b title=${graph.snapshot.commit}>${graph.snapshot.commit.slice(0, 8)}</b> (${graph.snapshot.ref}) ·
+              indexed_at <b>${graph.snapshot.indexed_at}</b>
+              ${graph.snapshot.slice ? html`
+                · slice: deep [${graph.snapshot.slice.deep_crates.join(', ')}], case study [${graph.snapshot.slice.case_study_crates.join(', ')}] —
+                <span title=${graph.snapshot.slice.why}>${graph.snapshot.slice.why}</span>
+              ` : null}
+            </span>
+          ` : html`<span className="muted">loading sample graph…</span>`}
+        </div>
+        <div className="controls">
+          <button className=${view === 'A' ? 'active' : ''} onClick=${() => { setView('A'); setSelection(null); }}>A · Overview</button>
+          <label>crate
+            <select
+              value=${selectedCrate || ''}
+              onChange=${(e) => {
+                const id = e.target.value;
+                if (id) {
+                  setSelectedCrate(id);
+                  setShowSymbols(false);
+                  setView('B');
+                  setSelection(null);
+                }
+              }}
+            >
+              <option value="">choose crate…</option>
+              ${crates.map((c) => html`<option key=${c.id} value=${c.id}>${c.name}</option>`)}
+            </select>
+          </label>
+          <button
+            disabled=${view !== 'B'}
+            onClick=${() => { setView('A'); setSelectedCrate(null); setShowSymbols(false); setSelection(null); }}
+          >Back to overview</button>
+          <label className=${view === 'B' ? '' : 'muted'}>
+            <input
+              type="checkbox"
+              checked=${showSymbols}
+              disabled=${view !== 'B'}
+              onChange=${(e) => setShowSymbols(e.target.checked)}
+            /> symbols
+          </label>
+          <button className=${view === 'C' ? 'active' : ''} onClick=${() => { setView('C'); setSelection(null); }}>C · Whole graph</button>
+          <form className="search" onSubmit=${(e) => {
+            e.preventDefault();
+            if (searchResults[0]) selectSearchResult(searchResults[0]);
+          }}>
+            <input
+              type="search"
+              placeholder="search name/path (fuzzy)"
+              value=${query}
+              onChange=${(e) => { setQuery(e.target.value); setShowResults(true); }}
+              onFocus=${() => setShowResults(true)}
+            />
+            <button type="submit">find</button>
+          </form>
+          <label>load JSON <input type="file" accept=".json,application/json" onChange=${onFileChange} /></label>
+        </div>
+        ${showResults && query.trim() ? html`
+          <div className="search-results">
+            ${searchResults.length
+              ? searchResults.map((n) => html`
+                  <button key=${n.id} className="search-hit" onClick=${() => selectSearchResult(n)}>
+                    <span className="tag">${n.kind}</span> ${n.name}
+                    <span className="muted mono"> ${n.path || n.qualified_name || n.id}</span>
+                  </button>
+                `)
+              : html`<div className="muted" style=${{ padding: '4px 6px' }}>no match</div>`}
+          </div>
+        ` : null}
+        <div className="status">
+          <span><b>View ${view}${view === 'B' && layoutInfo && layoutInfo.crateName ? ' · ' + layoutInfo.crateName : ''}</b></span>
+          ${loading
+            ? html`<span>laying out with ELK…</span>`
+            : layoutInfo ? html`
+                <span>nodes: <b>${layoutInfo.nodeCount}</b></span>
+                <span>
+                  edges: <b>${layoutInfo.edgeCount}</b>
+                  ${layoutInfo.refEdgeCount !== layoutInfo.edgeCount ? ` (from ${layoutInfo.refEdgeCount} graph edges)` : ''}
+                  ${layoutInfo.nullTargetIds.length
+                    ? ` (+${layoutInfo.nullTargetIds.length} unresolved edge with to=null; ${layoutInfo.fileEdgeCount} edges in file)`
+                    : ''}
+                </span>
+                <span>ELK layout: <b>${layoutMs != null ? layoutMs.toFixed(1) + ' ms' : 'n/a'}</b></span>
+              ` : null}
+          ${layoutInfo && layoutInfo.nullTargetIds.length
+            ? html`<span>null-target: ${layoutInfo.nullTargetIds.map((id) => html`
+                <button key=${id} className="link" onClick=${() => setSelection({ type: 'edge', id })}>inspect</button>
+              `)}</span>`
+            : null}
+        </div>
+        <div className="legend">
+          ${Object.entries(EVIDENCE_STYLE).map(([cls, st]) => html`
+            <span key=${cls}>
+              <i className="swatch" style=${{ borderTopColor: st.color, borderTopStyle: st.border }}></i>${st.label}
+            </span>
+          `)}
+          <span><i className="swatch box crate"></i>workspace crate</span>
+          <span><i className="swatch box package"></i>external package</span>
+        </div>
+      </header>
+      <div className="main">
+        <div className="canvas">
+          ${loadError ? html`<div className="banner error">${loadError}</div>` : null}
+          ${viewError ? html`<div className="banner error">ELK layout error: ${viewError}</div>` : null}
+          ${graph ? html`
+            <${ReactFlow}
+              nodes=${displayNodes}
+              edges=${displayEdges}
+              nodeTypes=${nodeTypes}
+              onNodeClick=${handleNodeClick}
+              onEdgeClick=${handleEdgeClick}
+              onPaneClick=${() => setSelection(null)}
+              fitView=${false}
+              minZoom=${0.02}
+              maxZoom=${2.5}
+              nodesDraggable=${false}
+              nodesConnectable=${false}
+              elementsSelectable=${true}
+            >
+              <${Background} />
+              <${Controls} />
+            <//>
+          ` : html`<div className="banner">Waiting for graph data…</div>`}
+        </div>
+        <aside className="side">${sidePanel}</aside>
+      </div>
+    </div>
+  `;
+}
+
+createRoot(document.getElementById('root')).render(
+  html`<${ReactFlowProvider}><${AtlasApp} /><//>`
+);
+</script>
+</body>
+</html>

@@ -146,6 +146,63 @@ The default view and any focused view (a crate, a feature, a path) stay in the t
 - Raw outputs of each tool run live under `.atlas-raw/` in the (disposable) clone and are not committed: `metadata.json` (770 KB) and `arc.svg` (1.66 MB) are over the size limit for this repository folder.
 - The sample graph was generated twice; the two files are byte-identical.
 
+## 9. Rendering spike (T219)
+
+Throwaway, build-free spike at the start of Phase 1, to confirm or overturn the section 7 recommendation (React Flow + ELK, Cytoscape.js as fallback). Two static HTML pages under `tools/crpg-atlas/spike/render/`, no npm, no `package.json`, no build step; both load the real `sample-graph.json` (214 nodes, 428 edges, schema `crpg-atlas-graph/0.1`) by relative `fetch` when served from the repository root, or through an `<input type="file">` picker without a server. See `tools/crpg-atlas/spike/render/README.md` for how to open them.
+
+### 9.1 What was built
+
+- **`atlas-reactflow.html`** (React Flow + ELK, React without JSX via `htm`):
+  - Header: `schema_version`, short `snapshot.commit` (full SHA in tooltip), `snapshot.ref`, `snapshot.indexed_at` and the `snapshot.slice` note (deep crates, case-study crates, `why`).
+  - View A (default): only `crate` and `package` nodes and `depends_on` edges, ELK `layered` top-down; 22 nodes, 63 drawable edges. Workspace crates and external packages have distinct styles.
+  - View B: crate drill-down reached by clicking a crate in A or via a crate dropdown. Shows the crate node, `module` and `file` nodes via transitive `contains`, `contains` edges, and `imports` edges folded onto the shown module/file/symbol endpoints (parallel imports grouped, with every original edge listed on click). Symbols are collapsed by default; a checkbox adds `symbol` nodes and re-runs ELK. "Back to overview" returns to A.
+  - View C: whole graph, every node and every drawable edge, ELK `layered` top-down. The single edge with `to: null` is counted separately and its evidence is inspectable (it has no target to draw).
+  - Selection: click a node to highlight it plus direct dependencies and dependants and dim the rest without re-laying out; side panel shows node fields and in/out edges. Click an edge for its evidence (kind, `evidence_class`, extractor name/version/method, `sources` path and line range or `no_source_reason`, plus `unresolved`/`attrs` when present). Edges are styled by `evidence_class` with a legend (observed solid blue/grey, documented dotted, reviewed_manual long-dash, inferred dashed orange, unknown_or_unresolved dashed red).
+  - Search: case-insensitive subsequence match on node name or path (also qualified name), selects and centres the hit, switching view (and enabling symbols) if needed.
+  - Measurements on screen for each view: node count, edge count (plus grouped source-edge count and null-target count where relevant) and ELK layout time in ms via `performance.now()` around `elk.layout`.
+- **`atlas-cytoscape.html`** (Cytoscape.js): view C only with the built-in `breadthfirst` layout (ships with Cytoscape.js; no extension), click-to-pin and hover neighbour highlighting with the rest dimmed, node/edge counts and layout time in ms via `performance.now()` around `cy.layout(...).run()`.
+- **Known gap:** offline operation is a Phase 1 requirement, not met here: the libraries load from public CDNs at page load because npm/bundling/vendoring were out of scope for this spike.
+
+### 9.2 Pinned library versions
+
+Every CDN URL carries an exact version; no `@latest` and no bare majors.
+
+| Library | Version | URL(s) |
+| --- | --- | --- |
+| React | 18.3.1 | `https://esm.sh/react@18.3.1`, `https://esm.sh/react@18.3.1/jsx-runtime` |
+| React DOM | 18.3.1 | `https://esm.sh/react-dom@18.3.1?external=react`, `https://esm.sh/react-dom@18.3.1/client?external=react` |
+| @xyflow/react | 12.3.5 | `https://esm.sh/@xyflow/react@12.3.5?external=react,react-dom,react/jsx-runtime` |
+| @xyflow/react stylesheet | 12.3.5 | `https://cdn.jsdelivr.net/npm/@xyflow/react@12.3.5/dist/style.css` |
+| elkjs | 0.9.3 | `https://esm.sh/elkjs@0.9.3/lib/elk.bundled.js` |
+| htm | 3.1.1 | `https://esm.sh/htm@3.1.1` |
+| Cytoscape.js | 3.30.2 | `https://esm.sh/cytoscape@3.30.2` |
+
+### 9.3 Field names the pages rely on
+
+All are real fields from `graph.schema.json` / `data-model.md`; no invented fields.
+
+- Root: `schema_version`, `graph_revision` (not displayed), `snapshot`, `nodes`, `edges`.
+- Snapshot: `snapshot.commit`, `snapshot.ref`, `snapshot.indexed_at`, `snapshot.slice.deep_crates`, `snapshot.slice.case_study_crates`, `snapshot.slice.why`.
+- Node: `id`, `kind`, `name`, `qualified_name`, `path`, `span.path`, `span.start_line`, `span.end_line`, `provenance.extractor.name`, `provenance.extractor.version`, `provenance.extractor.method`, `provenance.no_span_reason`, `attrs`.
+- Edge: `id`, `kind`, `from`, `to`, `direction`, `evidence_class`, `sources[].path`, `sources[].start_line`, `sources[].end_line`, `sources[].text`, `no_source_reason`, `extractor.name`, `extractor.version`, `extractor.method`, `unresolved.reason`, `unresolved.candidates[].display`, `unresolved.candidates[].path`, `unresolved.candidates[].start_line`, `unresolved.candidates[].node_id`, `attrs`.
+
+Note: `evidence_class` is an edge field in schema 0.1, not a node field; the node side panel shows the classes of the node's incident edges and says so.
+
+### 9.4 Results (to be measured in a browser)
+
+No browser was available to the agent. **No frame rate or layout time was measured by the agent**, and no interaction feel or verdict was observed. The rows are left for the manager and user to fill in by opening both pages; "not measured: needs a browser" is the literal placeholder.
+
+| View | Nodes | Edges | Layout ms | Interaction feel | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| React Flow A (crate overview) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
+| React Flow B (crate drill-down, symbols off) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
+| React Flow B (crate drill-down, symbols on) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
+| React Flow C (whole graph, 214 nodes / 428 edges, 1 null-target) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
+| Cytoscape C (whole graph, built-in breadthfirst) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
+
+Known data-side counts for orientation only (from static inspection of the JSON, not a render measurement): View A selects 17 crates + 5 packages and 63 `depends_on` edges among them; View C has 214 nodes and 428 edges in the file, of which 427 have a non-null target and can be drawn; `crpg-core` drill-down has 11 modules, 9 files and 16 symbols, `crpg-rules` has 9 modules, 11 files and 85 symbols.
+
 ## Agent log
 
 - 2026-12-26 (UTC) · claude-code/sonnet-5.5 (implementer) + T218 · Recorded the Phase 0 tool comparison with commands, versions, durations, per-tool misses and false positives, and GitNexus's footprint, so Phase 1 can pick extractors from measurements.
+- 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T219 · Recorded the throwaway React Flow + ELK and Cytoscape.js renderer spike, its pinned library versions, the real schema field names used and an unmeasured results table, so the manager can fill it in from a browser and confirm the Phase 1 renderer.
