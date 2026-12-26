@@ -40,7 +40,9 @@ paths and is large). `target/atlas` is already under the ignored `target/`.
 - `module` and `file` nodes and `contains` edges from `cargo modules structure
   --no-fns --no-types --no-traits` (normal and `--cfg-test`) for every lib and bin target,
   including `src/bin/*.rs`. `cargo modules orphans --cfg-test` results and `#[path]`
-  targets are surfaced in `snapshot.checks`.
+  targets are surfaced in `snapshot.checks`; `#[path]` targets are resolved relative to
+  their declaring file, and a target named `mod.rs` also explains orphan files under
+  its directory, matching cargo-modules' unfollowed child modules.
 - Strict `pub` top-level `symbol` nodes (struct, enum, trait, fn, const, type alias,
   static) from rust-analyzer `textDocument/documentSymbol`, with spans.
 - Module-level `imports` edges: cargo-arc arcs/usages are the candidate list and
@@ -99,3 +101,4 @@ The server binds `127.0.0.1` only and serves the built page plus `/graph.json`,
 
 - 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T220 · Added the Phase 1a whole-workspace analyzer README with the indexing command, output locations, coverage and non-coverage so Phase 1b/1c consumers know what the graph guarantees.
 - 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash + T222 · Documented the Phase 1c offline browser and `serve.py` routes so the owner can build and serve the local Atlas page from the repository root.
+- 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash + T226 · Documented that resolved `#[path]` targets and `mod.rs` directories explain orphan files in `snapshot.checks`, matching the updated orphan check.
