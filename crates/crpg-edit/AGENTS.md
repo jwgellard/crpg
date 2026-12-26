@@ -154,6 +154,8 @@ dev edge or a feature, needs its own approved record.
   Ids are drawn page, checks, steps and only after every check passes. A new
   declared parameter type needs a `scalar` arm and a test; today only
   `object_ref` is reachable, so `scalar` is covered by unit tests in the file.
+  A no-area page is stored in the entry area's triggers, never as a standalone
+  graph.
 - **Never hand-write a field table.** The schema walk in
   `intent/schema.rs` is the single source of field types; add a keyword to a
   schema (in `crpg-data`), not a field list here.
@@ -196,3 +198,4 @@ Never weaken an existing test to make a build pass.
 - 2026-12-03 (UTC) · claude-code/sonnet-5.5 + T103d · Added the `delete` users/detach trap and the `rename`/`import` notes, so later operations reuse the one inventory and the schema walk rather than adding a second reference walker.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103e · Added the `create` recipe trap (staged build order, `set` pointer rewrite, handles bound by the driver) and moved the surface to every operation but `on`, so the next recipe or world operation extends the same path.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103f · Moved the surface to every operation including `on` and added the `on` trap (signatures from `crpg-data`, id order, `scalar` coverage), so the next declared action or trigger extends the same path.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T215 · Extended the `on` trap to say a no-area page is stored in the entry area's triggers, never as a standalone graph, so later page work keeps the single insert-or-create path.
