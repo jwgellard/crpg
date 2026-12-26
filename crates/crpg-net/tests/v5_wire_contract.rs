@@ -1546,3 +1546,71 @@ fn header_and_precedence_contract() {
         Err(CodecError::UnknownMessage)
     );
 }
+
+// ---------------------------------------------------------------------------
+// Follow-up: map key length bound (A-5)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn map_key_length_bound_contract() {
+    // Value tag 7 (Map), count 1, then a key length and no key bytes.
+    // 0x81 0x20 is LEB128 4,097: over MAX_VALUE_STRING_BYTES, refused
+    // before the key body is read.
+    assert_eq!(
+        c5::decode_intent(&value_frame(&[7, 1, 0x81, 0x20])),
+        Err(CodecError::LimitExceeded)
+    );
+    // 0x80 0x20 is 4,096: within the bound, so the missing key bytes are
+    // a short body (Malformed), not LimitExceeded.
+    assert_eq!(
+        c5::decode_intent(&value_frame(&[7, 1, 0x80, 0x20])),
+        Err(CodecError::Malformed)
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Follow-up: scalar values outside their type, canonical decode (A-9)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn bool_non_canonical_contract() {
+    // Tag 0 (Bool); the body byte is 2, neither 0 nor 1.
+    assert_eq!(
+        c5::decode_intent(&value_frame(&[0, 2])),
+        Err(CodecError::Malformed)
+    );
+}
+
+#[test]
+fn fixed_outside_i32_contract() {
+    // Tag 3 (Fixed), zigzag i32. i32::MAX + 1 zigzags to 2^32, whose
+    // minimal varint is [0x80, 0x80, 0x80, 0x80, 0x10], outside i32.
+    assert_eq!(
+        c5::decode_intent(&value_frame(&[3, 0x80, 0x80, 0x80, 0x80, 0x10])),
+        Err(CodecError::Malformed)
+    );
+}
+
+#[test]
+fn unsigned_overflow_contract() {
+    // Tag 2 (Unsigned); a 10-byte varint whose tenth byte is 2 carries a
+    // 65th bit and overflows u64.
+    let mut value = vec![2];
+    value.extend_from_slice(&[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x02]);
+    assert_eq!(
+        c5::decode_intent(&value_frame(&value)),
+        Err(CodecError::Malformed)
+    );
+}
+
+#[test]
+fn integer_overflow_contract() {
+    // Tag 1 (Integer); the zigzag varint is read as u64, and this 10-byte
+    // varint (tenth byte 2) overflows 64 bits.
+    let mut value = vec![1];
+    value.extend_from_slice(&[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x02]);
+    assert_eq!(
+        c5::decode_intent(&value_frame(&value)),
+        Err(CodecError::Malformed)
+    );
+}
