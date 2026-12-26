@@ -194,13 +194,17 @@ Note: `evidence_class` is an edge field in schema 0.1, not a node field; the nod
 
 No browser was available to the agent. **No frame rate or layout time was measured by the agent**, and no interaction feel or verdict was observed. The rows are left for the manager and user to fill in by opening both pages; "not measured: needs a browser" is the literal placeholder.
 
+Measured by the user in a desktop browser on 2026-12-26 (layout ms as shown on each page; interaction feel was not reported row by row). Node and edge counts for A, B and C are from the manager's headless-Chrome run of the same pages.
+
 | View | Nodes | Edges | Layout ms | Interaction feel | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| React Flow A (crate overview) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
-| React Flow B (crate drill-down, symbols off) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
-| React Flow B (crate drill-down, symbols on) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
-| React Flow C (whole graph, 214 nodes / 428 edges, 1 null-target) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
-| Cytoscape C (whole graph, built-in cose) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
+| React Flow A (crate overview) | 22 | 63 | about 30–40 | readable layered overview | keep |
+| React Flow B (`crpg-rules`, symbols off) | 21 | 43 (from 124 graph edges) | about 30–40 | readable | keep |
+| React Flow B (`crpg-rules`, symbols on) | 106 (21 + 85 symbols) | not recorded | 205 | not reported | keep |
+| React Flow C (whole graph) | 214 | 427 drawn (+1 null-target) | 326 | renders, too wide to read at fit zoom | acceptable as a stress view, not a default |
+| Cytoscape C (whole graph, built-in `cose`) | 214 | 427 drawn | about 600 | "a mess" (user) | drop |
+
+**Decision:** React Flow + ELK is confirmed for Phase 1 (section 7 stands). Cytoscape.js is dropped as the fallback: it was slower on the same graph (about 600 ms against 326 ms) and its layout was harder to read. Layout cost stays well under a second for every view, so the renderer is not the constraint; readability is, which supports overview-first with drill-down and keeps the whole graph out of the default screens.
 
 Known data-side counts for orientation only (from static inspection of the JSON, not a render measurement): View A selects 17 crates + 5 packages and 63 `depends_on` edges among them; View C has 214 nodes and 428 edges in the file, of which 427 have a non-null target and can be drawn; `crpg-core` drill-down has 11 modules, 9 files and 16 symbols, `crpg-rules` has 9 modules, 11 files and 85 symbols.
 
@@ -209,3 +213,4 @@ Known data-side counts for orientation only (from static inspection of the JSON,
 - 2026-12-26 (UTC) · claude-code/sonnet-5.5 (implementer) + T218 · Recorded the Phase 0 tool comparison with commands, versions, durations, per-tool misses and false positives, and GitNexus's footprint, so Phase 1 can pick extractors from measurements.
 - 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T219 · Recorded the throwaway React Flow + ELK and Cytoscape.js renderer spike, its pinned library versions, the real schema field names used and an unmeasured results table, so the manager can fill it in from a browser and confirm the Phase 1 renderer.
 - 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T219 attempt 2 · Recorded the corrected @xyflow/react CDN URL (the jsx-runtime external variant 404s) and the switch of the Cytoscape view to built-in `cose` after `breadthfirst` put all 214 nodes in one unreadable row, from the manager's browser check.
+- 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + T219 results · Filled the §9.4 table with the user's browser layout times and recorded the decision: React Flow + ELK confirmed, Cytoscape dropped.
