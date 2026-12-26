@@ -367,7 +367,7 @@ fn creature() {
     assert_eq!(error.message, "unknown kind dragon");
     assert_eq!(
         error.hint.as_deref(),
-        Some("create with kind one of: ability, area, creature, dialogue, dialogue-choice, dialogue-end, dialogue-line, effect, encounter, faction, item, outcome-table, prop, quest, quest-state, ruleset, variable, world")
+        Some("create with kind one of: ability, actions, area, creature, dialogue, dialogue-choice, dialogue-end, dialogue-line, effect, encounter, faction, item, outcome-table, prop, quest, quest-state, ruleset, variable, world")
     );
 
     // A failing `set` entry is reported at its own pointer (Reading 8).

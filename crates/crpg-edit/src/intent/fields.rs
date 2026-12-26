@@ -62,11 +62,13 @@ fn first_token(pointer: &str) -> Option<&str> {
         .and_then(|rest| rest.split('/').next())
 }
 
-/// Resolves one field against the object's document schema (B-S2), returning
-/// the field facts. `kind_word` is the object's report spelling.
+/// Resolves one field against the document schema at `path`, starting from
+/// `prefix`'s position (empty for a whole document) (B-S2). `kind_word` is the
+/// report spelling.
 fn resolve_field(
     ctx: &CompileCtx<'_>,
-    entry: &IndexEntry,
+    path: &SourcePath,
+    prefix: &str,
     field: &str,
     kind_word: &str,
 ) -> Result<FieldFacts, OpError> {
@@ -74,14 +76,14 @@ fn resolve_field(
     if tokens.is_empty() {
         return Err(bad_pointer(ctx, field));
     }
-    let absolute = format!("{}{field}", entry.pointer);
+    let absolute = format!("{prefix}{field}");
     let all_tokens = pointer_tokens(&absolute).expect("a prefix plus a valid pointer is a pointer");
-    let document = &ctx.stage.campaign().documents[&entry.path];
+    let document = &ctx.stage.campaign().documents[path];
     let schema = ctx
         .schemas
         .get(schema::schema_file_for(document))
         .expect("every document has a schema");
-    let root_value = read_value(ctx, &entry.path, "");
+    let root_value = read_value(ctx, path, "");
     schema::walk_field(schema, &all_tokens, root_value.as_ref()).map_err(|no_field| {
         OpError::new(
             ctx.op,
@@ -104,9 +106,9 @@ fn bad_pointer(ctx: &CompileCtx<'_>, field: &str) -> OpError {
     )
 }
 
-/// The schema of the document holding an object.
-fn object_schema<'a>(ctx: &'a CompileCtx<'_>, entry: &IndexEntry) -> &'a JsonValue {
-    let document = &ctx.stage.campaign().documents[&entry.path];
+/// The schema of the document at `path`.
+fn document_schema<'a>(ctx: &'a CompileCtx<'_>, path: &SourcePath) -> &'a JsonValue {
+    let document = &ctx.stage.campaign().documents[path];
     ctx.schemas
         .get(schema::schema_file_for(document))
         .expect("every document has a schema")
@@ -145,9 +147,15 @@ fn value_pointer(ctx: &CompileCtx<'_>) -> String {
     format!("/ops/{}/value", ctx.op)
 }
 
+/// The message word for an actions package document.
+const PACKAGE_WORD: &str = "actions";
+
 /// Compiles `set` (B-O1, B-O4).
 fn compile_set(ctx: &CompileCtx<'_>, set: &SetOp) -> Result<Vec<EditCommand>, OpError> {
     let pointer = format!("/ops/{}/what", ctx.op);
+    if let Some(package) = refs::resolve_package(ctx, &set.what, &pointer) {
+        return package_set(ctx, &package?, &set.field, &set.value);
+    }
     let (id, kind) = refs::resolve_ref(ctx, &set.what, &pointer)?;
     if kind == ObjectKind::Placement {
         return placement_set(ctx, id, set);
@@ -164,12 +172,12 @@ fn object_set(
     value: &JsonValue,
 ) -> Result<Vec<EditCommand>, OpError> {
     let entry = entry(ctx, id);
-    let facts = resolve_field(ctx, entry, field, kind.word())?;
+    let facts = resolve_field(ctx, &entry.path, &entry.pointer, field, kind.word())?;
     check_protected(ctx, kind, field)?;
     if facts.keywords.locale_key {
         return text_write(ctx, id, field, None, &leaf_text(ctx, value)?);
     }
-    let schema = object_schema(ctx, entry);
+    let schema = document_schema(ctx, &entry.path);
     let converted = convert_value(
         ctx,
         schema,
@@ -188,12 +196,42 @@ fn object_set(
     }])
 }
 
+/// Compiles `set` on an actions package document (B5, B7).
+fn package_set(
+    ctx: &CompileCtx<'_>,
+    path: &SourcePath,
+    field: &str,
+    value: &JsonValue,
+) -> Result<Vec<EditCommand>, OpError> {
+    let facts = resolve_field(ctx, path, "", field, PACKAGE_WORD)?;
+    let schema = document_schema(ctx, path);
+    let converted = convert_value(
+        ctx,
+        schema,
+        &facts.raw,
+        &facts.keywords,
+        value,
+        PACKAGE_WORD,
+        field,
+        "",
+    )?;
+    let bytes = canonical_json(&converted).expect("a converted value canonicalizes");
+    Ok(vec![EditCommand::SetValue {
+        target: EditTarget::Document(path.clone()),
+        pointer: field.to_owned(),
+        value: bytes,
+    }])
+}
+
 /// Compiles `add` (B-O2).
 fn compile_add(ctx: &CompileCtx<'_>, add: &AddOp) -> Result<Vec<EditCommand>, OpError> {
     let pointer = format!("/ops/{}/what", ctx.op);
+    if let Some(package) = refs::resolve_package(ctx, &add.what, &pointer) {
+        return package_add(ctx, &package?, add);
+    }
     let (id, kind) = refs::resolve_ref(ctx, &add.what, &pointer)?;
     let entry = entry(ctx, id);
-    let facts = resolve_field(ctx, entry, &add.field, kind.word())?;
+    let facts = resolve_field(ctx, &entry.path, &entry.pointer, &add.field, kind.word())?;
     check_protected(ctx, kind, &add.field)?;
     let items = schema::array_items(&facts.node).ok_or_else(|| {
         OpError::new(
@@ -204,7 +242,7 @@ fn compile_add(ctx: &CompileCtx<'_>, add: &AddOp) -> Result<Vec<EditCommand>, Op
             format!("{} with a list field", ctx.op_name),
         )
     })?;
-    let schema = object_schema(ctx, entry);
+    let schema = document_schema(ctx, &entry.path);
     let converted = convert_value(
         ctx,
         schema,
@@ -227,30 +265,106 @@ fn compile_add(ctx: &CompileCtx<'_>, add: &AddOp) -> Result<Vec<EditCommand>, Op
     }])
 }
 
+/// Compiles `add` on an actions package document (B5, B7).
+fn package_add(
+    ctx: &CompileCtx<'_>,
+    path: &SourcePath,
+    add: &AddOp,
+) -> Result<Vec<EditCommand>, OpError> {
+    let facts = resolve_field(ctx, path, "", &add.field, PACKAGE_WORD)?;
+    let items = schema::array_items(&facts.node).ok_or_else(|| {
+        OpError::new(
+            ctx.op,
+            OpCode::BadValue,
+            format!("/ops/{}/field", ctx.op),
+            format!("{} is not a list", add.field),
+            format!("{} with a list field", ctx.op_name),
+        )
+    })?;
+    let schema = document_schema(ctx, path);
+    let converted = convert_value(
+        ctx,
+        schema,
+        items,
+        &facts.keywords,
+        &add.value,
+        PACKAGE_WORD,
+        &add.field,
+        "",
+    )?;
+    let bytes = canonical_json(&converted).expect("a converted value canonicalizes");
+    let pointer = match add.index {
+        Some(index) => format!("{}/{}", add.field, index),
+        None => format!("{}/-", add.field),
+    };
+    Ok(vec![EditCommand::InsertValue {
+        target: EditTarget::Document(path.clone()),
+        pointer,
+        value: bytes,
+    }])
+}
+
 /// Compiles `remove` (B-O3, B-O4).
 fn compile_remove(ctx: &CompileCtx<'_>, remove: &RemoveOp) -> Result<Vec<EditCommand>, OpError> {
     let pointer = format!("/ops/{}/what", ctx.op);
+    if let Some(package) = refs::resolve_package(ctx, &remove.what, &pointer) {
+        return package_remove(ctx, &package?, remove);
+    }
     let (id, kind) = refs::resolve_ref(ctx, &remove.what, &pointer)?;
     if kind == ObjectKind::Placement {
         return placement_remove(ctx, id, remove);
     }
     let entry = entry(ctx, id);
-    let facts = resolve_field(ctx, entry, &remove.field, kind.word())?;
+    let facts = resolve_field(ctx, &entry.path, &entry.pointer, &remove.field, kind.word())?;
     check_protected(ctx, kind, &remove.field)?;
 
     if let Some(value) = &remove.value {
-        return remove_list_member(ctx, id, entry, &remove.field, &facts, value, kind.word());
+        return remove_list_member(
+            ctx,
+            &entry.path,
+            &entry.pointer,
+            EditTarget::Object(id),
+            &remove.field,
+            &facts,
+            value,
+            kind.word(),
+        );
     }
 
-    remove_field(ctx, id, &remove.field, &facts)
+    remove_field(ctx, EditTarget::Object(id), &remove.field, &facts)
+}
+
+/// Compiles `remove` on an actions package document (B5, B7).
+fn package_remove(
+    ctx: &CompileCtx<'_>,
+    path: &SourcePath,
+    remove: &RemoveOp,
+) -> Result<Vec<EditCommand>, OpError> {
+    let facts = resolve_field(ctx, path, "", &remove.field, PACKAGE_WORD)?;
+    let target = EditTarget::Document(path.clone());
+    if let Some(value) = &remove.value {
+        return remove_list_member(
+            ctx,
+            path,
+            "",
+            target,
+            &remove.field,
+            &facts,
+            value,
+            PACKAGE_WORD,
+        );
+    }
+    remove_field(ctx, target, &remove.field, &facts)
 }
 
 /// The `remove` command with a `value` (B-O3): `field` must be a list and the
 /// first member equal to the converted value is removed; none is `bad_value`.
+#[allow(clippy::too_many_arguments)]
 fn remove_list_member(
     ctx: &CompileCtx<'_>,
-    id: Ulid,
-    entry: &IndexEntry,
+    path: &SourcePath,
+    prefix: &str,
+    target: EditTarget,
     field: &str,
     facts: &FieldFacts,
     value: &JsonValue,
@@ -265,7 +379,7 @@ fn remove_list_member(
             format!("{} with a list field", ctx.op_name),
         )
     })?;
-    let schema = object_schema(ctx, entry);
+    let schema = document_schema(ctx, path);
     let converted = convert_value(
         ctx,
         schema,
@@ -276,8 +390,8 @@ fn remove_list_member(
         field,
         "",
     )?;
-    let absolute = format!("{}{field}", entry.pointer);
-    let members = match read_value(ctx, &entry.path, &absolute) {
+    let absolute = format!("{prefix}{field}");
+    let members = match read_value(ctx, path, &absolute) {
         Some(JsonValue::List(members)) => members,
         _ => Vec::new(),
     };
@@ -291,7 +405,7 @@ fn remove_list_member(
         ));
     };
     Ok(vec![EditCommand::RemoveValue {
-        target: EditTarget::Object(id),
+        target,
         pointer: format!("{field}/{index}"),
     }])
 }
@@ -299,23 +413,23 @@ fn remove_list_member(
 /// The `remove` command for a field without a value (B-O3).
 fn remove_field(
     ctx: &CompileCtx<'_>,
-    id: Ulid,
+    target: EditTarget,
     field: &str,
     facts: &FieldFacts,
 ) -> Result<Vec<EditCommand>, OpError> {
     match facts.kind {
         FieldKind::ListMember | FieldKind::MapEntry => Ok(vec![EditCommand::RemoveValue {
-            target: EditTarget::Object(id),
+            target,
             pointer: field.to_owned(),
         }]),
         FieldKind::Member if !facts.required => Ok(vec![EditCommand::RemoveValue {
-            target: EditTarget::Object(id),
+            target,
             pointer: field.to_owned(),
         }]),
         FieldKind::Member if facts.nullable => {
             let bytes = canonical_json(&JsonValue::Null).expect("null canonicalizes");
             Ok(vec![EditCommand::SetValue {
-                target: EditTarget::Object(id),
+                target,
                 pointer: field.to_owned(),
                 value: bytes,
             }])
@@ -406,7 +520,7 @@ fn text_write(
     text: &str,
 ) -> Result<Vec<EditCommand>, OpError> {
     let entry = entry(ctx, id);
-    let facts = resolve_field(ctx, entry, field, entry.kind.word())?;
+    let facts = resolve_field(ctx, &entry.path, &entry.pointer, field, entry.kind.word())?;
     if !facts.keywords.locale_key {
         return Err(OpError::new(
             ctx.op,
@@ -662,19 +776,26 @@ fn placement_remove(
     if let Some(token) = first_token(&remove.field) {
         if ["name", "tags", "slug", "_note", "transform", "prefab"].contains(&token) {
             let entry = entry(ctx, id);
-            let facts = resolve_field(ctx, entry, &remove.field, entry.kind.word())?;
+            let facts = resolve_field(
+                ctx,
+                &entry.path,
+                &entry.pointer,
+                &remove.field,
+                entry.kind.word(),
+            )?;
             if let Some(value) = &remove.value {
                 return remove_list_member(
                     ctx,
-                    id,
-                    entry,
+                    &entry.path,
+                    &entry.pointer,
+                    EditTarget::Object(id),
                     &remove.field,
                     &facts,
                     value,
                     entry.kind.word(),
                 );
             }
-            return remove_field(ctx, id, &remove.field, &facts);
+            return remove_field(ctx, EditTarget::Object(id), &remove.field, &facts);
         }
     }
     let (_facts, _schema, _word) = override_facts(ctx, id, &remove.field)?;

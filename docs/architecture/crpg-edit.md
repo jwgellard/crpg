@@ -198,7 +198,10 @@ driver, which binds them once the batch stages. Short names and locale keys
 are generated free (`-2`, `-3`), a creature's placeholder stats follow the
 encounter completeness rule, and a ruleset is copied when `from` is given,
 otherwise it is a minimal ruleset with one ability and one outcome table
-(T216). `place` builds a placement and its text; `move`
+(T216). `create actions` (T214a) writes an empty `crpg.actions/1`
+package at `actions/<slug>.json`: the slug is both the namespace and the file
+name, and the recipe draws no id, writes no text and binds no handle. `place`
+builds a placement and its text; `move`
 replaces only the parts given; `start` is one `SetValue` of `/entry`; `connect`
 sets a dialogue node's continuation or appends a quest transition.
 
@@ -225,9 +228,14 @@ Contract readings T103e made that the contract does not spell out:
 T103f adds `on` (`intent/pages.rs`): one event page in T053's B-10 shape, a
 `Graph` document whose entry is a `Death` (subject a placement, a prefab, a tag
 or the explicit `Any`) or a `QuestStateChange`, with the `if` calls as `Check`
-nodes and the `do` steps as `Action`/`Wait` nodes. Calls and their arguments
-are read from `crpg_data::page_checks()` and `page_actions()`, never a table
-here, so a new declared action needs no change in `crpg-edit`. `on` runs its
+nodes and the `do` steps as `Action`/`Wait` nodes. Calls and triggers come
+from `crpg_data::page_checks()` and `page_actions()` plus the first
+`Document::Actions` of each namespace in document key order: `if` takes
+`page_checks()` then the kept documents' `checks`; `do` takes
+`page_actions()` then, per kept document in key order, its `actions` then its
+`operations`; `when.trigger` accepts the two built-in words and each kept
+document's `trigger_id` (`Trigger::Custom`). Never a table here, so a new
+declared action needs no change in `crpg-edit`. `on` runs its
 checks in W1's member order (`as`, `slug`, `area`, `when`, `if`, `do`), draws
 its ids (the page, then one per `if` call, then one per `do` step), and builds
 `Ci -true-> Ci+1`, `Ck -true-> A1` and `Ai -next-> Ai+1` with no `false` edge.
@@ -280,6 +288,43 @@ Contract readings T103f made that the contract does not spell out:
 - `intent/mod.rs` carries one added line of module documentation naming
   `pages.rs`.
 
+Contract readings T214a made that the contract does not spell out:
+
+- **File-name addressing (Reading 1).** `crpg.actions/1` has no id or slug, so
+  `actions:<name>` names `actions/<name>.json` by file name, not by namespace:
+  `refs::resolve_package` intercepts exactly `Ref::Slug { kind: "actions" }` for
+  `set`, `add` and `remove`, and those take the package path with `""` prefix
+  and `EditTarget::Document`; every other operation reaches `resolve_ref`,
+  whose `Slug` arm first refuses kind `actions` as `wrong_ref_kind` whether or
+  not the file exists. A missing (or invalid) `actions:<name>` file is
+  `unknown_ref` at `/ops/<i>/what`, message `no actions document at
+  actions/<name>.json` (B6).
+- **The `create actions` recipe (B1–B4).** The slug is checked in order:
+  absent, then `crpg_data::is_id_part`, then engine namespace, then an existing
+  document at `actions/<slug>.json`, then an existing document declaring that
+  namespace; every refusal is `bad_value` at `/ops/<i>/slug` and draws no id.
+  Its `set` entries compile as synthetic `set` operations on `actions:<slug>`
+  against the staged copy, re-pointed by `set_pointer`, and the writer
+  (`edit_document`) judges validity, so a broken package edit is `edit` at
+  `/ops/<i>` with the `EditError::Pointer` carried unchanged (B7).
+- **Declared vocabulary (B8–B12).** `pages.rs` builds one `Vocabulary` at the
+  top of `compile_on` from the staged campaign: the first actions document per
+  namespace in document key order, preserving each document's authored order;
+  a later document with the same namespace adds nothing. A check in `do`, an
+  action or operation in `if`, and a trigger as a call are unknown because the
+  lists stay separate; declared signatures reach `compile_call`'s `scalar`
+  path for text, integer and other scalar types, while `list`/`map` are still
+  refused. A declared trigger builds `Trigger::Custom { id }` and then accepts
+  only `trigger` in `when`; the unknown-trigger hint appends the kept trigger
+  ids to `death` and `quest_state_change`.
+- **End-to-end boundary (Reading 12).** `crpg-edit` and `crpgc validate` write
+  a declared check/action/operation or custom-trigger page cleanly and report
+  no `validate` finding; `validate_runnable` reports a custom trigger as
+  `unsupported_trigger`; the host `compile` still refuses at stage 5 (declared
+  check/action), stage 4 (operation in `do`, "pages cannot call operations")
+  and stage 3 (custom trigger), lifted by F13, F0i-2 and F14/F15. Receipts
+  carry `crpg_data::validate` only (B14).
+
 ## Spec §11.2 deviation: a pure save plan
 
 Spec §11.2 sketches `save(&self) -> Result<Vec<PathBuf>>`. T058 replaces it
@@ -313,3 +358,4 @@ unchanged.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103f · Added a paragraph on `on` and listed the contract readings the part made, so the page shape, the check order and the choices the contract leaves open are described next to the rest of the intent layer.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T215 · Made the `on` page with no `area` land in the campaign entry area's `triggers.json` (created when absent) and recorded its two entry refusals and the removed free-standing slug path arm, so the architecture matches the one storage path `on` now has.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T216 · Recorded the from-less `create ruleset`: a minimal ruleset, ability and outcome table with id order `[ruleset, pool, ability, table]` and the neutral defaults, so the blank starting ruleset is described beside the copy path it falls back from.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T214a · Recorded `create actions`, file-name `actions:<name>` addressing limited to `set`/`add`/`remove`, the declared vocabulary and custom triggers in `on`, and Reading 12's end-to-end refusals, so later package and page work keeps the same file-name path and first-document rule.

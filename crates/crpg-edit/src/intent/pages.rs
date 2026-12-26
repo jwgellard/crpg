@@ -7,7 +7,7 @@
 //! `when`, `if`, `do`), first failure wins; then the ids are drawn (the page,
 //! one per `if` call, one per `do` step); then the commands are built.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crpg_core::Ulid;
 use crpg_data::{
@@ -34,8 +34,49 @@ const SUBJECTS: [ObjectKind; 4] = [
     ObjectKind::Prop,
 ];
 
+/// The checks, actions and triggers a page may use: the engine's built-ins and
+/// the first actions document per namespace, in document key order (Reading 8).
+struct Vocabulary {
+    /// `if` calls: `page_checks()` then the kept documents' `checks`.
+    checks: Vec<ActionSignature>,
+    /// `do` calls: `page_actions()` then each kept document's `actions` and
+    /// `operations` in key order.
+    actions: Vec<ActionSignature>,
+    /// `when.trigger`: each kept document's trigger ids in key order.
+    triggers: Vec<String>,
+}
+
+/// Builds the vocabulary from the staged campaign.
+fn vocabulary(stage: &CampaignDocument) -> Vocabulary {
+    let mut checks = page_checks();
+    let mut actions = page_actions();
+    let mut triggers = Vec::new();
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for document in stage.campaign().documents.values() {
+        let Document::Actions(document) = document else {
+            continue;
+        };
+        if !seen.insert(document.namespace.as_str()) {
+            continue;
+        }
+        checks.extend(document.checks.iter().cloned());
+        actions.extend(document.actions.iter().cloned());
+        actions.extend(document.operations.iter().map(|op| op.action_signature()));
+        triggers.extend(document.triggers.iter().map(|t| t.trigger_id.clone()));
+    }
+    Vocabulary {
+        checks,
+        actions,
+        triggers,
+    }
+}
+
 /// The `unknown_kind` hint for `when.trigger`.
-const TRIGGER_HINT: &str = "on with trigger death or quest_state_change";
+fn trigger_hint(vocabulary: &Vocabulary) -> String {
+    let mut words = vec!["death".to_owned(), "quest_state_change".to_owned()];
+    words.extend(vocabulary.triggers.iter().cloned());
+    format!("on with trigger {}", join_words(&words))
+}
 
 /// The `when` members a death page takes, in W1's order.
 const DEATH_MEMBERS: [&str; 4] = ["trigger", "subject", "tag", "any"];
@@ -146,7 +187,11 @@ fn other_quest(ctx: &CompileCtx<'_>, pointer: String, state: &Ref) -> OpError {
 }
 
 /// The trigger of the page (B-E1).
-fn trigger(ctx: &CompileCtx<'_>, when: &PageTrigger) -> Result<Trigger, OpError> {
+fn trigger(
+    ctx: &CompileCtx<'_>,
+    when: &PageTrigger,
+    vocabulary: &Vocabulary,
+) -> Result<Trigger, OpError> {
     match when.trigger.as_str() {
         "death" => {
             // A member the trigger does not take is refused before the
@@ -235,12 +280,28 @@ fn trigger(ctx: &CompileCtx<'_>, when: &PageTrigger) -> Result<Trigger, OpError>
                 state: Some(state),
             })
         }
+        other if vocabulary.triggers.iter().any(|id| id == other) => {
+            for (name, present) in [
+                ("subject", when.subject.is_some()),
+                ("tag", when.tag.is_some()),
+                ("any", when.any),
+                ("quest", when.quest.is_some()),
+                ("state", when.state.is_some()),
+            ] {
+                if present {
+                    return Err(foreign_member(ctx, name, &["trigger"]));
+                }
+            }
+            Ok(Trigger::Custom {
+                id: other.to_owned(),
+            })
+        }
         other => Err(OpError::new(
             ctx.op,
             OpCode::UnknownKind,
             when_member(ctx, "trigger"),
             format!("unknown trigger {other}"),
-            TRIGGER_HINT,
+            trigger_hint(vocabulary),
         )),
     }
 }
@@ -474,19 +535,19 @@ fn compile_on(
     on: &OnOp,
     fresh: &mut dyn Iterator<Item = Ulid>,
 ) -> Result<Built, OpError> {
+    let vocabulary = vocabulary(ctx.stage);
     check_handle(ctx, on.handle.as_ref())?;
     let slug = pick_slug(ctx, on)?;
     let area = match &on.area {
         Some(reference) => resolve_kind(ctx, reference, &member(ctx, "area"), &[ObjectKind::Area])?,
         None => resolve_entry_area(ctx)?,
     };
-    let entry = trigger(ctx, &on.when)?;
-    let checks_available = page_checks();
+    let entry = trigger(ctx, &on.when, &vocabulary)?;
     let checks = on
         .checks
         .iter()
         .enumerate()
-        .map(|(index, call)| compile_call(ctx, "if", index, call, &checks_available, "check"))
+        .map(|(index, call)| compile_call(ctx, "if", index, call, &vocabulary.checks, "check"))
         .collect::<Result<Vec<_>, _>>()?;
     if on.steps.is_empty() {
         return Err(needs(
@@ -496,14 +557,14 @@ fn compile_on(
             "do, at least one call or wait",
         ));
     }
-    let actions_available = page_actions();
     let steps = on
         .steps
         .iter()
         .enumerate()
         .map(|(index, step)| match step {
             PageStep::Call(call) => {
-                compile_call(ctx, "do", index, call, &actions_available, "action").map(Step::Action)
+                compile_call(ctx, "do", index, call, &vocabulary.actions, "action")
+                    .map(Step::Action)
             }
             PageStep::Wait(ticks) => Ok(Step::Wait(*ticks)),
         })

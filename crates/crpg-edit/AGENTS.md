@@ -146,17 +146,24 @@ dev edge or a feature, needs its own approved record.
   inside its value. Handles bind in the driver only after the operation's
   commands stage (`Built.handles`), so a recipe never sees its own handle. A
   new kind adds its member list to `takes`, its ids to B-ID's order and a
-  test; it never writes a second key or slug generator. The from-less `ruleset`
+  test; it never writes a second key or slug generator. `actions` draws no id
+  and binds no handle; its slug is the namespace and file name, and its `set`
+  entries address `actions:<slug>`. The from-less `ruleset`
   is the one recipe that writes companion documents (ability and outcome
   table), and its child slugs are made free against their kind and directory
   with `-2`, `-3`, ….
-- **`on` reads calls from `page_actions()`/`page_checks()`.** `intent/pages.rs`
+- **`on` reads calls from `page_actions()`/`page_checks()` and package
+  declarations.** `intent/pages.rs`
   builds the page (entry, `Check` then `Action`/`Wait` nodes, `true` edges
   from the checks, `next` edges between steps) from T053a's types and the
-  declared signatures; do not add an action table or a second node shape here.
+  declared signatures; calls and triggers come from the built-ins plus the
+  first actions document per namespace (document key order), and only `set`,
+  `add` and `remove` take `actions:<name>`. Do not add an action table or a
+  second node shape here.
   Ids are drawn page, checks, steps and only after every check passes. A new
-  declared parameter type needs a `scalar` arm and a test; today only
-  `object_ref` is reachable, so `scalar` is covered by unit tests in the file.
+  declared parameter type needs a `scalar` arm and a test; declared signatures
+  now reach `scalar`, tested in `tests/intent_actions.rs`, while `list`/`map`
+  stay refused.
   A no-area page is stored in the entry area's triggers, never as a standalone
   graph.
 - **Never hand-write a field table.** The schema walk in
@@ -203,3 +210,4 @@ Never weaken an existing test to make a build pass.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103f · Moved the surface to every operation including `on` and added the `on` trap (signatures from `crpg-data`, id order, `scalar` coverage), so the next declared action or trigger extends the same path.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T215 · Extended the `on` trap to say a no-area page is stored in the entry area's triggers, never as a standalone graph, so later page work keeps the single insert-or-create path.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T216 · Noted that the from-less `ruleset` recipe is the one `create` that writes companion documents and that its child slugs are made free, so later recipes extend the same free-slug helper.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T214a · Recorded `create actions`, file-name `actions:<name>` addressing limited to `set`/`add`/`remove`, and `on`'s declared vocabulary and custom triggers, so later package work keeps the single filename path and first-document rule.
