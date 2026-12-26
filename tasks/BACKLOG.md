@@ -544,7 +544,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T196a | done (batch, `a2be085d`) | — | ADR-0039 F0l part a: entry encounters and rulesets on `GameDefinition` (`crpg-game`; kind C; depends on —) |
 | T196b | done (batch, `d6bcd2bd`) | — | ADR-0039 F0l part b: the `crpg-game` edge, `Bootstrap` and `Host::attach` (`crpg-server`; kind C; depends on —) |
 | T196c | done (batch, `e98357b5`) | — | ADR-0039 F0l part c: `Host::start` and seat grants (`crpg-server`; kind C; depends on T196a, T196b) |
-| T196d | fix run (attempt 2) at S156 handover: attempt 1 Go DeepSeek Flash PASS 10.9 min (`task/T196d`, base `02d86ad8`); Go MiMo review `fix`: code right, 4 test gaps (`.agents/briefs/T196d-fix-notes.md`) | — | ADR-0039 F0l part d: the one AI driver (`crpg-server`; kind C; depends on T196c) |
+| T196d | done on the S156 batch: Go DeepSeek Flash attempt 1 PASS 10.9 min; Go MiMo review `fix` (code right, 4 test gaps); attempt 2 PASS 9.1 min added 3 tests and 1 assertion, each mutation-proved | — | ADR-0039 F0l part d: the one AI driver (`crpg-server`; kind C; depends on T196c) |
 | T196e | open | — | ADR-0039 F0l part e: save header v2 and the attach gate (`crpg-server`; kind C, S; depends on T196d) |
 | T196f | open | — | ADR-0039 F0l part f: `serve` in the library, and `load_definition` (`crpg-server`; kind C; depends on T196e) |
 | T196g | open | — | ADR-0039 F0l part g: the binary on a campaign directory (`crpg-server`; kind C; depends on T196f) |
@@ -1018,3 +1018,4 @@ Record it here, one line per week.
 - 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + T223 · Marked T223 done with its main finding, that no assisted worker called the Atlas.
 - 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + D105 · Added T229 for the pre-answered Atlas brief and its rerun, as the user chose.
 - 2026-12-27 (UTC) · claude-code/opus-5.5 (manager) + S156 bookkeeping · Moved T196d to its fix run and T199c to done on the session 156 batch.
+- 2026-12-27 (UTC) · claude-code/opus-5.5 (manager) + S156 handover update · Marked T196d done on the session 156 batch after its fix run.
