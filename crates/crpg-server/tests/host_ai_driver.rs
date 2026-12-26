@@ -66,6 +66,7 @@ fn pacer_arms_then_fires_once() {
     assert_eq!(AI_STEP_DELAY_MS, 600);
     let start_hash = host.authority_hash();
     driver.step(&mut host, 0).expect("arms");
+    assert_ne!(driver, AiDriver::new(), "the driver is armed");
     assert_eq!(host.authority_hash(), start_hash);
     driver.step(&mut host, 599).expect("waits");
     assert_eq!(host.authority_hash(), start_hash);
@@ -185,6 +186,94 @@ fn local_state(host_loop: &HostLoop<LocalHost>) -> ([u8; 32], u64) {
 fn dedicated_state(host_loop: &HostLoop<QuicHosting>) -> ([u8; 32], u64) {
     let host = host_loop.hosting().quic().host();
     (host.authority_hash(), host.last_capture())
+}
+
+/// A real-time WALK host just after a round refresh: F's recovery key is
+/// still in the future, its action pool is full again, and it has no order.
+fn walk_after_round_refresh() -> Host {
+    let definition = def(&walk());
+    let mut host = Host::start(&definition, 7, CFG, 0, real_time_bootstrap()).expect("starts");
+    let actors = host.ai_actors();
+    let sides = host.ai_sides();
+    host.drive_ai(&sides, &actors, MVP_AI_BUDGET)
+        .expect("stores F's order");
+    for now in 1..=100u64 {
+        host.advance(now).expect("advances");
+    }
+    host
+}
+
+/// D-2: the not-turn arm disarms and never drives, even when `drive_ai` would
+/// change the hash on that state.
+#[test]
+fn not_the_ai_turn_never_drives() {
+    let host = walk_after_round_refresh();
+    let actors = host.ai_actors();
+    assert_eq!(actors, vec![ent(&host, F)]);
+    assert!(!host.ai_due(&actors), "not the AI's turn");
+
+    let mut twin = walk_after_round_refresh();
+    let before = twin.authority_hash();
+    let twin_actors = twin.ai_actors();
+    let sides = twin.ai_sides();
+    twin.drive_ai(&sides, &twin_actors, MVP_AI_BUDGET)
+        .expect("drives");
+    assert_ne!(twin.authority_hash(), before, "drive_ai would change it");
+
+    let definition = def(&basic());
+    let mut arm_host = Host::start(&definition, 7, CFG, 0, mp()).expect("starts");
+    let mut driver = AiDriver::new();
+    driver.step(&mut arm_host, 0).expect("arms");
+
+    let mut host = host;
+    let hash = host.authority_hash();
+    for now in [600, 1200] {
+        driver.step(&mut host, now).expect("steps");
+        assert_eq!(host.authority_hash(), hash, "no act at {now}");
+    }
+    assert_eq!(driver, AiDriver::new());
+}
+
+/// D-1: `seated` is the union of every slot's controls.
+#[test]
+fn seated_is_the_union_of_every_slot() {
+    let files = with_players(
+        adventure(),
+        json!([
+            {"slot": "a", "controls": [E.to_string()]},
+            {"slot": "b", "controls": [Q.to_string()]},
+        ]),
+    );
+    let definition = def(&files);
+    let host = Host::start(&definition, 7, CFG, 0, mp()).expect("starts");
+    let e = ent(&host, E);
+    let q = ent(&host, Q);
+    let f = ent(&host, F);
+    let actors = host.ai_actors();
+    assert_eq!(actors, vec![f]);
+    assert!(!actors.contains(&e));
+    assert!(!actors.contains(&q));
+}
+
+/// D-2: arming saturates at `u64::MAX` and fires at the saturated deadline.
+#[test]
+fn arming_saturates_at_u64_max() {
+    let definition = def(&basic());
+    let mut host = Host::start(&definition, 7, CFG, 0, mp()).expect("starts");
+    let hash = host.authority_hash();
+    let mut driver = AiDriver::new();
+    driver.step(&mut host, u64::MAX - 10).expect("arms");
+    assert_eq!(host.authority_hash(), hash);
+    driver.step(&mut host, u64::MAX - 1).expect("waits");
+    assert_eq!(host.authority_hash(), hash);
+
+    let mut twin = Host::start(&definition, 7, CFG, 0, mp()).expect("starts");
+    let sides = twin.ai_sides();
+    let actors = twin.ai_actors();
+    twin.drive_ai(&sides, &actors, MVP_AI_BUDGET)
+        .expect("drives once");
+    driver.step(&mut host, u64::MAX).expect("fires");
+    assert_eq!(host.authority_hash(), twin.authority_hash());
 }
 
 /// D6 (D-3, D-4, AT24): both hostings pace one real-time turn alike.
