@@ -135,6 +135,15 @@ fn nested_lists(depth: usize, innermost: Vec<WireValue>) -> WireValue {
     value
 }
 
+fn nested_maps(depth: usize, innermost: BTreeMap<String, WireValue>) -> WireValue {
+    assert!(depth >= 1);
+    let mut value = WireValue::Map(innermost);
+    for _ in 1..depth {
+        value = WireValue::Map(BTreeMap::from([("a".to_owned(), value)]));
+    }
+    value
+}
+
 fn assert_intent_round_trip(frame: IntentFrame, bytes: &[u8]) {
     assert_eq!(c5::encode_intent(&frame), Ok(bytes.to_vec()));
     assert_eq!(c5::decode_intent(bytes), Ok(frame));
@@ -328,11 +337,14 @@ fn operation_literal_contract() {
     assert_intent_round_trip(preview_frame, &preview_bytes);
     assert_eq!(preview_bytes[22], 1);
 
-    let mode_two = cat(&[&hdr(), &[7, 2, 9], b"rest.take", &[0, 0]]);
-    assert_eq!(
-        c5::decode_intent(&mode_two),
-        Err(CodecError::UnknownMessage)
-    );
+    for mode in 2..=255u8 {
+        let bad_mode = cat(&[&hdr(), &[7, mode, 9], b"rest.take", &[0, 0]]);
+        assert_eq!(
+            c5::decode_intent(&bad_mode),
+            Err(CodecError::UnknownMessage),
+            "mode {mode}"
+        );
+    }
 
     let use_ability_call = Call {
         id: "combat.use_ability".to_owned(),
@@ -474,6 +486,57 @@ fn values_contract() {
         c5::decode_intent(&value_frame(&[6, 0xFF, 0x1F])),
         Err(CodecError::Malformed)
     );
+
+    // Invalid UTF-8 and ULID text bounds.
+    assert_eq!(
+        c5::decode_intent(&value_frame(&[4, 1, 0xFF])),
+        Err(CodecError::Malformed)
+    );
+    assert_eq!(
+        c5::decode_intent(&value_frame(&[7, 1, 1, 0xFF, 2, 1])),
+        Err(CodecError::Malformed)
+    );
+    assert_eq!(
+        c5::decode_intent(&value_frame(&[5, 0x81, 0x02])),
+        Err(CodecError::LimitExceeded)
+    );
+    let ulid_256 = cat(&[&[5, 0x80, 0x02], &vec![b'U'; 256]]);
+    assert_eq!(
+        c5::decode_intent(&value_frame(&ulid_256)),
+        Err(CodecError::Malformed)
+    );
+    assert_eq!(
+        c5::decode_intent(&value_frame(&[5, 1, 85])),
+        Err(CodecError::Malformed)
+    );
+
+    // A map at depth 32 is bounded like a list.
+    assert_eq!(p5::check_value(&nested_maps(32, BTreeMap::new())), Ok(()));
+    assert_eq!(
+        p5::check_value(&nested_maps(
+            32,
+            BTreeMap::from([("a".to_owned(), WireValue::Bool(false))])
+        )),
+        Err(CodecError::LimitExceeded)
+    );
+    let mut map_depth_ok = Vec::new();
+    for _ in 0..31 {
+        map_depth_ok.extend_from_slice(&[7, 1, 1, 97]);
+    }
+    map_depth_ok.extend_from_slice(&[7, 0]);
+    assert_eq!(
+        c5::decode_intent(&value_frame(&map_depth_ok)),
+        Ok(value_operation(nested_maps(32, BTreeMap::new())))
+    );
+    let mut map_depth_bad = Vec::new();
+    for _ in 0..32 {
+        map_depth_bad.extend_from_slice(&[7, 1, 1, 97]);
+    }
+    map_depth_bad.extend_from_slice(&[0, 0]);
+    assert_eq!(
+        c5::decode_intent(&value_frame(&map_depth_bad)),
+        Err(CodecError::LimitExceeded)
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -551,6 +614,42 @@ fn call_bounds_contract() {
     });
     let bytes256 = c5::encode_intent(&frame256).expect("256-byte id encodes");
     assert_eq!(c5::decode_intent(&bytes256), Ok(frame256));
+
+    let name256 = Call {
+        id: "a.b".to_owned(),
+        target: None,
+        args: BTreeMap::from([("a".repeat(256), WireValue::Bool(true))]),
+    };
+    assert_eq!(p5::check_call(&name256), Ok(()));
+    let name256_frame = intent_frame(IntentBody::Operation {
+        call: name256,
+        preview: false,
+    });
+    let name256_bytes = c5::encode_intent(&name256_frame).expect("256-byte name encodes");
+    assert_eq!(c5::decode_intent(&name256_bytes), Ok(name256_frame));
+    let name257 = Call {
+        id: "a.b".to_owned(),
+        target: None,
+        args: BTreeMap::from([("a".repeat(257), WireValue::Bool(true))]),
+    };
+    assert_eq!(p5::check_call(&name257), Err(CodecError::LimitExceeded));
+    assert_eq!(
+        c5::encode_intent(&intent_frame(IntentBody::Operation {
+            call: name257,
+            preview: false,
+        })),
+        Err(CodecError::LimitExceeded)
+    );
+    let name_no_body_257 = cat(&[&hdr(), &[7, 0], &string_bytes("a.b"), &[0, 1, 0x81, 0x02]]);
+    assert_eq!(
+        c5::decode_intent(&name_no_body_257),
+        Err(CodecError::LimitExceeded)
+    );
+    let name_no_body_256 = cat(&[&hdr(), &[7, 0], &string_bytes("a.b"), &[0, 1, 0x80, 0x02]]);
+    assert_eq!(
+        c5::decode_intent(&name_no_body_256),
+        Err(CodecError::Malformed)
+    );
 
     let call257 = Call {
         id: "a".repeat(257),
@@ -819,8 +918,13 @@ fn results_contract() {
             "code {raw}"
         );
     }
-    for raw in [0u8, 12, 255] {
-        assert_eq!(RefusalCode::from_u8(raw), None);
+    for raw in 0..=255u8 {
+        let expected = if (1..=11).contains(&raw) {
+            Some(codes[usize::from(raw - 1)])
+        } else {
+            None
+        };
+        assert_eq!(RefusalCode::from_u8(raw), expected, "raw {raw}");
     }
 
     let reason = ReasonId::new("rest.in_encounter").expect("A1.1 reason");
@@ -932,6 +1036,11 @@ fn results_contract() {
     }
     let tail_flag2 = cat(&[&[23], &Z16, &[1, 41, 1, 7, 2]]);
     assert_eq!(dec_op(&tail_flag2), Err(CodecError::Malformed));
+
+    let reason_65_no_body = cat(&[&[23], &Z16, &[1, 41, 1, 7, 1, 65]]);
+    assert_eq!(dec_op(&reason_65_no_body), Err(CodecError::LimitExceeded));
+    let reason_64_no_body = cat(&[&[23], &Z16, &[1, 41, 1, 7, 1, 64]]);
+    assert_eq!(dec_op(&reason_64_no_body), Err(CodecError::Malformed));
 }
 
 // ---------------------------------------------------------------------------
@@ -1174,6 +1283,24 @@ fn wrap_is_v4_contract() {
     let v5_ops: Vec<DeltaOp> = v4_ops.iter().cloned().map(DeltaOp::V4).collect();
     assert_eq!(c5::frame_spans(&v5_ops), Ok(vec![0..256, 256..257]));
     assert_eq!(c5::frame_spans(&v5_ops), c4::frame_spans(&v4_ops));
+
+    let ops_257: Vec<DeltaOp> = (0..257).map(|_| DeltaOp::V4(enter_v4.clone())).collect();
+    assert_eq!(
+        c5::encode_delta(&delta_frame(ops_257)),
+        Err(CodecError::LimitExceeded)
+    );
+    let ops_256: Vec<DeltaOp> = (0..256).map(|_| DeltaOp::V4(enter_v4.clone())).collect();
+    let frame_256 = delta_frame(ops_256);
+    let bytes_256 = c5::encode_delta(&frame_256).expect("256 ops encode");
+    assert_eq!(c5::decode_delta(&bytes_256), Ok(frame_256));
+    assert_eq!(
+        c5::decode_delta(&cat(&[&[5, 0, 5, 1], &[0x81, 0x02]])),
+        Err(CodecError::LimitExceeded)
+    );
+    assert_eq!(
+        c5::decode_delta(&cat(&[&[5, 0, 5, 1], &[0x80, 0x02]])),
+        Err(CodecError::Malformed)
+    );
 }
 
 // ---------------------------------------------------------------------------
