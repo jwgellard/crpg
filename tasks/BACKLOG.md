@@ -517,6 +517,10 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T217 | open | — | D100 item 5 (T172 question 5; F1-23): `crpgc new` offers every document family that has a create recipe (`crpg-cli`; kind C; depends on T214, T216) |
 | T218 | done on the S152 batch (`3083e0df`) | — | CRPG Atlas Phase 0: tool-evaluation spike, graph schema and sample graph (`docs/architecture-explorer/`, `tools/crpg-atlas/spike/`; no engine crate; Claude Sonnet implementer, 1 attempt plus a resume at the turn cap) |
 | T219 | done on the S152 batch (`c29226a9`, `7e2b9f3b`) | — | CRPG Atlas Phase 1 step 1: renderer spike, React Flow + ELK and Cytoscape pages over `sample-graph.json` (`tools/crpg-atlas/spike/render/`, tool-evaluation §9; CDN-pinned, no npm; DeepSeek V4.1 Flash free, attempt 2 after a 404 CDN URL; manager checked both pages in headless Chrome) |
+| T220 | in progress: attempt 1 hung (WIP `a085da52` on `task/T220-atlas-index`, slot 2) | — | CRPG Atlas Phase 1a: whole-workspace graph extractor to gitignored `.atlas/graph.json` (`tools/crpg-atlas/analyzer/`; brief `.agents/briefs/T220.md`; Rust lane) |
+| T221 | done on the S152 batch (`cf92b6f5`) | — | CRPG Atlas Phase 1b: agent query CLI `tools/crpg-atlas/atlas.py` (status, where, deps, tests, why, evidence) with freshness check; `docs/architecture-explorer/agent-interface.md` (DeepSeek V4.1 Flash Go, first attempt after a Muse Spark free infra refusal) |
+| T222 | blocked on the user's OK for npm | T220 | CRPG Atlas Phase 1c: browser (React Flow + ELK) bundled for offline use |
+| T223 | blocked on a dollar estimate and the user's OK | T220, T221 | CRPG Atlas Phase 1d: baseline-versus-assisted agent comparison on a few finished tasks |
 | T191a | implemented (`task/T191a`, `9c393d62`), reviewed; two test gaps, two keys and the user's S-set code review remain | — | ADR-0039 F0i-1: Page bridge, sim step: a staged operation entry on `StagedState` and the wider guard of `Campaign::run_script` (`crpg-sim`; kind C, S; depends on F0b, F0c-2a; split approved by the user 2026-12-25) |
 | T191b | contract approved (D102), after T191a merges | — | ADR-0039 F0i-2: Page bridge, script step (`crpg-script`; kind C; depends on F0i-1, F0c-2b) |
 | T192 | done (PR #120, 871f5008) | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
@@ -1000,3 +1004,4 @@ Record it here, one line per week.
 - 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + D102 · Marked T214 and T191b contract-approved after the user's approval.
 - 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + T218 landed · Added the T218 row for CRPG Atlas Phase 0, done on the session 152 batch.
 - 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + T219 landed · Added the T219 row for the Atlas renderer spike, done on the session 152 batch.
+- 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + Atlas Phase 1 · Added rows T220–T223 for the approved Phase 1 order.
