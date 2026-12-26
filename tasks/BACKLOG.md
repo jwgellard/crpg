@@ -512,10 +512,10 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T190b | done (batch, `f9b075f4`) | — | ADR-0039 F0c-2b: the `crpg-game` caller of `advance` (`crpg-game`, tests only; depends on T190a) |
 | T213 | open | — | ADR-0039 F0c-2b2: Quest move, step 2b: delete the `advance` adapter (`crpg-script`; kind C; depends on F0f; before F0c-2d) |
 | T214 | open | — | F1-04, F1-05: create, address and plan `crpg.actions/1`, and let an `on` page use its declared actions, checks and operations (`crpg-edit`, then `crpg-cli`; kind C; depends on F13a) |
-| T215 | drafted (`docs/reviews/T215-on-page-entry-area-draft.md`), Claude contract next | — | F1-06, D87 Q3: an `on` page with no area goes into the entry area's triggers, so it runs (`crpg-edit`; kind C; depends on —) |
-| T216 | drafted (`docs/reviews/T216-create-ruleset-draft.md`), Claude contract next | — | F1-01: `create ruleset` without `from`, a minimal valid ruleset (`crpg-edit`; kind C; before T110's contract) |
+| T215 | contract approved (D101), ready | — | F1-06, D87 Q3: an `on` page with no area goes into the entry area's triggers, so it runs (`crpg-edit`; kind C; depends on —) |
+| T216 | contract approved (D101), after T215 | — | F1-01: `create ruleset` without `from`, a minimal valid ruleset (`crpg-edit`; kind C; before T110's contract) |
 | T217 | open | — | D100 item 5 (T172 question 5; F1-23): `crpgc new` offers every document family that has a create recipe (`crpg-cli`; kind C; depends on T214, T216) |
-| T191a | contract approved (D99), two keys | — | ADR-0039 F0i-1: Page bridge, sim step: a staged operation entry on `StagedState` and the wider guard of `Campaign::run_script` (`crpg-sim`; kind C, S; depends on F0b, F0c-2a; split approved by the user 2026-12-25) |
+| T191a | in progress (slot 1, Claude implementer); contract approved (D99), two keys | — | ADR-0039 F0i-1: Page bridge, sim step: a staged operation entry on `StagedState` and the wider guard of `Campaign::run_script` (`crpg-sim`; kind C, S; depends on F0b, F0c-2a; split approved by the user 2026-12-25) |
 | T191b | open | — | ADR-0039 F0i-2: Page bridge, script step (`crpg-script`; kind C; depends on F0i-1, F0c-2b) |
 | T192 | done (PR #120, 871f5008) | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
 | T193 | done (PR #120, 871f5008) | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
@@ -540,7 +540,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T196i | open | — | ADR-0039 F0l part i: delete the `/relations` `not_executed` row (`crpg-data`; kind C; depends on T196g) |
 | T197 | open | — | ADR-0039 F0m-1: Godot embedding on the definition (`crpg-godot`; kind C; depends on F0l, F0k) |
 | T198 | open | — | ADR-0039 F0m-2: Godot single-player save and load through `attach` (`crpg-godot`; kind C; depends on F0m-1) |
-| T199a | next | — | ADR-0039 F0n part a: the shared walker in the CLI (`crpg-cli`; kind C; H-dep approved D98; depends on —) |
+| T199a | done (batch, `57f8dc1b`) | — | ADR-0039 F0n part a: the shared walker in the CLI (`crpg-cli`; kind C; H-dep approved D98; depends on —) |
 | T199b | open | — | ADR-0039 F0n part b: the compile manifest and snapshots (`crpg-data`, test files only; kind C; depends on T199a) |
 | T199c | open | — | ADR-0039 F0n part c: `validate` is the compile, two keys (`crpg-cli`; kind C; H-dep approved D98; depends on T199a, T199b) |
 | T199d | open | — | ADR-0039 F0n part d: the combat commands on the definition (`crpg-cli`; kind C; depends on T199c) |
@@ -993,3 +993,4 @@ Record it here, one line per week.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S149 handover · Set T203 to where session 149 left it.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + S150 handover · Set T196b to done on the batch, T203 to waiting for the user's decisions, and T215 and T216 to drafted.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D100 · Split T203 into its five approved parts and added T217 for the user's `crpgc new` answer.
+- 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D101 · Set T215 and T216 to approved, T199a to done on the batch and T191a to in progress.
