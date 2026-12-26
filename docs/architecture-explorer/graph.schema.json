@@ -7,7 +7,7 @@
   "required": ["schema_version", "graph_revision", "snapshot", "nodes", "edges"],
   "additionalProperties": false,
   "properties": {
-    "schema_version": { "const": "crpg-atlas-graph/0.1" },
+    "schema_version": { "const": "crpg-atlas-graph/0.2" },
     "graph_revision": { "$ref": "#/$defs/revision" },
     "snapshot": { "$ref": "#/$defs/snapshot" },
     "nodes": { "type": "array", "items": { "$ref": "#/$defs/node" } },
@@ -53,6 +53,27 @@
         "end_col": { "type": "integer", "minimum": 1 }
       }
     },
+    "working_tree": {
+      "description": "Working-tree state at index time (added additively in 0.2).",
+      "type": "object",
+      "required": ["dirty", "changed_tracked_files"],
+      "additionalProperties": false,
+      "properties": {
+        "dirty": { "type": "boolean" },
+        "changed_tracked_files": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "crate_cfg_entry": {
+      "description": "Cargo feature selection and cfg treatment used by the extractors for one workspace crate (added additively in 0.2).",
+      "type": "object",
+      "required": ["targets", "features", "cfg"],
+      "additionalProperties": false,
+      "properties": {
+        "targets": { "type": "array", "items": { "type": "string" } },
+        "features": { "type": "array", "items": { "type": "string" } },
+        "cfg": { "type": "array", "items": { "type": "string" } }
+      }
+    },
     "snapshot": {
       "type": "object",
       "required": ["commit", "ref", "indexed_at", "tools", "cfg_context", "files", "unresolved_counts", "checks", "known_gaps"],
@@ -87,6 +108,12 @@
             "notes": { "type": "array", "items": { "type": "string" } }
           }
         },
+        "crate_cfg": {
+          "description": "Per-crate cargo feature selection and cfg context actually used by the extractors (added additively in 0.2).",
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/crate_cfg_entry" }
+        },
+        "working_tree": { "$ref": "#/$defs/working_tree" },
         "files": {
           "type": "object",
           "required": ["parsed", "skipped", "failed"],

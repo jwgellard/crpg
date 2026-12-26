@@ -11,3 +11,6 @@ __pycache__/
 # Agent team (docs/AGENT_TEAM_PLAN.md): run logs and the per-slot brief
 /.agents/
 /BRIEF.md
+
+# CRPG Atlas generated index (tools/crpg-atlas/README.md)
+/.atlas/
