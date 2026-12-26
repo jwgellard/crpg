@@ -183,6 +183,27 @@ by path and re-exported nowhere.
 T176 adds `Host::quest_count` beside `quest_state`: the length of the world's
 quest list on any host, read only by the binary's `pages` stopgap guard.
 
+T196b's additive `host` items: `Bootstrap`, `BootstrapError` and
+`Host::{attach, is_attached, definition_digest}`. `Bootstrap` carries the
+hosting's `HostSettings` and its trusted `HandlerBinding`s; `attach` checks
+read-only in B-1's order and then installs navigation, pages, settings, the
+registry and the attachment digest. `Attachment` and `HOST_OPERATION_BUNDLE`
+are private in `src/host/bootstrap.rs`; `BootstrapError`'s `Display` delegates
+for `Host` and `Registry` and renders every other variant as
+`<Variant> at host/bootstrap`, with no `source`.
+
+T196c's additive `host` items: `SeatGrant` and
+`Host::{start, seat_grants, placements, area}`. `start` runs `attach`'s
+read-only steps 5–9 against `entry.area`, creates the entry-area world,
+applies the opening rule, registers each seat-plan member not already live as
+a creature record, acknowledges the journal and installs through `attach`'s
+install. Both `start` and `attach` derive `SeatGrant`s per seat-plan slot
+(controlled placements, all-flag disclosure, the opening encounter's ruleset
+abilities and id, pools-only fact grants). `placements()` lists every
+combatant and creature record ascending by entity; `area()` is
+`world.area()`; `seat_grants()` is empty before attachment. `SeatGrant` lives
+in `src/host/bootstrap.rs` and is re-exported from `host`.
+
 ## Invariants
 
 1. **The host is the only mutator.** `HistoryWorld` stays private: no
@@ -256,8 +277,10 @@ crates.io edges, both approved by the user on 2026-11-19 and used by
 `src/main.rs` alone: `ctrlc` (`=3.5.2`, feature `termination`; D70a (b)) and
 `rustls-pki-types` (`1.15.1`, caret; D70b). T168b adds the `crpg-script` path
 edge (approved by the user on 2026-12-01; T053 Reading 15 and T168 Reading
-14) for the built page interpreter and its report types; the crate still has
-no `crpg-data` edge and no dev-dependency. Anything else
+14) for the built page interpreter and its report types. T196b adds the
+`crpg-game` path edge (ADR-0039 F0l, Decision 5) for the compiled definition
+`attach` binds to; the crate still has no `crpg-data` edge (it uses
+`crpg-game`'s re-exports) and no dev-dependency. Anything else
 needs its own approval; never widen `deny.toml`.
 
 ## Definition of done for any change
@@ -740,7 +763,8 @@ git diff --check
   caller already matched. Controls (`Pause`, `Unpause`, `RequestMode`, lane-0
   `DeclareMove`) never enter. Evidence is `Accepted` (no synthetic `Stop`);
   `Intent` gets no sixth variant (ADR-0039 A0 (b)). The registry is built in
-  `assemble` and never replaced: no setter, never saved.
+  `assemble`, installed once by the first `attach`, never changed after; never
+  saved.
 
 - **`Intent` is four controls and one operation; `combat` is the mapped
   action (T195c, AT20 host half).** `Intent` is exactly `Operation(Operation)`,
@@ -754,6 +778,28 @@ git diff --check
   `intent = Intent::Move(..)` and `combat = None`. `Intent` and `Resolved` are
   `Clone`, not `Copy`; `Frame` stays `Copy`. The host cannot rebuild a
   `CombatAction` from an `Operation`, which is why `combat` exists.
+
+- **`attach` acts once per host (T196b).** The first successful `attach`
+  installs the baked mesh, the page interpreter (`Limits::DEFAULT`), the
+  bootstrap settings at `now_ms`, the registry (bundle id `u(0)`, the
+  definition's declared signatures and the bootstrap's handlers) and the
+  attachment digest; a second call is `AlreadyAttached`. Every check is
+  read-only and ordered (closed, attached, time regression, zero timer,
+  registry, interpreter, bounds, bake), so a refused `attach` changes nothing.
+  The registry with no declared operation equals `OperationRegistry::builtins()`.
+  The attachment and the registry are host state: never saved. `Digest` and
+  the rest of the definition types come through `crpg-game`'s re-exports; do
+  not add a `crpg-data` edge.
+
+- **`start` is the one world bootstrap (T196c).** `opening(definition)` reads
+  `entry_encounters()` only (first `engage`-absent in `settings.initial_mode`,
+  else first nonempty `engage` in `RealTime`, else none) and is recomputed by
+  the shared install for seat grants; no opening is stored. Seat members come
+  only from placements through the seat plan (no `EntityId` argument, no
+  file), each in `entry.area` not already live is a creature record at its
+  authored transform (nothing moved to `entry.spawn`), and the record ruleset
+  is the opening's or the sole ruleset. A second `start`-side rule belongs in
+  the shared `prepare`/`install`, not beside one caller.
 
 ### Where the host's code lives (F0d-1)
 
@@ -830,3 +876,6 @@ production child file imports by name from the defining module (no glob).
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195a · Added the "Accepted evidence" trap (the accepted tail records one `Accepted` value; no synthetic `Stop` for a control), so a later commit path adds a variant instead of faking a combat action.
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195b · Added the "One operation entry" trap (the host reaches the sim only through `enter_operation`, which runs no reservation and no tail; v1–v4 checks stay first and refusals map back through `as_performed`; controls never enter; no sixth `Intent`; the registry is never replaced), so a new commit path reuses the entry and one of the two tails.
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195c · Added the "`Intent` vocabulary" trap (`Intent` is exactly the four controls and `Operation`; `Resolved.combat` is set only by `Resolved::combat`; classification and the approach bookkeeping read it, the turn-based rewrite clears it; no wildcard `match` on `Intent`), so a new resolver or control cannot add a sixth variant or let the operation and the mapped action disagree.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196b · Added `Bootstrap`, `BootstrapError` and `Host::{attach, is_attached, definition_digest}` to the surface, the `crpg-game` edge to allowed dependencies, the registry-installed-once wording and the `attach`-once trap, so the contract matches the attach binding F0l part b lands.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196b fix · Noted that tests pin the registry install, the `AlreadyAttached` precedence and the `now_ms` that `attach` records, with the registry call-site comment updated to match, so the attach mutants are caught.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196c · Added `SeatGrant` and `Host::{start, seat_grants, placements, area}` to the surface and the `start`-bootstrap trap (opening rule, seat members and grants derived by the shared install), so the crate contract matches the `start` half of F0l part c.

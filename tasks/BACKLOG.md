@@ -465,7 +465,7 @@ for non-S-set parts) lapse.
 | T169 | done: fact pack folded into `docs/research/T169/` (session 126, Claude Sonnet, verify PASS; R19b primary, 78 games in tiers per D85 Q4/Q5; Readings R1–R9 open to T170 and the user) | — | (R) CRPG range research: Part 1 a core/edge/outside list of 40–70 CRPGs; Part 2 the range of designs per system (creation, progression, party, time, space, resolution, injury, inventory, economy, world, survival, narrative, non-combat, UI, multiplayer and modding). Then collate the two passes, citation-check on another lab (`manager/mkcheck.sh`), fold into `docs/research/T169/`, and the user sets the "any CRPG" boundary from the list (H gate) |
 | T170 | done (accepted by the user 2026-12-17, session 129; revision 3 + re-review fixes merged into mgr/session-126-batch, PR pending) | — | (A) `architect` (Opus 5.5): product scope and full-stack range ADR (D85 Q1/Q2). States the any-CRPG goal and the whole-game editor scope; makes the game creator a persona equal to P1/P2 (amends ADR-0038 P3); revisits ADR-0029 U2/U4 (closed, data-only UI) and spec §22 (postponed versus blocked); tests every system in T169 Part 2 across kernel, data surface, sim, script, client, editor and extension routes (E023), each marked supported, gap or game-creator hook; lists follow-on contracts. H-accept |
 | T171 | open, after the F0 rows (ADR-0039 A0: F0 contracts first) | — | (C) Data families T170 names, before M11: at least character creation, progression, inventory and equipment, rests, derived stats, damage dice, reactions; a non-PF2e ruleset (T109 reshaped) exercises them |
-| T172 | audit written (`docs/reviews/F1-m6-contract-audit.md`), findings not yet checked (ADR-0039 row F1; accepted 2026-12-17) | — | Audit the approved M6 contracts (T103, T059, T061, T110, T168) and the M6 plan rows against T170; report each narrow assumption with a fix. D85 Q3 (a) holds new M6 contracts until then |
+| T172 | high findings checked, none blocks (`docs/reviews/F1-m6-contract-audit.md`); question 5 answered (D100): every kind, row T217 (ADR-0039 row F1; accepted 2026-12-17) | — | Audit the approved M6 contracts (T103, T059, T061, T110, T168) and the M6 plan rows against T170; report each narrow assumption with a fix. D85 Q3 (a) holds new M6 contracts until then |
 | T168b2 | open | — | (`crpg-server` tests) Two low test gaps from T168b's review: the TurnTimer pass trigger, and several commands in one pump |
 | T168d-tests | open, deferred under the Claude-only review policy | — | (`crpg-godot` tests) Two-keys tests for T168d: `pages_contract.rs` is an empty module |
 | T173 | open, needs a decision | — | (`tools/agents/authorbench`) `test_authorbench.py` expects 23 schemas, there are 24 since T167b (`prop`); not in CI; the frozen baseline text also says 23. Decide: update the count and the baseline text, or pin the baseline to its 23-schema set |
@@ -511,7 +511,11 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T190a | done (batch `mgr/session-147-batch`, `9ccabadc`) | — | ADR-0039 F0c-2b: Quest move, step 2: `advance_staged` and `PageContext` over `StagedState` (`crpg-script`; kind C; depends on F0c-2a) |
 | T190b | done (batch, `f9b075f4`) | — | ADR-0039 F0c-2b: the `crpg-game` caller of `advance` (`crpg-game`, tests only; depends on T190a) |
 | T213 | open | — | ADR-0039 F0c-2b2: Quest move, step 2b: delete the `advance` adapter (`crpg-script`; kind C; depends on F0f; before F0c-2d) |
-| T191a | contract approved (D99), two keys | — | ADR-0039 F0i-1: Page bridge, sim step: a staged operation entry on `StagedState` and the wider guard of `Campaign::run_script` (`crpg-sim`; kind C, S; depends on F0b, F0c-2a; split approved by the user 2026-12-25) |
+| T214 | open | — | F1-04, F1-05: create, address and plan `crpg.actions/1`, and let an `on` page use its declared actions, checks and operations (`crpg-edit`, then `crpg-cli`; kind C; depends on F13a) |
+| T215 | contract approved (D101), ready | — | F1-06, D87 Q3: an `on` page with no area goes into the entry area's triggers, so it runs (`crpg-edit`; kind C; depends on —) |
+| T216 | contract approved (D101), after T215 | — | F1-01: `create ruleset` without `from`, a minimal valid ruleset (`crpg-edit`; kind C; before T110's contract) |
+| T217 | open | — | D100 item 5 (T172 question 5; F1-23): `crpgc new` offers every document family that has a create recipe (`crpg-cli`; kind C; depends on T214, T216) |
+| T191a | implemented (`task/T191a`, `9c393d62`), reviewed; two test gaps, two keys and the user's S-set code review remain | — | ADR-0039 F0i-1: Page bridge, sim step: a staged operation entry on `StagedState` and the wider guard of `Campaign::run_script` (`crpg-sim`; kind C, S; depends on F0b, F0c-2a; split approved by the user 2026-12-25) |
 | T191b | open | — | ADR-0039 F0i-2: Page bridge, script step (`crpg-script`; kind C; depends on F0i-1, F0c-2b) |
 | T192 | done (PR #120, 871f5008) | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
 | T193 | done (PR #120, 871f5008) | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
@@ -526,9 +530,9 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T211 | done (PR #120, 871f5008) | — | crpg-data follow-ups: duplicate faction relation refused (D91 Q2 A, T183 Reading 15); `/relations` not_executed owner F0r→F0l; `/faction` row deleted and `/stats/*` narrowed (T193c follow-up) (`crpg-data` + companions; kind C) |
 | T212 | done (PR #121, 19d65704) | — | F0c-1 follow-up: the three campaign-variable `not_executed` rows say "not read or written until var.set" with owner F4, and the `on_rest` row's owner is F0i (T184 and T195 "Manager edits", D95/D92) (`crpg-data`; kind I) |
 | T196a | done (batch, `a2be085d`) | — | ADR-0039 F0l part a: entry encounters and rulesets on `GameDefinition` (`crpg-game`; kind C; depends on —) |
-| T196b | next | — | ADR-0039 F0l part b: the `crpg-game` edge, `Bootstrap` and `Host::attach` (`crpg-server`; kind C; depends on —) |
-| T196c | open | — | ADR-0039 F0l part c: `Host::start` and seat grants (`crpg-server`; kind C; depends on T196a, T196b) |
-| T196d | open | — | ADR-0039 F0l part d: the one AI driver (`crpg-server`; kind C; depends on T196c) |
+| T196b | done (batch, `d6bcd2bd`) | — | ADR-0039 F0l part b: the `crpg-game` edge, `Bootstrap` and `Host::attach` (`crpg-server`; kind C; depends on —) |
+| T196c | done (batch, `e98357b5`) | — | ADR-0039 F0l part c: `Host::start` and seat grants (`crpg-server`; kind C; depends on T196a, T196b) |
+| T196d | open (ready) | — | ADR-0039 F0l part d: the one AI driver (`crpg-server`; kind C; depends on T196c) |
 | T196e | open | — | ADR-0039 F0l part e: save header v2 and the attach gate (`crpg-server`; kind C, S; depends on T196d) |
 | T196f | open | — | ADR-0039 F0l part f: `serve` in the library, and `load_definition` (`crpg-server`; kind C; depends on T196e) |
 | T196g | open | — | ADR-0039 F0l part g: the binary on a campaign directory (`crpg-server`; kind C; depends on T196f) |
@@ -536,14 +540,18 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T196i | open | — | ADR-0039 F0l part i: delete the `/relations` `not_executed` row (`crpg-data`; kind C; depends on T196g) |
 | T197 | open | — | ADR-0039 F0m-1: Godot embedding on the definition (`crpg-godot`; kind C; depends on F0l, F0k) |
 | T198 | open | — | ADR-0039 F0m-2: Godot single-player save and load through `attach` (`crpg-godot`; kind C; depends on F0m-1) |
-| T199a | next | — | ADR-0039 F0n part a: the shared walker in the CLI (`crpg-cli`; kind C; H-dep approved D98; depends on —) |
+| T199a | done (batch, `57f8dc1b`) | — | ADR-0039 F0n part a: the shared walker in the CLI (`crpg-cli`; kind C; H-dep approved D98; depends on —) |
 | T199b | open | — | ADR-0039 F0n part b: the compile manifest and snapshots (`crpg-data`, test files only; kind C; depends on T199a) |
 | T199c | open | — | ADR-0039 F0n part c: `validate` is the compile, two keys (`crpg-cli`; kind C; H-dep approved D98; depends on T199a, T199b) |
 | T199d | open | — | ADR-0039 F0n part d: the combat commands on the definition (`crpg-cli`; kind C; depends on T199c) |
 | T200 | open | — | ADR-0039 F0f: Host holds the `Campaign` (`crpg-server`; kind C, S; depends on F0l, F0c-2b, F0i-2) |
 | T201 | open | — | ADR-0039 F0c-2c: Quest move, step 4 (`crpg-godot` (tests); kind C; depends on F0f) |
 | T202 | open | — | ADR-0039 F0c-2d: Quest move, step 5 (`crpg-sim`; kind C, S; depends on F0c-2c, F0c-2b2) |
-| T203 | open | — | ADR-0039 F0g: Protocol v5 (`crpg-net`; kind C, S, H-filter; depends on F0b, F0c-1, F0j-1 (table fields)) |
+| T203a | next in `crpg-net`, contract approved (D100), two keys | — | ADR-0039 F0g part a: v5 wire core: version 5, intent frame, `Call`, `WireValue`, `OperationResult`, refusal codes (`crpg-net`; kind C, S, H-filter; depends on —) |
+| T203b | open | — | ADR-0039 F0g part b: `PreviewAnswer` (`crpg-net`; kind C, S, H-filter; depends on T203a) |
+| T203c | open | — | ADR-0039 F0g part c: the four seat ops' wire (`crpg-net`; kind C, S; depends on T203b) |
+| T203d | open | — | ADR-0039 F0g part d: the per-seat filter `seat_v5` (`crpg-net`; kind C, S, H-filter; depends on T203c) |
+| T203e | open | — | ADR-0039 F0g part e: `pool_v5` and `replica_v5` (`crpg-net`; kind C, S; depends on T203d) |
 | T204 | open | — | ADR-0039 F0h: Host v5 sessions (`crpg-server`; kind C, S, H-filter; depends on F0f, F0g) |
 | T205 | open | — | ADR-0039 F0m-3: Godot reads offers from its link (`crpg-godot`; kind C; depends on F0h; F0c-2c (crate order)) |
 | T206 | open | — | ADR-0039 F0o: Bridge: generic verbs and columns (`crpg-godot`; kind C; depends on F0h, F0m-3) |
@@ -981,3 +989,9 @@ Record it here, one line per week.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S148 handover · Set the status of T172, T190a, T190b, T191a, T196a and T199 to where session 148 left them.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D98 · Split T199 into its four approved parts, so each row is one crate and one run.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D99 · Set T191a to approved, so it can be dispatched when the Rust slot frees.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + T172 check · Set T172 to checked and added T214 to T216 for the gaps no row covered.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + S149 handover · Set T203 to where session 149 left it.
+- 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + S150 handover · Set T196b to done on the batch, T203 to waiting for the user's decisions, and T215 and T216 to drafted.
+- 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D100 · Split T203 into its five approved parts and added T217 for the user's `crpgc new` answer.
+- 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D101 · Set T215 and T216 to approved, T199a to done on the batch and T191a to in progress.
+- 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + S151 handover · Set T196c to done on the batch, T196d to ready and T191a to where session 151 left it.

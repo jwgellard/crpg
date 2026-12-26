@@ -526,15 +526,23 @@ exit buckets as `replay`, extended, not replaced.
 The implementation flow is exactly parse (`args_os`, so a non-Unicode root
 never panics) → collect classified files in sorted depth-first pre-order →
 `crpg_data::validate_files(files, package engine version)` → render the
-returned diagnostics → map no-Error/any-Error to `0/1`. Filesystem traversal
-lives in `main` behind a `WalkFs` seam (`std` only, read-only, never follows
-symlinks, `/`-joined logical paths, `campaign_document_path` as the only
-classifier); every validation semantic lives in `crpg-data`, unchanged and
-un-duplicated here — no kind tables, graph walks, diagnostic sorts, or second
-diagnostic shape. The `WalkFs` trait exists so tests can inject unreadable
-files, symlinks, non-Unicode names, and walk-order oracles without platform
-privileges; production implements it with `symlink_metadata`, unordered
-`read_dir` (the walker sorts by file-name bytes), and plain reads.
+returned diagnostics → map no-Error/any-Error to `0/1`. The campaign walk is
+`crpg-persist`'s shared bounded walker (`walk_campaign` /
+`walk_campaign_with_paths`, T199a) under `walk_limits()`, a field copy of
+`crpg_data::CAMPAIGN_LIMITS` (A3.1: `file_bytes`, `entries`, `depth`,
+`total_bytes`), with `crpg_data::campaign_document_path` as the only
+classifier; no `read_dir`, recursion, or classification remains in
+`crpg-cli` product code. Every walker refusal maps through
+`walk_error_diagnostic`: `Io` keeps the portable
+`cannot <op> <logical>: <kind>` `io` diagnostic and file rule, `Classify` is
+`diagnostic_for_data_error`, and `Limit` is one `content_limit` error naming
+the limit and logical path (`file_bytes`/`total_bytes` carry the path as
+`file`; `entries`/`depth` name the directory or `<campaign-root>`). Every
+validation semantic lives in `crpg-data`, unchanged and un-duplicated here —
+no kind tables, graph walks, diagnostic sorts, or second diagnostic shape.
+The `WalkFs` seam is `crpg_persist::WalkFs`, so tests inject unreadable files,
+symlinks, non-Unicode names, limit cases, and walk-order oracles without
+platform privileges; production passes `crpg_persist::RealFs`.
 
 Plain mode prints one data-owned `Display` line per diagnostic to stderr in
 returned order (stdout empty; a clean run is silent). JSON mode writes the
@@ -558,18 +566,24 @@ up generically with no CLI edit.
    sorting, or second diagnostic shape may exist in `crpg-cli`. The only
    classifier is `crpg_data::campaign_document_path`; its rejections pass
    through `diagnostic_for_data_error` unchanged as `invalid_path`.
-2. **Read-only sorted depth-first pre-order walk, `std` only.** List a
-   directory, sort entry names by file-name bytes, visit each entry
-   (symlink check via `symlink_metadata`, then classify, then read) before
-   the next sibling. Never intentionally follow symlinks — not even a
-   symlinked root. Logical paths are `/`-joined component text, never
-   native separators. The first failure in walk order wins.
-3. **One CLI-owned diagnostic shape: `io`.** Always `Error`, empty pointer,
-   no fix, portable `cannot <op> <logical>: <kind>` text (`open root`,
-   `list`, `classify`, `read`; stable snake_case kinds; literal
-   `<campaign-root>` when no logical path exists). Never embed raw
-   `io::Error` text, native separators, or absolute paths. Never
-   lossy-convert a non-Unicode component.
+2. **Shared bounded read-only walk (T199a).** Every campaign walk is
+   `crpg-persist`'s `walk_campaign_with_paths` under `walk_limits()`, a field
+   copy of `crpg_data::CAMPAIGN_LIMITS` (A3.1: `file_bytes`, `entries`,
+   `depth`, `total_bytes`), with `crpg_data::campaign_document_path` as the
+   only classifier; no `read_dir`, recursion, or classification lives in
+   `crpg-cli` product code. The walker sorts entry names by file-name bytes
+   and visits depth-first pre-order, never follows symlinks — not even a
+   symlinked root — and keeps `/`-joined component text. The first failure in
+   walk order wins, including a limit refusal. Its refusals map through
+   `walk_error_diagnostic`.
+3. **CLI-owned diagnostic shapes: `io` and walk `content_limit`.** `io` is
+   always `Error`, empty pointer, no fix, portable `cannot <op> <logical>:
+   <kind>` text (`open root`, `list`, `classify`, `read`; stable snake_case
+   kinds; literal `<campaign-root>` when no logical path exists). A walker
+   `Limit` refusal is always `Error`, empty pointer, no fix, `content_limit`,
+   `{limit} limit exceeded at {logical}`. Never embed raw `io::Error` text,
+   native separators, or absolute paths. Never lossy-convert a non-Unicode
+   component.
 4. **Output streams are fixed.** Plain: `Display` lines to stderr, stdout
    empty, clean runs silent. JSON: data's `canonical_json` array to stdout
    (`[]\n` when clean), stderr empty. Usage is always one `crpgc: ...`
@@ -586,10 +600,10 @@ up generically with no CLI edit.
    `replay --golden g`) is usage exit 2, not missing-file exit 1, with
    regression tests on both sides. No other replay semantic, default, or
    golden behavior may change here.
-7. **No new dependencies for validate.** `std` plus the existing
-   `crpg-data` path edge (thin data direction), `serde_json`, and the path
-   crates only. The engine version type is inferred from `validate_files`,
-   so no semver edge exists. No parser, walker, error, snapshot, or
+7. **Dependencies for validate.** `std`, the `crpg-data` path edge (thin data
+   direction), and T199a's `crpg-persist` edge for the shared walker, plus
+   `serde_json` and the path crates. The engine version type is inferred from
+   `validate_files`, so no semver edge exists. No parser, error, snapshot, or
    tempfile crate — T013 retained hand-rolled parsing crate-wide with no
    library.
 
@@ -1060,3 +1074,4 @@ network-dependent CI step.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059b · Documented the all-or-nothing apply commit (check, stage under `.crpgc-apply`, back up, install by rename, reverse-journal rollback, warning-only clean-up) and named the module, because T059d's `apply` must call this one writer rather than grow a second one.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059c · Documented the 24 generated schema stems plus the hand-written `plan` schema and `new prop`, and why the plan file needs the one `.gitattributes` LF rule, so a later stem or schema change extends this section instead of silently drifting from `generated_schemas()`.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T188c+T189d · Corrected the generated stem count to 25 and added `actions`, matching `generated_schemas()` after T186 and T189 added stems.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T199a · Documented the shared-walker migration: every campaign walk is `crpg-persist`'s under `walk_limits()` (A3.1 limits) and maps refusals through `walk_error_diagnostic`, with no private walker remaining.

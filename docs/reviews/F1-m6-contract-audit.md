@@ -253,5 +253,25 @@ the only planned owner (`tasks/BACKLOG.md:219`).
 4. **How much of run-time generated areas should the M6 editor contracts cover before F11?** Options: (a) carry GD2's authored-vs-runtime split in T062/T063/T068 now: authored areas are editable, generated areas are read-only views from World/definition until F11 adds editing; (b) leave generated areas entirely to F11 and let M6 assume package areas only. **Pick: (a)**, because GD2 says no contract may assume every World area exists in the package and the guard is cheapest to state before the contracts are written.
 5. **Should `crpgc new` scaffold every document family, or only the common ones while `crpgc apply create` covers the rest?** Options: (a) all families that have a create recipe (plus `new campaign` from K1); (b) only creature/item/prop/dialogue/quest, with a documented pointer to `apply`. **Pick: (a)**, because `crpgc new` is discoverable tooling for agents and the F1 row explicitly asks which new kinds are missing.
 
+## Check of the findings (session 149)
+Go MiMo and Go DeepSeek Flash checked the eight "high" findings (F1-01 to
+F1-08) and the open questions. The lower findings are unchecked.
+
+- **All eight stated facts are true. None stays high.** Every gap is closed by
+  adding a recipe, a kind or a row, so no approved M6 contract or schema has
+  to change now. All eight are now medium.
+- **Already planned:** F1-02 (SP9 puts it in T110's contract), F1-03 (row F22),
+  F1-06 (D87 Q3), F1-08 (ADR-0038 K1 and K2, T103g).
+- **New rows:** T214 (F1-04, F1-05), T215 (F1-06), T216 (F1-01). F1-07 goes
+  with each F2 family: its contract names the recipe, reference kind, explorer
+  group and form it needs.
+- **Questions 1 to 4 are answered by accepted text, each with the audit's pick
+  (a):** Q1 by GC2, L3 and X5; Q2 by SP9; Q3 by T186's manager edits
+  (`tasks/T186.md:514-517`); Q4 by GD2 and SP4.
+- **Question 5** (which kinds `crpgc new` offers): the user chose (a), every
+  family with a create recipe (D100, 2026-12-26). Row T217.
+
 ## Agent log
 - 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T172 · Audit M6 contracts against ADR-0039 and record findings for the next M6 contracts.
+- 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + T172 check · Recorded the outcome of checking the high findings and open questions, because the audit was one model's unchecked work and new M6 contracts wait on it.
+- 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D100 · Recorded the answer to question 5.
