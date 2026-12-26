@@ -1411,17 +1411,82 @@ fn execute_rewrites(
     Ok(())
 }
 
-/// Parses the package engine version and validates the collected files.
-/// Split from [`run_validate`] so tests can pin the internal-version
-/// fallback with a synthetic bad version string: `env!` text always parses
-/// in production. The version type is inferred from `validate_files`, so
-/// this crate needs no semver edge of its own — only the `crpg-data` one.
+/// Runs `validate` as one `crpg-game` compile (T199c, Reading 4–5): the set
+/// loads once and the returned findings keep compile's order. `CompileError`
+/// maps to the CLI's output: `EngineVersion` is the existing fixed line
+/// (`Err(())`), `Load` is the data diagnostic, `Invalid` is every finding,
+/// and `Pages` is one diagnostic per page problem. Split from
+/// [`run_validate`] so tests can pin the internal-version fallback with a
+/// synthetic bad version string: `env!` text always parses in production.
 fn validate_with_engine_version(
     files: &BTreeMap<SourcePath, Vec<u8>>,
     engine_text: &str,
 ) -> Result<Vec<Diagnostic>, ()> {
-    let engine = engine_text.parse().map_err(|_| ())?;
-    Ok(crpg_data::validate_files(files, &engine))
+    match crpg_game::compile(files, engine_text) {
+        Ok(compiled) => Ok(compiled.findings),
+        Err(crpg_game::CompileError::EngineVersion { .. }) => Err(()),
+        Err(crpg_game::CompileError::Load(error)) => {
+            Ok(vec![crpg_data::diagnostic_for_data_error(&error)])
+        }
+        Err(crpg_game::CompileError::Invalid(findings)) => Ok(findings),
+        Err(crpg_game::CompileError::Pages(error)) => Ok(pages_diagnostics(&error)),
+    }
+}
+
+/// Maps a page-compile refusal to one diagnostic per problem (T199c,
+/// Reading 5). Reads only the `crpg-game` re-export's `object` and `Display`:
+/// the code word is the text before the first `" at "`; a duplicate
+/// placement is one `duplicate_id` diagnostic carrying its own text.
+fn pages_diagnostics(error: &crpg_game::CampaignPagesError) -> Vec<Diagnostic> {
+    match error {
+        crpg_game::CampaignPagesError::Pages(problems) => problems
+            .iter()
+            .map(|problem| {
+                let rendered = problem.to_string();
+                let word = rendered
+                    .split_once(" at ")
+                    .map_or(rendered.as_str(), |(word, _)| word);
+                Diagnostic {
+                    file: None,
+                    pointer: String::new(),
+                    severity: Severity::Error,
+                    code: page_problem_code(word),
+                    message: format!("event pages refused: {} {problem}", problem.object),
+                    suggested_fix: None,
+                }
+            })
+            .collect(),
+        crpg_game::CampaignPagesError::DuplicatePlacement(_) => vec![Diagnostic {
+            file: None,
+            pointer: String::new(),
+            severity: Severity::Error,
+            code: DiagnosticCode::DuplicateId,
+            message: error.to_string(),
+            suggested_fix: None,
+        }],
+    }
+}
+
+/// The page-problem code word table (T199c, Reading 5, V10): the
+/// interpreter's own word maps to its `crpg-data` code, and every other word
+/// (a call-signature word) is an `invalid_action_call`.
+fn page_problem_code(word: &str) -> DiagnosticCode {
+    match word {
+        "unknown_action" => DiagnosticCode::UnknownAction,
+        "unsupported_trigger" => DiagnosticCode::UnsupportedTrigger,
+        "unsupported_node" => DiagnosticCode::UnsupportedNode,
+        "missing_subject" => DiagnosticCode::MissingSubject,
+        "quest_move_never_allowed" => DiagnosticCode::QuestMoveNotAllowed,
+        "port_mismatch" => DiagnosticCode::GraphPortMismatch,
+        "duplicate_port" => DiagnosticCode::DuplicateGraphPort,
+        "duplicate_graph" | "duplicate_quest" | "duplicate_node" => DiagnosticCode::DuplicateId,
+        "missing_start"
+        | "unknown_placement"
+        | "unknown_quest"
+        | "unknown_quest_state"
+        | "dangling_edge" => DiagnosticCode::DanglingReference,
+        _ => DiagnosticCode::InvalidActionCall,
+    }
 }
 
 /// Loads the collected files through T012a's migration-aware loader with the
