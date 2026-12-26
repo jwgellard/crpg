@@ -215,7 +215,10 @@ fn when_trigger() -> Value {
             "state": reference("ref"),
             "subject": reference("ref"),
             "tag": { "type": "string" },
-            "trigger": { "enum": ["death", "quest_state_change"], "type": "string" }
+            "trigger": {
+                "pattern": "^(death|quest_state_change|[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31})$",
+                "type": "string"
+            }
         },
         "required": ["trigger"],
         "type": "object"
