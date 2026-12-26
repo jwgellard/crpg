@@ -15,6 +15,9 @@ crpg-core = { path = "../crpg-core" }
 # directory traversal and process behavior stay in this crate, every
 # validation semantic stays in data. Same legal data-to-CLI direction.
 crpg-data = { path = "../crpg-data" }
+# T199a (T199/F0n, ADR-0039 A3.3): every campaign walk is crpg-persist's
+# shared bounded walker, with A3.1's limits.
+crpg-persist = { path = "../crpg-persist" }
 crpg-sim = { path = "../crpg-sim" }
 crpg-testkit = { path = "../crpg-testkit" }
 serde_json = { workspace = true }

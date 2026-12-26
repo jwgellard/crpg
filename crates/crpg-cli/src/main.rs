@@ -1055,95 +1055,88 @@ fn entry_kind(file_type: &fs::FileType) -> EntryKind {
     }
 }
 
-/// Filesystem operations the collector needs. Production implements this
-/// with `std::fs`; tests inject fakes through this seam to cover unreadable
-/// files and directories, symlinks, non-Unicode names, and walk-order
-/// oracles without platform privileges or runtime skips.
-trait WalkFs {
-    fn metadata(&self, path: &Path) -> std::io::Result<EntryKind>;
-    fn read_dir_names(&self, path: &Path) -> std::io::Result<Vec<OsString>>;
-    fn read_file(&self, path: &Path) -> std::io::Result<Vec<u8>>;
-}
-
-/// Rejects a supplied campaign root whose lexical path traverses a symlink
-/// or non-directory ancestor before any operation reaches the terminal root.
-fn check_walk_root_ancestors(fs: &impl WalkFs, root: &Path) -> Result<(), Diagnostic> {
-    let mut ancestors: Vec<&Path> = root.ancestors().skip(1).collect();
-    ancestors.reverse();
-    for ancestor in ancestors {
-        if ancestor.as_os_str().is_empty() {
-            continue;
-        }
-        match fs.metadata(ancestor) {
-            Err(error) => {
-                return Err(io_diagnostic(
-                    "open root",
-                    None,
-                    "<campaign-root>",
-                    io_kind(&error),
-                ));
-            }
-            Ok(EntryKind::Directory) => {}
-            Ok(EntryKind::Symlink) => {
-                return Err(io_diagnostic(
-                    "open root",
-                    None,
-                    "<campaign-root>",
-                    IoKind::SymlinkAtDocumentPath,
-                ));
-            }
-            Ok(EntryKind::File) | Ok(EntryKind::Other) => {
-                return Err(io_diagnostic(
-                    "open root",
-                    None,
-                    "<campaign-root>",
-                    IoKind::NotADirectory,
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Production filesystem access: `symlink_metadata` (never follows links),
-/// unordered directory names (the walker sorts), and plain file reads.
+/// Production rewrite-phase filesystem access: `symlink_metadata` (never
+/// follows links) and plain reads.
 struct RealFs;
 
 type CollectedCampaign = (BTreeMap<SourcePath, Vec<u8>>, Vec<PathBuf>);
 
-impl WalkFs for RealFs {
-    fn metadata(&self, path: &Path) -> std::io::Result<EntryKind> {
-        path.symlink_metadata()
-            .map(|meta| entry_kind(&meta.file_type()))
+/// The shared walker's limits: a field copy of `crpg_data::CAMPAIGN_LIMITS`
+/// (ADR-0039 A3.1, T199a).
+fn walk_limits() -> crpg_persist::WalkLimits {
+    let limits = crpg_data::CAMPAIGN_LIMITS;
+    crpg_persist::WalkLimits {
+        file_bytes: limits.file_bytes,
+        entries: limits.entries,
+        depth: limits.depth,
+        total_bytes: limits.total_bytes,
     }
+}
 
-    fn read_dir_names(&self, path: &Path) -> std::io::Result<Vec<OsString>> {
-        let mut names = Vec::new();
-        for entry in fs::read_dir(path)? {
-            names.push(entry?.file_name());
+/// Maps every shared-walker refusal to its single CLI diagnostic (T199a,
+/// Reading 6): filesystem failures keep today's `io` text and file rule,
+/// classifier rejections keep `diagnostic_for_data_error`, and limit
+/// refusals are one `content_limit` error.
+fn walk_error_diagnostic(error: crpg_persist::WalkError<crpg_data::DataError>) -> Diagnostic {
+    match error {
+        crpg_persist::WalkError::Io { op, logical, kind } => {
+            let file = match op {
+                crpg_persist::WalkOp::Read => logical.parse().ok(),
+                crpg_persist::WalkOp::Classify
+                    if matches!(
+                        kind,
+                        crpg_persist::WalkIoKind::SymlinkAtDocumentPath
+                            | crpg_persist::WalkIoKind::NotAFile
+                    ) =>
+                {
+                    logical.parse().ok()
+                }
+                crpg_persist::WalkOp::OpenRoot
+                | crpg_persist::WalkOp::List
+                | crpg_persist::WalkOp::Classify => None,
+            };
+            Diagnostic {
+                file,
+                pointer: String::new(),
+                severity: Severity::Error,
+                code: DiagnosticCode::Io,
+                message: format!("cannot {op} {logical}: {kind}"),
+                suggested_fix: None,
+            }
         }
-        Ok(names)
-    }
-
-    fn read_file(&self, path: &Path) -> std::io::Result<Vec<u8>> {
-        fs::read(path)
+        crpg_persist::WalkError::Classify { error, .. } => {
+            crpg_data::diagnostic_for_data_error(&error)
+        }
+        crpg_persist::WalkError::Limit { limit, logical } => {
+            let file = match limit {
+                crpg_persist::WalkLimit::FileBytes | crpg_persist::WalkLimit::TotalBytes => {
+                    logical.parse().ok()
+                }
+                crpg_persist::WalkLimit::Entries | crpg_persist::WalkLimit::Depth => None,
+            };
+            Diagnostic {
+                file,
+                pointer: String::new(),
+                severity: Severity::Error,
+                code: DiagnosticCode::ContentLimit,
+                message: format!("{limit} limit exceeded at {logical}"),
+                suggested_fix: None,
+            }
+        }
     }
 }
 
-/// Collects classified campaign bytes from `root`: requires the root to be
-/// a directory, then walks sorted depth-first pre-order. Read-only: nothing
-/// is mutated, created, deleted, or locked. The first failure in walk order
-/// wins as the single returned diagnostic.
+/// Collects classified campaign bytes from `root` through the shared bounded
+/// walker (`crpg-persist`, T199a). Read-only: nothing is mutated, created,
+/// deleted, or locked. The first failure in walk order wins as the single
+/// returned diagnostic.
 fn collect_campaign_files(root: &Path) -> Result<BTreeMap<SourcePath, Vec<u8>>, Diagnostic> {
-    collect_campaign_files_with(&RealFs, root)
+    collect_campaign_files_with(&crpg_persist::RealFs, root)
 }
 
-/// Walk driver shared by production and seam-injected tests. A symlinked
-/// root is refused outright: listing through it would follow the link, and
-/// the no-follow rule admits no entry-shaped exception for the starting
-/// point.
+/// Walk driver shared by production and seam-injected tests.
 fn collect_campaign_files_with(
-    fs: &impl WalkFs,
+    fs: &impl crpg_persist::WalkFs,
     root: &Path,
 ) -> Result<BTreeMap<SourcePath, Vec<u8>>, Diagnostic> {
     collect_campaign_files_and_paths_with(fs, root).map(|(files, _)| files)
@@ -1152,149 +1145,17 @@ fn collect_campaign_files_with(
 /// Collector variant used by mutating commands that must also prove a
 /// rewrite target is not hard-linked to ignored content. The second result
 /// contains every observed regular file path, including ignored files;
-/// document classification and reads remain unchanged.
+/// document classification and reads remain unchanged. This is the one
+/// shared-walker call: `walk_limits()`, `crpg_data::campaign_document_path`,
+/// then `walk_error_diagnostic`.
 fn collect_campaign_files_and_paths_with(
-    fs: &impl WalkFs,
+    fs: &impl crpg_persist::WalkFs,
     root: &Path,
 ) -> Result<CollectedCampaign, Diagnostic> {
-    if root.to_str().is_none() {
-        return Err(io_diagnostic(
-            "open root",
-            None,
-            "<campaign-root>",
-            IoKind::NonUnicodeComponent,
-        ));
-    }
-    check_walk_root_ancestors(fs, root)?;
-    match fs.metadata(root) {
-        Err(error) => {
-            return Err(io_diagnostic(
-                "open root",
-                None,
-                "<campaign-root>",
-                io_kind(&error),
-            ));
-        }
-        Ok(EntryKind::Directory) => {}
-        Ok(EntryKind::Symlink) => {
-            return Err(io_diagnostic(
-                "open root",
-                None,
-                "<campaign-root>",
-                IoKind::SymlinkAtDocumentPath,
-            ));
-        }
-        Ok(_) => {
-            return Err(io_diagnostic(
-                "open root",
-                None,
-                "<campaign-root>",
-                IoKind::NotADirectory,
-            ));
-        }
-    }
-    let mut files = BTreeMap::new();
-    let mut regular_paths = Vec::new();
-    collect_into(fs, root, "", &mut files, &mut regular_paths)?;
-    Ok((files, regular_paths))
-}
-
-/// Lists one directory, sorts its entry names by byte representation, then
-/// visits each entry in that order, recursing into subdirectories before
-/// advancing to the next sibling. A non-Unicode file name stops its entry
-/// with a `list` diagnostic naming `<campaign-root>`: the component is never
-/// lossy-converted and never reaches the classifier.
-fn collect_into(
-    fs: &impl WalkFs,
-    disk_dir: &Path,
-    logical_dir: &str,
-    files: &mut BTreeMap<SourcePath, Vec<u8>>,
-    regular_paths: &mut Vec<PathBuf>,
-) -> Result<(), Diagnostic> {
-    let mut names = fs.read_dir_names(disk_dir).map_err(|error| {
-        let logical = if logical_dir.is_empty() {
-            "<campaign-root>"
-        } else {
-            logical_dir
-        };
-        io_diagnostic("list", None, logical, io_kind(&error))
-    })?;
-    names.sort_by(|a, b| a.as_encoded_bytes().cmp(b.as_encoded_bytes()));
-    for name in &names {
-        let Some(name_text) = name.to_str() else {
-            return Err(io_diagnostic(
-                "list",
-                None,
-                "<campaign-root>",
-                IoKind::NonUnicodeComponent,
-            ));
-        };
-        let logical = if logical_dir.is_empty() {
-            name_text.to_owned()
-        } else {
-            format!("{logical_dir}/{name_text}")
-        };
-        let disk_child = disk_dir.join(name);
-        let kind = fs
-            .metadata(&disk_child)
-            .map_err(|error| io_diagnostic("classify", None, &logical, io_kind(&error)))?;
-        if kind == EntryKind::Directory {
-            // Directories are never classified: "ignored" never prunes a
-            // directory, so an unreadable one still fails its own listing
-            // even when it would have held only ignored files.
-            collect_into(fs, &disk_child, &logical, files, regular_paths)?;
-        } else {
-            collect_file_entry(fs, &disk_child, &logical, kind, files, regular_paths)?;
-        }
-    }
-    Ok(())
-}
-
-/// Handles one non-directory entry in walk order: check symlink status (via
-/// the already-observed `kind`), then classify the logical text with data's
-/// [`crpg_data::campaign_document_path`], then read bytes. Only `Some(path)`
-/// regular files are read and inserted; `None` is non-document content and
-/// is ignored after its successful listing. Classifier rejections are
-/// preserved unchanged through [`crpg_data::diagnostic_for_data_error`]
-/// (`invalid_path` with its data-owned position); `io` is reserved for
-/// filesystem, symlink, and non-Unicode failures.
-fn collect_file_entry(
-    fs: &impl WalkFs,
-    disk_path: &Path,
-    logical: &str,
-    kind: EntryKind,
-    files: &mut BTreeMap<SourcePath, Vec<u8>>,
-    regular_paths: &mut Vec<PathBuf>,
-) -> Result<(), Diagnostic> {
-    if kind == EntryKind::File {
-        regular_paths.push(disk_path.to_path_buf());
-    }
-    let path = match crpg_data::campaign_document_path(logical) {
-        Err(error) => return Err(crpg_data::diagnostic_for_data_error(&error)),
-        Ok(None) => return Ok(()),
-        Ok(Some(path)) => path,
-    };
-    match kind {
-        EntryKind::File => {
-            let bytes = fs.read_file(disk_path).map_err(|error| {
-                io_diagnostic("read", Some(path.clone()), logical, io_kind(&error))
-            })?;
-            files.insert(path, bytes);
-            Ok(())
-        }
-        EntryKind::Symlink => Err(io_diagnostic(
-            "classify",
-            Some(path),
-            logical,
-            IoKind::SymlinkAtDocumentPath,
-        )),
-        EntryKind::Directory | EntryKind::Other => Err(io_diagnostic(
-            "classify",
-            Some(path),
-            logical,
-            IoKind::IoError,
-        )),
-    }
+    crpg_persist::walk_campaign_with_paths(fs, root, &walk_limits(), |logical| {
+        crpg_data::campaign_document_path(logical)
+    })
+    .map_err(walk_error_diagnostic)
 }
 
 /// Joins a `/`-separated logical path onto a campaign root without
@@ -1675,7 +1536,7 @@ fn run_validate(root: &Path, json: bool) -> Outcome {
 /// atomic replacement, rollback, crash recovery, or a whole-directory
 /// transaction. An I/O failure can leave earlier files replaced and the
 /// failing file partially written.
-fn run_migrate_with<W: WalkFs, R: RewriteFs>(
+fn run_migrate_with<W: crpg_persist::WalkFs, R: RewriteFs>(
     walk_fs: &W,
     rewrite_fs: &R,
     root: &Path,
@@ -1757,7 +1618,7 @@ fn plan_updates(
 /// the rewrite phase, with the compile-time package engine version.
 fn run_migrate(root: &Path) -> Outcome {
     let fs = RealFs;
-    run_migrate_with(&fs, &fs, root, env!("CARGO_PKG_VERSION"))
+    run_migrate_with(&crpg_persist::RealFs, &fs, root, env!("CARGO_PKG_VERSION"))
 }
 
 /// Maps a data error through the unchanged data-owned diagnostic rendering:
@@ -1932,7 +1793,12 @@ fn load_for_command(
 /// stdout. No semantic validation prerequisite: structurally acceptable
 /// campaigns with dangling or wrong-kind references remain introspectable.
 /// Read-only, including migration-aware loading of historical documents.
-fn run_explain_with<W: WalkFs>(walk_fs: &W, root: &Path, id: Ulid, engine_text: &str) -> Outcome {
+fn run_explain_with<W: crpg_persist::WalkFs>(
+    walk_fs: &W,
+    root: &Path,
+    id: Ulid,
+    engine_text: &str,
+) -> Outcome {
     let files = match collect_campaign_files_with(walk_fs, root) {
         Ok(files) => files,
         Err(diagnostic) => return io_outcome(&diagnostic),
@@ -1959,7 +1825,7 @@ fn run_explain_with<W: WalkFs>(walk_fs: &W, root: &Path, id: Ulid, engine_text: 
 /// Production `explain` entry: the real filesystem with the compile-time
 /// package engine version.
 fn run_explain(root: &Path, id: Ulid) -> Outcome {
-    run_explain_with(&RealFs, root, id, env!("CARGO_PKG_VERSION"))
+    run_explain_with(&crpg_persist::RealFs, root, id, env!("CARGO_PKG_VERSION"))
 }
 
 /// Runs the parsed `fmt` command: migrate's collect -> load -> serialize ->
@@ -1976,7 +1842,7 @@ fn run_explain(root: &Path, id: Ulid) -> Outcome {
 /// Bounded partial-write limitation, shared with `migrate`: writes stop at
 /// the first failure without atomic replacement, rollback, crash recovery,
 /// or a whole-directory transaction.
-fn run_fmt_with<W: WalkFs, R: RewriteFs>(
+fn run_fmt_with<W: crpg_persist::WalkFs, R: RewriteFs>(
     walk_fs: &W,
     rewrite_fs: &R,
     root: &Path,
@@ -2067,7 +1933,13 @@ fn reject_rewrite_aliases(
 /// rewrite phase, with the compile-time package engine version.
 fn run_fmt(root: &Path, check: bool) -> Outcome {
     let fs = RealFs;
-    run_fmt_with(&fs, &fs, root, env!("CARGO_PKG_VERSION"), check)
+    run_fmt_with(
+        &crpg_persist::RealFs,
+        &fs,
+        root,
+        env!("CARGO_PKG_VERSION"),
+        check,
+    )
 }
 
 /// Checks every ancestor of `disk` (excluding the target itself) without
@@ -2616,7 +2488,7 @@ fn combat_findings_outcome(findings: &[Diagnostic]) -> Outcome {
 /// collection → engine/load → campaign semantic findings → replay
 /// read/validation → application → golden read/comparison, so a bad campaign
 /// beats a missing replay and an invalid action beats a missing golden.
-fn run_combat_replay_with<W: WalkFs>(
+fn run_combat_replay_with<W: crpg_persist::WalkFs>(
     walk_fs: &W,
     replay_path: &Path,
     golden_path: &Path,
@@ -2646,7 +2518,7 @@ fn run_combat_replay_with<W: WalkFs>(
 /// compile-time package engine version.
 fn run_combat_replay(replay_path: &Path, golden_path: &Path, campaign_root: &Path) -> Outcome {
     run_combat_replay_with(
-        &RealFs,
+        &crpg_persist::RealFs,
         replay_path,
         golden_path,
         campaign_root,
@@ -3407,7 +3279,7 @@ mod tests {
     /// log. Replaces only syscalls; sorting, pre-order, classification (the
     /// real data-owned function), and message construction stay live.
     struct FakeFs {
-        kinds: BTreeMap<PathBuf, EntryKind>,
+        kinds: BTreeMap<PathBuf, crpg_persist::EntryKind>,
         lists: BTreeMap<PathBuf, Vec<OsString>>,
         contents: BTreeMap<PathBuf, Vec<u8>>,
         fail_list: BTreeSet<PathBuf>,
@@ -3432,14 +3304,17 @@ mod tests {
             ancestors.reverse();
             for ancestor in ancestors {
                 if !ancestor.as_os_str().is_empty() {
-                    self.kinds.entry(ancestor).or_insert(EntryKind::Directory);
+                    self.kinds
+                        .entry(ancestor)
+                        .or_insert(crpg_persist::EntryKind::Directory);
                 }
             }
         }
 
         fn dir(&mut self, path: &Path, children: &[&str]) {
             self.ensure_parents(path);
-            self.kinds.insert(path.to_path_buf(), EntryKind::Directory);
+            self.kinds
+                .insert(path.to_path_buf(), crpg_persist::EntryKind::Directory);
             self.lists.insert(
                 path.to_path_buf(),
                 children.iter().map(OsString::from).collect(),
@@ -3448,13 +3323,16 @@ mod tests {
 
         fn file(&mut self, path: &Path, bytes: &[u8]) {
             self.ensure_parents(path);
-            self.kinds.insert(path.to_path_buf(), EntryKind::File);
+            self.kinds
+                .insert(path.to_path_buf(), crpg_persist::EntryKind::File);
             self.contents.insert(path.to_path_buf(), bytes.to_vec());
         }
     }
 
-    impl WalkFs for FakeFs {
-        fn metadata(&self, path: &Path) -> std::io::Result<EntryKind> {
+    impl crpg_persist::WalkFs for FakeFs {
+        type Reader = std::io::Cursor<Vec<u8>>;
+
+        fn metadata(&self, path: &Path) -> std::io::Result<crpg_persist::EntryKind> {
             self.log
                 .borrow_mut()
                 .push(format!("metadata {}", portable(path)));
@@ -3463,7 +3341,7 @@ mod tests {
             })
         }
 
-        fn read_dir_names(&self, path: &Path) -> std::io::Result<Vec<OsString>> {
+        fn read_dir_names(&self, path: &Path, max_names: usize) -> std::io::Result<Vec<OsString>> {
             self.log
                 .borrow_mut()
                 .push(format!("list {}", portable(path)));
@@ -3473,12 +3351,14 @@ mod tests {
                     "fake: cannot list",
                 ));
             }
-            self.lists.get(path).cloned().ok_or_else(|| {
+            let mut names = self.lists.get(path).cloned().ok_or_else(|| {
                 std::io::Error::new(std::io::ErrorKind::NotFound, "fake: no such directory")
-            })
+            })?;
+            names.truncate(max_names);
+            Ok(names)
         }
 
-        fn read_file(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        fn open(&self, path: &Path) -> std::io::Result<Self::Reader> {
             self.log
                 .borrow_mut()
                 .push(format!("read {}", portable(path)));
@@ -3488,9 +3368,10 @@ mod tests {
                     "fake: cannot read",
                 ));
             }
-            self.contents.get(path).cloned().ok_or_else(|| {
+            let bytes = self.contents.get(path).cloned().ok_or_else(|| {
                 std::io::Error::new(std::io::ErrorKind::NotFound, "fake: no such file")
-            })
+            })?;
+            Ok(std::io::Cursor::new(bytes))
         }
     }
 
@@ -3644,7 +3525,7 @@ mod tests {
         let mut fs = FakeFs::new();
         fs.dir(&root, &["campaign.json"]);
         fs.kinds
-            .insert(root.join("campaign.json"), EntryKind::Symlink);
+            .insert(root.join("campaign.json"), crpg_persist::EntryKind::Symlink);
 
         let error = collect_campaign_files_with(&fs, &root).expect_err("symlink refused");
         assert_eq!(error.code, DiagnosticCode::Io);
@@ -3663,7 +3544,8 @@ mod tests {
         let root = PathBuf::from("/fake/root");
         let mut fs = FakeFs::new();
         fs.dir(&root, &["notes.txt"]);
-        fs.kinds.insert(root.join("notes.txt"), EntryKind::Symlink);
+        fs.kinds
+            .insert(root.join("notes.txt"), crpg_persist::EntryKind::Symlink);
 
         let files = collect_campaign_files_with(&fs, &root).expect("ignored symlink is fine");
         assert!(files.is_empty());
@@ -3675,7 +3557,7 @@ mod tests {
         let mut fs = FakeFs::new();
         fs.dir(&root, &["campaign.json"]);
         fs.kinds
-            .insert(root.join("campaign.json"), EntryKind::Other);
+            .insert(root.join("campaign.json"), crpg_persist::EntryKind::Other);
 
         let error = collect_campaign_files_with(&fs, &root).expect_err("other refused");
         assert_eq!(error.message, "cannot classify campaign.json: io_error");
@@ -3695,7 +3577,8 @@ mod tests {
         let root = PathBuf::from("/fake/root");
         let mut fs = FakeFs::new();
         fs.ensure_parents(&root);
-        fs.kinds.insert(root.clone(), EntryKind::Symlink);
+        fs.kinds
+            .insert(root.clone(), crpg_persist::EntryKind::Symlink);
         let error = collect_campaign_files_with(&fs, &root).expect_err("root symlink refused");
         assert_eq!(
             error.message,
@@ -3714,8 +3597,10 @@ mod tests {
         let mut fs = FakeFs::new();
         fs.dir(&root, &["campaign.json"]);
         fs.file(&root.join("campaign.json"), b"{}");
-        fs.kinds
-            .insert(PathBuf::from("/fake/link"), EntryKind::Symlink);
+        fs.kinds.insert(
+            PathBuf::from("/fake/link"),
+            crpg_persist::EntryKind::Symlink,
+        );
         let error = collect_campaign_files_with(&fs, &root).expect_err("ancestor refused");
         assert_eq!(
             error.message,
@@ -3753,7 +3638,8 @@ mod tests {
             root.clone(),
             vec![OsString::from("campaign.json"), bad.clone()],
         );
-        fs.kinds.insert(root.join(&bad), EntryKind::File);
+        fs.kinds
+            .insert(root.join(&bad), crpg_persist::EntryKind::File);
 
         let error = collect_campaign_files_with(&fs, &root).expect_err("non-Unicode fails");
         assert_eq!(error.code, DiagnosticCode::Io);
@@ -3777,7 +3663,8 @@ mod tests {
             root.clone(),
             vec![OsString::from("campaign.json"), bad.clone()],
         );
-        fs.kinds.insert(root.join(&bad), EntryKind::File);
+        fs.kinds
+            .insert(root.join(&bad), crpg_persist::EntryKind::File);
 
         let error = collect_campaign_files_with(&fs, &root).expect_err("non-Unicode fails");
         assert_eq!(error.code, DiagnosticCode::Io);
