@@ -214,6 +214,92 @@ class VisibilityAndPathAttrTests(unittest.TestCase):
                              ["core/v4/tests/a.rs", "core/v4/tests/b.rs"])
 
 
+class PathAttrOrphanTests(unittest.TestCase):
+    def test_path_attr_resolved_resolves_relative_and_dedupes(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            src = repo / "crates" / "demo" / "src"
+            (src / "combat").mkdir(parents=True)
+            (src / "combat" / "tests.rs").write_text(
+                '#[path = "../../tests/support/mod.rs"]\nmod support;\n', encoding="utf-8")
+            (src / "lib.rs").write_text(
+                '#[path = "core/v4/tests/a.rs"]\nmod tests_a;\n', encoding="utf-8")
+            (src / "more.rs").write_text(
+                '#[path = "core/v4/tests/a.rs"]\nmod tests_a_again;\n', encoding="utf-8")
+            at = ai.Atlas(repo, repo / "target", repo / ".atlas")
+            at.crate_dirs = {"demo": "crates/demo"}
+            self.assertEqual(
+                at.path_attr_resolved("demo"),
+                ["crates/demo/src/core/v4/tests/a.rs",
+                 "crates/demo/tests/support/mod.rs"])
+
+    def _orphan_atlas(self, td, path_attr_src, orphan_paths):
+        repo = Path(td)
+        src = repo / "crates" / "demo" / "src"
+        (src / "combat").mkdir(parents=True)
+        (src / "lib.rs").write_text("", encoding="utf-8")
+        if path_attr_src:
+            (src / "combat" / "tests.rs").write_text(path_attr_src, encoding="utf-8")
+        at = ai.Atlas(repo, repo / "target", repo / ".atlas")
+        at.member_names = {"demo"}
+        at.crate_dirs = {"demo": "crates/demo"}
+        at._dir_prefixes = [("crates/demo/", "demo")]
+        at.features_for = lambda crate: []
+        at.crate_targets = lambda crate: [
+            ("lib", "demo", "crates/demo/src/lib.rs"),
+            ("bin", "one", "crates/demo/src/bin/one.rs"),
+            ("bin", "two", "crates/demo/src/bin/two.rs"),
+        ]
+        at.crate_modules = {}
+        at.orphans = lambda crate, target_flag, features=None: (
+            len(orphan_paths), list(orphan_paths))
+        return at
+
+    def test_check_orphans_mod_rs_target_explains_children(self):
+        with tempfile.TemporaryDirectory() as td:
+            orphan = "crates/demo/tests/support/history_schedule.rs"
+            at = self._orphan_atlas(
+                td, '#[path = "../../tests/support/mod.rs"]\nmod support;\n', [orphan])
+            at.check_orphans()
+            check = at.checks[-1]
+            self.assertEqual(check["result"], "pass")
+            self.assertIn("unexplained: 0", check["detail"])
+            self.assertIn("demo:lib:demo=1", check["detail"])
+            self.assertIn("demo:bin:one=1", check["detail"])
+            self.assertIn("demo:bin:two=1", check["detail"])
+
+    def test_check_orphans_exact_resolved_path_attr_target_is_explained(self):
+        with tempfile.TemporaryDirectory() as td:
+            orphan = "crates/demo/tests/support/mod.rs"
+            at = self._orphan_atlas(
+                td, '#[path = "../../tests/support/mod.rs"]\nmod support;\n', [orphan])
+            at.check_orphans()
+            check = at.checks[-1]
+            self.assertEqual(check["result"], "pass")
+            self.assertIn("unexplained: 0", check["detail"])
+
+    def test_check_orphans_without_path_attr_lists_unexplained_once(self):
+        with tempfile.TemporaryDirectory() as td:
+            orphan = "crates/demo/tests/support/history_schedule.rs"
+            at = self._orphan_atlas(td, "", [orphan])
+            at.check_orphans()
+            check = at.checks[-1]
+            self.assertEqual(check["result"], "fail")
+            self.assertIn("unexplained: 1", check["detail"])
+            self.assertEqual(check["detail"].count(orphan), 1)
+
+    def test_check_orphans_mod_rs_target_does_not_explain_sibling_dir(self):
+        with tempfile.TemporaryDirectory() as td:
+            orphan = "crates/demo/tests/sibling/other.rs"
+            at = self._orphan_atlas(
+                td, '#[path = "../../tests/support/mod.rs"]\nmod support;\n', [orphan])
+            at.check_orphans()
+            check = at.checks[-1]
+            self.assertEqual(check["result"], "fail")
+            self.assertIn("unexplained: 1", check["detail"])
+            self.assertEqual(check["detail"].count(orphan), 1)
+
+
 class DocsScanGraphTests(unittest.TestCase):
     def _fixture(self, td):
         repo = Path(td)

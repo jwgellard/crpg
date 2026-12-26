@@ -435,6 +435,18 @@ class Atlas:
                     out.append(m.group(1))
         return out
 
+    def path_attr_resolved(self, crate):
+        """Repo-relative #[path = "..."] targets, resolved from the declaring file's directory."""
+        out = set()
+        for f in self.rs_files(crate):
+            base = posixpath.dirname(f.replace("\\", "/"))
+            for line in self.lines(f):
+                m = re.match(r'^\s*#\[path\s*=\s*"([^"]+)"\]', line)
+                if m:
+                    target = m.group(1).replace("\\", "/")
+                    out.add(posixpath.normpath(posixpath.join(base, target)))
+        return sorted(out)
+
     # ---- rust-analyzer ---------------------------------------------------
     def start_ra(self):
         self.ra = RustAnalyzer(self.repo, Path(self.target_dir) / "ra", None)
@@ -1056,11 +1068,14 @@ class Atlas:
         orphan_counts = {}
         explained_path_attr = []
         explained_other_target = []
-        unexplained = []
+        unexplained = set()
         targets_cache = {}
         for crate in sorted(self.member_names):
             features = self.features_for(crate)
             attrs = self.path_attr_targets(crate)
+            resolved = self.path_attr_resolved(crate)
+            mod_dirs = [posixpath.dirname(t) for t in resolved
+                        if posixpath.basename(t) == "mod.rs"]
             loaded = {m["file"] for m in self.crate_modules.get(crate, [])}
             for kind, tname, _ in self.crate_targets(crate):
                 target_flag = ["--lib"] if kind == "lib" else ["--bin", tname]
@@ -1068,13 +1083,15 @@ class Atlas:
                 label = f"{crate}:{kind}:{tname}"
                 orphan_counts[label] = n
                 for path in paths:
-                    if any(path.endswith(a) for a in attrs):
+                    under_mod = any(d == "" or path.startswith(d + "/") for d in mod_dirs)
+                    if path in resolved or under_mod or any(path.endswith(a) for a in attrs):
                         explained_path_attr.append(path)
                     elif path in loaded:
                         explained_other_target.append(path)
                     else:
-                        unexplained.append(path)
+                        unexplained.add(path)
             targets_cache[crate] = attrs
+        unexplained = sorted(unexplained)
         total = sum(orphan_counts.values())
         detail = ("run with --cfg-test (without it every `#[cfg(test)] mod tests;` file is reported as an orphan). "
                   "orphan files reported: "

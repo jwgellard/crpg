@@ -38,7 +38,8 @@ graph in memory; freshness then shows `freshness unknown`.
 
 - `src/graph.js`: pure graph queries, no React or React Flow import. Exports
   `buildIndex`, `overview`, `crateView`, `neighbours`, `search`, `why`,
-  `testsOf`, `edgesOf` (plus `matchTier`, `graphCaveat` and ordering constants).
+  `testsOf`, `edgesOf`, `dimensionsFor`, `labelStyleFor` (plus `matchTier`,
+  `graphCaveat` and ordering constants).
 - `src/main.jsx` and `src/atlas.css`: rendering only (header, overview, crate
   view with collapsible modules and folded/grouped imports, selection,
   side/evidence panels, search, status bar).
@@ -48,3 +49,4 @@ graph in memory; freshness then shows `freshness unknown`.
 ## Agent log
 
 - 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash + T222 · Added the bundled offline React Flow + ELK browser, its pure graph-query module, tests and README so the owner can explore the Atlas graph locally without network access.
+- 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash + T227 · Listed the new `dimensionsFor` and `labelStyleFor` exports so the source-layout note matches the larger, readable labels added for fit-zoom overview.
