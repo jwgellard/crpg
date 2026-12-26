@@ -381,6 +381,16 @@ def build(task_id: str, text: str, root: str) -> tuple[str, dict]:
     read_first = ["- AGENTS.md"]
     read_first += [f"- crates/{name}/AGENTS.md" for name in crates]
     read_first += [f"- {section_reference(task_id, section)}" for section in current]
+    # T225: point workers at the CRPG Atlas before grep (the graph lives in
+    # the main checkout's gitignored `.atlas/`; a slot has none of its own).
+    graph = os.path.join(root, ".atlas", "graph.json").replace("\\", "/")
+    read_first.append(
+        "- Architecture questions (where is X, what uses Y, which ADR or doc governs Z): "
+        f"ask the CRPG Atlas first, `python tools/crpg-atlas/atlas.py --graph {graph} "
+        "where|deps|tests|why <text>`. Its answers cite sources; a `STALE` first line "
+        "lists files changed since the index, so check those by hand. Grep only for "
+        "what it cannot answer."
+    )
 
     interface = build_interface(text, headings, current)
 

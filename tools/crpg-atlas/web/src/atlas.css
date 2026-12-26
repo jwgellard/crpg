@@ -1,0 +1,54 @@
+html, body, #root { height: 100%; margin: 0; }
+body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 12px; color: #111; background: #fff; }
+.app { display: flex; flex-direction: column; height: 100%; }
+header { border-bottom: 1px solid #d0d7de; padding: 6px 10px; background: #f6f8fa; flex: 0 0 auto; }
+.title-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; margin-bottom: 5px; }
+.title-row strong { font-size: 14px; }
+.commit-marker { color: #24292f; font-size: 11px; }
+.badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-weight: 600; font-size: 10px; }
+.badge.fresh { background: #dafbe1; color: #116329; border: 1px solid #4ac26b; }
+.badge.stale { background: #ffebe9; color: #82071e; border: 1px solid #cf222e; }
+.badge.unknown { background: #eaeef2; color: #57606a; border: 1px solid #afb8c1; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px; }
+.controls button, .controls select, .controls input[type="search"] { font: inherit; padding: 2px 6px; }
+.controls button.active { background: #0969da; color: #fff; border: 1px solid #0550ae; }
+.search { display: inline-flex; gap: 4px; }
+.search-results { display: flex; flex-direction: column; max-height: 180px; overflow: auto; border: 1px solid #d0d7de; background: #fff; margin: 4px 0; position: relative; z-index: 20; }
+.search-hit { text-align: left; border: 0; border-bottom: 1px solid #eef1f4; background: #fff; padding: 3px 6px; cursor: pointer; font: inherit; }
+.search-hit:hover { background: #eef6ff; }
+.tag { display: inline-block; min-width: 52px; color: #57606a; }
+.status { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 11px; margin: 3px 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 10px; color: #57606a; }
+.legend span { display: inline-flex; align-items: center; gap: 4px; }
+.swatch { display: inline-block; width: 20px; height: 0; border-top: 2px solid #57606a; }
+.swatch.box { height: 11px; border: 1px solid #57606a; }
+.swatch.box.crate { border: 2px solid #1d4ed8; background: #dbeafe; }
+.swatch.box.package { border: 2px dashed #4b5563; background: #f3f4f6; }
+.swatch.box.module { border: 1px solid #15803d; background: #dcfce7; }
+.swatch.box.file { border: 1px solid #a16207; background: #fef9c3; }
+.swatch.box.symbol { border: 1px solid #6d28d9; background: #ede9fe; }
+.main { display: flex; flex: 1 1 auto; min-height: 0; }
+.canvas { flex: 1 1 auto; min-width: 0; position: relative; }
+.canvas .react-flow { width: 100%; height: 100%; }
+.side { width: 360px; flex: 0 0 360px; border-left: 1px solid #d0d7de; overflow: auto; padding: 8px; background: #fafbfc; font-size: 11px; box-sizing: border-box; }
+.side h3 { margin: 0 0 6px 0; font-size: 13px; }
+.side h4 { margin: 10px 0 4px 0; font-size: 11px; }
+.fields { border-collapse: collapse; width: 100%; }
+.fields th { text-align: left; vertical-align: top; color: #57606a; font-weight: 600; padding: 2px 6px 2px 0; width: 92px; white-space: nowrap; }
+.fields td { vertical-align: top; padding: 2px 0; word-break: break-word; }
+.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; }
+.small { font-size: 10px; }
+.muted { color: #6e7781; }
+.json { margin: 0; white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; }
+.link { border: 0; background: none; color: #0969da; cursor: pointer; padding: 0; font: inherit; text-decoration: underline; text-align: left; }
+.link:disabled { color: #6e7781; cursor: default; }
+.edge-list { margin: 0; padding-left: 16px; }
+.edge-list li { margin-bottom: 3px; }
+.group-title { font-weight: 600; margin-top: 4px; }
+.edge-card { border: 1px solid #d0d7de; border-radius: 4px; padding: 6px; margin-bottom: 8px; background: #fff; }
+.source-block { margin-bottom: 4px; }
+.source-lines { margin-top: 2px; }
+.banner { padding: 10px; margin: 10px; border: 1px solid #d0d7de; background: #fff; }
+.banner.error { border-color: #cf222e; color: #82071e; background: #ffebe9; }
+.atlas-node-box { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 2px 6px; border-radius: 6px; font: 11px/1.15 system-ui, sans-serif; text-align: center; overflow: hidden; word-break: break-word; }
+.react-flow__handle { width: 6px; height: 6px; background: #57606a; border: 1px solid #fff; }
