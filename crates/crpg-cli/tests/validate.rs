@@ -240,6 +240,48 @@ fn validate_valid_json_flag_before_root_is_empty_array() {
 }
 
 #[test]
+fn validate_file_past_the_cap_is_content_limit_exit_1() {
+    let source = cli_dir()
+        .join("..")
+        .join("..")
+        .join("campaigns")
+        .join("fixtures")
+        .join("combat_basic");
+    let root = temp_root("file-past-cap");
+    copy_dir(&source, &root);
+    std::fs::create_dir_all(root.join("creatures")).expect("creatures dir must create");
+    std::fs::write(
+        root.join("creatures").join("zz.json"),
+        vec![b' '; 16_777_217],
+    )
+    .expect("over-cap file must write");
+    let arg = root.to_str().expect("utf-8 temp path").to_owned();
+
+    let expected = crpg_data::Diagnostic {
+        file: Some("creatures/zz.json".parse().expect("valid logical path")),
+        pointer: String::new(),
+        severity: crpg_data::Severity::Error,
+        code: crpg_data::DiagnosticCode::ContentLimit,
+        message: "file_bytes limit exceeded at creatures/zz.json".to_owned(),
+        suggested_fix: None,
+    };
+
+    let plain = run(&["validate", &arg]);
+    assert_eq!(plain.status.code(), Some(1), "{plain:?}");
+    assert!(plain.stdout.is_empty(), "{plain:?}");
+    let mut expected_plain = expected.to_string().into_bytes();
+    expected_plain.push(b'\n');
+    assert_eq!(plain.stderr, expected_plain);
+
+    let json = run(&["validate", &arg, "--json"]);
+    assert_eq!(json.status.code(), Some(1), "{json:?}");
+    assert!(json.stderr.is_empty(), "{json:?}");
+    let expected_json = crpg_data::canonical_json(&[expected]).expect("serializes");
+    assert_eq!(json.stdout, expected_json);
+    cleanup(&root);
+}
+
+#[test]
 fn broken_plain_prints_fourteen_data_owned_display_lines() {
     let root = broken_root();
     let out = run(&["validate", root.to_str().expect("utf-8 fixture path")]);

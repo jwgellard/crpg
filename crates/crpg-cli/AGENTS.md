@@ -83,7 +83,8 @@ Per-subcommand invariants (validate, migrate, T013, combat replay) moved to
 
 `crpg-testkit` (path), `crpg-sim` (path), `crpg-core` (path), `serde_json`
 (workspace), plus `crpg-data` (path, T011b thin edge for `validate_files`,
-the path classifier, error conversion, and the canonical writer), and
+the path classifier, error conversion, and the canonical writer),
+`crpg-persist` (path, T199a: the A3.3 walker), and
 `same-file` (T013 review hardening for cross-platform mutating-command file
 identity). The ALLOWED
 table grants this crate everything except `crpg-godot`, so additions beyond
@@ -138,6 +139,9 @@ either is a defect, not a best-effort gap.
   lock path discipline. This applies to validate, migrate, explain and fmt;
   accepting `alias/campaign` where `alias` is a symlink would make later
   read or rewrite guarantees meaningless.
+- **One walker (T199a).** Every campaign walk is `crpg-persist`'s under
+  `walk_limits()`; add no `read_dir` or classification here. Its refusals map
+  through `walk_error_diagnostic`.
 
 Command-specific traps (validate/migrate/T013/lock/LLM trials) moved to
 `docs/architecture/crpg-cli.md` §Known traps (moved from AGENTS.md).
@@ -203,4 +207,5 @@ Command-specific traps (validate/migrate/T013/lock/LLM trials) moved to
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059b · Added invariant 10 so a plan has exactly one writer: the check/stage/back-up/install commit whose reverse-journal rollback is the guarantee T059d's `apply` reports on, with no per-run stage name and no automatic sweep of a leftover `.crpgc-apply`.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059c · Added the stem/`plan`/`new prop` working rules: a generated schema and its stem arm ship together, the plan schema is hand-written source data pinned byte-exact with its `.gitattributes` LF rule, and `new prop` keeps `new`'s explicit-identity grammar.
 - 2026-12-22 (UTC) · claude-code/sonnet-5.6 (implementer) + T189 · Added the generated `actions` stem (`crpg.actions/1`) to `crpgc schema`, so the pinned stem count is now 25.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T199a · Recorded the `crpg-persist` dependency and the one-walker trap so every campaign walk uses the shared bounded walker and maps refusals through `walk_error_diagnostic`.
 """
