@@ -224,8 +224,9 @@ here, so a new declared action needs no change in `crpg-edit`. `on` runs its
 checks in W1's member order (`as`, `slug`, `area`, `when`, `if`, `do`), draws
 its ids (the page, then one per `if` call, then one per `do` step), and builds
 `Ci -true-> Ci+1`, `Ck -true-> A1` and `Ai -next-> Ai+1` with no `false` edge.
-A free-standing page is `scripts/graphs/<slug>.json`; with `area` it is
-inserted into that area's `triggers.json`, which is created when absent.
+A page with `area` is inserted into that area's `triggers.json`, which is
+created when absent; with no `area` the page goes into the campaign entry
+area's `triggers.json` the same way (created when absent).
 
 Contract readings T103f made that the contract does not spell out:
 - `when.trigger` that is neither word is `unknown_kind` at
@@ -254,9 +255,13 @@ Contract readings T103f made that the contract does not spell out:
   parameters.
 - An empty `do` is `bad_value` `on needs do` at `/ops/<i>/do`, so the typed
   empty list and a plan with no `do` read alike.
-- An omitted slug is `as`, else `graph`, made free with `-2`, `-3`; a
-  free-standing page also refuses a slug whose `scripts/graphs/<slug>.json`
-  path is already a document.
+- An omitted slug is `as`, else `graph`, made free with `-2`, `-3`.
+- With no `area`, the entry area is resolved from `Campaign.entry.area` after
+  `slug` and before `when`: a missing entry area is `unknown_ref` at
+  `/ops/<i>/area` (`the campaign entry area <ULID> does not exist`, hint `on
+  with an entry area that exists, or give area on the page`), and one of
+  another kind is `wrong_ref_kind` there (`<ULID> is of kind <kind>; expected
+  area`, hint `on with a reference to area`).
 - `value_type` conversion for `fixed`, `integer`, `unsigned`, `bool`, `text`
   and the refused `list`/`map` has no caller among today's declared actions
   (all take object references), so it is covered by unit tests in `pages.rs`.
@@ -299,3 +304,4 @@ unchanged.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103e · Added a paragraph on `create` and the world operations, so the recipe staging, the handle binding and the free short-name and key rule are described next to the rest of the intent layer.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103e fix A · Recorded the contract readings the first attempt made silently (create member table, move with no part, choice default text, ability with no ability, locale dedupe, handle binding), so a later reader finds them here and not in the code.
 - 2026-12-06 (UTC) · claude-code/sonnet-5.5 + T103f · Added a paragraph on `on` and listed the contract readings the part made, so the page shape, the check order and the choices the contract leaves open are described next to the rest of the intent layer.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T215 · Made the `on` page with no `area` land in the campaign entry area's `triggers.json` (created when absent) and recorded its two entry refusals and the removed free-standing slug path arm, so the architecture matches the one storage path `on` now has.

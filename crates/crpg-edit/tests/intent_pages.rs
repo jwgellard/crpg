@@ -7,18 +7,89 @@ use std::collections::BTreeMap;
 
 use crpg_core::Ulid;
 use crpg_data::{
-    canonical_json, ActionCall, DataValue, Document, Edge, EventGraph, JsonValue, Node, NodeBody,
-    Port, Subject, Trigger, TriggersDocument,
+    canonical_json, ActionCall, DataValue, DiagnosticCode, Document, Edge, EventGraph, JsonValue,
+    Node, NodeBody, Port, Severity, Subject, Trigger, TriggersDocument,
 };
 use crpg_edit::{
-    apply_ops, compile, parse_plan, write_plan, CampaignDocument, CreateOp, EditCommand,
-    EditTarget, OnOp, Op, OpCode, OpError, PageCall, PageStep, PageTrigger, Ref,
+    apply_ops, compile, parse_plan, write_plan, CampaignDocument, ChangeKind, CreateOp,
+    EditCommand, EditTarget, OnOp, Op, OpCode, OpError, PageCall, PageStep, PageTrigger,
+    PathChange, Ref, RenameOp,
 };
 use support::*;
 
 /// `fresh(100)`.
 fn fresh_ids() -> impl Iterator<Item = Ulid> {
     (100_u128..).map(id)
+}
+
+/// The `on` page `wait_page(slug)` with page id `n` and wait node id `n + 1`.
+fn wait_graph(n: u128, slug: &str) -> EventGraph {
+    EventGraph {
+        id: id(n),
+        slug: slug.to_owned(),
+        name: format!("graph.{slug}"),
+        note: None,
+        entry: Trigger::Death {
+            subject: Some(Subject::Placement { target: id(5) }),
+        },
+        start: id(n + 1),
+        nodes: vec![node(n + 1, NodeBody::Wait { ticks: 1 })],
+        edges: vec![],
+        locals: vec![],
+    }
+}
+
+/// `wait_page(slug)`: one wait page with no area, slug `slug`.
+fn wait_page(slug: &str) -> Op {
+    Op::On(wait_page_op(slug))
+}
+
+fn wait_page_op(slug: &str) -> OnOp {
+    OnOp {
+        slug: Some(slug.to_owned()),
+        ..on(death_of("placement:spawn"), vec![], vec![PageStep::Wait(1)])
+    }
+}
+
+/// The graphs of `areas/start/triggers.json` after applying `ops` to a copy of `doc`.
+fn graphs_after(doc: &CampaignDocument, ops: &[Op]) -> Vec<EventGraph> {
+    let mut copy = doc.clone();
+    let mut fresh = fresh_ids();
+    apply_ops(&mut copy, ops, &mut fresh).expect("applies");
+    match &copy.campaign().documents[&sp("areas/start/triggers.json")] {
+        Document::Triggers(triggers) => triggers.graphs.clone(),
+        _ => panic!("a triggers document"),
+    }
+}
+
+/// A standalone graph at `scripts/graphs/foo.json` whose slug is `bar`.
+fn standalone_bar() -> EditCommand {
+    EditCommand::CreateDocument {
+        path: sp("scripts/graphs/foo.json"),
+        document: Document::Graph(EventGraph {
+            id: id(60),
+            slug: "bar".to_owned(),
+            name: "graph.bar".to_owned(),
+            note: None,
+            entry: Trigger::AreaEnter,
+            start: id(61),
+            nodes: vec![node(61, NodeBody::Wait { ticks: 1 })],
+            edges: vec![],
+            locals: vec![],
+        }),
+    }
+}
+
+/// The fixture with the campaign entry area set to `area`.
+fn with_entry_area(area: Ulid) -> CampaignDocument {
+    let mut doc = open();
+    doc.apply(EditCommand::SetValue {
+        target: EditTarget::Document(sp("campaign.json")),
+        pointer: "/entry/area".to_owned(),
+        value: json_str(&area.to_string()),
+    })
+    .expect("sets the entry area");
+    doc
 }
 
 fn r(text: &str) -> Ref {
@@ -250,9 +321,10 @@ fn death_page() {
     assert_eq!(
         tail,
         [
-            EditCommand::CreateDocument {
-                path: sp("scripts/graphs/goblin-dies.json"),
-                document: Document::Graph(goblin_dies()),
+            EditCommand::InsertValue {
+                target: EditTarget::Document(sp("areas/start/triggers.json")),
+                pointer: "/graphs/-".to_owned(),
+                value: canonical_json(&goblin_dies()).unwrap(),
             },
             locale_set("graph.goblin-dies", "goblin-dies"),
         ]
@@ -273,9 +345,13 @@ fn death_page() {
             ("main.started".to_owned(), id(101)),
         ])
     );
-    assert!(applied
+    assert!(!applied
         .canonical_files()
         .contains_key(&sp("scripts/graphs/goblin-dies.json")));
+    let graphs = graphs_after(&open(), &case_f());
+    assert_eq!(graphs.len(), 2);
+    assert_eq!(graphs[0].id, id(6));
+    assert_eq!(graphs[1], goblin_dies());
 }
 
 #[test]
@@ -427,9 +503,10 @@ fn death_any() {
     assert_eq!(
         all[all.len() - 2..],
         [
-            EditCommand::CreateDocument {
-                path: sp("scripts/graphs/a.json"),
-                document: Document::Graph(expected),
+            EditCommand::InsertValue {
+                target: EditTarget::Document(sp("areas/start/triggers.json")),
+                pointer: "/graphs/-".to_owned(),
+                value: canonical_json(&expected).unwrap(),
             },
             locale_set("graph.a", "a"),
         ]
@@ -513,14 +590,8 @@ fn death_subjects() {
             quest("main"),
             Op::On(simple("page", when)),
         ];
-        let all = commands(&open(), &ops);
-        let EditCommand::CreateDocument {
-            document: Document::Graph(page),
-            ..
-        } = &all[all.len() - 2]
-        else {
-            panic!("a graph document");
-        };
+        let graphs = graphs_after(&open(), &ops);
+        let page = graphs.last().expect("a page");
         assert_eq!(
             page.entry,
             Trigger::Death {
@@ -561,9 +632,10 @@ fn quest_state_change_page() {
     assert_eq!(
         all[all.len() - 2..],
         [
-            EditCommand::CreateDocument {
-                path: sp("scripts/graphs/moved.json"),
-                document: Document::Graph(expected),
+            EditCommand::InsertValue {
+                target: EditTarget::Document(sp("areas/start/triggers.json")),
+                pointer: "/graphs/-".to_owned(),
+                value: canonical_json(&expected).unwrap(),
             },
             // The text is the `name`, under the key from the slug.
             locale_set("graph.moved", "Quest moved"),
@@ -596,14 +668,8 @@ fn page_shapes() {
         )
     };
     let ops = [quest("main"), Op::On(two_checks)];
-    let all = commands(&open(), &ops);
-    let EditCommand::CreateDocument {
-        document: Document::Graph(page),
-        ..
-    } = &all[all.len() - 2]
-    else {
-        panic!("a graph document");
-    };
+    let graphs = graphs_after(&open(), &ops);
+    let page = graphs.last().expect("a page");
     // quest 100..102, page 103, checks 104 105, steps 106 107 108.
     assert_eq!(page.id, id(103));
     assert_eq!(page.start, id(104));
@@ -644,14 +710,8 @@ fn page_shapes() {
         slug: Some("w".to_owned()),
         ..on(death_of("placement:spawn"), vec![], vec![PageStep::Wait(2)])
     };
-    let all = commands(&open(), &[Op::On(only_wait)]);
-    let EditCommand::CreateDocument {
-        document: Document::Graph(page),
-        ..
-    } = &all[0]
-    else {
-        panic!("a graph document");
-    };
+    let graphs = graphs_after(&open(), &[Op::On(only_wait)]);
+    let page = graphs.last().expect("a page");
     assert_eq!(page.start, id(101));
     assert_eq!(page.nodes, vec![node(101, NodeBody::Wait { ticks: 2 })]);
     assert_eq!(page.edges, vec![]);
@@ -669,28 +729,22 @@ fn names_and_handles() {
     };
     let all = commands(&open(), &[anonymous(), anonymous()]);
     assert_eq!(all.len(), 4);
-    let EditCommand::CreateDocument { path, document } = &all[0] else {
-        panic!("a document");
-    };
-    assert_eq!(*path, sp("scripts/graphs/graph.json"));
-    let Document::Graph(first) = document else {
-        panic!("a graph");
-    };
     assert_eq!(
-        (first.slug.as_str(), first.name.as_str()),
-        ("graph", "graph.graph")
+        all[0],
+        EditCommand::InsertValue {
+            target: EditTarget::Document(sp("areas/start/triggers.json")),
+            pointer: "/graphs/-".to_owned(),
+            value: canonical_json(&wait_graph(100, "graph")).unwrap(),
+        }
     );
     assert_eq!(all[1], locale_set("graph.graph", "graph"));
-    let EditCommand::CreateDocument { path, document } = &all[2] else {
-        panic!("a document");
-    };
-    assert_eq!(*path, sp("scripts/graphs/graph-2.json"));
-    let Document::Graph(second) = document else {
-        panic!("a graph");
-    };
     assert_eq!(
-        (second.slug.as_str(), second.name.as_str()),
-        ("graph-2", "graph.graph-2")
+        all[2],
+        EditCommand::InsertValue {
+            target: EditTarget::Document(sp("areas/start/triggers.json")),
+            pointer: "/graphs/-".to_owned(),
+            value: canonical_json(&wait_graph(102, "graph-2")).unwrap(),
+        }
     );
     assert_eq!(all[3], locale_set("graph.graph-2", "graph-2"));
 
@@ -701,14 +755,18 @@ fn names_and_handles() {
     };
     let mut doc = open();
     let mut fresh = fresh_ids();
-    let receipt = apply_ops(&mut doc, &[Op::On(named)], &mut fresh).unwrap();
+    let receipt = apply_ops(&mut doc, &[Op::On(named.clone())], &mut fresh).unwrap();
     assert_eq!(
         receipt.handles,
         BTreeMap::from([("boom".to_owned(), id(100))])
     );
-    assert!(doc
+    assert!(!doc
         .canonical_files()
         .contains_key(&sp("scripts/graphs/boom.json")));
+    let graphs = graphs_after(&open(), &[Op::On(named)]);
+    let page = graphs.last().expect("a page");
+    assert_eq!(page.id, id(100));
+    assert_eq!(page.slug, "boom");
     // A page can be addressed by its handle afterwards.
     let again = [
         Op::On(OnOp {
@@ -748,15 +806,9 @@ fn a_taken_key_gets_a_suffix() {
         slug: Some("x".to_owned()),
         ..on(death_of("placement:spawn"), vec![], vec![PageStep::Wait(1)])
     };
-    let compiled = compile(&doc, &[Op::On(page)], &mut fresh).unwrap();
-    let EditCommand::CreateDocument {
-        document: Document::Graph(graph),
-        ..
-    } = &compiled.commands[0]
-    else {
-        panic!("a graph");
-    };
-    assert_eq!(graph.name, "graph.x-2");
+    let compiled = compile(&doc, &[Op::On(page.clone())], &mut fresh).unwrap();
+    let graphs = graphs_after(&doc, &[Op::On(page)]);
+    assert_eq!(graphs.last().expect("a page").name, "graph.x-2");
     assert_eq!(compiled.commands[1], locale_set("graph.x-2", "x"));
 }
 
@@ -816,40 +868,41 @@ fn short_names_are_checked() {
         "on with another as name",
     );
 
-    // A free-standing page owns its document path: a graph stored at
-    // `scripts/graphs/foo.json` under another slug blocks `foo`, and a default
-    // name steps past it.
+    // A standalone graph is only its own slug: a graph stored at
+    // `scripts/graphs/foo.json` under another slug blocks `bar` only, and a
+    // no-area page named `foo` goes into the entry area's `triggers.json`.
     let mut doc = open();
-    doc.apply(EditCommand::CreateDocument {
-        path: sp("scripts/graphs/foo.json"),
-        document: Document::Graph(EventGraph {
-            id: id(60),
-            slug: "bar".to_owned(),
-            name: "graph.bar".to_owned(),
-            note: None,
-            entry: Trigger::AreaEnter,
-            start: id(61),
-            nodes: vec![node(61, NodeBody::Wait { ticks: 1 })],
-            edges: vec![],
-            locals: vec![],
-        }),
-    })
-    .unwrap();
-    let error = refused(&doc, &[page(Some("foo"), None)]);
-    assert_error(
-        &error,
-        0,
-        OpCode::BadValue,
-        "/ops/0/slug",
-        "a graph with short name foo already exists",
-        "on with a short name no other graph uses",
+    doc.apply(standalone_bar()).unwrap();
+    let mut fresh = fresh_ids();
+    let compiled = compile(&doc, &[page(Some("foo"), None)], &mut fresh).unwrap();
+    let EditCommand::InsertValue {
+        target, pointer, ..
+    } = &compiled.commands[0]
+    else {
+        panic!("an insert");
+    };
+    assert_eq!(
+        *target,
+        EditTarget::Document(sp("areas/start/triggers.json"))
     );
+    assert_eq!(pointer, "/graphs/-");
+    let graphs = graphs_after(&doc, &[page(Some("foo"), None)]);
+    assert_eq!(graphs.last().expect("a page").slug, "foo");
     let mut fresh = fresh_ids();
     let compiled = compile(&doc, &[page(None, Some("foo"))], &mut fresh).unwrap();
-    let EditCommand::CreateDocument { path, .. } = &compiled.commands[0] else {
-        panic!("a document");
+    let EditCommand::InsertValue {
+        target, pointer, ..
+    } = &compiled.commands[0]
+    else {
+        panic!("an insert");
     };
-    assert_eq!(*path, sp("scripts/graphs/foo-2.json"));
+    assert_eq!(
+        *target,
+        EditTarget::Document(sp("areas/start/triggers.json"))
+    );
+    assert_eq!(pointer, "/graphs/-");
+    let graphs = graphs_after(&doc, &[page(None, Some("foo"))]);
+    assert_eq!(graphs.last().expect("a page").slug, "foo");
     // An area page lives in `triggers.json`: the path does not matter.
     let in_area = Op::On(OnOp {
         slug: Some("foo".to_owned()),
@@ -1123,14 +1176,32 @@ fn page_refusals() {
         tag: Some("wolfpack".to_owned()),
         ..trigger("death")
     };
-    let all = commands(&open(), &[Op::On(on(tag, vec![], wait()))]);
-    let EditCommand::CreateDocument {
-        document: Document::Graph(page),
-        ..
-    } = &all[0]
-    else {
-        panic!("a graph document");
-    };
+    let all = commands(&open(), &[Op::On(on(tag.clone(), vec![], wait()))]);
+    assert_eq!(
+        all[0],
+        EditCommand::InsertValue {
+            target: EditTarget::Document(sp("areas/start/triggers.json")),
+            pointer: "/graphs/-".to_owned(),
+            value: canonical_json(&EventGraph {
+                id: id(100),
+                slug: "graph".to_owned(),
+                name: "graph.graph".to_owned(),
+                note: None,
+                entry: Trigger::Death {
+                    subject: Some(Subject::Tag {
+                        tag: "wolfpack".to_owned()
+                    })
+                },
+                start: id(101),
+                nodes: vec![node(101, NodeBody::Wait { ticks: 1 })],
+                edges: vec![],
+                locals: vec![],
+            })
+            .unwrap(),
+        }
+    );
+    let graphs = graphs_after(&open(), &[Op::On(on(tag, vec![], wait()))]);
+    let page = graphs.last().expect("a page");
     assert_eq!(
         page.entry,
         Trigger::Death {
@@ -1419,4 +1490,429 @@ fn plan_and_typed_agree_on_refusals() {
     let from_typed = fails(&typed);
     assert_eq!(from_plan, from_typed);
     assert_eq!(from_typed.pointer, "/ops/0/when/subject");
+}
+
+#[test]
+fn no_area_page_inserts_into_existing_entry_triggers() {
+    let page = wait_graph(100, "goblin-dies");
+    let all = commands(&open(), &[wait_page("goblin-dies")]);
+    assert_eq!(
+        all,
+        vec![
+            EditCommand::InsertValue {
+                target: EditTarget::Document(sp("areas/start/triggers.json")),
+                pointer: "/graphs/-".to_owned(),
+                value: canonical_json(&page).unwrap(),
+            },
+            locale_set("graph.goblin-dies", "goblin-dies"),
+        ]
+    );
+    let before = match fixture_document("areas/start/triggers.json") {
+        Document::Triggers(triggers) => triggers.graphs,
+        _ => panic!("a triggers document"),
+    };
+    let graphs = graphs_after(&open(), &[wait_page("goblin-dies")]);
+    assert_eq!(graphs.len(), 2);
+    assert_eq!(
+        graphs.iter().map(|graph| graph.id).collect::<Vec<_>>(),
+        vec![id(6), id(100)]
+    );
+    assert_eq!(graphs[0], before[0]);
+    assert_eq!(graphs[1], page);
+    let mut applied = open();
+    let mut fresh = fresh_ids();
+    apply_ops(&mut applied, &[wait_page("goblin-dies")], &mut fresh).expect("applies");
+    assert!(applied
+        .canonical_files()
+        .keys()
+        .all(|path| !path.as_str().starts_with("scripts/graphs/")));
+}
+
+#[test]
+fn no_area_page_creates_an_absent_entry_triggers() {
+    let mut doc = open();
+    doc.apply(EditCommand::DeleteDocument {
+        path: sp("areas/start/triggers.json"),
+    })
+    .expect("deletes the triggers document");
+    let page = wait_graph(100, "p");
+    let all = commands(&doc, &[wait_page("p")]);
+    assert_eq!(
+        all,
+        vec![
+            EditCommand::CreateDocument {
+                path: sp("areas/start/triggers.json"),
+                document: Document::Triggers(TriggersDocument {
+                    area: id(3),
+                    graphs: vec![page],
+                    note: None,
+                }),
+            },
+            locale_set("graph.p", "p"),
+        ]
+    );
+    let mut fresh = fresh_ids();
+    let receipt = apply_ops(&mut doc, &[wait_page("p")], &mut fresh).expect("applies");
+    assert_eq!(
+        receipt.receipt.changes,
+        vec![
+            PathChange {
+                path: sp("areas/start/triggers.json"),
+                kind: ChangeKind::Created,
+            },
+            PathChange {
+                path: sp("locale/en.json"),
+                kind: ChangeKind::Modified,
+            },
+        ]
+    );
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    doc.undo().expect("one undo");
+    assert!(!doc
+        .canonical_files()
+        .contains_key(&sp("areas/start/triggers.json")));
+}
+
+#[test]
+fn entry_triggers_directory_comes_from_the_area_document() {
+    let mut doc = open();
+    let mut cave = create("area");
+    cave.handle = Some("cave".to_owned());
+    cave.slug = Some("cave".to_owned());
+    let mut fresh = fresh_ids();
+    apply_ops(&mut doc, &[Op::Create(cave)], &mut fresh).expect("creates the area");
+    doc.apply(EditCommand::SetValue {
+        target: EditTarget::Document(sp("campaign.json")),
+        pointer: "/entry/area".to_owned(),
+        value: json_str(&id(100).to_string()),
+    })
+    .expect("sets the entry area");
+    let mut fresh = (101_u128..).map(id);
+    let compiled = compile(&doc, &[wait_page("boom")], &mut fresh).expect("compiles");
+    let expected = EventGraph {
+        id: id(101),
+        slug: "boom".to_owned(),
+        name: "graph.boom".to_owned(),
+        note: None,
+        entry: Trigger::Death {
+            subject: Some(Subject::Placement { target: id(5) }),
+        },
+        start: id(102),
+        nodes: vec![node(102, NodeBody::Wait { ticks: 1 })],
+        edges: vec![],
+        locals: vec![],
+    };
+    assert_eq!(
+        compiled.commands[0],
+        EditCommand::CreateDocument {
+            path: sp("areas/cave/triggers.json"),
+            document: Document::Triggers(TriggersDocument {
+                area: id(100),
+                graphs: vec![expected],
+                note: None,
+            }),
+        }
+    );
+}
+
+#[test]
+fn a_missing_entry_area_is_refused() {
+    let doc = with_entry_area(id(999));
+    let message = format!("the campaign entry area {} does not exist", id(999));
+    let hint = "on with an entry area that exists, or give area on the page";
+    let mut fresh = fresh_ids();
+    let error = compile(&doc, &[wait_page("p")], &mut fresh).expect_err("must refuse");
+    assert_error(&error, 0, OpCode::UnknownRef, "/ops/0/area", &message, hint);
+    assert_eq!(fresh.next(), Some(id(100)));
+    let error = refused(&doc, &[wait_page("p")]);
+    assert_error(&error, 0, OpCode::UnknownRef, "/ops/0/area", &message, hint);
+}
+
+#[test]
+fn a_wrong_kind_entry_area_is_refused() {
+    let doc = with_entry_area(id(4));
+    let message = format!("{} is of kind creature; expected area", id(4));
+    let hint = "on with a reference to area";
+    let mut fresh = fresh_ids();
+    let error = compile(&doc, &[wait_page("p")], &mut fresh).expect_err("must refuse");
+    assert_error(
+        &error,
+        0,
+        OpCode::WrongRefKind,
+        "/ops/0/area",
+        &message,
+        hint,
+    );
+    assert_eq!(fresh.next(), Some(id(100)));
+    let error = refused(&doc, &[wait_page("p")]);
+    assert_error(
+        &error,
+        0,
+        OpCode::WrongRefKind,
+        "/ops/0/area",
+        &message,
+        hint,
+    );
+}
+
+#[test]
+fn the_entry_lookup_has_its_own_slot_in_the_member_order() {
+    let doc = with_entry_area(id(999));
+    // (a) The slug is checked before the entry lookup.
+    let bad_slug = OnOp {
+        slug: Some("Bad Slug".to_owned()),
+        ..on(trigger("explode"), vec![], vec![PageStep::Wait(1)])
+    };
+    let error = refused(&doc, &[Op::On(bad_slug)]);
+    assert_error(
+        &error,
+        0,
+        OpCode::BadValue,
+        "/ops/0/slug",
+        "slug is not a short name: lowercase letters, digits and single hyphens",
+        "on with a slug of lowercase letters, digits and single hyphens",
+    );
+    // (b) The entry lookup is checked before `when`.
+    let bad_when = OnOp {
+        slug: Some("p".to_owned()),
+        ..on(trigger("explode"), vec![], vec![PageStep::Wait(1)])
+    };
+    let error = refused(&doc, &[Op::On(bad_when)]);
+    assert_error(
+        &error,
+        0,
+        OpCode::UnknownRef,
+        "/ops/0/area",
+        &format!("the campaign entry area {} does not exist", id(999)),
+        "on with an entry area that exists, or give area on the page",
+    );
+    // (c) An explicit area skips the lookup entirely.
+    let explicit = OnOp {
+        slug: Some("p".to_owned()),
+        area: Some(r("area:start")),
+        ..on(death_of("placement:spawn"), vec![], vec![PageStep::Wait(1)])
+    };
+    let all = commands(&doc, &[Op::On(explicit)]);
+    let EditCommand::InsertValue {
+        target, pointer, ..
+    } = &all[0]
+    else {
+        panic!("an insert");
+    };
+    assert_eq!(
+        *target,
+        EditTarget::Document(sp("areas/start/triggers.json"))
+    );
+    assert_eq!(pointer, "/graphs/-");
+}
+
+#[test]
+fn no_area_pages_append_in_operation_order() {
+    let all = commands(&open(), &[wait_page("p1"), wait_page("p2")]);
+    assert_eq!(
+        all,
+        vec![
+            EditCommand::InsertValue {
+                target: EditTarget::Document(sp("areas/start/triggers.json")),
+                pointer: "/graphs/-".to_owned(),
+                value: canonical_json(&wait_graph(100, "p1")).unwrap(),
+            },
+            locale_set("graph.p1", "p1"),
+            EditCommand::InsertValue {
+                target: EditTarget::Document(sp("areas/start/triggers.json")),
+                pointer: "/graphs/-".to_owned(),
+                value: canonical_json(&wait_graph(102, "p2")).unwrap(),
+            },
+            locale_set("graph.p2", "p2"),
+        ]
+    );
+    let mut doc = open();
+    let mut fresh = fresh_ids();
+    let receipt =
+        apply_ops(&mut doc, &[wait_page("p1"), wait_page("p2")], &mut fresh).expect("applies");
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let graphs = graphs_after(&open(), &[wait_page("p1"), wait_page("p2")]);
+    assert_eq!(
+        graphs.iter().map(|graph| graph.id).collect::<Vec<_>>(),
+        vec![id(6), id(100), id(102)]
+    );
+}
+
+#[test]
+fn a_standalone_graph_blocks_its_own_slug_only() {
+    let mut doc = open();
+    doc.apply(standalone_bar())
+        .expect("creates the standalone graph");
+    let before = doc.canonical_files()[&sp("scripts/graphs/foo.json")].clone();
+    // (a) `foo` compiles into the entry triggers.
+    let all = commands(&doc, &[wait_page("foo")]);
+    assert_eq!(
+        all,
+        vec![
+            EditCommand::InsertValue {
+                target: EditTarget::Document(sp("areas/start/triggers.json")),
+                pointer: "/graphs/-".to_owned(),
+                value: canonical_json(&wait_graph(100, "foo")).unwrap(),
+            },
+            locale_set("graph.foo", "foo"),
+        ]
+    );
+    let mut applied = doc.clone();
+    apply_ops(&mut applied, &[wait_page("foo")], &mut fresh_ids()).expect("applies");
+    assert_eq!(
+        applied.canonical_files()[&sp("scripts/graphs/foo.json")],
+        before
+    );
+    // (b) `bar` is still refused campaign-wide.
+    let error = refused(&doc, &[wait_page("bar")]);
+    assert_error(
+        &error,
+        0,
+        OpCode::BadValue,
+        "/ops/0/slug",
+        "a graph with short name bar already exists",
+        "on with a short name no other graph uses",
+    );
+    // (c) An anonymous no-area page with handle `foo` gets slug `foo`.
+    let anonymous = || {
+        Op::On(OnOp {
+            handle: Some("foo".to_owned()),
+            ..on(death_of("placement:spawn"), vec![], vec![PageStep::Wait(1)])
+        })
+    };
+    let graphs = graphs_after(&doc, &[anonymous()]);
+    let page = graphs.last().expect("a page");
+    assert_eq!(page.id, id(100));
+    assert_eq!(page.slug, "foo");
+    let mut applied = doc.clone();
+    apply_ops(&mut applied, &[anonymous()], &mut fresh_ids()).expect("applies");
+    assert_eq!(
+        applied.canonical_files()[&sp("scripts/graphs/foo.json")],
+        before
+    );
+}
+
+#[test]
+fn a_standalone_graph_is_left_alone_and_still_warned() {
+    let mut doc = open();
+    doc.apply(standalone_bar())
+        .expect("creates the standalone graph");
+    let before = doc.canonical_files()[&sp("scripts/graphs/foo.json")].clone();
+    let mut fresh = fresh_ids();
+    apply_ops(&mut doc, &[wait_page("p")], &mut fresh).expect("applies");
+    assert_eq!(
+        doc.canonical_files()[&sp("scripts/graphs/foo.json")],
+        before
+    );
+    assert!(matches!(
+        doc.campaign().documents[&sp("scripts/graphs/foo.json")],
+        Document::Graph(_)
+    ));
+    let findings = crpg_data::validate_runnable(doc.campaign());
+    assert!(
+        findings.iter().any(|finding| {
+            finding.file == Some(sp("scripts/graphs/foo.json"))
+                && finding.code == DiagnosticCode::NotExecuted
+                && finding.severity == Severity::Warning
+        }),
+        "{findings:?}"
+    );
+}
+
+#[test]
+fn the_receipt_undo_and_redo_of_an_entry_page() {
+    let mut doc = open();
+    let before = doc.canonical_files().clone();
+    let mut fresh = fresh_ids();
+    let receipt = apply_ops(&mut doc, &[wait_page("p")], &mut fresh).expect("applies");
+    assert_eq!(receipt.receipt.revision, 1);
+    assert_eq!(
+        receipt.receipt.changes,
+        vec![
+            PathChange {
+                path: sp("areas/start/triggers.json"),
+                kind: ChangeKind::Modified,
+            },
+            PathChange {
+                path: sp("locale/en.json"),
+                kind: ChangeKind::Modified,
+            },
+        ]
+    );
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    assert!(receipt.handles.is_empty());
+    assert_eq!(doc.undo_depth(), 1);
+    let after = doc.canonical_files().clone();
+    doc.undo().expect("undo");
+    assert_eq!(doc.canonical_files(), &before);
+    assert_eq!(doc.undo_depth(), 0);
+    doc.redo().expect("redo");
+    assert_eq!(doc.canonical_files(), &after);
+}
+
+#[test]
+fn an_entry_page_is_addressable_afterwards() {
+    let page = || {
+        Op::On(OnOp {
+            handle: Some("p".to_owned()),
+            ..on(death_of("placement:spawn"), vec![], vec![PageStep::Wait(1)])
+        })
+    };
+    let mut doc = open();
+    let mut fresh = fresh_ids();
+    let receipt = apply_ops(&mut doc, &[page()], &mut fresh).expect("applies");
+    assert_eq!(receipt.handles, BTreeMap::from([("p".to_owned(), id(100))]));
+    let by_handle = commands(
+        &doc,
+        &[Op::Rename(RenameOp {
+            what: r("graph:p"),
+            slug: None,
+            name: Some("Renamed".to_owned()),
+        })],
+    );
+    assert_eq!(by_handle.last(), Some(&locale_set("graph.p", "Renamed")));
+    let by_id = commands(
+        &doc,
+        &[Op::Rename(RenameOp {
+            what: Ref::Id(id(100)),
+            slug: None,
+            name: Some("Renamed".to_owned()),
+        })],
+    );
+    assert_eq!(by_id.last(), Some(&locale_set("graph.p", "Renamed")));
+    let in_one_list = commands(
+        &open(),
+        &[
+            page(),
+            Op::Rename(RenameOp {
+                what: r("@p"),
+                slug: None,
+                name: Some("Named".to_owned()),
+            }),
+        ],
+    );
+    assert_eq!(in_one_list.last(), Some(&locale_set("graph.p", "Named")));
+}
+
+#[test]
+fn a_no_area_page_equals_the_explicit_area_page() {
+    let ops = |area: Option<Ref>| {
+        vec![
+            quest("main"),
+            Op::On(OnOp {
+                slug: Some("page".to_owned()),
+                area,
+                ..on(
+                    death_of("placement:spawn"),
+                    vec![call("quest.is", "@main", "@main.started")],
+                    vec![set_state("@main", "@main.completed"), PageStep::Wait(3)],
+                )
+            }),
+        ]
+    };
+    let mut fresh_none = fresh_ids();
+    let none = compile(&open(), &ops(None), &mut fresh_none).expect("compiles");
+    let mut fresh_some = fresh_ids();
+    let some = compile(&open(), &ops(Some(r("area:start"))), &mut fresh_some).expect("compiles");
+    assert_eq!(none, some);
 }

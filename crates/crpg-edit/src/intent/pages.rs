@@ -22,7 +22,9 @@ use crate::intent::recipes::{
     slug_taken, source_path, wrong_kind, Stager,
 };
 use crate::intent::{refs, schema, units, Built, CompileCtx, OpCode, OpError};
-use crate::{EditCommand, EditTarget, OnOp, Op, PageCall, PageStep, PageTrigger, Ref};
+use crate::{
+    CampaignDocument, EditCommand, EditTarget, OnOp, Op, PageCall, PageStep, PageTrigger, Ref,
+};
 
 /// The kinds a death page's `subject` may be.
 const SUBJECTS: [ObjectKind; 4] = [
@@ -93,14 +95,7 @@ fn needs(ctx: &CompileCtx<'_>, pointer: String, name: &str, expected: &str) -> O
 /// must be free; an omitted one is the `as` name, else `graph`, made free by
 /// appending `-2`, `-3`, ….
 fn pick_slug(ctx: &CompileCtx<'_>, on: &OnOp) -> Result<String, OpError> {
-    // A free-standing page owns `scripts/graphs/<slug>.json`; an area page
-    // lives inside `triggers.json`, so its path never collides.
-    let taken = |slug: &str| {
-        slug_taken(ctx.stage, ObjectKind::Graph, slug)
-            || (on.area.is_none()
-                && source_path(&format!("scripts/graphs/{slug}.json"))
-                    .is_some_and(|path| ctx.stage.campaign().documents.contains_key(&path)))
-    };
+    let taken = |slug: &str| slug_taken(ctx.stage, ObjectKind::Graph, slug);
     if let Some(slug) = &on.slug {
         if !is_short_name(slug) {
             return Err(bad_value(
@@ -435,6 +430,44 @@ fn compile_call(
     })
 }
 
+/// The campaign's entry area id (Reading 1): read from the staged campaign.
+fn entry_area(stage: &CampaignDocument) -> Ulid {
+    stage
+        .campaign()
+        .documents
+        .values()
+        .find_map(|document| match document {
+            Document::Campaign(campaign) => Some(campaign.entry.area),
+            _ => None,
+        })
+        .expect("a campaign is always present")
+}
+
+/// Resolves the entry area for an `on` with no `area` (B2): it must be an
+/// indexed area. The unknown arm is written out so the author learns the
+/// campaign entry area is missing, not that an object id was.
+fn resolve_entry_area(ctx: &CompileCtx<'_>) -> Result<Ulid, OpError> {
+    let area = entry_area(ctx.stage);
+    let pointer = member(ctx, "area");
+    match ctx.stage.campaign().index.get(&area) {
+        None => Err(OpError::new(
+            ctx.op,
+            OpCode::UnknownRef,
+            pointer,
+            format!("the campaign entry area {area} does not exist"),
+            "on with an entry area that exists, or give area on the page",
+        )),
+        Some(entry) if entry.kind != ObjectKind::Area => Err(wrong_kind(
+            ctx,
+            &Ref::Id(area),
+            entry.kind,
+            &pointer,
+            &[ObjectKind::Area],
+        )),
+        Some(_) => Ok(area),
+    }
+}
+
 /// Compiles `on` (B-E1–B-E3).
 fn compile_on(
     ctx: &CompileCtx<'_>,
@@ -444,13 +477,8 @@ fn compile_on(
     check_handle(ctx, on.handle.as_ref())?;
     let slug = pick_slug(ctx, on)?;
     let area = match &on.area {
-        Some(reference) => Some(resolve_kind(
-            ctx,
-            reference,
-            &member(ctx, "area"),
-            &[ObjectKind::Area],
-        )?),
-        None => None,
+        Some(reference) => resolve_kind(ctx, reference, &member(ctx, "area"), &[ObjectKind::Area])?,
+        None => resolve_entry_area(ctx)?,
     };
     let entry = trigger(ctx, &on.when)?;
     let checks_available = page_checks();
@@ -530,46 +558,37 @@ fn compile_on(
     };
 
     let mut stager = Stager::new(ctx);
-    match area {
-        None => stager.create_document(
+    let area_path = doc_at(ctx.stage, area)
+        .map(|(_, entry)| entry.path.as_str().to_owned())
+        .expect("a resolved area is indexed");
+    let triggers = format!(
+        "{}triggers.json",
+        area_path
+            .strip_suffix("area.json")
+            .expect("an area document is stored as <area dir>/area.json")
+    );
+    let exists = source_path(&triggers)
+        .is_some_and(|path| ctx.stage.campaign().documents.contains_key(&path));
+    if exists {
+        let path = source_path(&triggers).expect("a valid path");
+        stager.push(
             ctx,
-            &format!("scripts/graphs/{slug}.json"),
-            Document::Graph(page),
-        )?,
-        Some(area) => {
-            let area_path = doc_at(ctx.stage, area)
-                .map(|(_, entry)| entry.path.as_str().to_owned())
-                .expect("a resolved area is indexed");
-            let triggers = format!(
-                "{}triggers.json",
-                area_path
-                    .strip_suffix("area.json")
-                    .expect("an area document is stored as <area dir>/area.json")
-            );
-            let exists = source_path(&triggers)
-                .is_some_and(|path| ctx.stage.campaign().documents.contains_key(&path));
-            if exists {
-                let path = source_path(&triggers).expect("a valid path");
-                stager.push(
-                    ctx,
-                    vec![EditCommand::InsertValue {
-                        target: EditTarget::Document(path),
-                        pointer: "/graphs/-".to_owned(),
-                        value: canonical_json(&page).expect("a page canonicalizes"),
-                    }],
-                )?;
-            } else {
-                stager.create_document(
-                    ctx,
-                    &triggers,
-                    Document::Triggers(TriggersDocument {
-                        area,
-                        graphs: vec![page],
-                        note: None,
-                    }),
-                )?;
-            }
-        }
+            vec![EditCommand::InsertValue {
+                target: EditTarget::Document(path),
+                pointer: "/graphs/-".to_owned(),
+                value: canonical_json(&page).expect("a page canonicalizes"),
+            }],
+        )?;
+    } else {
+        stager.create_document(
+            ctx,
+            &triggers,
+            Document::Triggers(TriggersDocument {
+                area,
+                graphs: vec![page],
+                note: None,
+            }),
+        )?;
     }
     stager.text(
         ctx,
