@@ -3339,6 +3339,52 @@ mod tests {
         assert_eq!(diagnostics[0].code, DiagnosticCode::Layout);
     }
 
+    #[test]
+    fn engine_seam_maps_each_compile_error() {
+        let files = BTreeMap::new();
+        assert_eq!(
+            validate_with_engine_version(&files, "not-a-version"),
+            Err(())
+        );
+        let diagnostics =
+            validate_with_engine_version(&files, "0.1.0").expect("package version parses");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].code, DiagnosticCode::Layout);
+    }
+
+    #[test]
+    fn page_problem_code_maps_every_word() {
+        let cases = [
+            ("unknown_action", DiagnosticCode::UnknownAction),
+            ("invalid_identifier", DiagnosticCode::InvalidActionCall),
+            ("limit_exceeded", DiagnosticCode::InvalidActionCall),
+            ("missing_argument", DiagnosticCode::InvalidActionCall),
+            ("extra_argument", DiagnosticCode::InvalidActionCall),
+            ("type_mismatch", DiagnosticCode::InvalidActionCall),
+            ("duplicate_parameter", DiagnosticCode::InvalidActionCall),
+            ("unsupported_trigger", DiagnosticCode::UnsupportedTrigger),
+            ("unsupported_node", DiagnosticCode::UnsupportedNode),
+            ("missing_subject", DiagnosticCode::MissingSubject),
+            (
+                "quest_move_never_allowed",
+                DiagnosticCode::QuestMoveNotAllowed,
+            ),
+            ("port_mismatch", DiagnosticCode::GraphPortMismatch),
+            ("duplicate_port", DiagnosticCode::DuplicateGraphPort),
+            ("duplicate_graph", DiagnosticCode::DuplicateId),
+            ("duplicate_quest", DiagnosticCode::DuplicateId),
+            ("duplicate_node", DiagnosticCode::DuplicateId),
+            ("missing_start", DiagnosticCode::DanglingReference),
+            ("unknown_placement", DiagnosticCode::DanglingReference),
+            ("unknown_quest", DiagnosticCode::DanglingReference),
+            ("unknown_quest_state", DiagnosticCode::DanglingReference),
+            ("dangling_edge", DiagnosticCode::DanglingReference),
+        ];
+        for (word, expected) in cases {
+            assert_eq!(page_problem_code(word), expected, "{word}");
+        }
+    }
+
     /// Injected filesystem for collector tests: scripted directory listings,
     /// entry shapes, file bytes, and failure points, with a full operation
     /// log. Replaces only syscalls; sorting, pre-order, classification (the
