@@ -12,7 +12,7 @@ The sample graph is never copied or edited.
   B (crate drill-down) and C (whole graph stress view), selection, edge evidence,
   search and on-screen measurements.
 - `atlas-cytoscape.html` — Cytoscape.js page: view C only (whole graph), built-in
-  `breadthfirst` layout, hover/click neighbour highlighting, counts and layout time.
+  `cose` layout, hover/click neighbour highlighting, counts and layout time.
 
 ## How to open
 
@@ -47,11 +47,15 @@ Every CDN URL carries an exact version; no `@latest` and no bare majors.
 | --- | --- | --- |
 | React | 18.3.1 | `https://esm.sh/react@18.3.1`, `https://esm.sh/react@18.3.1/jsx-runtime` |
 | React DOM | 18.3.1 | `https://esm.sh/react-dom@18.3.1?external=react`, `https://esm.sh/react-dom@18.3.1/client?external=react` |
-| @xyflow/react (React Flow) | 12.3.5 | `https://esm.sh/@xyflow/react@12.3.5?external=react,react-dom,react/jsx-runtime` |
+| @xyflow/react (React Flow) | 12.3.5 | `https://esm.sh/@xyflow/react@12.3.5?external=react,react-dom` |
 | @xyflow/react stylesheet | 12.3.5 | `https://cdn.jsdelivr.net/npm/@xyflow/react@12.3.5/dist/style.css` |
 | elkjs | 0.9.3 | `https://esm.sh/elkjs@0.9.3/lib/elk.bundled.js` |
 | htm | 3.1.1 | `https://esm.sh/htm@3.1.1` |
 | Cytoscape.js | 3.30.2 | `https://esm.sh/cytoscape@3.30.2` |
+
+All URLs in the table returned HTTP 200 when checked with `curl`; the earlier
+`?external=react,react-dom,react/jsx-runtime` variant of the `@xyflow/react` URL
+returned 404 and was removed.
 
 ## What each view shows
 
@@ -105,8 +109,9 @@ Every CDN URL carries an exact version; no `@latest` and no bare majors.
 ### `atlas-cytoscape.html`
 
 View C only: every node and every drawable edge in the graph, laid out with
-Cytoscape's **built-in `breadthfirst`** layout (`directed: true`, `animate: false`;
-it ships with Cytoscape.js, no extension). Clicking a node pins a highlight of the
+Cytoscape's **built-in `cose`** layout (`animate: false`; it ships with
+Cytoscape.js, no extension). `breadthfirst` was tried first and dropped: it put
+the 214 nodes in one row about 1,500 px wide, which is unreadable. Clicking a node pins a highlight of the
 node plus its neighbours (other elements dimmed); hovering highlights temporarily.
 The header shows node and edge counts and the layout time in ms measured with
 `performance.now()` around `cy.layout(...).run()`. The null-target edge is counted
@@ -151,7 +156,7 @@ HTML parse check, static reading of the field names against `graph.schema.json` 
 - that clicking nodes/edges, highlighting, search view switching and centring,
   the symbols toggle, the crate dropdown and the file picker work in a real
   browser;
-- Cytoscape's `breadthfirst` layout time, highlighting behaviour and resize
+- Cytoscape's `cose` layout time, highlighting behaviour and resize
   handling in a real browser.
 
 No frame rate or layout time was measured by the agent; the results table in
@@ -161,3 +166,4 @@ and user to fill in.
 ## Agent log
 
 - 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T219 · Added the throwaway React Flow + ELK and Cytoscape.js spike pages and recorded the pinned CDN versions, field names and untested gaps so the manager can open them and confirm the Phase 1 renderer.
+- 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T219 attempt 2 · Corrected the @xyflow/react CDN URL to the variant that returns 200 and switched the Cytoscape page from `breadthfirst` to built-in `cose` after the manager's browser findings, so both pages load and render readably.

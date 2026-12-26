@@ -22,7 +22,7 @@
   <div class="row">
     <span id="stats" class="badge">loading sample graph…</span>
     <label>load JSON <input id="file" type="file" accept=".json,application/json"></label>
-    <span class="muted">layout: built-in <b>breadthfirst</b> (ships with Cytoscape.js; no extension). Click a node to highlight its neighbours; hover for temporary highlight.</span>
+    <span class="muted">layout: built-in <b>cose</b> (ships with Cytoscape.js; no extension). Click a node to highlight its neighbours; hover for temporary highlight.</span>
   </div>
 </header>
 <div id="error" class="banner" style="display:none"></div>
@@ -161,14 +161,12 @@ function renderGraph(graph) {
 
   const t0 = performance.now();
   cy.layout({
-    name: 'breadthfirst',
-    directed: true,
+    name: 'cose',
     animate: false,
-    spacingFactor: 1.15,
-    avoidOverlap: true,
-    nodeDimensionsIncludeLabels: true,
+    randomize: true,
     fit: true,
     padding: 30,
+    nodeDimensionsIncludeLabels: true,
   }).run();
   const layoutMs = performance.now() - t0;
 
@@ -177,7 +175,7 @@ function renderGraph(graph) {
     ' (file ' + graph.nodes.length + ')' +
     ' · edges: ' + cy.edges().length + ' drawn' +
     ' (file ' + graph.edges.length + (skippedNull ? '; ' + skippedNull + ' unresolved edge with to=null skipped' : '') + ')' +
-    ' · layout breadthfirst: ' + layoutMs.toFixed(1) + ' ms' +
+    ' · layout cose: ' + layoutMs.toFixed(1) + ' ms' +
     (graph.schema_version ? ' · schema ' + graph.schema_version : '') +
     (graph.snapshot && graph.snapshot.commit ? ' · commit ' + String(graph.snapshot.commit).slice(0, 8) : '');
 

@@ -160,7 +160,7 @@ Throwaway, build-free spike at the start of Phase 1, to confirm or overturn the 
   - Selection: click a node to highlight it plus direct dependencies and dependants and dim the rest without re-laying out; side panel shows node fields and in/out edges. Click an edge for its evidence (kind, `evidence_class`, extractor name/version/method, `sources` path and line range or `no_source_reason`, plus `unresolved`/`attrs` when present). Edges are styled by `evidence_class` with a legend (observed solid blue/grey, documented dotted, reviewed_manual long-dash, inferred dashed orange, unknown_or_unresolved dashed red).
   - Search: case-insensitive subsequence match on node name or path (also qualified name), selects and centres the hit, switching view (and enabling symbols) if needed.
   - Measurements on screen for each view: node count, edge count (plus grouped source-edge count and null-target count where relevant) and ELK layout time in ms via `performance.now()` around `elk.layout`.
-- **`atlas-cytoscape.html`** (Cytoscape.js): view C only with the built-in `breadthfirst` layout (ships with Cytoscape.js; no extension), click-to-pin and hover neighbour highlighting with the rest dimmed, node/edge counts and layout time in ms via `performance.now()` around `cy.layout(...).run()`.
+- **`atlas-cytoscape.html`** (Cytoscape.js): view C only with the built-in `cose` layout (ships with Cytoscape.js; no extension), click-to-pin and hover neighbour highlighting with the rest dimmed, node/edge counts and layout time in ms via `performance.now()` around `cy.layout(...).run()`. The built-in `breadthfirst` layout was tried first and dropped: it put the 214 nodes in one row about 1,500 px wide, which is unreadable.
 - **Known gap:** offline operation is a Phase 1 requirement, not met here: the libraries load from public CDNs at page load because npm/bundling/vendoring were out of scope for this spike.
 
 ### 9.2 Pinned library versions
@@ -171,11 +171,13 @@ Every CDN URL carries an exact version; no `@latest` and no bare majors.
 | --- | --- | --- |
 | React | 18.3.1 | `https://esm.sh/react@18.3.1`, `https://esm.sh/react@18.3.1/jsx-runtime` |
 | React DOM | 18.3.1 | `https://esm.sh/react-dom@18.3.1?external=react`, `https://esm.sh/react-dom@18.3.1/client?external=react` |
-| @xyflow/react | 12.3.5 | `https://esm.sh/@xyflow/react@12.3.5?external=react,react-dom,react/jsx-runtime` |
+| @xyflow/react | 12.3.5 | `https://esm.sh/@xyflow/react@12.3.5?external=react,react-dom` |
 | @xyflow/react stylesheet | 12.3.5 | `https://cdn.jsdelivr.net/npm/@xyflow/react@12.3.5/dist/style.css` |
 | elkjs | 0.9.3 | `https://esm.sh/elkjs@0.9.3/lib/elk.bundled.js` |
 | htm | 3.1.1 | `https://esm.sh/htm@3.1.1` |
 | Cytoscape.js | 3.30.2 | `https://esm.sh/cytoscape@3.30.2` |
+
+All URLs in the table returned HTTP 200 when checked with `curl`; the earlier `?external=react,react-dom,react/jsx-runtime` variant of the `@xyflow/react` URL returned 404 and was removed.
 
 ### 9.3 Field names the pages rely on
 
@@ -198,7 +200,7 @@ No browser was available to the agent. **No frame rate or layout time was measur
 | React Flow B (crate drill-down, symbols off) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
 | React Flow B (crate drill-down, symbols on) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
 | React Flow C (whole graph, 214 nodes / 428 edges, 1 null-target) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
-| Cytoscape C (whole graph, built-in breadthfirst) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
+| Cytoscape C (whole graph, built-in cose) | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser | not measured: needs a browser |
 
 Known data-side counts for orientation only (from static inspection of the JSON, not a render measurement): View A selects 17 crates + 5 packages and 63 `depends_on` edges among them; View C has 214 nodes and 428 edges in the file, of which 427 have a non-null target and can be drawn; `crpg-core` drill-down has 11 modules, 9 files and 16 symbols, `crpg-rules` has 9 modules, 11 files and 85 symbols.
 
@@ -206,3 +208,4 @@ Known data-side counts for orientation only (from static inspection of the JSON,
 
 - 2026-12-26 (UTC) · claude-code/sonnet-5.5 (implementer) + T218 · Recorded the Phase 0 tool comparison with commands, versions, durations, per-tool misses and false positives, and GitNexus's footprint, so Phase 1 can pick extractors from measurements.
 - 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T219 · Recorded the throwaway React Flow + ELK and Cytoscape.js renderer spike, its pinned library versions, the real schema field names used and an unmeasured results table, so the manager can fill it in from a browser and confirm the Phase 1 renderer.
+- 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T219 attempt 2 · Recorded the corrected @xyflow/react CDN URL (the jsx-runtime external variant 404s) and the switch of the Cytoscape view to built-in `cose` after `breadthfirst` put all 214 nodes in one unreadable row, from the manager's browser check.
