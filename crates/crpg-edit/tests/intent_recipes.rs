@@ -1932,6 +1932,40 @@ fn ruleset_without_from_set() {
 }
 
 #[test]
+fn ruleset_without_from_set_runs_after_locale_writes() {
+    let mut op = made("ruleset", Some("r"), Some("my-rules"));
+    op.name = Some("My Rules".to_owned());
+    op.set.insert(
+        "/name".to_owned(),
+        JsonValue::Text("From the set".to_owned()),
+    );
+    let ops = [Op::Create(op)];
+    let doc = open();
+    let all = commands(&doc, &ops);
+    assert_eq!(all.len(), 7);
+    assert_eq!(
+        all[3..],
+        [
+            locale_set("ability.my-rules-ability", "my-rules-ability"),
+            locale_set(
+                "outcome_table.my-rules-outcome-table",
+                "my-rules-outcome-table"
+            ),
+            locale_set("ruleset.my-rules", "My Rules"),
+            locale_set("ruleset.my-rules", "From the set"),
+        ]
+    );
+
+    let mut copy = open();
+    let receipt = applied(&mut copy, &ops);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let Document::Locale(locale) = document(&copy, "locale/en.json") else {
+        panic!("a locale");
+    };
+    assert_eq!(locale.strings["ruleset.my-rules"], "From the set");
+}
+
+#[test]
 fn ruleset_without_from_is_valid() {
     let mut op = made("ruleset", Some("r"), Some("my-rules"));
     op.name = Some("My Rules".to_owned());
