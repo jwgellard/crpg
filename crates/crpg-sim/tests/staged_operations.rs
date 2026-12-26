@@ -866,6 +866,39 @@ fn a_replaced_batch_state_commits_nothing() {
     controls();
 }
 
+/// O-4 / O-11: a latched clone assigned back carries its latch, so the page
+/// commits nothing and leaves the hash and events unchanged.
+#[test]
+fn a_latched_clone_assigned_back_commits_nothing() {
+    let r = r_mark();
+    let (mut c, x) = fresh();
+    let before = snap(&c);
+    let area = c.area(Some(a())).unwrap();
+    let seq = area.last_sequence();
+    let version = area.version();
+    let hash = history_hash(area);
+    let events = area.read_after(0, 256).unwrap();
+    let (p, v) = out(&mut c, |s| {
+        let mut t = s.clone();
+        let refused = t.apply_operation(&r, &op("test.wide", x, None));
+        *s = t;
+        refused
+    });
+    assert_eq!(
+        v,
+        Err(OperationRefusal::NotAllowedChange {
+            store: Store::Entities
+        })
+    );
+    assert!(not_script_change(p));
+    assert_eq!(snap(&c), before);
+    let area = c.area(Some(a())).unwrap();
+    assert_eq!(area.last_sequence(), seq);
+    assert_eq!(area.version(), version);
+    assert_eq!(history_hash(area), hash);
+    assert_eq!(area.read_after(0, 256).unwrap(), events);
+}
+
 /// Replaces the staged state with a plain one over the same world.
 fn plain(s: &mut StagedState) {
     *s = StagedState::new(s.world().clone(), CampaignState::new());
