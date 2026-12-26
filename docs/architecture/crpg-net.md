@@ -1379,6 +1379,90 @@ payload in its `Display` and no `source()`. A refusal changes nothing.
 script on a `ReplicaWorldV3` and, wrapped in `V3`, on a `ReplicaWorldV4`, and
 R9 drives a `ReassemblyPoolV4` into the replica.
 
+## Protocol v5 (T203, ADR-0039 F0g)
+
+`protocol_v5` / `codec_v5` add lane-0 wire version 5 (first byte 5) beside
+frozen v1–v4, `0x81`, `0x82`, `0x91` and `0xA1`: one `Operation` intent, an
+`OperationResult` delta op and the wrap of every v4 op. T203a is this part,
+the wire core; the odds-preview answer (T203b), the four per-seat ops (T203c),
+the per-seat filter `seat_v5` (T203d) and the v5 receiver gate and replica
+(T203e) extend this section as they land. The v1–v4 and the three
+subprotocol codecs refuse byte 5 with `UnsupportedVersion`, and the v5
+decoders accept byte 5 only; there is no negotiation.
+
+**Intent.** `05`, `epoch`, `lane` 0, `seq`, `observed_tick`, `actor`, body
+tag, body. The four controls keep v4's tags and bytes (3 `Pause`, 4 `Unpause`,
+5 `RequestMode`, 6 `DeclareMove`); tag 7 `Operation` is a mode byte (0 apply,
+1 preview) then a `Call`. Tags 0..=2 (the v1–v4 `DeclareAction`, `EndTurn` and
+`Stop`) are retired and decode as `UnknownMessage`; they are never reused.
+`IntentBody` has exactly five variants (AT20): there is no other way for a
+client to ask the host to act. Decode order is v4's: cap, version, `epoch`,
+`lane`, `seq`, `observed_tick`, `actor`, tag, body, trailing bytes.
+
+**`Call` and `WireValue`.** A call is `id` (string), `target` (flag, then a
+nonzero `NetId`), an argument count and, per argument, a name string and a
+value, names strictly ascending (`BTreeMap` on the type, `Malformed` on the
+wire otherwise). A value is a tag byte and its body: 0 bool, 1 zigzag `i64`,
+2 varint `u64`, 3 zigzag `i32` (`Fixed`), 4 string, 5 ULID text, 6 count then
+values, 7 count then (key, value) pairs with keys strictly ascending. The
+codec checks **shape, not meaning**: the id grammar, the signature, the
+target and the 64-byte id cap are the host's steps 1 and 2, so an empty id, a
+bad id and an empty name all decode. It bounds only what it must allocate:
+an id or name over 256 bytes, more than 256 arguments, a text or map key over
+4,096 bytes, depth over 32 (the argument root is depth 1; a list or map at
+depth 32 holding any element is refused before the element is read) and more
+than 4,096 nodes (every value counts one, keys do not; a list or map of *n*
+elements counts its *n* when the count is read, before any element, and the
+total is per call, not per argument) are `LimitExceeded`. Every length and
+count is checked before the bytes it covers and before anything grows.
+
+**The call bound.** An encoded `Call` is at most `MAX_CALL_BYTES` = 4,046
+bytes wherever it appears (4,096 less the 50-byte worst intent header:
+version, epoch, lane, three 10-byte varints, tag, mode), so every call that
+decodes fits the frozen 4,096-byte intent frame, and a call the host offers
+can be submitted as offered. The bound is the last check of a call
+(`LimitExceeded`); the sim's own 4,096-byte canonical-text bound is step 2's
+`CallTooLarge`, not a codec error. `codec_v5::call_len` is the checked
+encoded length. `check_call` and `check_value` are the encode-side checks,
+run in decode order, and what `encode_intent` runs as it writes.
+
+**`OperationResult`** (delta tag 23): `epoch`, `seq` (`SEQ_FIRST..=SEQ_LAST`),
+`tick`, a status (0 applied; 1 refused with a `RefusalCode` byte, a reason
+flag and, when set, a reason string). A refusal names the A1.3 step that
+refused (`RefusalCode::step`: 1, 1, 2, 2, 2, 3, 4, 5, 5, 6, 7 for codes
+1..=11) and nothing else; **v5 adds no `RejectionCode`**, a frame-level
+refusal (shape, seq, rate, version) stays today's wrapped `Receipt`. A
+`ReasonId` rides only on codes 7 and 8 (a flag on any other code is
+`Malformed`) and is a rule id in A1.1's grammar (two parts of 1–32 bytes of
+`a-z`, `0-9`, `_`, each starting with a letter, one dot; at most 64 bytes),
+checked by the codec and by `ReasonId::new` alike, so a reason cannot carry
+world text. Decode order: `seq`, status tag, code, flag, reason length,
+reason. The result carries no `lane` (v5 results are lane 0 only).
+
+**Delta.** `05`, `lane` 0, `server_tick`, `event_seq`, op count (at most 256,
+checked before any op is read), then ops. `DeltaOp::V4(op)` carries every v4
+op (tags 0..=22) with exactly its v4 bytes; the decoder reads a tag of
+0..=22 only through `codec_v4::take_op` and the encoder writes it only
+through `codec_v4::extend_op` (those two became `pub(crate)`, the only
+`codec_v4` edit, as T026p1 did to `codec_v3`). Tag 23 is `OperationResult`;
+24..=255 are `UnknownMessage` until a later part gives 24..=28 meaning (29..=255
+stay refused). `frame_spans` is v4's greedy split over v5 ops (256 ops or
+`MAX_FRAME_OP_BYTES_V3` op bytes, per-op encode checks first); the v5 header
+is at most 24 bytes.
+
+**Errors.** No new variant: `CodecError` covers every refusal. The intent
+tags 0..=2 and 8..=255, a mode byte 2..=255, a value tag 8..=255, a result
+status tag over 1, a refusal code 0 or over 11 and an op tag 24..=255 are
+`UnknownMessage`.
+
+**Tests.** `tests/v5_wire.rs` carries the literal byte oracles (A1–A10) and a
+differential against the v4 codec for every control and every wrapped op.
+`Wire::V5` is a new row in `tests/malicious_client.rs` (fixtures `C5`, `K5`,
+`G5`, so that suite now covers nine server-facing decoders) and in
+`tests/hostile_delta.rs` and `tests/hostile_delta_ops.rs` (fixtures `D5`,
+`R5`, `L5`, so the client-side surface is eleven decoders); the T042 and
+T042b sections above state the earlier counts and are not rewritten.
+
 ## Agent log
 
 - 2026-09-29 (UTC) · opencode/gpt-6-astra + T021 review fixes · Documented checked string-length overflow and transport-backed cache/retry conformance. These close malformed-length acceptance and replace codec-only redelivery evidence with actual dropped/duplicate delivery checks.
@@ -1409,3 +1493,4 @@ R9 drives a `ReassemblyPoolV4` into the replica.
 - 2026-11-17 (UTC) · opencode-go/deepseek-v4.1-flash + T042a · Added the "Malicious-client suite (T042)" section (the eight-wire surface, the decode-stability rule and the spec-class index) and corrected the decode-order invariant to wire order, superseding the earlier semantic-checks-last wording by appending a dated note.
 - 2026-11-20 (UTC) · opencode-go/deepseek-v4.1-flash + T042b-docs · Added the "Hostile-server suite (T042b)" section (the ten-decoder surface and its exclusions, the stability rule and a spec-class index of the four suites' tests) after the T042 section; no earlier section changed.
 - 2026-11-20 (UTC) · opencode-go/deepseek-v4.1-flash + T041c · Replaced each T041 cell of the T042 index's "Host level" column with the M-case that proves it (M1–M10 in `crates/crpg-testkit/tests/host_malicious.rs`), so the spec-class index names its evidence instead of a parent task; no other column changed.
+- 2026-12-26 (UTC) · claude-code/claude-sonnet-5-5 + T203a · Added the "Protocol v5 (T203, ADR-0039 F0g)" section for the new `protocol_v5`/`codec_v5` pair (intent tags, `Call` and `WireValue` bounds, the call bound, `OperationResult` and `RefusalCode`, the v4 wrap and `frame_spans`); no earlier section changed.

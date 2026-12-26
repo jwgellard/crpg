@@ -38,6 +38,9 @@
 //! The T026p1 [`protocol_v4`]/[`codec_v4`] pair adds lane-0 version 4 (byte 4):
 //! every v3 message by its v3 bytes, plus the turn-based `DeclareMove` intent
 //! and the `Moved` and `Position` delta ops over the bounded `Point` type.
+//! The T203a [`protocol_v5`]/[`codec_v5`] pair adds version 5 (byte 5): every
+//! v4 delta op by its v4 bytes, the four v4 control intents, one `Operation`
+//! intent carrying a bounded `Call`, and the `OperationResult` delta op.
 
 pub mod codec;
 pub mod codec_resume;
@@ -45,6 +48,7 @@ pub mod codec_transfer;
 pub mod codec_v2;
 pub mod codec_v3;
 pub mod codec_v4;
+pub mod codec_v5;
 pub mod facts_v3;
 pub mod interest;
 pub mod movement_v4;
@@ -61,6 +65,7 @@ pub mod protocol_transfer;
 pub mod protocol_v2;
 pub mod protocol_v3;
 pub mod protocol_v4;
+pub mod protocol_v5;
 pub mod reassembly;
 pub mod reassembly_v3;
 pub mod replica;
