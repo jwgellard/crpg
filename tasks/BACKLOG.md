@@ -515,7 +515,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T215 | contract approved (D101), ready | — | F1-06, D87 Q3: an `on` page with no area goes into the entry area's triggers, so it runs (`crpg-edit`; kind C; depends on —) |
 | T216 | contract approved (D101), after T215 | — | F1-01: `create ruleset` without `from`, a minimal valid ruleset (`crpg-edit`; kind C; before T110's contract) |
 | T217 | open | — | D100 item 5 (T172 question 5; F1-23): `crpgc new` offers every document family that has a create recipe (`crpg-cli`; kind C; depends on T214, T216) |
-| T191a | in progress (slot 1, Claude implementer); contract approved (D99), two keys | — | ADR-0039 F0i-1: Page bridge, sim step: a staged operation entry on `StagedState` and the wider guard of `Campaign::run_script` (`crpg-sim`; kind C, S; depends on F0b, F0c-2a; split approved by the user 2026-12-25) |
+| T191a | implemented (`task/T191a`, `9c393d62`), reviewed; two test gaps, two keys and the user's S-set code review remain | — | ADR-0039 F0i-1: Page bridge, sim step: a staged operation entry on `StagedState` and the wider guard of `Campaign::run_script` (`crpg-sim`; kind C, S; depends on F0b, F0c-2a; split approved by the user 2026-12-25) |
 | T191b | open | — | ADR-0039 F0i-2: Page bridge, script step (`crpg-script`; kind C; depends on F0i-1, F0c-2b) |
 | T192 | done (PR #120, 871f5008) | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
 | T193 | done (PR #120, 871f5008) | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
@@ -531,8 +531,8 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T212 | done (PR #121, 19d65704) | — | F0c-1 follow-up: the three campaign-variable `not_executed` rows say "not read or written until var.set" with owner F4, and the `on_rest` row's owner is F0i (T184 and T195 "Manager edits", D95/D92) (`crpg-data`; kind I) |
 | T196a | done (batch, `a2be085d`) | — | ADR-0039 F0l part a: entry encounters and rulesets on `GameDefinition` (`crpg-game`; kind C; depends on —) |
 | T196b | done (batch, `d6bcd2bd`) | — | ADR-0039 F0l part b: the `crpg-game` edge, `Bootstrap` and `Host::attach` (`crpg-server`; kind C; depends on —) |
-| T196c | next (after T199a in the Rust slot) | — | ADR-0039 F0l part c: `Host::start` and seat grants (`crpg-server`; kind C; depends on T196a, T196b) |
-| T196d | open | — | ADR-0039 F0l part d: the one AI driver (`crpg-server`; kind C; depends on T196c) |
+| T196c | done (batch, `e98357b5`) | — | ADR-0039 F0l part c: `Host::start` and seat grants (`crpg-server`; kind C; depends on T196a, T196b) |
+| T196d | open (ready) | — | ADR-0039 F0l part d: the one AI driver (`crpg-server`; kind C; depends on T196c) |
 | T196e | open | — | ADR-0039 F0l part e: save header v2 and the attach gate (`crpg-server`; kind C, S; depends on T196d) |
 | T196f | open | — | ADR-0039 F0l part f: `serve` in the library, and `load_definition` (`crpg-server`; kind C; depends on T196e) |
 | T196g | open | — | ADR-0039 F0l part g: the binary on a campaign directory (`crpg-server`; kind C; depends on T196f) |
@@ -994,3 +994,4 @@ Record it here, one line per week.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + S150 handover · Set T196b to done on the batch, T203 to waiting for the user's decisions, and T215 and T216 to drafted.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D100 · Split T203 into its five approved parts and added T217 for the user's `crpgc new` answer.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D101 · Set T215 and T216 to approved, T199a to done on the batch and T191a to in progress.
+- 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + S151 handover · Set T196c to done on the batch, T196d to ready and T191a to where session 151 left it.
