@@ -22,6 +22,9 @@ path = "src/main.rs"
 # (core, sim, nav) are already dependencies below.
 crpg-ai = { path = "../crpg-ai" }
 crpg-core = { path = "../crpg-core" }
+# T196b (ADR-0039 F0l, Decision 5): the compiled game definition `start` and
+# `attach` bind to. Path edge only.
+crpg-game = { path = "../crpg-game" }
 # T037a (ADR-0036 H1-H5, approved by the user 2026-11-15, T037 Question 1 (a)):
 # the navigation mesh, its bake, queries and paths. Path edge only.
 crpg-nav = { path = "../crpg-nav" }

@@ -42,6 +42,7 @@ crpg-sim      ─┤
 crpg-net      ─┼─> crpg-server (lib) ─> crpg-server (bin, thin)
 crpg-nav      ─┤     + serde/serde_json (checkpoint JSON)
 crpg-ai       ─┤
+crpg-game     ─┤
 crpg-net-quic ─┤
 crpg-persist  ─┘
 ```
@@ -52,8 +53,12 @@ Edges are D20's: normal path dependencies on `crpg-core`, `crpg-sim` and
 `zstd` tree was already locked through T038), T023b's path edge to
 `crpg-net-quic` (ADR-0024, T023 R12), T037a's path edge to `crpg-nav`
 (ADR-0036 H1–H5, approved at T037 Question 1 (a)) for the mesh, its bake,
-queries and paths, and T153's path edge to `crpg-ai` (D65f) for the MVP
-decision. That edge brings the transport's
+queries and paths, T153's path edge to `crpg-ai` (D65f) for the MVP
+decision, and T196b's path edge to `crpg-game` (ADR-0039 F0l, Decision 5)
+for the compiled `GameDefinition` `attach` binds to. The crate has no
+`crpg-data` edge: `Digest`, `DataError`, `CAMPAIGN_LIMITS` and
+`campaign_document_path` come through `crpg-game`'s re-exports. The
+`crpg-ai` edge brings the transport's
 quinn/rustls/tokio tree in transitively, but `crpg-server` names none of
 those crates and has no direct edge to them. Nothing else. The host
 consumes T020's public `HistoryWorld` (`perform_action`, `read_after`,
@@ -84,6 +89,7 @@ the thirteen area files, and each method lives in its area's file.
 | `src/host/read.rs` | Read-only session queries | `legal_intents`, `legal_orders`, `replica_id` |
 | `src/host/approach.rs` | Real-time and turn-based approach orders, intents and step | `approach_orders`, `approach_intents`, `turn_approach`, `approach`, `approach_step` |
 | `src/host/bindings.rs` | Peer bindings, session setup, grants and control | `bind_peer`, `bind_snapshot_peer`, `bind`, `session_epoch`, `blank_session`, `bind_v3_peer`, `bind_v4_peer`, `set_position_withheld`, `session_wire`, `set_fact_grants`, `set_pause_rights`, `pause_rights`, `unbind_peer`, `fence`, `set_grants`, `set_v3_grants`, `set_control` |
+| `src/host/bootstrap.rs` | The one `attach` binding of a compiled definition (T196b) | `Bootstrap`, `BootstrapError`, `Attachment`, `HOST_OPERATION_BUNDLE`; `attach`, `is_attached`, `definition_digest` |
 | `src/host/admission.rs` | Lane-0 ingestion, the admission pipeline and rejections | `ingest`, `pump`, `release_ingress`, `restage_front`, `decode`, `canonical`, `admit`, `reject`, `cache_hit`, `receipt_frame`, `commit_rejection` |
 | `src/host/accept.rs` | Accepted-command commit, captures and capture reading | `commit_accepted`, `capture_accepted`, `receipt_template_len`, `accepted_room`, `room`, `room_for`, `chunk_frames`, `state_frames`, `read_captures`, `read_capture_entries`, `acknowledge_captures`, `capture_acknowledged`, `last_capture` |
 | `src/host/replication.rs` | Snapshot staging, paging and v3/v4 publication | `stage_snapshot`, `host_input`, `plan_stage`, `plan_v3_stage`, `plan_v4_stage`, `close_throttle`, `pace`, `try_resync`, `plan_page`, `plan_v3_page`, `plan_v4_page`, `decide_v3`, `decide_v3_pages`, `commit_v3`, `publish_v3`, `publish_v3_with`, `heartbeat_for` |
@@ -95,7 +101,7 @@ the thirteen area files, and each method lives in its area's file.
 | `src/host/operation.rs` | The one operation entry (ADR-0039 A1.3) | `OperationAuthority`, `OperationRejection`, `enter_operation` (steps 1–7, no tail), `as_performed` |
 | `src/host/pacing.rs` | Pause, settings and the turn timer | `engaged`, `settings`, `set_settings`, `paused`, `pause`, `unpause`, `advance`, `turn_timer_remaining_ms`, `timer_epoch`, `set_paused`, `resume_timer`, `disarm_timer`, `after_commit`, `auto_pause`, `observe_timer`, `expire_timer` |
 | `src/host/reconnect.rs` | Reconnect tickets, grace and resume | `issue_resume_ticket`, `begin_grace`, `grace_deadline`, `resume_peer`, `check_frame`, `sweep_graces`, `resumable_kind`, `plan_resume_snapshot`, `commit_resume_snapshot` |
-| `src/host/tests/` | Unit tests: `mod.rs` shared imports/helpers and `g00`–`g23` group files | the host unit-test groups |
+| `src/host/tests/` | Unit tests: `mod.rs` shared imports/helpers and `g00`–`g25` group files | the host unit-test groups |
 
 ## Module flow
 
@@ -1810,6 +1816,38 @@ intent body's half is F0g's.
   golden changes (AT1): a v1–v4 command still reaches the sim only at
   execution, through the one entry.
 
+## Host bootstrap (T196, ADR-0039 F0l)
+
+T196b adds the one binding of a compiled `crpg_game::GameDefinition` to a
+`Host`: `Host::attach`, `Host::is_attached`, `Host::definition_digest`,
+`Bootstrap` and `BootstrapError`, all in `src/host/bootstrap.rs` and
+re-exported from `host` (`start`, the opening rule, seat grants, the AI
+driver, the save header and `serve` arrive in the later T196 parts).
+
+- **`Bootstrap`.** What a hosting brings: its `HostSettings` (its preset plus
+  the hosting's own overrides) and its trusted `HandlerBinding`s (empty until
+  F13).
+- **`attach` checks (B-1).** Read-only, first failure wins: closed, already
+  attached, `now_ms` before the last accepted time, a zero turn timer, the
+  operation registry over the declared signatures and the bootstrap's
+  handlers, `definition.build_interpreter(PageVocabulary::builtin())`, the
+  host area's authored bounds (`world.area()`, else `definition.entry().area`),
+  then `area_mesh` over those bounds. The registry's bundle id is `u(0)`, so
+  a definition with no declared operation installs exactly
+  `OperationRegistry::builtins()`'s identity and ids.
+- **`attach` install (B-2).** After every check passes: bind the baked mesh,
+  bind the interpreter with `Limits::DEFAULT`, apply the bootstrap settings at
+  `now_ms`, replace the registry, and record `Attachment { digest }` holding
+  `definition.identity().digest`. A refused `attach` changes nothing (B-3):
+  every check precedes the install, and a host-side `Invariant` from the
+  install steps is reported as `BootstrapError::Host`.
+- **Reads and errors (B-4).** `is_attached()` is `attachment.is_some()`;
+  `definition_digest()` is the attached digest. `BootstrapError`'s `Display`
+  delegates for `Host` and `Registry` and renders every other variant as
+  `<Variant> at host/bootstrap`; it has no `source`. The attachment is host
+  state, never checkpointed.
+- **Tests.** `tests/host_attach.rs` (B1–B5, B7) and the unit test `g25` (B6).
+
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T022 · Opened the doc with the as-built host slice (modules, identity and delivery shape, edges, consumers) so later host, transport and persistence tasks extend one description rather than restating the T022 contract.
@@ -1856,3 +1894,5 @@ intent body's half is F0g's.
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195a · Updated the `records.rs` row (`involved_entities` over `Accepted`) and the tests row (`g20`), and added "Accepted evidence" to "Module flow", so the doc records that the accepted tail's evidence is one `Accepted` value and no longer a synthetic `Stop`.
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195b · Added the `operation.rs` file-map row, updated the `g00`–`g21` tests row and the pump's execution step, and added "One operation entry (T195, ADR-0039 A1.3)" (steps 1–7 with no tail, callers reserve, v1–v4 checks first, step 3, refusal mapping, the three call sites, the registry and the errors table), so the doc records the one path from the host into the sim.
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195c · Added "The `Intent` vocabulary (T195c, AT20)" (the five variants, `Resolved.combat`, both resolvers, what `admit` reads from each, and why `Intent` is not `Copy`) and updated the tests row to `g00`–`g23`, so the doc records the host half of AT20.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196b · Added "Host bootstrap (T196)" for the `attach` binding (`Bootstrap`, `BootstrapError`, check and install order, reads and tests), the `bootstrap.rs` file-map row, and the `crpg-game` edge in the diagram and edge paragraph, so the doc describes the attach binding F0l part b lands.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196b fix · Recorded that the `attach` tests pin the registry install, the `AlreadyAttached` precedence and the `now_ms` that `attach` records, so the doc names the check and install points the tests guard.

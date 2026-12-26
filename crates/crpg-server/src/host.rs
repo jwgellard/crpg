@@ -52,10 +52,12 @@ use crate::nav::HostNav;
 
 mod ai;
 pub use ai::{AiBudget, AiReport, AiStep, MVP_AI_BUDGET};
+pub use bootstrap::{Bootstrap, BootstrapError};
 mod accept;
 mod admission;
 mod approach;
 mod bindings;
+mod bootstrap;
 mod delivery;
 mod frames;
 mod grants;
@@ -74,6 +76,7 @@ mod replication;
 mod resolve;
 mod transfer;
 
+use self::bootstrap::Attachment;
 pub(crate) use self::grants::{
     is_narrowing, normalize_control, normalize_fact_grants, normalize_grants,
 };
@@ -1056,9 +1059,13 @@ struct Approach {
 pub struct Host {
     config: HostConfig,
     history: HistoryWorld,
-    /// The one operation registry (A1.2): built in `assemble`, never changed,
-    /// never saved.
+    /// The one operation registry (A1.2): `assemble` installs the builtins; the
+    /// first `attach` installs the definition's registry once, never changed
+    /// after, never saved.
     registry: OperationRegistry,
+    /// The definition binding of an attached host (T196b): host state, never
+    /// saved.
+    attached: Option<Attachment>,
     closed: bool,
     last_now_ms: u64,
     next_handle: u64,
@@ -1132,6 +1139,7 @@ impl Host {
             config,
             history,
             registry: OperationRegistry::builtins(),
+            attached: None,
             closed: false,
             last_now_ms: now_ms,
             next_handle: 1,
