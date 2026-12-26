@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::atomic::{self, AtomicBool};
+use std::sync::Arc;
 
 use crpg_core::{EntityId, Ulid};
 use crpg_data::DataValue;
@@ -9,15 +11,18 @@ use serde::de::{Error as _, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::continuation::{ContinuationError, QuestProgress, ScriptContinuation};
-use crate::history::{HistoryError, HistoryWorld};
+use crate::history::{stage_entry, HistoryError, HistoryWorld, Recorded};
 use crate::operation::{
     travel_destination, Applied, Entry, HandlerRefusal, Operation, OperationRefusal,
-    OperationRegistry, Store, AREA_SAME_AREA, AREA_UNKNOWN_DESTINATION,
+    OperationRegistry, Store, StoreSet, AREA_SAME_AREA, AREA_UNKNOWN_DESTINATION,
 };
 use crate::world::World;
 
 /// The refusal of an operation in an area the campaign does not hold.
 pub(crate) const CAMPAIGN_UNKNOWN_AREA: &str = "campaign.unknown_area";
+
+/// The refusal of an operation on a staged state no campaign batch built (F0i-1).
+const CAMPAIGN_NO_BATCH: &str = "campaign.no_batch";
 
 /// The refusal of an unordered or duplicated variable list.
 const VARIABLE_ORDER: &str = "campaign variables must be strictly ascending by name";
@@ -286,26 +291,59 @@ impl Campaign {
         Ok(self.quest_area()?.world().quest_state(quest))
     }
 
-    /// The campaign's script batch (ADR-0039 A2.5, T185). Runs `script` once
-    /// on a staged clone of `area`'s world and of the campaign state and
+    /// The campaign's script batch (ADR-0039 A2.5, T185, F0i-1). Runs `script`
+    /// once on a staged clone of `area`'s world and of the campaign state and
     /// commits it as one journaled operation when it changed script state
-    /// only: quest progress, continuation records, the spawn or despawn of
-    /// holders (their drained `Spawned`/`Despawned`, in drain order) and no
-    /// campaign field. `None` without running `script` when `area` is not
-    /// held; `Some(Err(NotScriptChange))` for any other change; a commit
-    /// refusal is returned unchanged. Any refusal commits nothing anywhere.
-    /// The staged campaign state is published only after the commit.
+    /// plus the stores its accepted operations declared: quest progress,
+    /// continuation records, the spawn or despawn of holders (their drained
+    /// `Spawned`/`Despawned`, in drain order) and no campaign field the
+    /// operations did not declare. `None` without running `script` when `area`
+    /// is not held; `Some(Err(NotScriptChange))` when an operation was
+    /// refused; when, after an operation call, `script` leaves a state built
+    /// by `StagedState::new`; when it leaves a state of another batch; or for
+    /// a change outside script state and the declared sets of the operations
+    /// it applied; a commit refusal is returned unchanged. Any refusal commits
+    /// nothing anywhere. The staged campaign state is published only after the
+    /// commit.
     pub fn run_script<R>(
         &mut self,
         area: Option<Ulid>,
         script: impl FnOnce(&mut StagedState) -> R,
     ) -> Option<Result<R, HistoryError>> {
         let held = self.areas.get_mut(&area)?;
-        let mut staged = StagedState::new(held.world().clone(), self.state.clone());
+        let mark = BatchMark::default();
+        let mut staged = StagedState {
+            world: held.world().clone(),
+            campaign: self.state.clone(),
+            record: Some(OperationRecord {
+                mark: mark.clone(),
+                events: Vec::new(),
+                declared: StoreSet::EMPTY,
+                refused: false,
+            }),
+        };
         let result = script(&mut staged);
-        let (world, campaign) = staged.into_parts();
-        let campaign_script_only = self.state.script_only_change(&campaign);
-        if let Err(error) = held.commit_script_batch(world, campaign_script_only) {
+        let StagedState {
+            world,
+            campaign,
+            record,
+        } = staged;
+        // Reading 4: (a) plain after a call, (b) another batch's state, (c) latched.
+        let (events, declared) = match record {
+            None if !mark.is_set() => (Vec::new(), StoreSet::EMPTY),
+            Some(OperationRecord {
+                mark: own,
+                events,
+                declared,
+                refused: false,
+            }) if own == mark => (events, declared),
+            _ => return Some(Err(HistoryError::NotScriptChange)),
+        };
+        let campaign_ok = self.state.script_only_change(&campaign)
+            || Store::ALL.into_iter().all(|store| {
+                declared.contains(store) || !self.state.store_differs(&campaign, store)
+            });
+        if let Err(error) = held.commit_page_batch(world, events, declared, campaign_ok) {
             return Some(Err(error));
         }
         self.state = campaign;
@@ -408,12 +446,57 @@ pub struct StagedState {
     world: World,
     /// The staged campaign state.
     campaign: CampaignState,
+    /// The batch's operation record; `None` outside a batch.
+    record: Option<OperationRecord>,
+}
+
+/// The mark every batch state of one `Campaign::run_script` shares (F0i-1).
+/// Any operation call on any of them sets it; `run_script` keeps a handle and
+/// reads it after the closure, whatever state the closure left. Equal only to
+/// itself and its clones.
+#[derive(Debug, Clone, Default)]
+struct BatchMark(Arc<AtomicBool>);
+
+impl BatchMark {
+    /// Records that a call ran on a state of this batch.
+    fn set(&self) {
+        self.0.store(true, atomic::Ordering::Relaxed);
+    }
+
+    /// Whether a call ran on a state of this batch.
+    fn is_set(&self) -> bool {
+        self.0.load(atomic::Ordering::Relaxed)
+    }
+}
+
+impl PartialEq for BatchMark {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// What a batch's operations recorded (F0i-1).
+#[derive(Debug, Clone, PartialEq)]
+struct OperationRecord {
+    /// The batch this record belongs to.
+    mark: BatchMark,
+    /// Page events pending before each accepted call, then its events.
+    events: Vec<Recorded>,
+    /// The union of the accepted calls' declared sets.
+    declared: StoreSet,
+    /// Set by any refused call: the batch commits nothing.
+    refused: bool,
 }
 
 impl StagedState {
-    /// A staged state owning `world` and `campaign`.
+    /// A staged state owning `world` and `campaign`, outside any batch: it
+    /// stages script state, and `apply_operation` refuses on it (F0i-1).
     pub fn new(world: World, campaign: CampaignState) -> Self {
-        Self { world, campaign }
+        Self {
+            world,
+            campaign,
+            record: None,
+        }
     }
 
     /// The staged area world, read-only.
@@ -421,7 +504,7 @@ impl StagedState {
         &self.world
     }
 
-    /// The two staged halves, by value.
+    /// The two staged halves, by value. (Unchanged, T185.)
     pub fn into_parts(self) -> (World, CampaignState) {
         (self.world, self.campaign)
     }
@@ -465,6 +548,64 @@ impl StagedState {
     /// Stages a despawn; enqueues one `Despawned` when `entity` was live.
     pub fn despawn(&mut self, entity: EntityId) -> bool {
         self.world.despawn(entity)
+    }
+
+    /// A1.3 steps 1, 2 and 4–6 for one server-authority call on this staged
+    /// state (ADR-0039 A1.7, F0i-1); step 3 is the page pass's. Steps 1–2 are
+    /// the registry's; a state not built by `Campaign::run_script` (or cloned
+    /// from one) is then `Precondition(Rule("campaign.no_batch"))`;
+    /// `area.travel` is `Precondition(Rule("area.no_campaign"))`; steps 4–6
+    /// are `HistoryWorld::apply_operation`'s, with the campaign attached. On
+    /// success the call's events and declared set are recorded for the
+    /// batch's one commit. A refusal changes nothing but marks the batch
+    /// refused, so it commits nothing. After any call, a batch whose closure
+    /// leaves a state built by `new` commits nothing either.
+    pub fn apply_operation(
+        &mut self,
+        registry: &OperationRegistry,
+        operation: &Operation,
+    ) -> Result<Applied, OperationRefusal> {
+        if let Some(record) = self.record.as_ref() {
+            record.mark.set();
+        }
+        let outcome = self.stage_operation(registry, operation);
+        if let (Err(_), Some(record)) = (&outcome, self.record.as_mut()) {
+            record.refused = true;
+        }
+        outcome
+    }
+
+    /// Steps 1, 2 and 4–6 of `apply_operation`, recording on success.
+    fn stage_operation(
+        &mut self,
+        registry: &OperationRegistry,
+        operation: &Operation,
+    ) -> Result<Applied, OperationRefusal> {
+        let (entry, call) = registry.check(operation)?;
+        let Some(record) = self.record.as_mut() else {
+            return Err(OperationRefusal::Precondition(HandlerRefusal::Rule(
+                CAMPAIGN_NO_BATCH,
+            )));
+        };
+        let mut before = self.world.clone();
+        let page = before.events_mut().drain();
+        let staged = stage_entry(&before, Some(&self.campaign), entry, call, operation)?;
+        record.events.extend(
+            page.into_iter()
+                .map(|envelope| Recorded::Page(envelope.payload)),
+        );
+        record
+            .events
+            .extend(staged.events.into_iter().map(Recorded::Run));
+        record.declared = Store::ALL
+            .into_iter()
+            .filter(|store| staged.declared.contains(*store))
+            .fold(record.declared, StoreSet::with);
+        self.world = staged.world;
+        if let Some(state) = staged.state {
+            self.campaign = state;
+        }
+        Ok(staged.applied)
     }
 }
 

@@ -52,6 +52,7 @@ mod event;
 mod journal;
 mod world;
 
+pub(crate) use self::apply::{stage_entry, Recorded};
 pub use self::event::{HistoryEnvelope, HistoryError, HistoryEvent};
 
 /// Maximum envelopes retained in one history journal.
