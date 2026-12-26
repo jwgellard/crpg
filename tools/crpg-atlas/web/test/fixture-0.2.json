@@ -1,0 +1,494 @@
+{
+  "schema_version": "crpg-atlas-graph/0.2",
+  "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "snapshot": {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "ref": "HEAD",
+    "indexed_at": "2026-12-26T00:00:00Z",
+    "tools": [{"name": "fixture", "version": "1"}],
+    "cfg_context": {"target": "fixture", "features": "none", "cfg_test": "on", "notes": []},
+    "files": {"parsed": 0, "skipped": [], "failed": []},
+    "unresolved_counts": {"by_edge_kind": {"references": 1}, "broken_doc_links": 0, "unmapped_reference_sites": 0},
+    "checks": [],
+    "known_gaps": [
+      "tested_by means a #[test] function names the symbol; it is not line or branch coverage."
+    ]
+  },
+  "nodes": [
+    {
+      "id": "crate:crates/alpha/Cargo.toml#alpha",
+      "kind": "crate",
+      "name": "alpha",
+      "qualified_name": "alpha",
+      "path": "crates/alpha/Cargo.toml",
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}, "no_span_reason": "manifest"},
+      "attrs": {"workspace_member": true}
+    },
+    {
+      "id": "crate:crates/beta/Cargo.toml#beta",
+      "kind": "crate",
+      "name": "beta",
+      "qualified_name": "beta",
+      "path": "crates/beta/Cargo.toml",
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}, "no_span_reason": "manifest"},
+      "attrs": {"workspace_member": true}
+    },
+    {
+      "id": "package:crates.io/serde#serde@1.0.0",
+      "kind": "package",
+      "name": "serde",
+      "qualified_name": "serde@1.0.0",
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}, "no_span_reason": "external package"},
+      "attrs": {"source": "crates.io", "version": "1.0.0"}
+    },
+    {
+      "id": "file:crates/alpha/src/lib.rs",
+      "kind": "file",
+      "name": "lib.rs",
+      "path": "crates/alpha/src/lib.rs",
+      "source_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}, "no_span_reason": "whole file"}
+    },
+    {
+      "id": "file:crates/alpha/src/sub.rs",
+      "kind": "file",
+      "name": "sub.rs",
+      "path": "crates/alpha/src/sub.rs",
+      "source_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}, "no_span_reason": "whole file"}
+    },
+    {
+      "id": "module:crates/alpha/src/lib.rs#alpha",
+      "kind": "module",
+      "name": "alpha",
+      "qualified_name": "alpha",
+      "path": "crates/alpha/src/lib.rs",
+      "span": {"path": "crates/alpha/src/lib.rs", "start_line": 1, "end_line": 40},
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}}
+    },
+    {
+      "id": "module:crates/alpha/src/sub.rs#alpha::sub",
+      "kind": "module",
+      "name": "sub",
+      "qualified_name": "alpha::sub",
+      "path": "crates/alpha/src/sub.rs",
+      "span": {"path": "crates/alpha/src/sub.rs", "start_line": 1, "end_line": 30},
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}}
+    },
+    {
+      "id": "module:crates/alpha/src/sub.rs#alpha::sub::deep",
+      "kind": "module",
+      "name": "deep",
+      "qualified_name": "alpha::sub::deep",
+      "path": "crates/alpha/src/sub.rs",
+      "span": {"path": "crates/alpha/src/sub.rs", "start_line": 10, "end_line": 20},
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}}
+    },
+    {
+      "id": "symbol:crates/alpha/src/lib.rs#alpha::foo",
+      "kind": "symbol",
+      "name": "foo",
+      "qualified_name": "alpha::foo",
+      "path": "crates/alpha/src/lib.rs",
+      "span": {"path": "crates/alpha/src/lib.rs", "start_line": 1, "end_line": 2},
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}}
+    },
+    {
+      "id": "symbol:crates/alpha/src/lib.rs#alpha::foobar",
+      "kind": "symbol",
+      "name": "foobar",
+      "qualified_name": "alpha::foobar",
+      "path": "crates/alpha/src/lib.rs",
+      "span": {"path": "crates/alpha/src/lib.rs", "start_line": 3, "end_line": 4},
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}}
+    },
+    {
+      "id": "symbol:crates/alpha/src/lib.rs#alpha::my_foo_thing",
+      "kind": "symbol",
+      "name": "my_foo_thing",
+      "qualified_name": "alpha::my_foo_thing",
+      "path": "crates/alpha/src/lib.rs",
+      "span": {"path": "crates/alpha/src/lib.rs", "start_line": 5, "end_line": 6},
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}}
+    },
+    {
+      "id": "symbol:crates/alpha/src/lib.rs#alpha::f_o_o_x",
+      "kind": "symbol",
+      "name": "f_o_o_x",
+      "qualified_name": "alpha::f_o_o_x",
+      "path": "crates/alpha/src/lib.rs",
+      "span": {"path": "crates/alpha/src/lib.rs", "start_line": 7, "end_line": 8},
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}}
+    },
+    {
+      "id": "symbol:crates/alpha/src/sub.rs#alpha::sub::bar",
+      "kind": "symbol",
+      "name": "bar",
+      "qualified_name": "alpha::sub::bar",
+      "path": "crates/alpha/src/sub.rs",
+      "span": {"path": "crates/alpha/src/sub.rs", "start_line": 1, "end_line": 2},
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}}
+    },
+    {
+      "id": "symbol:crates/alpha/src/sub.rs#alpha::sub::deep::baz",
+      "kind": "symbol",
+      "name": "baz",
+      "qualified_name": "alpha::sub::deep::baz",
+      "path": "crates/alpha/src/sub.rs",
+      "span": {"path": "crates/alpha/src/sub.rs", "start_line": 11, "end_line": 12},
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}}
+    },
+    {
+      "id": "test:crates/alpha/tests/a.rs#a::check_foo",
+      "kind": "test",
+      "name": "check_foo",
+      "qualified_name": "a::check_foo",
+      "path": "crates/alpha/tests/a.rs",
+      "span": {"path": "crates/alpha/tests/a.rs", "start_line": 1, "end_line": 3},
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}}
+    },
+    {
+      "id": "test:crates/alpha/tests/a.rs#a::check_bar",
+      "kind": "test",
+      "name": "check_bar",
+      "qualified_name": "a::check_bar",
+      "path": "crates/alpha/tests/a.rs",
+      "span": {"path": "crates/alpha/tests/a.rs", "start_line": 5, "end_line": 7},
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}}
+    },
+    {
+      "id": "adr:docs/adr/0001-alpha.md",
+      "kind": "adr",
+      "name": "0001-alpha.md",
+      "path": "docs/adr/0001-alpha.md",
+      "source_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}, "no_span_reason": "whole file"}
+    },
+    {
+      "id": "document:docs/architecture/alpha.md",
+      "kind": "document",
+      "name": "alpha.md",
+      "path": "docs/architecture/alpha.md",
+      "source_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}, "no_span_reason": "whole file"}
+    },
+    {
+      "id": "task:tasks/T001.md",
+      "kind": "task",
+      "name": "T001.md",
+      "path": "tasks/T001.md",
+      "source_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}, "no_span_reason": "whole file"}
+    },
+    {
+      "id": "feature:crates/alpha/Cargo.toml#engine",
+      "kind": "feature",
+      "name": "engine",
+      "qualified_name": "alpha/engine",
+      "path": "crates/alpha/Cargo.toml",
+      "provenance": {"extractor": {"name": "fixture", "version": "1"}, "no_span_reason": "manifest feature"},
+      "attrs": {"feature_kind": "cargo", "enables": ["dep:godot"], "default": false}
+    }
+  ],
+  "edges": [
+    {
+      "id": "contains:crate:crates/alpha/Cargo.toml#alpha>file:crates/alpha/src/lib.rs",
+      "kind": "contains",
+      "from": "crate:crates/alpha/Cargo.toml#alpha",
+      "to": "file:crates/alpha/src/lib.rs",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "no_source_reason": "membership is by directory under the crate",
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "contains:crate:crates/alpha/Cargo.toml#alpha>file:crates/alpha/src/sub.rs",
+      "kind": "contains",
+      "from": "crate:crates/alpha/Cargo.toml#alpha",
+      "to": "file:crates/alpha/src/sub.rs",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "no_source_reason": "membership is by directory under the crate",
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "contains:crate:crates/alpha/Cargo.toml#alpha>module:crates/alpha/src/lib.rs#alpha",
+      "kind": "contains",
+      "from": "crate:crates/alpha/Cargo.toml#alpha",
+      "to": "module:crates/alpha/src/lib.rs#alpha",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "no_source_reason": "crate root module is the lib target's entry file",
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "contains:crate:crates/alpha/Cargo.toml#alpha>feature:crates/alpha/Cargo.toml#engine",
+      "kind": "contains",
+      "from": "crate:crates/alpha/Cargo.toml#alpha",
+      "to": "feature:crates/alpha/Cargo.toml#engine",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "no_source_reason": "feature declared in manifest",
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "contains:module:crates/alpha/src/lib.rs#alpha>module:crates/alpha/src/sub.rs#alpha::sub",
+      "kind": "contains",
+      "from": "module:crates/alpha/src/lib.rs#alpha",
+      "to": "module:crates/alpha/src/sub.rs#alpha::sub",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "sources": [{"path": "crates/alpha/src/lib.rs", "start_line": 10, "end_line": 10}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "contains:module:crates/alpha/src/sub.rs#alpha::sub>module:crates/alpha/src/sub.rs#alpha::sub::deep",
+      "kind": "contains",
+      "from": "module:crates/alpha/src/sub.rs#alpha::sub",
+      "to": "module:crates/alpha/src/sub.rs#alpha::sub::deep",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "sources": [{"path": "crates/alpha/src/sub.rs", "start_line": 10, "end_line": 10}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "contains:module:crates/alpha/src/lib.rs#alpha>symbol:crates/alpha/src/lib.rs#alpha::foo",
+      "kind": "contains",
+      "from": "module:crates/alpha/src/lib.rs#alpha",
+      "to": "symbol:crates/alpha/src/lib.rs#alpha::foo",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "sources": [{"path": "crates/alpha/src/lib.rs", "start_line": 1, "end_line": 1}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "contains:module:crates/alpha/src/lib.rs#alpha>symbol:crates/alpha/src/lib.rs#alpha::foobar",
+      "kind": "contains",
+      "from": "module:crates/alpha/src/lib.rs#alpha",
+      "to": "symbol:crates/alpha/src/lib.rs#alpha::foobar",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "sources": [{"path": "crates/alpha/src/lib.rs", "start_line": 3, "end_line": 3}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "contains:module:crates/alpha/src/lib.rs#alpha>symbol:crates/alpha/src/lib.rs#alpha::my_foo_thing",
+      "kind": "contains",
+      "from": "module:crates/alpha/src/lib.rs#alpha",
+      "to": "symbol:crates/alpha/src/lib.rs#alpha::my_foo_thing",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "sources": [{"path": "crates/alpha/src/lib.rs", "start_line": 5, "end_line": 5}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "contains:module:crates/alpha/src/lib.rs#alpha>symbol:crates/alpha/src/lib.rs#alpha::f_o_o_x",
+      "kind": "contains",
+      "from": "module:crates/alpha/src/lib.rs#alpha",
+      "to": "symbol:crates/alpha/src/lib.rs#alpha::f_o_o_x",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "sources": [{"path": "crates/alpha/src/lib.rs", "start_line": 7, "end_line": 7}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "contains:module:crates/alpha/src/sub.rs#alpha::sub>symbol:crates/alpha/src/sub.rs#alpha::sub::bar",
+      "kind": "contains",
+      "from": "module:crates/alpha/src/sub.rs#alpha::sub",
+      "to": "symbol:crates/alpha/src/sub.rs#alpha::sub::bar",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "sources": [{"path": "crates/alpha/src/sub.rs", "start_line": 1, "end_line": 1}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "contains:module:crates/alpha/src/sub.rs#alpha::sub::deep>symbol:crates/alpha/src/sub.rs#alpha::sub::deep::baz",
+      "kind": "contains",
+      "from": "module:crates/alpha/src/sub.rs#alpha::sub::deep",
+      "to": "symbol:crates/alpha/src/sub.rs#alpha::sub::deep::baz",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "sources": [{"path": "crates/alpha/src/sub.rs", "start_line": 11, "end_line": 11}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "depends_on:crate:crates/alpha/Cargo.toml#alpha>crate:crates/beta/Cargo.toml#beta",
+      "kind": "depends_on",
+      "from": "crate:crates/alpha/Cargo.toml#alpha",
+      "to": "crate:crates/beta/Cargo.toml#beta",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "sources": [{"path": "crates/alpha/Cargo.toml", "start_line": 8, "end_line": 8}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "depends_on:crate:crates/alpha/Cargo.toml#alpha>package:crates.io/serde#serde@1.0.0",
+      "kind": "depends_on",
+      "from": "crate:crates/alpha/Cargo.toml#alpha",
+      "to": "package:crates.io/serde#serde@1.0.0",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "sources": [{"path": "crates/alpha/Cargo.toml", "start_line": 9, "end_line": 9}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "depends_on:crate:crates/beta/Cargo.toml#beta>crate:crates/alpha/Cargo.toml#alpha",
+      "kind": "depends_on",
+      "from": "crate:crates/beta/Cargo.toml#beta",
+      "to": "crate:crates/alpha/Cargo.toml#alpha",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "sources": [{"path": "crates/beta/Cargo.toml", "start_line": 8, "end_line": 8}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "depends_on:crate:crates/beta/Cargo.toml#beta>unresolved@crates/beta/Cargo.toml:10",
+      "kind": "depends_on",
+      "from": "crate:crates/beta/Cargo.toml#beta",
+      "to": null,
+      "direction": "from_to",
+      "evidence_class": "unknown_or_unresolved",
+      "sources": [{"path": "crates/beta/Cargo.toml", "start_line": 10, "end_line": 10}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "unresolved": {"reason": "dependency name did not resolve", "candidates": []}
+    },
+    {
+      "id": "imports:module:crates/alpha/src/sub.rs#alpha::sub>symbol:crates/alpha/src/lib.rs#alpha::foo",
+      "kind": "imports",
+      "from": "module:crates/alpha/src/sub.rs#alpha::sub",
+      "to": "symbol:crates/alpha/src/lib.rs#alpha::foo",
+      "direction": "from_to",
+      "evidence_class": "observed_exact",
+      "sources": [{"path": "crates/alpha/src/sub.rs", "start_line": 3, "end_line": 3}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "imports:module:crates/alpha/src/sub.rs#alpha::sub>symbol:crates/alpha/src/sub.rs#alpha::sub::bar",
+      "kind": "imports",
+      "from": "module:crates/alpha/src/sub.rs#alpha::sub",
+      "to": "symbol:crates/alpha/src/sub.rs#alpha::sub::bar",
+      "direction": "from_to",
+      "evidence_class": "observed_exact",
+      "sources": [{"path": "crates/alpha/src/sub.rs", "start_line": 4, "end_line": 4}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "imports:module:crates/alpha/src/sub.rs#alpha::sub::deep>symbol:crates/alpha/src/lib.rs#alpha::foo",
+      "kind": "imports",
+      "from": "module:crates/alpha/src/sub.rs#alpha::sub::deep",
+      "to": "symbol:crates/alpha/src/lib.rs#alpha::foo",
+      "direction": "from_to",
+      "evidence_class": "observed_structural",
+      "sources": [{"path": "crates/alpha/src/sub.rs", "start_line": 12, "end_line": 12}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "imports:module:crates/alpha/src/lib.rs#alpha>symbol:crates/alpha/src/sub.rs#alpha::sub::bar",
+      "kind": "imports",
+      "from": "module:crates/alpha/src/lib.rs#alpha",
+      "to": "symbol:crates/alpha/src/sub.rs#alpha::sub::bar",
+      "direction": "from_to",
+      "evidence_class": "observed_exact",
+      "sources": [{"path": "crates/alpha/src/lib.rs", "start_line": 20, "end_line": 20}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "references:symbol:crates/alpha/src/lib.rs#alpha::foo>unresolved@crates/alpha/src/lib.rs:2",
+      "kind": "references",
+      "from": "symbol:crates/alpha/src/lib.rs#alpha::foo",
+      "to": null,
+      "direction": "from_to",
+      "evidence_class": "unknown_or_unresolved",
+      "sources": [{"path": "crates/alpha/src/lib.rs", "start_line": 2, "end_line": 2}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "unresolved": {"reason": "call through a closure parameter", "candidates": []}
+    },
+    {
+      "id": "tested_by:symbol:crates/alpha/src/lib.rs#alpha::foo>test:crates/alpha/tests/a.rs#a::check_foo",
+      "kind": "tested_by",
+      "from": "symbol:crates/alpha/src/lib.rs#alpha::foo",
+      "to": "test:crates/alpha/tests/a.rs#a::check_foo",
+      "direction": "from_to",
+      "evidence_class": "observed_exact",
+      "sources": [{"path": "crates/alpha/tests/a.rs", "start_line": 2, "end_line": 2}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "tested_by:symbol:crates/alpha/src/sub.rs#alpha::sub::bar>test:crates/alpha/tests/a.rs#a::check_bar",
+      "kind": "tested_by",
+      "from": "symbol:crates/alpha/src/sub.rs#alpha::sub::bar",
+      "to": "test:crates/alpha/tests/a.rs#a::check_bar",
+      "direction": "from_to",
+      "evidence_class": "observed_exact",
+      "sources": [{"path": "crates/alpha/tests/a.rs", "start_line": 6, "end_line": 6}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "decided_by:crate:crates/alpha/Cargo.toml#alpha>adr:docs/adr/0001-alpha.md",
+      "kind": "decided_by",
+      "from": "crate:crates/alpha/Cargo.toml#alpha",
+      "to": "adr:docs/adr/0001-alpha.md",
+      "direction": "from_to",
+      "evidence_class": "documented",
+      "sources": [{"path": "docs/architecture/alpha.md", "start_line": 5, "end_line": 5}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "documented_by:crate:crates/alpha/Cargo.toml#alpha>document:docs/architecture/alpha.md",
+      "kind": "documented_by",
+      "from": "crate:crates/alpha/Cargo.toml#alpha",
+      "to": "document:docs/architecture/alpha.md",
+      "direction": "from_to",
+      "evidence_class": "documented",
+      "sources": [{"path": "docs/architecture/alpha.md", "start_line": 1, "end_line": 1}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "documented_by:crate:crates/alpha/Cargo.toml#alpha>task:tasks/T001.md",
+      "kind": "documented_by",
+      "from": "crate:crates/alpha/Cargo.toml#alpha",
+      "to": "task:tasks/T001.md",
+      "direction": "from_to",
+      "evidence_class": "documented",
+      "sources": [{"path": "tasks/T001.md", "start_line": 1, "end_line": 1}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "decided_by:module:crates/alpha/src/lib.rs#alpha>adr:docs/adr/0001-alpha.md",
+      "kind": "decided_by",
+      "from": "module:crates/alpha/src/lib.rs#alpha",
+      "to": "adr:docs/adr/0001-alpha.md",
+      "direction": "from_to",
+      "evidence_class": "documented",
+      "sources": [{"path": "docs/architecture/alpha.md", "start_line": 6, "end_line": 6}],
+      "extractor": {"name": "fixture", "version": "1"},
+      "graph_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  ]
+}

@@ -79,6 +79,23 @@ paths and is large). `target/atlas` is already under the ignored `target/`.
 - The browser UI and the agent query CLI (`tools/crpg-atlas/atlas.py`, T221) are separate
   tasks and not part of this extractor.
 
+## Browser UI (Phase 1c)
+
+`tools/crpg-atlas/web/` is an offline, read-only React Flow + ELK browser over
+the graph, bundled with esbuild (no CDN, no network after `npm ci`). Build it
+from `tools/crpg-atlas/web/` with `npm ci && npm run build`, then serve it from
+the repository root:
+
+```text
+python tools/crpg-atlas/serve.py [--graph PATH] [--repo PATH] [--port 8765] [--no-browser]
+```
+
+The server binds `127.0.0.1` only and serves the built page plus `/graph.json`,
+`/status.json` (freshness via `atlas.py` `compute_freshness`) and `/source`
+(cited lines and change status). It writes nothing. See
+`tools/crpg-atlas/web/README.md` for the page views and `src/graph.js` exports.
+
 ## Agent log
 
 - 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T220 · Added the Phase 1a whole-workspace analyzer README with the indexing command, output locations, coverage and non-coverage so Phase 1b/1c consumers know what the graph guarantees.
+- 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash + T222 · Documented the Phase 1c offline browser and `serve.py` routes so the owner can build and serve the local Atlas page from the repository root.
