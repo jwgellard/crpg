@@ -67,6 +67,9 @@ explicit nulls; `Display` is single-pathed and `Warning` stays non-fatal.
 The `broken_references` fixture with its 14-diagnostic canonical snapshot and
 the data-owned `expected.json` gate manifest pin the contract; T011b consumes
 both generically without a same-task CLI edit.
+`tests/fixtures/compile_expected.json` and the `*.compile.json` snapshots are
+what `crpgc validate` (compile) prints per root (T199b); `expected.json` stays
+`validate_files`' manifest and the migration gate's.
 
 - **Duplicate faction relations (T211a).** `walk_relations` scans every
   `crpg.faction/1` document in lexical path order and its `relations` in
@@ -78,6 +81,7 @@ both generically without a same-task CLI edit.
   `crpg-game`'s compile does (ADR-0039 A2.2).
 - 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211a · Documented the `duplicate_relation` code and its per-faction duplicate scope beside the validation rules.
 - 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194a · Named the `unsupported_variable_scope` code beside `duplicate_relation` and recorded that only `crpg-game`'s compile emits it.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T199b · Named the compile manifest and `*.compile.json` snapshots beside `expected.json` and recorded what `crpgc validate` prints per root.
 
 ## Implementation notes
 
