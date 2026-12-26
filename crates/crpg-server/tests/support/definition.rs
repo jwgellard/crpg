@@ -6,12 +6,12 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crpg_core::Ulid;
+use crpg_core::{EntityId, Ulid};
 use crpg_game::{
     campaign_document_path, compile, GameDefinition, SourcePath, CAMPAIGN_LIMITS, ENGINE_VERSION,
 };
 use crpg_persist::{walk_campaign, RealFs, WalkLimits};
-use crpg_server::host::{Bootstrap, HostConfig, HostSettings, ProtocolSelection};
+use crpg_server::host::{Bootstrap, Host, HostConfig, HostSettings, ProtocolSelection};
 use serde_json::Value;
 
 /// A walked or edited campaign document set.
@@ -110,3 +110,11 @@ pub const CFG: HostConfig = HostConfig {
     protocol: ProtocolSelection::V2,
     incarnation: 1,
 };
+
+/// `ent(h, p)`: the entity `h.placements()` pairs with placement `p`.
+pub fn ent(host: &Host, placement: Ulid) -> EntityId {
+    host.placements()
+        .into_iter()
+        .find_map(|(entity, placed)| (placed == placement).then_some(entity))
+        .unwrap_or_else(|| panic!("placement {placement} is not placed"))
+}
