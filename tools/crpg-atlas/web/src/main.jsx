@@ -21,6 +21,7 @@ import {
   why,
   testsOf,
   edgesOf,
+  labelStyleFor,
   EDGE_KIND_ORDER,
 } from './graph.js';
 
@@ -511,14 +512,17 @@ function AtlasApp() {
         let laid = { children: [] };
         let ms = 0;
         if (built.nodes.length > 0) {
+          const spacing = view === 'overview'
+            ? { nodeNode: '20', betweenLayers: '40', edgeNodeBetweenLayers: '15' }
+            : { nodeNode: '30', betweenLayers: '55', edgeNodeBetweenLayers: '25' };
           const elkGraph = {
             id: 'root',
             layoutOptions: {
               'elk.algorithm': 'layered',
               'elk.direction': 'DOWN',
-              'elk.spacing.nodeNode': '30',
-              'elk.layered.spacing.nodeNodeBetweenLayers': '55',
-              'elk.layered.spacing.edgeNodeBetweenLayers': '25',
+              'elk.spacing.nodeNode': spacing.nodeNode,
+              'elk.layered.spacing.nodeNodeBetweenLayers': spacing.betweenLayers,
+              'elk.layered.spacing.edgeNodeBetweenLayers': spacing.edgeNodeBetweenLayers,
               'elk.padding': '[top=15,left=15,bottom=15,right=15]',
             },
             children: built.nodes.map((n) => ({ id: n.id, width: n.width, height: n.height })),
@@ -599,6 +603,7 @@ function AtlasApp() {
     const dim = highlightedIds ? !isNeighbor : false;
     const boxStyle = {
       ...boxStyleFor(n.kind),
+      ...labelStyleFor(n.kind),
       boxShadow: isSelected
         ? '0 0 0 3px rgba(9,105,218,0.55)'
         : (highlightedIds && isNeighbor ? '0 0 0 2px rgba(9,105,218,0.25)' : 'none'),

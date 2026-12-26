@@ -125,12 +125,17 @@ export function buildIndex(graph) {
   };
 }
 
-function dimensionsFor(node) {
-  if (node.kind === 'crate' || node.kind === 'package') return { width: 180, height: 38 };
-  if (node.kind === 'module') return { width: 170, height: 34 };
-  if (node.kind === 'file') return { width: 160, height: 30 };
-  if (node.kind === 'symbol') return { width: 180, height: 32 };
-  return { width: 170, height: 32 };
+export function dimensionsFor(node) {
+  if (node.kind === 'crate' || node.kind === 'package') return { width: 240, height: 56 };
+  if (node.kind === 'module') return { width: 220, height: 46 };
+  if (node.kind === 'file' || node.kind === 'symbol') return { width: 220, height: 42 };
+  return { width: 220, height: 42 };
+}
+
+export function labelStyleFor(kind) {
+  if (kind === 'crate' || kind === 'package') return { fontSize: 22, fontWeight: 600 };
+  if (kind === 'module') return { fontSize: 17, fontWeight: 500 };
+  return { fontSize: 15, fontWeight: 400 };
 }
 
 function labelFor(node) {

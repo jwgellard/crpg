@@ -12,6 +12,8 @@ import {
   why,
   testsOf,
   edgesOf,
+  dimensionsFor,
+  labelStyleFor,
 } from '../src/graph.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -294,6 +296,36 @@ test('edgesOf groups out and in edges, including null-target out edges', () => {
     'decided_by',
   ]);
   assert.deepEqual(crateEdges.in.map((edge) => edge.kind), ['depends_on']);
+});
+
+test('dimensionsFor and labelStyleFor return the contracted sizes and label styles', () => {
+  const cases = [
+    ['crate', { width: 240, height: 56 }, { fontSize: 22, fontWeight: 600 }],
+    ['package', { width: 240, height: 56 }, { fontSize: 22, fontWeight: 600 }],
+    ['module', { width: 220, height: 46 }, { fontSize: 17, fontWeight: 500 }],
+    ['file', { width: 220, height: 42 }, { fontSize: 15, fontWeight: 400 }],
+    ['symbol', { width: 220, height: 42 }, { fontSize: 15, fontWeight: 400 }],
+    ['unknown_kind', { width: 220, height: 42 }, { fontSize: 15, fontWeight: 400 }],
+  ];
+  for (const [kind, dims, style] of cases) {
+    assert.deepEqual(dimensionsFor({ kind }), dims, `dimensionsFor(${kind})`);
+    assert.deepEqual(labelStyleFor(kind), style, `labelStyleFor(${kind})`);
+  }
+});
+
+test('overview nodes carry the contracted box sizes', () => {
+  const crates = overview(sample, { packages: false });
+  assert.ok(crates.nodes.length > 0);
+  for (const node of crates.nodes) {
+    assert.equal(node.width, 240);
+    assert.equal(node.height, 56);
+  }
+  const all = overview(sample, { packages: true });
+  assert.ok(all.nodes.some((node) => node.kind === 'package'));
+  for (const node of all.nodes) {
+    assert.equal(node.width, 240);
+    assert.equal(node.height, 56);
+  }
 });
 
 test('sample graph is read-only and dist has no CDN URLs', () => {
