@@ -1059,8 +1059,9 @@ struct Approach {
 pub struct Host {
     config: HostConfig,
     history: HistoryWorld,
-    /// The one operation registry (A1.2): built in `assemble`, never changed,
-    /// never saved.
+    /// The one operation registry (A1.2): `assemble` installs the builtins; the
+    /// first `attach` installs the definition's registry once, never changed
+    /// after, never saved.
     registry: OperationRegistry,
     /// The definition binding of an attached host (T196b): host state, never
     /// saved.

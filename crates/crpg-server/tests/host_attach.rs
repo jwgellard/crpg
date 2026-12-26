@@ -134,7 +134,8 @@ fn attach_binds_pages_nav_settings_and_digest() {
     );
 }
 
-/// B2 (B-2): the hosting's own overrides survive `attach`.
+/// B2 (B-2): the hosting's own overrides survive `attach`, and `attach`
+/// records `now_ms` as the host's last accepted time.
 #[test]
 fn attach_keeps_hosting_overrides() {
     let definition = basic_definition();
@@ -155,10 +156,12 @@ fn attach_keeps_hosting_overrides() {
         Ok(())
     );
     assert_eq!(host.settings(), settings);
+    assert_eq!(host.pause(9), Err(HostError::TimeRegression));
 }
 
 /// B3 (B-1.2, B-3): a second `attach` is `AlreadyAttached` and changes
-/// nothing.
+/// nothing; `AlreadyAttached` beats time regression and invalid settings on
+/// an attached host, and `Closed` beats it on a closed attached host.
 #[test]
 fn attach_refuses_a_second_time() {
     let definition = basic_definition();
@@ -170,6 +173,27 @@ fn attach_refuses_a_second_time() {
         Err(BootstrapError::AlreadyAttached)
     );
     assert_eq!(state(&host), before);
+
+    // `AlreadyAttached` precedes the time check.
+    assert_eq!(
+        refused_unchanged(&mut host, &definition, 5, sp()),
+        BootstrapError::AlreadyAttached
+    );
+
+    // `AlreadyAttached` precedes the zero-timer check.
+    assert_eq!(
+        refused_unchanged(&mut host, &definition, 10, invalid_timer()),
+        BootstrapError::AlreadyAttached
+    );
+
+    // `Closed` precedes `AlreadyAttached`.
+    let mut closed = Host::new(7, CFG, 0).expect("new");
+    assert_eq!(closed.attach(&definition, 10, sp()), Ok(()));
+    assert!(closed.shutdown().is_empty());
+    assert_eq!(
+        refused_unchanged(&mut closed, &definition, 10, sp()),
+        BootstrapError::Host(HostError::Closed)
+    );
 }
 
 /// B4 (B-1, B-3): each refusal alone and each adjacent pair, the earlier

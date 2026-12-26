@@ -6,7 +6,11 @@ use super::*;
 use std::collections::BTreeMap;
 
 use crpg_game::{compile, SourcePath, ENGINE_VERSION};
-use crpg_sim::OperationRegistry;
+use crpg_sim::{
+    HandlerBinding, HandlerRefusal, Operation, OperationContext, OperationHandler,
+    OperationRegistry, StoreSet, TargetRule, World,
+};
+use serde_json::json;
 
 /// `campaigns/fixtures/combat_basic`'s documents, included at compile time.
 fn basic_files() -> BTreeMap<SourcePath, Vec<u8>> {
@@ -116,4 +120,73 @@ fn an_attached_registry_without_declared_operations_is_the_builtins() {
     let ids: Vec<&str> = host.registry.ids().collect();
     let expected: Vec<&str> = builtins.ids().collect();
     assert_eq!(ids, expected);
+}
+
+fn refuse_precondition(_world: &World, _operation: &Operation) -> Result<(), HandlerRefusal> {
+    Err(HandlerRefusal::Rule("mygame.refused"))
+}
+
+fn never_run(
+    _context: &mut OperationContext<'_>,
+    _operation: &Operation,
+) -> Result<(), HandlerRefusal> {
+    Ok(())
+}
+
+/// B5 and B6 (B-1.6, B-2): `attach` installs the definition's registry with
+/// its declared operation and handler once.
+#[test]
+fn attach_installs_the_definitions_handled_registry() {
+    let mut files = basic_files();
+    let document = json!({
+        "schema": "crpg.actions/1",
+        "namespace": "mygame",
+        "actions": [],
+        "checks": [],
+        "operations": [
+            {
+                "action_id": "mygame.open",
+                "target": "required",
+                "parameters": []
+            }
+        ],
+        "triggers": []
+    });
+    files.insert(
+        "actions/mygame.json"
+            .parse::<SourcePath>()
+            .expect("source path"),
+        serde_json::to_vec_pretty(&document).expect("json serializes"),
+    );
+    let definition = compile(&files, ENGINE_VERSION)
+        .expect("fixture compiles")
+        .definition;
+    let mut host = Host::new(
+        7,
+        HostConfig {
+            protocol: ProtocolSelection::V2,
+            incarnation: 1,
+        },
+        0,
+    )
+    .expect("new");
+    assert!(!host.registry.ids().any(|id| id == "mygame.open"));
+    host.attach(
+        &definition,
+        10,
+        Bootstrap {
+            settings: HostSettings::single_player(),
+            handlers: vec![HandlerBinding {
+                id: "mygame.open".to_owned(),
+                handler: OperationHandler {
+                    target: TargetRule::Required,
+                    changes: StoreSet::EMPTY,
+                    precondition: refuse_precondition,
+                    run: never_run,
+                },
+            }],
+        },
+    )
+    .expect("attaches");
+    assert!(host.registry.ids().any(|id| id == "mygame.open"));
 }
