@@ -1,0 +1,26 @@
+[
+  {
+    "code": "unsupported_trigger",
+    "file": "areas/start/triggers.json",
+    "message": "page 00000000000000000000000006 has a area_enter trigger; this engine runs only death and quest_state_change pages",
+    "pointer": "/graphs/0/entry/kind",
+    "severity": "error",
+    "suggested_fix": "set the trigger to death or quest_state_change, or remove the page"
+  },
+  {
+    "code": "missing_seat_plan",
+    "file": "campaign.json",
+    "message": "no players, and entry area 00000000000000000000000003 has no encounter to take the party from",
+    "pointer": "/players",
+    "severity": "error",
+    "suggested_fix": "set players: the slots and the creature placements each controls"
+  },
+  {
+    "code": "not_executed",
+    "file": "quests/migrated.json",
+    "message": "no run time reads terminal; only validation does; owner: T057",
+    "pointer": "/states/1/terminal",
+    "severity": "warning",
+    "suggested_fix": "keep it for a later engine version, or remove it"
+  }
+]
