@@ -304,7 +304,7 @@ fn at20_v5_half_contract() {
         match tag {
             3 => assert_eq!(got, Ok(intent_frame(IntentBody::Pause)), "tag {tag}"),
             4 => assert_eq!(got, Ok(intent_frame(IntentBody::Unpause)), "tag {tag}"),
-            5 | 6 | 7 => assert_eq!(got, Err(CodecError::Malformed), "tag {tag}"),
+            5..=7 => assert_eq!(got, Err(CodecError::Malformed), "tag {tag}"),
             _ => assert_eq!(got, Err(CodecError::UnknownMessage), "tag {tag}"),
         }
     }
