@@ -3742,6 +3742,286 @@ mod tests {
     }
 
     #[test]
+    fn walk_limits_are_the_campaign_limits() {
+        let limits = walk_limits();
+        assert_eq!(
+            limits,
+            crpg_persist::WalkLimits {
+                file_bytes: 16_777_216,
+                entries: 65_536,
+                depth: 128,
+                total_bytes: 268_435_456,
+            }
+        );
+        let data = crpg_data::CAMPAIGN_LIMITS;
+        assert_eq!(limits.file_bytes, data.file_bytes);
+        assert_eq!(limits.entries, data.entries);
+        assert_eq!(limits.depth, data.depth);
+        assert_eq!(limits.total_bytes, data.total_bytes);
+    }
+
+    #[test]
+    fn walk_io_errors_keep_todays_text_and_file() {
+        use crpg_persist::{WalkError, WalkIoKind, WalkOp};
+        let cases = [
+            (
+                WalkOp::OpenRoot,
+                "<campaign-root>",
+                WalkIoKind::NotFound,
+                None,
+                "cannot open root <campaign-root>: not_found",
+            ),
+            (
+                WalkOp::List,
+                "areas",
+                WalkIoKind::PermissionDenied,
+                None,
+                "cannot list areas: permission_denied",
+            ),
+            (
+                WalkOp::Classify,
+                "campaign.json",
+                WalkIoKind::NotFound,
+                None,
+                "cannot classify campaign.json: not_found",
+            ),
+            (
+                WalkOp::Classify,
+                "campaign.json",
+                WalkIoKind::SymlinkAtDocumentPath,
+                Some("campaign.json"),
+                "cannot classify campaign.json: symlink_at_document_path",
+            ),
+            (
+                WalkOp::Classify,
+                "campaign.json",
+                WalkIoKind::NotAFile,
+                Some("campaign.json"),
+                "cannot classify campaign.json: io_error",
+            ),
+            (
+                WalkOp::Read,
+                "creatures/hero.json",
+                WalkIoKind::Other,
+                Some("creatures/hero.json"),
+                "cannot read creatures/hero.json: io_error",
+            ),
+        ];
+        for (op, logical, kind, file, message) in cases {
+            let diagnostic = walk_error_diagnostic(WalkError::Io {
+                op,
+                logical: logical.to_owned(),
+                kind,
+            });
+            assert_eq!(diagnostic.code, DiagnosticCode::Io);
+            assert_eq!(diagnostic.severity, Severity::Error);
+            assert_eq!(diagnostic.pointer, "");
+            assert!(diagnostic.suggested_fix.is_none());
+            assert_eq!(diagnostic.file.as_ref().map(|path| path.as_str()), file);
+            assert_eq!(diagnostic.message, message);
+        }
+    }
+
+    #[test]
+    fn walk_classifier_error_is_the_data_diagnostic() {
+        let logical = "creatures/bad name!.json";
+        let error = crpg_data::campaign_document_path(logical).expect_err("bad family name");
+        let expected = crpg_data::diagnostic_for_data_error(&error);
+        let mapped = walk_error_diagnostic(crpg_persist::WalkError::Classify {
+            logical: logical.to_owned(),
+            error,
+        });
+        assert_eq!(mapped, expected);
+    }
+
+    #[test]
+    fn walk_limits_are_content_limit_naming_the_path() {
+        use crpg_persist::{WalkError, WalkLimit};
+        let cases: [(&str, WalkLimit, &str, Option<&str>, &str); 4] = [
+            (
+                "file_bytes",
+                WalkLimit::FileBytes,
+                "creatures/hero.json",
+                Some("creatures/hero.json"),
+                "file_bytes limit exceeded at creatures/hero.json",
+            ),
+            (
+                "total_bytes",
+                WalkLimit::TotalBytes,
+                "rulesets/x.json",
+                Some("rulesets/x.json"),
+                "total_bytes limit exceeded at rulesets/x.json",
+            ),
+            (
+                "entries",
+                WalkLimit::Entries,
+                "<campaign-root>",
+                None,
+                "entries limit exceeded at <campaign-root>",
+            ),
+            (
+                "depth",
+                WalkLimit::Depth,
+                "a/b",
+                None,
+                "depth limit exceeded at a/b",
+            ),
+        ];
+        for (_, limit, logical, file, message) in cases {
+            let diagnostic = walk_error_diagnostic(WalkError::Limit {
+                limit,
+                logical: logical.to_owned(),
+            });
+            let expected_file: Option<SourcePath> =
+                file.map(|text| text.parse().expect("valid logical path"));
+            assert_eq!(
+                diagnostic,
+                Diagnostic {
+                    file: expected_file,
+                    pointer: String::new(),
+                    severity: Severity::Error,
+                    code: DiagnosticCode::ContentLimit,
+                    message: message.to_owned(),
+                    suggested_fix: None,
+                }
+            );
+        }
+    }
+
+    fn entries_limit_fs() -> (FakeFs, PathBuf) {
+        let root = PathBuf::from("/fake/root");
+        let mut fs = FakeFs::new();
+        fs.dir(&root, &[]);
+        let names: Vec<OsString> = (0..=65_536)
+            .map(|index| OsString::from(format!("n{index:05}.txt")))
+            .collect();
+        fs.lists.insert(root.clone(), names);
+        (fs, root)
+    }
+
+    fn depth_limit_fs() -> (FakeFs, PathBuf, String) {
+        let root = PathBuf::from("/fake/root");
+        let mut fs = FakeFs::new();
+        fs.dir(&root, &["d"]);
+        let mut disk = root;
+        let mut logical = String::new();
+        for level in 1..=129 {
+            disk = disk.join("d");
+            logical = if level == 1 {
+                "d".to_owned()
+            } else {
+                format!("{logical}/d")
+            };
+            let children: &[&str] = if level < 129 { &["d"] } else { &[] };
+            fs.dir(&disk, children);
+        }
+        (fs, disk, logical)
+    }
+
+    fn file_bytes_limit_fs() -> (FakeFs, PathBuf) {
+        let root = PathBuf::from("/fake/root");
+        let mut fs = FakeFs::new();
+        fs.dir(&root, &["campaign.json"]);
+        fs.file(&root.join("campaign.json"), &vec![b' '; 16_777_217]);
+        (fs, root)
+    }
+
+    #[test]
+    fn collector_65537_entries_is_entries_limit_at_root() {
+        let (fs, root) = entries_limit_fs();
+        let error = collect_campaign_files_with(&fs, &root).expect_err("entries limit");
+        assert_eq!(
+            error,
+            Diagnostic {
+                file: None,
+                pointer: String::new(),
+                severity: Severity::Error,
+                code: DiagnosticCode::ContentLimit,
+                message: "entries limit exceeded at <campaign-root>".to_owned(),
+                suggested_fix: None,
+            }
+        );
+    }
+
+    #[test]
+    fn collector_129_directory_chain_is_depth_limit_at_the_last() {
+        let (fs, deepest, logical) = depth_limit_fs();
+        assert_eq!(logical.split('/').count(), 129);
+        let root = PathBuf::from("/fake/root");
+        let error = collect_campaign_files_with(&fs, &root).expect_err("depth limit");
+        assert!(error.file.is_none());
+        assert_eq!(error.code, DiagnosticCode::ContentLimit);
+        assert_eq!(error.message, format!("depth limit exceeded at {logical}"));
+        let deepest_log = format!("list {}", portable(&deepest));
+        let log = fs.log.borrow();
+        assert!(
+            !log.iter().any(|entry| entry == &deepest_log),
+            "the 129th directory is never listed: {log:?}"
+        );
+    }
+
+    #[test]
+    fn collector_file_of_cap_plus_one_bytes_is_file_bytes_limit() {
+        let (fs, root) = file_bytes_limit_fs();
+        let error = collect_campaign_files_with(&fs, &root).expect_err("file_bytes limit");
+        assert_eq!(error.code, DiagnosticCode::ContentLimit);
+        assert_eq!(
+            error.file.as_ref().map(|path| path.as_str()),
+            Some("campaign.json")
+        );
+        assert_eq!(error.message, "file_bytes limit exceeded at campaign.json");
+    }
+
+    #[test]
+    fn no_private_walker_remains_in_cli_source() {
+        let sources = [
+            ("main", include_str!("main.rs")),
+            ("apply", include_str!("apply.rs")),
+            ("combat_apply", include_str!("combat_apply.rs")),
+            ("commit", include_str!("commit.rs")),
+            ("demo", include_str!("demo.rs")),
+            ("play", include_str!("play.rs")),
+        ];
+        for (name, text) in sources {
+            let product = match text.find("#[cfg(test)]") {
+                Some(index) => &text[..index],
+                None => text,
+            };
+            for banned in [
+                "read_dir",
+                "trait WalkFs",
+                "fn collect_into",
+                "fn collect_file_entry",
+            ] {
+                assert!(
+                    !product.contains(banned),
+                    "src/{name}.rs product code must not contain {banned:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn paths_collector_refuses_limits_the_same() {
+        let (fs, root) = entries_limit_fs();
+        assert_eq!(
+            collect_campaign_files_and_paths_with(&fs, &root).expect_err("entries limit"),
+            collect_campaign_files_with(&fs, &root).expect_err("entries limit")
+        );
+        let (fs, _, _) = depth_limit_fs();
+        let root = PathBuf::from("/fake/root");
+        assert_eq!(
+            collect_campaign_files_and_paths_with(&fs, &root).expect_err("depth limit"),
+            collect_campaign_files_with(&fs, &root).expect_err("depth limit")
+        );
+        let (fs, root) = file_bytes_limit_fs();
+        assert_eq!(
+            collect_campaign_files_and_paths_with(&fs, &root).expect_err("file bytes limit"),
+            collect_campaign_files_with(&fs, &root).expect_err("file bytes limit")
+        );
+    }
+
+    #[test]
     fn migrate_root_only_parses() {
         match parse_args(&args(&["migrate", "campaigns/demo"])) {
             Ok(Command::Migrate { root }) => {
