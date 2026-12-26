@@ -114,6 +114,8 @@ pub(super) struct Attachment {
     digest: Digest,
     /// The seat grants derived from the definition and the live world.
     seats: Vec<SeatGrant>,
+    /// The union of every slot's controlled placements.
+    pub(super) seated: BTreeSet<Ulid>,
 }
 
 /// The bundle id of the host-built operation registry: `u(0)`, so an attached
@@ -410,6 +412,12 @@ impl Host {
         prepared: Prepared,
     ) -> Result<(), BootstrapError> {
         let seats = derive_seats(definition, self.history.world());
+        let seated: BTreeSet<Ulid> = definition
+            .seats()
+            .slots()
+            .iter()
+            .flat_map(|seat| seat.controls.iter().copied())
+            .collect();
         let Prepared {
             registry,
             interpreter,
@@ -424,6 +432,7 @@ impl Host {
         self.attached = Some(Attachment {
             digest: definition.identity().digest,
             seats,
+            seated,
         });
         Ok(())
     }

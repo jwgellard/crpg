@@ -74,6 +74,59 @@ fn snapshot_path() -> PathBuf {
         .join("broken_references.diagnostics.json")
 }
 
+/// T199b's checked-in compile snapshot for the broken fixture (T199c).
+fn broken_compile_snapshot_path() -> PathBuf {
+    data_dir()
+        .join("tests")
+        .join("snapshots")
+        .join("broken_references.compile.json")
+}
+
+/// `lines(v)`: each diagnostic's `Display` plus one LF, concatenated.
+fn lines(diagnostics: &[crpg_data::Diagnostic]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for diagnostic in diagnostics {
+        out.extend_from_slice(diagnostic.to_string().as_bytes());
+        out.push(b'\n');
+    }
+    out
+}
+
+/// `ONE`: compile's findings for `one_area_one_creature` (T199c Notation).
+fn one() -> Vec<crpg_data::Diagnostic> {
+    vec![
+        crpg_data::Diagnostic {
+            file: Some(
+                "areas/start/triggers.json"
+                    .parse()
+                    .expect("valid logical path"),
+            ),
+            pointer: "/graphs/0/entry/kind".to_owned(),
+            severity: crpg_data::Severity::Error,
+            code: crpg_data::DiagnosticCode::UnsupportedTrigger,
+            message: "page 00000000000000000000000006 has a area_enter trigger; this engine runs only death and quest_state_change pages".to_owned(),
+            suggested_fix: Some(
+                "set the trigger to death or quest_state_change, or remove the page".to_owned(),
+            ),
+        },
+        crpg_data::Diagnostic {
+            file: Some("campaign.json".parse().expect("valid logical path")),
+            pointer: "/players".to_owned(),
+            severity: crpg_data::Severity::Error,
+            code: crpg_data::DiagnosticCode::MissingSeatPlan,
+            message: "no players, and entry area 00000000000000000000000003 has no encounter to take the party from".to_owned(),
+            suggested_fix: Some(
+                "set players: the slots and the creature placements each controls".to_owned(),
+            ),
+        },
+    ]
+}
+
+/// `json(ONE)`.
+fn json_one() -> Vec<u8> {
+    crpg_data::canonical_json(&one()).expect("ONE serializes")
+}
+
 /// A fresh unique temp directory for one test. Tests run in parallel, so the
 /// name carries the test's own slug; stale leftovers are removed first so a
 /// crashed run cannot fake a result.
@@ -194,47 +247,60 @@ fn replay_first_position_flag_is_usage_exit_2() {
 }
 
 #[test]
-fn validate_valid_plain_is_silent_exit_0() {
+fn validate_unrunnable_fixture_plain_prints_its_two_errors() {
     let root = valid_root();
     let out = run(&["validate", root.to_str().expect("utf-8 fixture path")]);
-    assert_eq!(out.status.code(), Some(0), "clean must exit 0: {out:?}");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "refused fixture exits 1: {out:?}"
+    );
     assert!(out.stdout.is_empty(), "plain stdout stays empty: {out:?}");
-    assert!(
-        out.stderr.is_empty(),
-        "clean plain stderr stays empty: {out:?}"
+    assert_eq!(
+        out.stderr,
+        lines(&one()),
+        "plain stderr is compile's two findings"
     );
 }
 
 #[test]
-fn validate_valid_json_flag_after_root_is_empty_array() {
+fn validate_valid_json_flag_after_root_is_its_two_errors() {
     let root = valid_root();
     let out = run(&[
         "validate",
         root.to_str().expect("utf-8 fixture path"),
         "--json",
     ]);
-    assert_eq!(out.status.code(), Some(0), "clean must exit 0: {out:?}");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "refused fixture exits 1: {out:?}"
+    );
     assert_eq!(
         out.stdout,
-        b"[]\n".to_vec(),
-        "clean json is exactly `[]\\n`"
+        json_one(),
+        "json is exactly the canonical ONE array"
     );
     assert!(out.stderr.is_empty(), "json stderr stays empty: {out:?}");
 }
 
 #[test]
-fn validate_valid_json_flag_before_root_is_empty_array() {
+fn validate_valid_json_flag_before_root_is_its_two_errors() {
     let root = valid_root();
     let out = run(&[
         "validate",
         "--json",
         root.to_str().expect("utf-8 fixture path"),
     ]);
-    assert_eq!(out.status.code(), Some(0), "clean must exit 0: {out:?}");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "refused fixture exits 1: {out:?}"
+    );
     assert_eq!(
         out.stdout,
-        b"[]\n".to_vec(),
-        "clean json is exactly `[]\\n`"
+        json_one(),
+        "json is exactly the canonical ONE array"
     );
     assert!(out.stderr.is_empty(), "json stderr stays empty: {out:?}");
 }
@@ -282,28 +348,32 @@ fn validate_file_past_the_cap_is_content_limit_exit_1() {
 }
 
 #[test]
-fn broken_plain_prints_fourteen_data_owned_display_lines() {
+fn broken_plain_prints_twenty_one_compile_lines() {
     let root = broken_root();
     let out = run(&["validate", root.to_str().expect("utf-8 fixture path")]);
     assert_eq!(out.status.code(), Some(1), "broken must exit 1: {out:?}");
     assert!(out.stdout.is_empty(), "plain stdout stays empty: {out:?}");
-    let snapshot = std::fs::read(snapshot_path()).expect("snapshot must exist");
+    let data_snapshot = std::fs::read(snapshot_path()).expect("snapshot must exist");
+    let data_diagnostics: Vec<crpg_data::Diagnostic> =
+        serde_json::from_slice(&data_snapshot).expect("snapshot must parse");
+    let snapshot =
+        std::fs::read(broken_compile_snapshot_path()).expect("compile snapshot must exist");
     let diagnostics: Vec<crpg_data::Diagnostic> =
-        serde_json::from_slice(&snapshot).expect("snapshot must parse");
+        serde_json::from_slice(&snapshot).expect("compile snapshot must parse");
     assert_eq!(
         diagnostics.len(),
-        14,
-        "fixture contract is fourteen findings"
+        21,
+        "compile contract is twenty-one findings"
     );
-    let mut expected = String::new();
-    for diagnostic in &diagnostics {
-        expected.push_str(&diagnostic.to_string());
-        expected.push('\n');
-    }
+    assert_eq!(
+        &diagnostics[..14],
+        data_diagnostics.as_slice(),
+        "the fourteen data findings stay first, verbatim"
+    );
     assert_eq!(
         out.stderr,
-        expected.as_bytes(),
-        "plain stderr is the data-owned lines"
+        lines(&diagnostics),
+        "plain stderr is the compile-owned lines"
     );
 }
 
@@ -317,10 +387,11 @@ fn broken_json_byte_equals_checked_in_snapshot() {
     ]);
     assert_eq!(out.status.code(), Some(1), "broken must exit 1: {out:?}");
     assert!(out.stderr.is_empty(), "json stderr stays empty: {out:?}");
-    let snapshot = std::fs::read(snapshot_path()).expect("snapshot must exist");
+    let snapshot =
+        std::fs::read(broken_compile_snapshot_path()).expect("compile snapshot must exist");
     assert_eq!(
         out.stdout, snapshot,
-        "json must byte-equal the T011a snapshot"
+        "json must byte-equal the compile snapshot"
     );
     assert_canonical_array(&out.stdout);
 }
@@ -581,15 +652,15 @@ fn ignored_files_are_never_read() {
     let plain = run(&["validate", &arg]);
     assert_eq!(
         plain.status.code(),
-        Some(0),
-        "ignored junk stays clean: {plain:?}"
+        Some(1),
+        "ignored junk still compiles to ONE: {plain:?}"
     );
     assert!(plain.stdout.is_empty());
-    assert!(plain.stderr.is_empty());
+    assert_eq!(plain.stderr, lines(&one()));
 
     let json = run(&["validate", &arg, "--json"]);
-    assert_eq!(json.status.code(), Some(0));
-    assert_eq!(json.stdout, b"[]\n".to_vec());
+    assert_eq!(json.status.code(), Some(1));
+    assert_eq!(json.stdout, json_one());
     assert!(json.stderr.is_empty());
     cleanup(&root);
 }
@@ -774,7 +845,7 @@ fn discover_campaign_roots(fixtures: &Path) -> Vec<String> {
 fn gate_8_manifest_drives_every_fixture_campaign() {
     let fixtures = fixtures_dir();
     let manifest_bytes =
-        std::fs::read(fixtures.join("expected.json")).expect("T011a manifest must exist");
+        std::fs::read(fixtures.join("compile_expected.json")).expect("T199b manifest must exist");
     let manifest: serde_json::Value =
         serde_json::from_slice(&manifest_bytes).expect("manifest must parse as JSON");
     let entries = manifest.as_array().expect("manifest must be an array");

@@ -84,7 +84,8 @@ Per-subcommand invariants (validate, migrate, T013, combat replay) moved to
 `crpg-testkit` (path), `crpg-sim` (path), `crpg-core` (path), `serde_json`
 (workspace), plus `crpg-data` (path, T011b thin edge for `validate_files`,
 the path classifier, error conversion, and the canonical writer),
-`crpg-persist` (path, T199a: the A3.3 walker), and
+`crpg-persist` (path, T199a: the A3.3 walker),
+`crpg-game` (path, T199c: the compile `validate` and the combat commands run), and
 `same-file` (T013 review hardening for cross-platform mutating-command file
 identity). The ALLOWED
 table grants this crate everything except `crpg-godot`, so additions beyond
@@ -209,3 +210,4 @@ Command-specific traps (validate/migrate/T013/lock/LLM trials) moved to
 - 2026-12-22 (UTC) · claude-code/sonnet-5.6 (implementer) + T189 · Added the generated `actions` stem (`crpg.actions/1`) to `crpgc schema`, so the pinned stem count is now 25.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T199a · Recorded the `crpg-persist` dependency and the one-walker trap so every campaign walk uses the shared bounded walker and maps refusals through `walk_error_diagnostic`.
 """
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T199c · Recorded the `crpg-game` edge so `validate` and the combat commands run the shared compile instead of a CLI-side check.
