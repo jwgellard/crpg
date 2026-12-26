@@ -121,6 +121,123 @@ fn broken_tail() -> Vec<Diagnostic> {
     ]
 }
 
+fn old_broken() -> Vec<Diagnostic> {
+    vec![
+        diagnostic(
+            Some("areas/start/area.json"),
+            "/ambience",
+            Severity::Error,
+            DiagnosticCode::MissingAsset,
+            "asset key \"assets/missing.ogg\" is not in assets.lock".to_string(),
+            Some("add the asset to assets.lock or fix the key"),
+        ),
+        diagnostic(
+            Some("areas/start/area.json"),
+            "/neighbours/0",
+            Severity::Error,
+            DiagnosticCode::DanglingReference,
+            "dangling area neighbour reference to 000000000000000000000000W5".to_string(),
+            Some("point at an existing object id or create the target"),
+        ),
+        diagnostic(
+            Some("areas/start/placements.json"),
+            "/area",
+            Severity::Error,
+            DiagnosticCode::AggregateOwnerMismatch,
+            "placements owner 00000000000000000000000002 does not match the required owner 00000000000000000000000003".to_string(),
+            Some("set the owner to the sibling or root id"),
+        ),
+        diagnostic(
+            Some("areas/start/placements.json"),
+            "/placements/0/prefab",
+            Severity::Error,
+            DiagnosticCode::WrongReferenceKind,
+            "wrong kind for placement prefab reference to 00000000000000000000000002: found world, expected creature or item or prop".to_string(),
+            Some("point at an object of the expected kind"),
+        ),
+        diagnostic(
+            Some("areas/start/triggers.json"),
+            "/graphs/0/edges/0/port",
+            Severity::Error,
+            DiagnosticCode::GraphPortMismatch,
+            "edge port true is not allowed for wait source node".to_string(),
+            Some("use the port allowed by the source node body"),
+        ),
+        diagnostic(
+            Some("campaign.json"),
+            "/entry/area",
+            Severity::Error,
+            DiagnosticCode::DanglingReference,
+            "dangling entry area reference to 000000000000000000000000W4".to_string(),
+            Some("point at an existing object id or create the target"),
+        ),
+        diagnostic(
+            Some("campaign.json"),
+            "/entry/world",
+            Severity::Error,
+            DiagnosticCode::WrongReferenceKind,
+            "wrong kind for entry world reference to 00000000000000000000000003: found area, expected world".to_string(),
+            Some("point at an object of the expected kind"),
+        ),
+        diagnostic(
+            Some("creatures/creature.json"),
+            "/faction",
+            Severity::Error,
+            DiagnosticCode::WrongReferenceKind,
+            "wrong kind for creature faction reference to 00000000000000000000000004: found creature, expected faction".to_string(),
+            Some("point at an object of the expected kind"),
+        ),
+        diagnostic(
+            Some("creatures/creature.json"),
+            "/inventory/0",
+            Severity::Error,
+            DiagnosticCode::DanglingReference,
+            "dangling creature inventory item reference to 000000000000000000000000W6".to_string(),
+            Some("point at an existing object id or create the target"),
+        ),
+        diagnostic(
+            Some("creatures/z-duplicate.json"),
+            "/slug",
+            Severity::Error,
+            DiagnosticCode::DuplicateSlug,
+            "duplicate slug \"creature\" for creature (first at creatures/creature.json/slug)".to_string(),
+            Some("rename the later slug to a unique value within its type"),
+        ),
+        diagnostic(
+            Some("dialogue/broken.json"),
+            "/nodes/0/body/text_key",
+            Severity::Error,
+            DiagnosticCode::MissingLocaleKey,
+            "locale key \"fixture.missing-key\" is missing from locale \"en\"".to_string(),
+            Some("add \"fixture.missing-key\" to locale \"en\""),
+        ),
+        diagnostic(
+            Some("dialogue/broken.json"),
+            "/nodes/1",
+            Severity::Error,
+            DiagnosticCode::UnreachableNode,
+            "dialogue node 0000000000000000000000000P is unreachable from the entry".to_string(),
+            Some("connect the node from the entry or remove it"),
+        ),
+        diagnostic(
+            Some("quests/broken.json"),
+            "/entry",
+            Severity::Error,
+            DiagnosticCode::QuestNoCompletionPath,
+            "quest has no reachable terminal state".to_string(),
+            Some("add a transition path to a terminal state"),
+        ),
+        diagnostic(
+            Some("variables/campaign_state.json"),
+            "/variables/0/default",
+            Severity::Error,
+            DiagnosticCode::ValueTypeMismatch,
+            "variable \"broken\" declares integer but the default is bool".to_string(),
+            Some("change the default value or the declared type"),
+        ),
+    ]
+}
+
 fn parse_diagnostics(bytes: &[u8]) -> Vec<Diagnostic> {
     serde_json::from_slice(bytes).expect("diagnostics snapshot")
 }
@@ -200,7 +317,12 @@ fn compile_snapshots_are_the_listed_findings() {
     );
 
     let old_bytes = read("tests/snapshots/broken_references.diagnostics.json");
-    let old = parse_diagnostics(&old_bytes);
+    let old_diagnostics = parse_diagnostics(&old_bytes);
+    let old = old_broken();
+    assert_eq!(
+        old_diagnostics, old,
+        "the diagnostics snapshot equals the 14 literal OLD findings"
+    );
     let mut broken = old.clone();
     broken.extend(broken_tail());
     let broken_snapshot = read("tests/snapshots/broken_references.compile.json");
