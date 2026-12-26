@@ -277,6 +277,7 @@ dependencies = [
  "blake3",
  "crpg-ai",
  "crpg-core",
+ "crpg-game",
  "crpg-nav",
  "crpg-net",
  "crpg-net-quic",
