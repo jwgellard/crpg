@@ -33,7 +33,10 @@ python tools/agents/oc.py spend [--json]
 `reverted`. Slots are warm git worktrees under `$CRPG_SLOTS` (default
 `<repo>/../crpg-slots`); without `--slot`, the lowest-numbered free slot
 wins. A slot another task left work in is not free — uncommitted changes
-other than `BRIEF.md`, or a current branch holding commits that no other ref
+other than `BRIEF.md` (untracked entries under the generated folders `.atlas/`
+and `target/` are ignored and do not occupy a slot; tracked changes inside them
+still do, and so does any other untracked path), or a current branch holding
+commits that no other ref
 and not `--base` reach (a run on its own `task/<ID>-<slug>` branch, or on
 `--base` itself, is a retry and stays free): auto-pick skips it as if locked,
 and `--slot K` on it exits 2 `slot-occupied`, names the branch, and leaves the
@@ -128,6 +131,13 @@ refused (exit 2 `no-brief`), as is a missing brief or generator.
 (exit 2 `usage`) two members owning paths under the same
 `crates/<name>/`, since each crate takes one task at a time.
 
+Every worker receives the same standing prompt, whatever its brief says:
+`Read BRIEF.md in this directory and do what it says.` followed by the
+instruction to run every command in the foreground with an explicit timeout
+(it is never notified about background work, and the run ends the moment it
+stops replying, killing anything still running) and to commit its work before
+its final reply. The stall retry appends its sentence after that prompt.
+
 `--base REF` (default `origin/master`) is both the ref each slot's task
 branch starts from and the ref handed to `verify_task.py` as `--base`, so a
 run prepared from a non-master base is not reported as a pile of
@@ -155,7 +165,14 @@ Exit-2 causes: `fetch`, `no-brief`, `no-verify`, `no-slot`, `slot-busy`,
 `locked`, `402`, `quota`, `spend`, `verify-timeout`, `timeout`, `hang`,
 `no-edit`, `model`, `verify-error`, `usage`. Of these, `quota`, `402`, `locked`, `spend`,
 `verify-timeout`, `bad-ref` and `empty-diff` never count against the model;
-`no-edit`, `timeout` and `hang` do.
+`no-edit`, `timeout` and `hang` do. `no-finish` is an exit-1 failed-check cause
+and a model fault too: an `implement` or `tests` worker that stops with
+uncommitted changes to tracked files, or untracked non-ignored files, other
+than `BRIEF.md` and generated-folder output, never gets PASS — it exits 1 with
+cause `no-finish` and `failed_checks` `["no-finish"]` before the verifier runs;
+`oc.py` commits or discards nothing, and the `next:` line says to commit the
+slot as a WIP commit and retry with the same `--slug` and `--base`. `grunt` is
+unchanged.
 
 Verification: `implement` and `tests` runs get the full gates; only `grunt`
 passes `--skip gates`. Verification has its own budget,
@@ -272,3 +289,4 @@ nothing is lost, 1 when a block is, 2 on a usage or bad-ref error.
 - 2026-10-30 (UTC) · opencode-go/deepseek-v4.1-flash + A0-13 · Documented the per-run `.claim` reservation so the manager knows parallel runs of one task and slug get distinct attempts and leave a marker, per lesson L5.
 - 2026-10-30 (UTC) · opencode-go/deepseek-v4.1-flash + A0-15 · Documented the extended `docsig` above (prior entries kept in order, bad separators and trailing heredoc remnants flagged, details capped) so a doc trim cannot silently drop or corrupt an agent-log line.
 - 2026-10-30 (UTC) · opencode-go/deepseek-v4.1-flash + A0-16 · Documented `lost.py`, the block/shingle doc-move check that replaces the manager's private script, so a trim that drops whole blocks fails a named check instead of a "no info lost" report (L8).
+- 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T224 · Documented the standing prompt instruction, the exit-1 model-fault `no-finish` cause for uncommitted implement/tests runs, and the generated-folder rule (`.atlas/`, `target/`) for slot occupancy and unfinished work, so workers stop quitting mid-run and leave recoverable state.

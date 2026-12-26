@@ -511,12 +511,19 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T190a | done (batch `mgr/session-147-batch`, `9ccabadc`) | — | ADR-0039 F0c-2b: Quest move, step 2: `advance_staged` and `PageContext` over `StagedState` (`crpg-script`; kind C; depends on F0c-2a) |
 | T190b | done (batch, `f9b075f4`) | — | ADR-0039 F0c-2b: the `crpg-game` caller of `advance` (`crpg-game`, tests only; depends on T190a) |
 | T213 | open | — | ADR-0039 F0c-2b2: Quest move, step 2b: delete the `advance` adapter (`crpg-script`; kind C; depends on F0f; before F0c-2d) |
-| T214 | open | — | F1-04, F1-05: create, address and plan `crpg.actions/1`, and let an `on` page use its declared actions, checks and operations (`crpg-edit`, then `crpg-cli`; kind C; depends on F13a) |
+| T214 | done on the S152 batch, PR #124 (T214a `c8aab800` DeepSeek Flash Go attempt 1, MiMo review ready-for-pr; T214b `b0f65376` DeepSeek Flash Go attempt 1, manager-reviewed) | — | F1-04, F1-05: create, address and plan `crpg.actions/1`, and let an `on` page use its declared actions, checks and operations (`crpg-edit`, then `crpg-cli`; kind C; depends on F13a) |
 | T215 | contract approved (D101), ready | — | F1-06, D87 Q3: an `on` page with no area goes into the entry area's triggers, so it runs (`crpg-edit`; kind C; depends on —) |
-| T216 | contract approved (D101), after T215 | — | F1-01: `create ruleset` without `from`, a minimal valid ruleset (`crpg-edit`; kind C; before T110's contract) |
+| T216 | done on the S152 batch, PR #124 (`72af79b4`, `796b16a0`; attempt 2 added the mutation-proved set-after-locale test) | — | F1-01: `create ruleset` without `from`, a minimal valid ruleset (`crpg-edit`; kind C; before T110's contract) |
 | T217 | open | — | D100 item 5 (T172 question 5; F1-23): `crpgc new` offers every document family that has a create recipe (`crpg-cli`; kind C; depends on T214, T216) |
+| T218 | done on the S152 batch (`3083e0df`) | — | CRPG Atlas Phase 0: tool-evaluation spike, graph schema and sample graph (`docs/architecture-explorer/`, `tools/crpg-atlas/spike/`; no engine crate; Claude Sonnet implementer, 1 attempt plus a resume at the turn cap) |
+| T219 | done on the S152 batch (`c29226a9`, `7e2b9f3b`) | — | CRPG Atlas Phase 1 step 1: renderer spike, React Flow + ELK and Cytoscape pages over `sample-graph.json` (`tools/crpg-atlas/spike/render/`, tool-evaluation §9; CDN-pinned, no npm; DeepSeek V4.1 Flash free, attempt 2 after a 404 CDN URL; manager checked both pages in headless Chrome) |
+| T220 | done on the S152 batch, PR #124 (`02459442`; Go MiMo attempt 4 wrote it and quit mid-run, the manager committed and ran two byte-identical full runs, 13.5 and 15 min) | — | CRPG Atlas Phase 1a: whole-workspace graph extractor to gitignored `.atlas/graph.json` (`tools/crpg-atlas/analyzer/`; brief `.agents/briefs/T220.md`; Rust lane) |
+| T221 | done on the S152 batch (`cf92b6f5`) | — | CRPG Atlas Phase 1b: agent query CLI `tools/crpg-atlas/atlas.py` (status, where, deps, tests, why, evidence) with freshness check; `docs/architecture-explorer/agent-interface.md` (DeepSeek V4.1 Flash Go, first attempt after a Muse Spark free infra refusal) |
+| T222 | ready (npm approved, D103) | T220 (done) | CRPG Atlas Phase 1c: browser (React Flow + ELK) bundled for offline use |
+| T223 | ready (under $2 approved, D103) | T220, T221 (done) | CRPG Atlas Phase 1d: baseline-versus-assisted agent comparison on a few finished tasks |
+| T224 | done on the S152 batch, PR #124 (`838f55d3`) | — | `oc.py`: standing foreground/timeout/commit prompt, `no-finish` model-fault cause for uncommitted runs, untracked `.atlas/` and `target/` ignored by slot occupancy (user request 2026-12-26) |
 | T191a | implemented (`task/T191a`, `9c393d62`), reviewed; two test gaps, two keys and the user's S-set code review remain | — | ADR-0039 F0i-1: Page bridge, sim step: a staged operation entry on `StagedState` and the wider guard of `Campaign::run_script` (`crpg-sim`; kind C, S; depends on F0b, F0c-2a; split approved by the user 2026-12-25) |
-| T191b | open | — | ADR-0039 F0i-2: Page bridge, script step (`crpg-script`; kind C; depends on F0i-1, F0c-2b) |
+| T191b | contract approved (D102), after T191a merges | — | ADR-0039 F0i-2: Page bridge, script step (`crpg-script`; kind C; depends on F0i-1, F0c-2b) |
 | T192 | done (PR #120, 871f5008) | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
 | T193 | done (PR #120, 871f5008) | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
 | T194a | done (PR #121, 19d65704) | — | ADR-0039 F0j-2 part a: the unsupported_variable_scope code (crpg-data; kind C; one unit with T194b; D95 Q2 A) |
@@ -547,7 +554,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T200 | open | — | ADR-0039 F0f: Host holds the `Campaign` (`crpg-server`; kind C, S; depends on F0l, F0c-2b, F0i-2) |
 | T201 | open | — | ADR-0039 F0c-2c: Quest move, step 4 (`crpg-godot` (tests); kind C; depends on F0f) |
 | T202 | open | — | ADR-0039 F0c-2d: Quest move, step 5 (`crpg-sim`; kind C, S; depends on F0c-2c, F0c-2b2) |
-| T203a | next in `crpg-net`, contract approved (D100), two keys | — | ADR-0039 F0g part a: v5 wire core: version 5, intent frame, `Call`, `WireValue`, `OperationResult`, refusal codes (`crpg-net`; kind C, S, H-filter; depends on —) |
+| T203a | implemented and two keys done (`task/T203a-keys-v5-wire-keys` `1ae2f82b`, 10 tests mutation-proved, DeepSeek Flash Go); needs a Claude H-filter review and the user's S-set review; A9 vs A-2 wording tension at the 4,096-byte fixture (contract note) | — | ADR-0039 F0g part a: v5 wire core: version 5, intent frame, `Call`, `WireValue`, `OperationResult`, refusal codes (`crpg-net`; kind C, S, H-filter; depends on —) |
 | T203b | open | — | ADR-0039 F0g part b: `PreviewAnswer` (`crpg-net`; kind C, S, H-filter; depends on T203a) |
 | T203c | open | — | ADR-0039 F0g part c: the four seat ops' wire (`crpg-net`; kind C, S; depends on T203b) |
 | T203d | open | — | ADR-0039 F0g part d: the per-seat filter `seat_v5` (`crpg-net`; kind C, S, H-filter; depends on T203c) |
@@ -995,3 +1002,8 @@ Record it here, one line per week.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D100 · Split T203 into its five approved parts and added T217 for the user's `crpgc new` answer.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D101 · Set T215 and T216 to approved, T199a to done on the batch and T191a to in progress.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + S151 handover · Set T196c to done on the batch, T196d to ready and T191a to where session 151 left it.
+- 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + D102 · Marked T214 and T191b contract-approved after the user's approval.
+- 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + T218 landed · Added the T218 row for CRPG Atlas Phase 0, done on the session 152 batch.
+- 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + T219 landed · Added the T219 row for the Atlas renderer spike, done on the session 152 batch.
+- 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + Atlas Phase 1 · Added rows T220–T223 for the approved Phase 1 order.
+- 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + S153 bookkeeping · Marked T214, T216, T220 and T224 done on the S152 batch, recorded T203a's two keys, and added the T224 row.

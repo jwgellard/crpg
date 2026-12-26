@@ -7,7 +7,7 @@
 //! `when`, `if`, `do`), first failure wins; then the ids are drawn (the page,
 //! one per `if` call, one per `do` step); then the commands are built.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crpg_core::Ulid;
 use crpg_data::{
@@ -22,7 +22,9 @@ use crate::intent::recipes::{
     slug_taken, source_path, wrong_kind, Stager,
 };
 use crate::intent::{refs, schema, units, Built, CompileCtx, OpCode, OpError};
-use crate::{EditCommand, EditTarget, OnOp, Op, PageCall, PageStep, PageTrigger, Ref};
+use crate::{
+    CampaignDocument, EditCommand, EditTarget, OnOp, Op, PageCall, PageStep, PageTrigger, Ref,
+};
 
 /// The kinds a death page's `subject` may be.
 const SUBJECTS: [ObjectKind; 4] = [
@@ -32,8 +34,49 @@ const SUBJECTS: [ObjectKind; 4] = [
     ObjectKind::Prop,
 ];
 
+/// The checks, actions and triggers a page may use: the engine's built-ins and
+/// the first actions document per namespace, in document key order (Reading 8).
+struct Vocabulary {
+    /// `if` calls: `page_checks()` then the kept documents' `checks`.
+    checks: Vec<ActionSignature>,
+    /// `do` calls: `page_actions()` then each kept document's `actions` and
+    /// `operations` in key order.
+    actions: Vec<ActionSignature>,
+    /// `when.trigger`: each kept document's trigger ids in key order.
+    triggers: Vec<String>,
+}
+
+/// Builds the vocabulary from the staged campaign.
+fn vocabulary(stage: &CampaignDocument) -> Vocabulary {
+    let mut checks = page_checks();
+    let mut actions = page_actions();
+    let mut triggers = Vec::new();
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for document in stage.campaign().documents.values() {
+        let Document::Actions(document) = document else {
+            continue;
+        };
+        if !seen.insert(document.namespace.as_str()) {
+            continue;
+        }
+        checks.extend(document.checks.iter().cloned());
+        actions.extend(document.actions.iter().cloned());
+        actions.extend(document.operations.iter().map(|op| op.action_signature()));
+        triggers.extend(document.triggers.iter().map(|t| t.trigger_id.clone()));
+    }
+    Vocabulary {
+        checks,
+        actions,
+        triggers,
+    }
+}
+
 /// The `unknown_kind` hint for `when.trigger`.
-const TRIGGER_HINT: &str = "on with trigger death or quest_state_change";
+fn trigger_hint(vocabulary: &Vocabulary) -> String {
+    let mut words = vec!["death".to_owned(), "quest_state_change".to_owned()];
+    words.extend(vocabulary.triggers.iter().cloned());
+    format!("on with trigger {}", join_words(&words))
+}
 
 /// The `when` members a death page takes, in W1's order.
 const DEATH_MEMBERS: [&str; 4] = ["trigger", "subject", "tag", "any"];
@@ -93,14 +136,7 @@ fn needs(ctx: &CompileCtx<'_>, pointer: String, name: &str, expected: &str) -> O
 /// must be free; an omitted one is the `as` name, else `graph`, made free by
 /// appending `-2`, `-3`, ….
 fn pick_slug(ctx: &CompileCtx<'_>, on: &OnOp) -> Result<String, OpError> {
-    // A free-standing page owns `scripts/graphs/<slug>.json`; an area page
-    // lives inside `triggers.json`, so its path never collides.
-    let taken = |slug: &str| {
-        slug_taken(ctx.stage, ObjectKind::Graph, slug)
-            || (on.area.is_none()
-                && source_path(&format!("scripts/graphs/{slug}.json"))
-                    .is_some_and(|path| ctx.stage.campaign().documents.contains_key(&path)))
-    };
+    let taken = |slug: &str| slug_taken(ctx.stage, ObjectKind::Graph, slug);
     if let Some(slug) = &on.slug {
         if !is_short_name(slug) {
             return Err(bad_value(
@@ -151,7 +187,11 @@ fn other_quest(ctx: &CompileCtx<'_>, pointer: String, state: &Ref) -> OpError {
 }
 
 /// The trigger of the page (B-E1).
-fn trigger(ctx: &CompileCtx<'_>, when: &PageTrigger) -> Result<Trigger, OpError> {
+fn trigger(
+    ctx: &CompileCtx<'_>,
+    when: &PageTrigger,
+    vocabulary: &Vocabulary,
+) -> Result<Trigger, OpError> {
     match when.trigger.as_str() {
         "death" => {
             // A member the trigger does not take is refused before the
@@ -240,12 +280,28 @@ fn trigger(ctx: &CompileCtx<'_>, when: &PageTrigger) -> Result<Trigger, OpError>
                 state: Some(state),
             })
         }
+        other if vocabulary.triggers.iter().any(|id| id == other) => {
+            for (name, present) in [
+                ("subject", when.subject.is_some()),
+                ("tag", when.tag.is_some()),
+                ("any", when.any),
+                ("quest", when.quest.is_some()),
+                ("state", when.state.is_some()),
+            ] {
+                if present {
+                    return Err(foreign_member(ctx, name, &["trigger"]));
+                }
+            }
+            Ok(Trigger::Custom {
+                id: other.to_owned(),
+            })
+        }
         other => Err(OpError::new(
             ctx.op,
             OpCode::UnknownKind,
             when_member(ctx, "trigger"),
             format!("unknown trigger {other}"),
-            TRIGGER_HINT,
+            trigger_hint(vocabulary),
         )),
     }
 }
@@ -435,30 +491,63 @@ fn compile_call(
     })
 }
 
+/// The campaign's entry area id (Reading 1): read from the staged campaign.
+fn entry_area(stage: &CampaignDocument) -> Ulid {
+    stage
+        .campaign()
+        .documents
+        .values()
+        .find_map(|document| match document {
+            Document::Campaign(campaign) => Some(campaign.entry.area),
+            _ => None,
+        })
+        .expect("a campaign is always present")
+}
+
+/// Resolves the entry area for an `on` with no `area` (B2): it must be an
+/// indexed area. The unknown arm is written out so the author learns the
+/// campaign entry area is missing, not that an object id was.
+fn resolve_entry_area(ctx: &CompileCtx<'_>) -> Result<Ulid, OpError> {
+    let area = entry_area(ctx.stage);
+    let pointer = member(ctx, "area");
+    match ctx.stage.campaign().index.get(&area) {
+        None => Err(OpError::new(
+            ctx.op,
+            OpCode::UnknownRef,
+            pointer,
+            format!("the campaign entry area {area} does not exist"),
+            "on with an entry area that exists, or give area on the page",
+        )),
+        Some(entry) if entry.kind != ObjectKind::Area => Err(wrong_kind(
+            ctx,
+            &Ref::Id(area),
+            entry.kind,
+            &pointer,
+            &[ObjectKind::Area],
+        )),
+        Some(_) => Ok(area),
+    }
+}
+
 /// Compiles `on` (B-E1–B-E3).
 fn compile_on(
     ctx: &CompileCtx<'_>,
     on: &OnOp,
     fresh: &mut dyn Iterator<Item = Ulid>,
 ) -> Result<Built, OpError> {
+    let vocabulary = vocabulary(ctx.stage);
     check_handle(ctx, on.handle.as_ref())?;
     let slug = pick_slug(ctx, on)?;
     let area = match &on.area {
-        Some(reference) => Some(resolve_kind(
-            ctx,
-            reference,
-            &member(ctx, "area"),
-            &[ObjectKind::Area],
-        )?),
-        None => None,
+        Some(reference) => resolve_kind(ctx, reference, &member(ctx, "area"), &[ObjectKind::Area])?,
+        None => resolve_entry_area(ctx)?,
     };
-    let entry = trigger(ctx, &on.when)?;
-    let checks_available = page_checks();
+    let entry = trigger(ctx, &on.when, &vocabulary)?;
     let checks = on
         .checks
         .iter()
         .enumerate()
-        .map(|(index, call)| compile_call(ctx, "if", index, call, &checks_available, "check"))
+        .map(|(index, call)| compile_call(ctx, "if", index, call, &vocabulary.checks, "check"))
         .collect::<Result<Vec<_>, _>>()?;
     if on.steps.is_empty() {
         return Err(needs(
@@ -468,14 +557,14 @@ fn compile_on(
             "do, at least one call or wait",
         ));
     }
-    let actions_available = page_actions();
     let steps = on
         .steps
         .iter()
         .enumerate()
         .map(|(index, step)| match step {
             PageStep::Call(call) => {
-                compile_call(ctx, "do", index, call, &actions_available, "action").map(Step::Action)
+                compile_call(ctx, "do", index, call, &vocabulary.actions, "action")
+                    .map(Step::Action)
             }
             PageStep::Wait(ticks) => Ok(Step::Wait(*ticks)),
         })
@@ -530,46 +619,37 @@ fn compile_on(
     };
 
     let mut stager = Stager::new(ctx);
-    match area {
-        None => stager.create_document(
+    let area_path = doc_at(ctx.stage, area)
+        .map(|(_, entry)| entry.path.as_str().to_owned())
+        .expect("a resolved area is indexed");
+    let triggers = format!(
+        "{}triggers.json",
+        area_path
+            .strip_suffix("area.json")
+            .expect("an area document is stored as <area dir>/area.json")
+    );
+    let exists = source_path(&triggers)
+        .is_some_and(|path| ctx.stage.campaign().documents.contains_key(&path));
+    if exists {
+        let path = source_path(&triggers).expect("a valid path");
+        stager.push(
             ctx,
-            &format!("scripts/graphs/{slug}.json"),
-            Document::Graph(page),
-        )?,
-        Some(area) => {
-            let area_path = doc_at(ctx.stage, area)
-                .map(|(_, entry)| entry.path.as_str().to_owned())
-                .expect("a resolved area is indexed");
-            let triggers = format!(
-                "{}triggers.json",
-                area_path
-                    .strip_suffix("area.json")
-                    .expect("an area document is stored as <area dir>/area.json")
-            );
-            let exists = source_path(&triggers)
-                .is_some_and(|path| ctx.stage.campaign().documents.contains_key(&path));
-            if exists {
-                let path = source_path(&triggers).expect("a valid path");
-                stager.push(
-                    ctx,
-                    vec![EditCommand::InsertValue {
-                        target: EditTarget::Document(path),
-                        pointer: "/graphs/-".to_owned(),
-                        value: canonical_json(&page).expect("a page canonicalizes"),
-                    }],
-                )?;
-            } else {
-                stager.create_document(
-                    ctx,
-                    &triggers,
-                    Document::Triggers(TriggersDocument {
-                        area,
-                        graphs: vec![page],
-                        note: None,
-                    }),
-                )?;
-            }
-        }
+            vec![EditCommand::InsertValue {
+                target: EditTarget::Document(path),
+                pointer: "/graphs/-".to_owned(),
+                value: canonical_json(&page).expect("a page canonicalizes"),
+            }],
+        )?;
+    } else {
+        stager.create_document(
+            ctx,
+            &triggers,
+            Document::Triggers(TriggersDocument {
+                area,
+                graphs: vec![page],
+                note: None,
+            }),
+        )?;
     }
     stager.text(
         ctx,

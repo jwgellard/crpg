@@ -121,6 +121,9 @@ extend the surface casually.
   campaign roots. Never bless, rewrite, or invent a normal case for the
   snapshot comparison. Introspection expected reports/edges are independently
   authored with the same no-bless rule; missing fixtures fail hard.
+  `tests/fixtures/compile_expected.json` and the `*.compile.json` snapshots are
+  what `crpgc validate` (compile) prints per root (T199b); `expected.json` stays
+  `validate_files`' manifest and the migration gate's.
 
 ## Scope and dependencies
 
@@ -671,3 +674,4 @@ follows `DuplicateRelation`. No `crpg-data` pass emits it; `crpg-game`'s
 compile does (ADR-0039 A2.2).
 
 - 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194a · Recorded the `unsupported_variable_scope` code and that only `crpg-game`'s compile emits it, so no `crpg-data` pass gains one.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T199b · Recorded that `compile_expected.json` and the `*.compile.json` snapshots are what `crpgc validate` (compile) prints per root, while `expected.json` stays `validate_files`' manifest and the migration gate's.

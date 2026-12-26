@@ -11,12 +11,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crpg_core::{Fx16_16, Ulid};
 use crpg_data::{
-    canonical_json, Ability, Area, Bounds, Creature, DataValue, Dialogue, DialogueBody,
-    DialogueNode, Document, Effect, EffectAimWire, EffectModifierWire, EffectOpWire,
-    EffectTargetWire, Encounter, EncounterParticipant, Faction, IndexEntry, Item, JsonValue,
-    LocaleDocument, ObjectKind, OutcomeBandWire, OutcomeTable, OutcomeWire, PackageId,
-    PlacementsDocument, PolicyWire, Prop, Quest, QuestState, QuestTransition, SourcePath,
-    StatKindWire, ValueType, VarDecl, VariableScope, VariablesDocument, World,
+    canonical_json, Ability, ActionPoolTemplate, ActionsDocument, Area, Bounds, Creature,
+    DamageEntry, DataValue, DefenseWire, Dialogue, DialogueBody, DialogueNode, Document, Effect,
+    EffectAimWire, EffectModifierWire, EffectOpWire, EffectTargetWire, Encounter,
+    EncounterParticipant, Faction, IndexEntry, Item, JsonValue, LocaleDocument, ObjectKind,
+    OutcomeBandWire, OutcomeTable, OutcomeWire, PackageId, PlacementsDocument, PolicyWire, Prop,
+    Quest, QuestState, QuestTransition, RefreshWire, Ruleset, SourcePath, StatDecl, StatKindWire,
+    ValueType, VarDecl, VariableScope, VariablesDocument, World,
 };
 
 use crate::intent::hints::join_words;
@@ -25,7 +26,7 @@ use crate::{CampaignDocument, CreateOp, EditCommand, EditError, EditTarget, Op, 
 use crate::{TextOp, MAX_BATCH_COMMANDS};
 
 /// The `create` kinds, in C5's spelling.
-const KINDS: [&str; 18] = [
+const KINDS: [&str; 19] = [
     "world",
     "area",
     "creature",
@@ -44,10 +45,11 @@ const KINDS: [&str; 18] = [
     "effect",
     "ruleset",
     "variable",
+    "actions",
 ];
 
 /// The `unknown_kind` hint for `create`'s `kind` member.
-const KIND_HINT: &str = "create with kind one of: ability, area, creature, dialogue, dialogue-choice, dialogue-end, dialogue-line, effect, encounter, faction, item, outcome-table, prop, quest, quest-state, ruleset, variable, world";
+const KIND_HINT: &str = "create with kind one of: ability, actions, area, creature, dialogue, dialogue-choice, dialogue-end, dialogue-line, effect, encounter, faction, item, outcome-table, prop, quest, quest-state, ruleset, variable, world";
 
 /// The variable types a `variable` recipe takes.
 const VALUE_TYPES: [&str; 6] = ["bool", "integer", "unsigned", "fixed", "text", "object_ref"];
@@ -454,16 +456,17 @@ impl Stager {
         self.push(ctx, commands)
     }
 
-    /// Stages `set` entries on the new object, each as its own batch (B-C1).
+    /// Stages `set` entries on the new object or package, each as its own
+    /// batch (B-C1).
     fn apply_sets(
         &mut self,
         ctx: &CompileCtx<'_>,
         sets: &BTreeMap<String, JsonValue>,
-        id: Ulid,
+        what: &Ref,
     ) -> Result<(), OpError> {
         for (key, value) in sets {
             let op = Op::Set(SetOp {
-                what: Ref::Id(id),
+                what: what.clone(),
                 field: key.clone(),
                 value: value.clone(),
             });
@@ -482,7 +485,7 @@ impl Stager {
         mut self,
         ctx: &CompileCtx<'_>,
         sets: &BTreeMap<String, JsonValue>,
-        main: Ulid,
+        what: &Ref,
         mut texts: Vec<TextWrite>,
         handles: Vec<(String, Ulid)>,
     ) -> Result<Built, OpError> {
@@ -490,7 +493,7 @@ impl Stager {
         for write in texts {
             self.text(ctx, write.id, write.field, &write.text)?;
         }
-        self.apply_sets(ctx, sets, main)?;
+        self.apply_sets(ctx, sets, what)?;
         if self.commands.len() > MAX_BATCH_COMMANDS {
             return Err(OpError::new(
                 ctx.op,
@@ -545,6 +548,7 @@ fn takes(kind: &str) -> &'static [&'static str] {
         "encounter" => &["as", "slug", "name", "rules", "with", "set"],
         "ability" => &["as", "slug", "name", "rules", "set"],
         "ruleset" => &["as", "slug", "name", "from", "set"],
+        "actions" => &["slug", "set"],
         _ => &["slug", "type", "value"],
     }
 }
@@ -622,6 +626,7 @@ fn compile_create(
         "encounter" => compile_encounter(ctx, create, fresh),
         "ability" => compile_ability(ctx, create, fresh),
         "ruleset" => compile_ruleset(ctx, create, fresh),
+        "actions" => compile_actions(ctx, create),
         _ => compile_variable(ctx, create),
     }
 }
@@ -821,7 +826,13 @@ fn compile_plain(
         field: "/name",
         text: display(create, &slug),
     }];
-    stager.finish(ctx, &create.set, id, texts, handles_of(create, id, &[]))
+    stager.finish(
+        ctx,
+        &create.set,
+        &Ref::Id(id),
+        texts,
+        handles_of(create, id, &[]),
+    )
 }
 
 /// A creature's stats (Reading 15, B-K3): `1` for every non-derived `int` and
@@ -921,7 +932,13 @@ fn compile_area(
         field: "/name",
         text: display(create, &slug),
     }];
-    stager.finish(ctx, &create.set, id, texts, handles_of(create, id, &[]))
+    stager.finish(
+        ctx,
+        &create.set,
+        &Ref::Id(id),
+        texts,
+        handles_of(create, id, &[]),
+    )
 }
 
 // --- dialogue ---------------------------------------------------------------
@@ -1010,7 +1027,7 @@ fn compile_dialogue(
     stager.finish(
         ctx,
         &create.set,
-        id,
+        &Ref::Id(id),
         texts,
         handles_of(create, id, &[("line", line), ("end", end)]),
     )
@@ -1194,7 +1211,13 @@ fn compile_node(
         });
     }
     stager.push(ctx, commands)?;
-    stager.finish(ctx, &create.set, id, texts, handles_of(create, id, &[]))
+    stager.finish(
+        ctx,
+        &create.set,
+        &Ref::Id(id),
+        texts,
+        handles_of(create, id, &[]),
+    )
 }
 
 /// "create needs parent or after".
@@ -1319,7 +1342,7 @@ fn compile_quest(
     stager.finish(
         ctx,
         &create.set,
-        id,
+        &Ref::Id(id),
         texts,
         handles_of(create, id, &children),
     )
@@ -1360,7 +1383,13 @@ fn compile_quest_state(
         field: "/name",
         text: create.name.clone().unwrap_or_else(|| format!("State {n}")),
     }];
-    stager.finish(ctx, &create.set, id, texts, handles_of(create, id, &[]))
+    stager.finish(
+        ctx,
+        &create.set,
+        &Ref::Id(id),
+        texts,
+        handles_of(create, id, &[]),
+    )
 }
 
 // --- rules recipes ----------------------------------------------------------
@@ -1423,7 +1452,13 @@ fn compile_encounter(
         field: "/name",
         text: display(create, &slug),
     }];
-    stager.finish(ctx, &create.set, id, texts, handles_of(create, id, &[]))
+    stager.finish(
+        ctx,
+        &create.set,
+        &Ref::Id(id),
+        texts,
+        handles_of(create, id, &[]),
+    )
 }
 
 /// The ability documents a ruleset lists, in its `abilities` order.
@@ -1490,10 +1525,17 @@ fn compile_ability(
         field: "/name",
         text: display(create, &slug),
     }];
-    stager.finish(ctx, &create.set, id, texts, handles_of(create, id, &[]))
+    stager.finish(
+        ctx,
+        &create.set,
+        &Ref::Id(id),
+        texts,
+        handles_of(create, id, &[]),
+    )
 }
 
-/// `ruleset` (K3, B-K9): a copy of a ruleset already in the campaign.
+/// `ruleset` (K3, B-K9): a copy of a ruleset already in the campaign, or
+/// without `from` the minimal set of T216 (B2).
 fn compile_ruleset(
     ctx: &CompileCtx<'_>,
     create: &CreateOp,
@@ -1508,7 +1550,7 @@ fn compile_ruleset(
         &|slug| vec![format!("rulesets/{slug}.json")],
     )?;
     let Some(from) = &create.from else {
-        return Err(needs(ctx, "from", "from, a reference to a ruleset"));
+        return compile_blank_ruleset(ctx, create, &slug, fresh);
     };
     let source_id = resolve_kind(ctx, from, &member(ctx, "from"), &[ObjectKind::Ruleset])?;
     let Some((Document::Ruleset(source), _)) = doc_at(ctx.stage, source_id) else {
@@ -1676,7 +1718,301 @@ fn compile_ruleset(
             text,
         });
     }
-    stager.finish(ctx, &create.set, id, texts, handles_of(create, id, &[]))
+    stager.finish(
+        ctx,
+        &create.set,
+        &Ref::Id(id),
+        texts,
+        handles_of(create, id, &[]),
+    )
+}
+
+/// A child slug made free against `kind`'s objects and `directory`'s
+/// documents by appending `-2`, `-3`, … (T216 B6).
+fn free_child_slug(
+    stage: &CampaignDocument,
+    kind: ObjectKind,
+    directory: &str,
+    base: &str,
+) -> String {
+    let taken = |slug: &str| {
+        slug_taken(stage, kind, slug)
+            || source_path(&format!("{directory}/{slug}.json"))
+                .is_some_and(|path| stage.campaign().documents.contains_key(&path))
+    };
+    let mut candidate = base.to_owned();
+    let mut n = 2_u64;
+    while taken(&candidate) {
+        candidate = format!("{base}-{n}");
+        n += 1;
+    }
+    candidate
+}
+
+/// The ruleset without `from`: the minimal set of three documents, a ruleset
+/// with one ability and one outcome table (T216 B2–B8).
+fn compile_blank_ruleset(
+    ctx: &CompileCtx<'_>,
+    create: &CreateOp,
+    slug: &str,
+    fresh: &mut dyn Iterator<Item = Ulid>,
+) -> Result<Built, OpError> {
+    let package: PackageId = slug.parse().map_err(|_| {
+        bad_value(
+            ctx,
+            member(ctx, "slug"),
+            format!("{slug} is not a package name"),
+            "a slug usable as a package name",
+        )
+    })?;
+    let ability_slug = free_child_slug(
+        ctx.stage,
+        ObjectKind::Ability,
+        "abilities",
+        &format!("{slug}-ability"),
+    );
+    let table_slug = free_child_slug(
+        ctx.stage,
+        ObjectKind::OutcomeTable,
+        "outcome_tables",
+        &format!("{slug}-outcome-table"),
+    );
+    let ids = draw(ctx, fresh, 4)?;
+    let (id, pool_id, ability_id, table_id) = (ids[0], ids[1], ids[2], ids[3]);
+    let ruleset_key = free_key(ctx.stage, "ruleset", slug);
+    let ability_key = free_key(ctx.stage, "ability", &ability_slug);
+    let table_key = free_key(ctx.stage, "outcome_table", &table_slug);
+    let mut stager = Stager::new(ctx);
+    stager.create_document(
+        ctx,
+        &format!("rulesets/{slug}.json"),
+        Document::Ruleset(minimal_ruleset(
+            id,
+            pool_id,
+            ability_id,
+            slug,
+            &ruleset_key,
+            package,
+        )),
+    )?;
+    stager.create_document(
+        ctx,
+        &format!("abilities/{ability_slug}.json"),
+        Document::Ability(minimal_ability(
+            ability_id,
+            table_id,
+            &ability_slug,
+            &ability_key,
+        )),
+    )?;
+    stager.create_document(
+        ctx,
+        &format!("outcome_tables/{table_slug}.json"),
+        Document::OutcomeTable(minimal_table(table_id, &table_slug, &table_key)),
+    )?;
+    let texts = vec![
+        TextWrite {
+            key: ruleset_key,
+            id,
+            field: "/name",
+            text: display(create, slug),
+        },
+        TextWrite {
+            key: ability_key,
+            id: ability_id,
+            field: "/name",
+            text: ability_slug.clone(),
+        },
+        TextWrite {
+            key: table_key,
+            id: table_id,
+            field: "/name",
+            text: table_slug.clone(),
+        },
+    ];
+    stager.finish(
+        ctx,
+        &create.set,
+        &Ref::Id(id),
+        texts,
+        handles_of(create, id, &[]),
+    )
+}
+
+/// The minimal ruleset document (T216 B3).
+fn minimal_ruleset(
+    id: Ulid,
+    pool_id: Ulid,
+    ability_id: Ulid,
+    slug: &str,
+    name: &str,
+    package: PackageId,
+) -> Ruleset {
+    Ruleset {
+        id,
+        slug: slug.to_owned(),
+        name: name.to_owned(),
+        note: None,
+        package,
+        version: "0.1.0".parse().expect("0.1.0 is a version"),
+        stats: vec![
+            StatDecl {
+                name: "health".to_owned(),
+                kind: StatKindWire::Int,
+                derived: None,
+            },
+            StatDecl {
+                name: "attribute".to_owned(),
+                kind: StatKindWire::Int,
+                derived: None,
+            },
+        ],
+        health_stat: "health".to_owned(),
+        attributes: vec!["attribute".to_owned()],
+        pools: vec![ActionPoolTemplate {
+            id: pool_id,
+            max: 1,
+            refresh: RefreshWire::OnTurnStart,
+        }],
+        abilities: vec![ability_id],
+        round_ticks: None,
+        initiative: None,
+        creature_persistence: None,
+        late_join: None,
+        effects_on_exit: None,
+        movement: None,
+        preview: None,
+    }
+}
+
+/// The minimal ability document (T216 B4).
+fn minimal_ability(id: Ulid, table: Ulid, slug: &str, name: &str) -> Ability {
+    Ability {
+        id,
+        slug: slug.to_owned(),
+        name: name.to_owned(),
+        note: None,
+        dice: "1d1".to_owned(),
+        attribute: "attribute".to_owned(),
+        outcome_table: table,
+        damage: vec![DamageEntry {
+            outcome: OutcomeWire::Success,
+            amount: 0,
+            dice: None,
+        }],
+        cost: 1,
+        extra_costs: Vec::new(),
+        ends_turn: true,
+        effect: None,
+        defense: DefenseWire::ActorAttribute,
+        natural_die: None,
+        requires_target: true,
+        allow_self_target: false,
+        recovery_ticks: None,
+        repeats_in_real_time: None,
+        bonus_stats: None,
+        range: None,
+    }
+}
+
+/// The minimal outcome table document (T216 B5).
+fn minimal_table(id: Ulid, slug: &str, name: &str) -> OutcomeTable {
+    OutcomeTable {
+        id,
+        slug: slug.to_owned(),
+        name: name.to_owned(),
+        note: None,
+        bands: vec![
+            OutcomeBandWire {
+                min_margin: i64::MIN,
+                outcome: OutcomeWire::Success,
+            },
+            OutcomeBandWire {
+                min_margin: 1,
+                outcome: OutcomeWire::Failure,
+            },
+        ],
+        natural_rules: Vec::new(),
+    }
+}
+
+// --- actions (T214a) --------------------------------------------------------
+
+/// `actions` (B1, B2): one empty `crpg.actions/1` package at
+/// `actions/<slug>.json`; the slug is the namespace and the file name. The
+/// recipe draws no id, writes no text and binds no handle.
+fn compile_actions(ctx: &CompileCtx<'_>, create: &CreateOp) -> Result<Built, OpError> {
+    let Some(slug) = &create.slug else {
+        return Err(needs(ctx, "slug", "slug, the package's namespace"));
+    };
+    if !crpg_data::is_id_part(slug) {
+        return Err(bad_value(
+            ctx,
+            member(ctx, "slug"),
+            "slug is not a namespace: 1 to 32 bytes of a-z, 0-9 and _, starting with a-z",
+            "a slug of 1 to 32 bytes of a-z, 0-9 and _, starting with a-z",
+        ));
+    }
+    if crpg_data::is_engine_namespace(slug) {
+        let words: Vec<String> = crpg_data::ENGINE_NAMESPACES
+            .iter()
+            .map(|word| (*word).to_owned())
+            .collect();
+        return Err(bad_value(
+            ctx,
+            member(ctx, "slug"),
+            format!("slug {slug} is an engine namespace"),
+            &format!(
+                "a slug that is not an engine namespace: {}",
+                join_words(&words)
+            ),
+        ));
+    }
+    let path_text = format!("actions/{slug}.json");
+    let path = source_path(&path_text).expect("an actions file name is a valid path");
+    if ctx.stage.campaign().documents.contains_key(&path) {
+        return Err(bad_value(
+            ctx,
+            member(ctx, "slug"),
+            format!("an actions document actions/{slug}.json already exists"),
+            "a slug no other actions document uses",
+        ));
+    }
+    if let Some(other) = ctx
+        .stage
+        .campaign()
+        .documents
+        .iter()
+        .find_map(|(path, document)| match document {
+            Document::Actions(actions) if actions.namespace.as_str() == slug.as_str() => Some(path),
+            _ => None,
+        })
+    {
+        return Err(bad_value(
+            ctx,
+            member(ctx, "slug"),
+            format!("namespace {slug} is already declared by {}", other.as_str()),
+            "a slug no actions document declares as its namespace",
+        ));
+    }
+    let mut stager = Stager::new(ctx);
+    stager.create_document(
+        ctx,
+        &path_text,
+        Document::Actions(ActionsDocument {
+            note: None,
+            namespace: slug.clone(),
+            actions: Vec::new(),
+            checks: Vec::new(),
+            operations: Vec::new(),
+            triggers: Vec::new(),
+        }),
+    )?;
+    let what = Ref::Slug {
+        kind: "actions".to_owned(),
+        slug: slug.clone(),
+    };
+    stager.finish(ctx, &create.set, &what, Vec::new(), Vec::new())
 }
 
 // --- variables (R10) --------------------------------------------------------

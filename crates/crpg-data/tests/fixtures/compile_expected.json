@@ -1,0 +1,17 @@
+[
+  {
+    "expect": "diagnostics",
+    "root": "broken_references",
+    "snapshot": "tests/snapshots/broken_references.compile.json"
+  },
+  {
+    "expect": "diagnostics",
+    "root": "migration_v1/campaign",
+    "snapshot": "tests/snapshots/migration_v1_campaign.compile.json"
+  },
+  {
+    "expect": "diagnostics",
+    "root": "one_area_one_creature",
+    "snapshot": "tests/snapshots/one_area_one_creature.compile.json"
+  }
+]

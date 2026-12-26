@@ -196,7 +196,10 @@ test from the contract's table and compares bytes, and
 checkout with `core.autocrlf=true` turns the file CRLF, which both fails the
 exactness test and makes `schema plan` print non-canonical bytes. A decimal
 is `["number", "string"]` so an integer, a bare fraction and a quoted decimal
-all fit the same member schema.
+all fit the same member schema. `op_on.when.trigger` is a pattern, not an
+enum: it accepts the two built-in words (`death`, `quest_state_change`) or an
+A1.1 id (`namespace.name`), because custom triggers are declared per campaign
+and therefore cannot be listed in a fixed schema.
 
 `crpgc new prop --slug <s> --id <id>` follows `new`'s explicit-identity
 pattern: it writes `write_document` of a `crpg.prop/1` document with name key
@@ -1075,3 +1078,4 @@ network-dependent CI step.
 - 2026-12-02 (UTC) · opencode-go/deepseek-v4.1-flash + T059c · Documented the 24 generated schema stems plus the hand-written `plan` schema and `new prop`, and why the plan file needs the one `.gitattributes` LF rule, so a later stem or schema change extends this section instead of silently drifting from `generated_schemas()`.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T188c+T189d · Corrected the generated stem count to 25 and added `actions`, matching `generated_schemas()` after T186 and T189 added stems.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T199a · Documented the shared-walker migration: every campaign walk is `crpg-persist`'s under `walk_limits()` (A3.1 limits) and maps refusals through `walk_error_diagnostic`, with no private walker remaining.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T214b · Documented `op_on.when.trigger` as a pattern (the two built-in words or an A1.1 id) so the plan schema can accept per-campaign declared triggers without a fixed enum.

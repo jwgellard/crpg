@@ -8,15 +8,16 @@ use std::collections::BTreeMap;
 
 use crpg_core::{Fx16_16, Ulid};
 use crpg_data::{
-    canonical_json, parse_json, Area, Bounds, Creature, DataValue, DiagnosticCode, Dialogue,
-    DialogueBody, DialogueNode, Document, Effect, EffectAimWire, EffectModifierWire, EffectOpWire,
-    EffectTargetWire, Faction, Item, JsonValue, OutcomeBandWire, OutcomeTable, OutcomeWire,
-    PlacementsDocument, PolicyWire, Prop, Quest, QuestState, QuestTransition, SourcePath,
-    ValueType, VarDecl, VariableScope, VariablesDocument, World,
+    canonical_json, parse_json, validate_runnable, Area, Bounds, Creature, DataValue, Diagnostic,
+    DiagnosticCode, Dialogue, DialogueBody, DialogueNode, Document, Effect, EffectAimWire,
+    EffectModifierWire, EffectOpWire, EffectTargetWire, Faction, Item, JsonValue, OutcomeBandWire,
+    OutcomeTable, OutcomeWire, PlacementsDocument, PolicyWire, Prop, Quest, QuestState,
+    QuestTransition, Severity, SourcePath, ValueType, VarDecl, VariableScope, VariablesDocument,
+    World,
 };
 use crpg_edit::{
-    apply_ops, compile, CampaignDocument, CreateOp, DeleteOp, EditCommand, EditTarget, Op, OpCode,
-    OpError, OpReceipt, PlaceOp, Ref,
+    apply_ops, compile, CampaignDocument, CreateOp, DeleteOp, EditCommand, EditError, EditTarget,
+    Op, OpCode, OpError, OpReceipt, PlaceOp, Ref,
 };
 use support::*;
 
@@ -366,7 +367,7 @@ fn creature() {
     assert_eq!(error.message, "unknown kind dragon");
     assert_eq!(
         error.hint.as_deref(),
-        Some("create with kind one of: ability, area, creature, dialogue, dialogue-choice, dialogue-end, dialogue-line, effect, encounter, faction, item, outcome-table, prop, quest, quest-state, ruleset, variable, world")
+        Some("create with kind one of: ability, actions, area, creature, dialogue, dialogue-choice, dialogue-end, dialogue-line, effect, encounter, faction, item, outcome-table, prop, quest, quest-state, ruleset, variable, world")
     );
 
     // A failing `set` entry is reported at its own pointer (Reading 8).
@@ -979,11 +980,27 @@ fn rules_recipes() {
         "Roll Under"
     );
 
-    // `from` is required and must be a ruleset.
-    let error = refused(&rules, &[Op::Create(made("ruleset", None, Some("x")))]);
-    assert_eq!(error.code, OpCode::BadValue);
-    assert_eq!(error.pointer, "/ops/0/from");
-    assert_eq!(error.message, "create needs from");
+    // Without `from` the minimal ruleset is written (T216 B2).
+    let mut copy = rules.clone();
+    let before_files: Vec<SourcePath> = copy.canonical_files().keys().cloned().collect();
+    let receipt = applied(&mut copy, &[Op::Create(made("ruleset", None, Some("x")))]);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let created: Vec<String> = copy
+        .canonical_files()
+        .keys()
+        .filter(|path| !before_files.contains(path))
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        created,
+        [
+            "abilities/x-ability.json",
+            "outcome_tables/x-outcome-table.json",
+            "rulesets/x.json",
+        ]
+    );
+
+    // With `from` it must be a ruleset.
     let mut wrong = made("ruleset", None, Some("x"));
     wrong.from = Some(r("creature:hero"));
     let error = refused(&rules, &[Op::Create(wrong)]);
@@ -1577,4 +1594,560 @@ fn quest_state_terminal() {
             "terminal {given:?}"
         );
     }
+}
+
+/// The T216 B3 ruleset text for `S = my-rules`, optionally with a `_note`.
+fn minimal_ruleset_bytes(note: Option<&str>) -> Vec<u8> {
+    let mut text = String::from(
+        r#"{
+  "abilities": ["00000000000000000000000036"],
+  "attributes": ["attribute"],
+  "health_stat": "health",
+  "id": "00000000000000000000000034",
+  "name": "ruleset.my-rules",
+  "package": "my-rules",
+  "pools": [{"id": "00000000000000000000000035", "max": 1, "refresh": {"type": "on_turn_start"}}],
+  "schema": "crpg.ruleset/2",
+  "slug": "my-rules",
+  "stats": [{"kind": "int", "name": "health"}, {"kind": "int", "name": "attribute"}],
+  "version": "0.1.0"
+}"#,
+    );
+    if let Some(note) = note {
+        assert_eq!(text.pop(), Some('}'));
+        text.push_str(",\n  \"_note\": \"");
+        text.push_str(note);
+        text.push_str("\"\n}");
+    }
+    json_bytes(&text)
+}
+
+#[test]
+fn ruleset_without_from_writes_the_minimal_set() {
+    let mut op = made("ruleset", Some("r"), Some("my-rules"));
+    op.name = Some("My Rules".to_owned());
+    let ops = [Op::Create(op)];
+    let doc = open();
+    let before_files: Vec<SourcePath> = doc.canonical_files().keys().cloned().collect();
+    let all = commands(&doc, &ops);
+    assert_eq!(all.len(), 6);
+    let paths: Vec<&SourcePath> = all[..3]
+        .iter()
+        .map(|command| match command {
+            EditCommand::CreateDocument { path, .. } => path,
+            other => panic!("expected a CreateDocument, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            &sp("rulesets/my-rules.json"),
+            &sp("abilities/my-rules-ability.json"),
+            &sp("outcome_tables/my-rules-outcome-table.json"),
+        ]
+    );
+    assert_eq!(
+        all[3..],
+        [
+            locale_set("ability.my-rules-ability", "my-rules-ability"),
+            locale_set(
+                "outcome_table.my-rules-outcome-table",
+                "my-rules-outcome-table"
+            ),
+            locale_set("ruleset.my-rules", "My Rules"),
+        ]
+    );
+
+    let mut copy = open();
+    let receipt = applied(&mut copy, &ops);
+    let expected_handles: BTreeMap<String, Ulid> =
+        [("r".to_owned(), id(100))].into_iter().collect();
+    assert_eq!(receipt.handles, expected_handles);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let files = copy.canonical_files();
+    assert_eq!(
+        files[&sp("rulesets/my-rules.json")],
+        minimal_ruleset_bytes(None),
+        "the ruleset document"
+    );
+    assert_eq!(
+        files[&sp("abilities/my-rules-ability.json")],
+        json_bytes(
+            r#"{
+  "allow_self_target": false,
+  "attribute": "attribute",
+  "cost": 1,
+  "damage": [{"amount": 0, "outcome": {"type": "success"}}],
+  "defense": {"type": "actor_attribute"},
+  "dice": "1d1",
+  "ends_turn": true,
+  "extra_costs": [],
+  "id": "00000000000000000000000036",
+  "name": "ability.my-rules-ability",
+  "outcome_table": "00000000000000000000000037",
+  "requires_target": true,
+  "schema": "crpg.ability/2",
+  "slug": "my-rules-ability"
+}"#
+        ),
+        "the ability document"
+    );
+    assert_eq!(
+        files[&sp("outcome_tables/my-rules-outcome-table.json")],
+        json_bytes(
+            r#"{
+  "bands": [{"min_margin": -9223372036854775808, "outcome": {"type": "success"}},
+            {"min_margin": 1, "outcome": {"type": "failure"}}],
+  "id": "00000000000000000000000037",
+  "name": "outcome_table.my-rules-outcome-table",
+  "natural_rules": [],
+  "schema": "crpg.outcome-table/1",
+  "slug": "my-rules-outcome-table"
+}"#
+        ),
+        "the outcome table document"
+    );
+    let created: Vec<String> = files
+        .keys()
+        .filter(|path| !before_files.contains(path))
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        created,
+        [
+            "abilities/my-rules-ability.json",
+            "outcome_tables/my-rules-outcome-table.json",
+            "rulesets/my-rules.json",
+        ]
+    );
+}
+
+#[test]
+fn ruleset_without_from_default_names() {
+    let mut copy = open();
+    let receipt = applied(
+        &mut copy,
+        &[
+            Op::Create(made("ruleset", None, None)),
+            Op::Create(made("ruleset", None, None)),
+        ],
+    );
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let files = copy.canonical_files();
+    for path in [
+        "rulesets/ruleset.json",
+        "abilities/ruleset-ability.json",
+        "outcome_tables/ruleset-outcome-table.json",
+        "rulesets/ruleset-2.json",
+        "abilities/ruleset-2-ability.json",
+        "outcome_tables/ruleset-2-outcome-table.json",
+    ] {
+        assert!(files.contains_key(&sp(path)), "{path} exists");
+    }
+    let Document::Locale(locale) = document(&copy, "locale/en.json") else {
+        panic!("a locale");
+    };
+    assert_eq!(locale.strings["ruleset.ruleset"], "ruleset");
+    assert_eq!(locale.strings["ability.ruleset-ability"], "ruleset-ability");
+    assert_eq!(
+        locale.strings["outcome_table.ruleset-outcome-table"],
+        "ruleset-outcome-table"
+    );
+    assert_eq!(locale.strings["ruleset.ruleset-2"], "ruleset-2");
+    assert_eq!(
+        locale.strings["ability.ruleset-2-ability"],
+        "ruleset-2-ability"
+    );
+    assert_eq!(
+        locale.strings["outcome_table.ruleset-2-outcome-table"],
+        "ruleset-2-outcome-table"
+    );
+    let Document::Ruleset(first) = document(&copy, "rulesets/ruleset.json") else {
+        panic!("a ruleset");
+    };
+    assert_eq!(first.package.as_str(), "ruleset");
+    let Document::Ruleset(second) = document(&copy, "rulesets/ruleset-2.json") else {
+        panic!("a ruleset");
+    };
+    assert_eq!(second.id, id(104));
+    assert_eq!(second.pools[0].id, id(105));
+    let Document::Ability(ability) = document(&copy, "abilities/ruleset-2-ability.json") else {
+        panic!("an ability");
+    };
+    assert_eq!(ability.id, id(106));
+    let Document::OutcomeTable(table) =
+        document(&copy, "outcome_tables/ruleset-2-outcome-table.json")
+    else {
+        panic!("a table");
+    };
+    assert_eq!(table.id, id(107));
+}
+
+#[test]
+fn ruleset_child_slugs_are_made_free() {
+    let mut doc = open();
+    let receipt = applied(
+        &mut doc,
+        &[
+            Op::Create(made("outcome-table", None, Some("x-outcome-table"))),
+            Op::Create(made("ruleset", None, Some("x"))),
+        ],
+    );
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let Document::OutcomeTable(first) = document(&doc, "outcome_tables/x-outcome-table.json")
+    else {
+        panic!("a table");
+    };
+    assert_eq!(first.id, id(100));
+    let Document::Ruleset(ruleset) = document(&doc, "rulesets/x.json") else {
+        panic!("a ruleset");
+    };
+    assert_eq!(ruleset.id, id(101));
+    assert_eq!(ruleset.pools[0].id, id(102));
+    assert_eq!(ruleset.abilities, vec![id(103)]);
+    let Document::Ability(ability) = document(&doc, "abilities/x-ability.json") else {
+        panic!("an ability");
+    };
+    assert_eq!(ability.id, id(103));
+    assert_eq!(ability.outcome_table, id(104));
+    let Document::OutcomeTable(second) = document(&doc, "outcome_tables/x-outcome-table-2.json")
+    else {
+        panic!("a table");
+    };
+    assert_eq!(second.id, id(104));
+    assert_eq!(second.slug, "x-outcome-table-2");
+    assert_eq!(second.name, "outcome_table.x-outcome-table-2");
+    let Document::Locale(locale) = document(&doc, "locale/en.json") else {
+        panic!("a locale");
+    };
+    assert_eq!(
+        locale.strings["outcome_table.x-outcome-table-2"],
+        "x-outcome-table-2"
+    );
+}
+
+#[test]
+fn ruleset_child_paths_and_keys_are_made_free() {
+    let mut doc = open();
+    applied(&mut doc, &[Op::Create(made("ruleset", None, Some("x")))]);
+    doc.apply(EditCommand::DeleteDocument {
+        path: sp("rulesets/x.json"),
+    })
+    .expect("the ruleset is deleted");
+    doc.apply(EditCommand::SetValue {
+        target: EditTarget::Document(sp("abilities/x-ability.json")),
+        pointer: "/slug".to_owned(),
+        value: quoted("moved"),
+    })
+    .expect("the ability slug changes");
+    doc.apply(EditCommand::DeleteDocument {
+        path: sp("outcome_tables/x-outcome-table.json"),
+    })
+    .expect("the table is deleted");
+
+    let mut later = (200_u128..).map(id);
+    let out = compile(
+        &doc,
+        &[Op::Create(made("ruleset", None, Some("x")))],
+        &mut later,
+    )
+    .expect("compiles");
+    let created: Vec<(SourcePath, String)> = out
+        .commands
+        .iter()
+        .filter_map(|command| match command {
+            EditCommand::CreateDocument { path, document } => {
+                let slug = match document {
+                    Document::Ruleset(ruleset) => ruleset.slug.clone(),
+                    Document::Ability(ability) => ability.slug.clone(),
+                    Document::OutcomeTable(table) => table.slug.clone(),
+                    _ => panic!("an unexpected document"),
+                };
+                Some((path.clone(), slug))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        created,
+        vec![
+            (sp("rulesets/x.json"), "x".to_owned()),
+            (sp("abilities/x-ability-2.json"), "x-ability-2".to_owned()),
+            (
+                sp("outcome_tables/x-outcome-table.json"),
+                "x-outcome-table".to_owned()
+            ),
+        ]
+    );
+    assert_eq!(
+        out.commands[3..],
+        [
+            locale_set("ability.x-ability-2", "x-ability-2"),
+            locale_set("outcome_table.x-outcome-table-2", "x-outcome-table"),
+            locale_set("ruleset.x-2", "x"),
+        ]
+    );
+}
+
+#[test]
+fn ruleset_without_from_ids() {
+    let doc = open();
+    let ops = [Op::Create(made("ruleset", None, Some("x")))];
+    let mut four = (100_u128..104).map(id);
+    compile(&doc, &ops, &mut four).expect("four ids suffice");
+    assert_eq!(four.next(), None);
+
+    let mut three = (100_u128..103).map(id);
+    let error = compile(&doc, &ops, &mut three).expect_err("ids run out");
+    assert_eq!(error.code, OpCode::IdsExhausted);
+    assert_eq!(error.op, 0);
+    assert_eq!(error.pointer, "/ops/0");
+    assert_eq!(error.message, "the caller supplied no more new ids");
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("pass more new ids: each created object takes one")
+    );
+}
+
+#[test]
+fn ruleset_without_from_set() {
+    let mut noted = made("ruleset", Some("r"), Some("my-rules"));
+    noted.name = Some("My Rules".to_owned());
+    noted
+        .set
+        .insert("/_note".to_owned(), JsonValue::Text("blank".to_owned()));
+    let mut copy = open();
+    let receipt = applied(&mut copy, &[Op::Create(noted)]);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    assert_eq!(
+        copy.canonical_files()[&sp("rulesets/my-rules.json")],
+        minimal_ruleset_bytes(Some("blank"))
+    );
+
+    let mut bad = made("ruleset", Some("r"), Some("my-rules"));
+    bad.set.insert("/nope".to_owned(), JsonValue::Integer(1));
+    let error = refused(&open(), &[Op::Create(bad)]);
+    assert_eq!(error.code, OpCode::UnknownField);
+    assert_eq!(error.pointer, "/ops/0/set/~1nope");
+}
+
+#[test]
+fn ruleset_without_from_set_runs_after_locale_writes() {
+    let mut op = made("ruleset", Some("r"), Some("my-rules"));
+    op.name = Some("My Rules".to_owned());
+    op.set.insert(
+        "/name".to_owned(),
+        JsonValue::Text("From the set".to_owned()),
+    );
+    let ops = [Op::Create(op)];
+    let doc = open();
+    let all = commands(&doc, &ops);
+    assert_eq!(all.len(), 7);
+    assert_eq!(
+        all[3..],
+        [
+            locale_set("ability.my-rules-ability", "my-rules-ability"),
+            locale_set(
+                "outcome_table.my-rules-outcome-table",
+                "my-rules-outcome-table"
+            ),
+            locale_set("ruleset.my-rules", "My Rules"),
+            locale_set("ruleset.my-rules", "From the set"),
+        ]
+    );
+
+    let mut copy = open();
+    let receipt = applied(&mut copy, &ops);
+    assert_eq!(receipt.receipt.diagnostics, vec![]);
+    let Document::Locale(locale) = document(&copy, "locale/en.json") else {
+        panic!("a locale");
+    };
+    assert_eq!(locale.strings["ruleset.my-rules"], "From the set");
+}
+
+#[test]
+fn ruleset_without_from_is_valid() {
+    let mut op = made("ruleset", Some("r"), Some("my-rules"));
+    op.name = Some("My Rules".to_owned());
+    let mut doc = open();
+    applied(&mut doc, &[Op::Create(op)]);
+    assert_eq!(doc.validate(), vec![]);
+    let new_paths = [
+        sp("rulesets/my-rules.json"),
+        sp("abilities/my-rules-ability.json"),
+        sp("outcome_tables/my-rules-outcome-table.json"),
+    ];
+    for diagnostic in validate_runnable(doc.campaign()) {
+        assert!(
+            !diagnostic
+                .file
+                .as_ref()
+                .is_some_and(|file| new_paths.contains(file)),
+            "unexpected runnable diagnostic: {diagnostic:?}"
+        );
+    }
+
+    let mut without_table = doc.clone();
+    without_table
+        .apply(EditCommand::DeleteDocument {
+            path: sp("outcome_tables/my-rules-outcome-table.json"),
+        })
+        .expect("the table is deleted");
+    assert!(without_table.validate().iter().any(|diagnostic| {
+        diagnostic.code == DiagnosticCode::DanglingReference
+            && diagnostic.file == Some(sp("abilities/my-rules-ability.json"))
+            && diagnostic.pointer == "/outcome_table"
+    }));
+
+    let mut without_ability = doc.clone();
+    without_ability
+        .apply(EditCommand::DeleteDocument {
+            path: sp("abilities/my-rules-ability.json"),
+        })
+        .expect("the ability is deleted");
+    assert!(without_ability.validate().iter().any(|diagnostic| {
+        diagnostic.code == DiagnosticCode::DanglingReference
+            && diagnostic.file == Some(sp("rulesets/my-rules.json"))
+            && diagnostic.pointer == "/abilities/0"
+    }));
+}
+
+#[test]
+fn a_second_ruleset_makes_the_one_ruleset_ambiguous() {
+    let rules = CampaignDocument::open(load(&combat_basic_files())).expect("combat_basic opens");
+    let mut encounter = made("encounter", None, Some("f"));
+    encounter.with = vec![r("placement:hero-spawn")];
+    let ops = [
+        Op::Create(made("ruleset", None, Some("my-rules"))),
+        Op::Create(encounter),
+    ];
+    let error = refused(&rules, &ops);
+    assert_eq!(error.code, OpCode::AmbiguousRef);
+    assert_eq!(error.op, 1);
+    assert_eq!(error.pointer, "/ops/1/rules");
+    assert_eq!(error.message, "the campaign has 2 rulesets");
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("rename one of them, or refer to it by @name or by id")
+    );
+
+    let mut named = made("encounter", None, Some("f"));
+    named.with = vec![r("placement:hero-spawn")];
+    named.rules = Some(r("ruleset:my-rules"));
+    let ops = [
+        Op::Create(made("ruleset", None, Some("my-rules"))),
+        Op::Create(named),
+    ];
+    let all = commands(&rules, &ops);
+    assert!(!all.is_empty());
+}
+
+#[test]
+fn ruleset_arguments_and_refusals() {
+    let rules = CampaignDocument::open(load(&combat_basic_files())).expect("combat_basic opens");
+
+    let mut unknown_from = made("ruleset", None, Some("x"));
+    unknown_from.from = Some(r("ruleset:nope"));
+    let error = refused(&rules, &[Op::Create(unknown_from)]);
+    assert_eq!(error.code, OpCode::UnknownRef);
+    assert_eq!(error.pointer, "/ops/0/from");
+
+    let mut with_rules = made("ruleset", None, Some("x"));
+    with_rules.rules = Some(r("ruleset:minimal-d6"));
+    let error = refused(&rules, &[Op::Create(with_rules)]);
+    assert_eq!(error.code, OpCode::UnknownField);
+    assert_eq!(error.pointer, "/ops/0/rules");
+    assert_eq!(error.message, "create has no member rules");
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("create with one of its members: kind, as, slug, name, from or set")
+    );
+
+    let error = refused(
+        &rules,
+        &[Op::Create(made("ruleset", None, Some("My Rules")))],
+    );
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/slug");
+    assert_eq!(
+        error.message,
+        "slug is not a short name: lowercase letters, digits and single hyphens"
+    );
+
+    let error = refused(
+        &rules,
+        &[Op::Create(made("ruleset", None, Some("minimal-d6")))],
+    );
+    assert_eq!(error.code, OpCode::BadValue);
+    assert_eq!(error.pointer, "/ops/0/slug");
+    assert_eq!(
+        error.message,
+        "a ruleset with short name minimal-d6 already exists"
+    );
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("create with a short name no other ruleset uses")
+    );
+
+    let error = refused(
+        &rules,
+        &[
+            Op::Create(made("ruleset", Some("r"), Some("a"))),
+            Op::Create(made("ruleset", Some("r"), Some("b"))),
+        ],
+    );
+    assert_eq!(error.code, OpCode::HandleReused);
+    assert_eq!(error.op, 1);
+    assert_eq!(error.pointer, "/ops/1/as");
+    assert_eq!(error.message, "@r is already bound in this list");
+}
+
+#[test]
+fn a_clashing_ruleset_id_is_refused() {
+    let rules = CampaignDocument::open(load(&combat_basic_files())).expect("combat_basic opens");
+    let mut copy = rules.clone();
+    let before = snapshot(&copy);
+    let ops = [Op::Create(made("ruleset", None, Some("my-rules")))];
+    let mut fresh = [18_u128, 101, 102, 103].into_iter().map(id);
+    let error = apply_ops(&mut copy, &ops, &mut fresh).expect_err("must refuse");
+    assert_eq!(error.code, OpCode::Edit);
+    assert_eq!(error.op, 0);
+    assert_eq!(error.pointer, "/ops/0");
+    assert_eq!(
+        error.message,
+        "command 0: rejected: rulesets/my-rules.json: error[duplicate_id]: duplicate id 0000000000000000000000000J in rulesets/minimal-d6.json and rulesets/my-rules.json"
+    );
+    assert_eq!(
+        error.hint.as_deref(),
+        Some("set the field the message names to a value of its type, or remove it")
+    );
+    assert_eq!(
+        error.edit,
+        Some(EditError::Rejected {
+            index: 0,
+            diagnostic: Diagnostic {
+                file: Some(sp("rulesets/my-rules.json")),
+                pointer: String::new(),
+                severity: Severity::Error,
+                code: DiagnosticCode::DuplicateId,
+                message: "duplicate id 0000000000000000000000000J in rulesets/minimal-d6.json and rulesets/my-rules.json".to_owned(),
+                suggested_fix: None,
+            },
+        })
+    );
+    assert_unchanged(&before, &copy);
+}
+
+#[test]
+fn a_blank_ruleset_is_one_undo_entry() {
+    let mut doc = open();
+    let before = doc.canonical_files().clone();
+    applied(&mut doc, &[Op::Create(made("ruleset", None, Some("x")))]);
+    assert_eq!(doc.undo_depth(), 1);
+    let after = doc.canonical_files().clone();
+    doc.undo().expect("undo");
+    assert_eq!(doc.canonical_files(), &before);
+    assert_eq!(doc.undo_depth(), 0);
+    doc.redo().expect("redo");
+    assert_eq!(doc.canonical_files(), &after);
 }

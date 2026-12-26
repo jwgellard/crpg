@@ -2,7 +2,7 @@
 //! resolved against the stage and the handles bound so far (B-F1, B-F2).
 
 use crpg_core::Ulid;
-use crpg_data::ObjectKind;
+use crpg_data::{Document, ObjectKind, SourcePath};
 
 use crate::intent::{read_value, CompileCtx, OpCode, OpError, Ref};
 use crpg_data::JsonValue;
@@ -89,6 +89,15 @@ pub(crate) fn resolve_ref(
             )),
         },
         Ref::Slug { kind, slug } => {
+            if kind == "actions" {
+                return Err(OpError::new(
+                    op,
+                    OpCode::WrongRefKind,
+                    pointer,
+                    format!("{reference} is an actions document, not an object"),
+                    format!("{op_name} with a reference such as @name, <kind>:<slug> or an id"),
+                ));
+            }
             let kind_word = kind.replace('-', "_");
             let Some(object_kind) = ObjectKind::from_word(&kind_word) else {
                 return Err(OpError::new(
@@ -139,6 +148,38 @@ pub(crate) fn resolve_ref(
                 )),
             }
         }
+    }
+}
+
+/// Resolves a `set`/`add`/`remove` reference to an actions package document by
+/// its file name (`actions:<name>` → `actions/<name>.json`). `None` unless
+/// `reference` is `Ref::Slug` with kind exactly `actions`.
+pub(crate) fn resolve_package(
+    ctx: &CompileCtx<'_>,
+    reference: &Ref,
+    pointer: &str,
+) -> Option<Result<SourcePath, OpError>> {
+    let Ref::Slug { kind, slug } = reference else {
+        return None;
+    };
+    if kind != "actions" {
+        return None;
+    }
+    let refusal = || {
+        OpError::new(
+            ctx.op,
+            OpCode::UnknownRef,
+            pointer,
+            format!("no actions document at actions/{slug}.json"),
+            "create the actions document first, or use the file name of one that exists",
+        )
+    };
+    let Some(path) = format!("actions/{slug}.json").parse::<SourcePath>().ok() else {
+        return Some(Err(refusal()));
+    };
+    match ctx.stage.campaign().documents.get(&path) {
+        Some(Document::Actions(_)) => Some(Ok(path)),
+        _ => Some(Err(refusal())),
     }
 }
 

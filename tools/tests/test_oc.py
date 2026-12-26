@@ -70,7 +70,13 @@ TOOLS = HERE.parent
 OC = TOOLS / "agents" / "oc.py"
 FAKE_OPENCODE = HERE / "fake_opencode.py"
 FAKE_VERIFY = HERE / "fixtures" / "oc" / "fake_verify.py"
-PROMPT = "Read BRIEF.md in this directory and do what it says."
+PROMPT = (
+    "Read BRIEF.md in this directory and do what it says. "
+    "Run every command in the foreground with an explicit timeout: "
+    "you are never notified about background work, and the run ends the "
+    "moment you stop replying, which kills anything still running. "
+    "Commit your work before your final reply."
+)
 STALL_SENTENCE = (
     "Write the code in small edits; do not plan the whole solution in one step."
 )
@@ -104,6 +110,64 @@ task = args[0]
 out = Path(args[args.index("--out") + 1])
 out.write_text("# Brief %s\\n\\nGenerated stub.\\n" % task, encoding="utf-8")
 """
+
+# A tiny worker for T224 cases the shared fake has no mode for: edit a
+# tracked file, leave an untracked file, leave generated-folder output, or
+# commit an edit, then emit a normal stop log.
+T224_WORKER = '''#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+
+def emit(obj):
+    sys.stdout.write(json.dumps(obj) + "\\n")
+    sys.stdout.flush()
+
+
+if "--version" in sys.argv[1:]:
+    sys.stdout.write("opencode v2.0.31\\n")
+    sys.stdout.flush()
+    sys.exit(0)
+
+mode = os.environ.get("T224_WORKER_MODE", "clean")
+if mode == "tracked":
+    path = Path("README.md")
+    path.write_text(path.read_text(encoding="utf-8") + "\\nedit\\n",
+                    encoding="utf-8")
+elif mode == "untracked":
+    Path("UNTRACKED.txt").write_text("work\\n", encoding="utf-8")
+elif mode == "generated":
+    Path(".atlas").mkdir(exist_ok=True)
+    Path(".atlas/x").write_text("atlas\\n", encoding="utf-8")
+    Path("target").mkdir(exist_ok=True)
+    Path("target/x").write_text("build\\n", encoding="utf-8")
+elif mode in ("atlas", "target"):
+    folder = ".atlas" if mode == "atlas" else "target"
+    Path(folder).mkdir(exist_ok=True)
+    Path(folder, "x").write_text("generated\\n", encoding="utf-8")
+elif mode == "commit":
+    path = Path("README.md")
+    path.write_text(path.read_text(encoding="utf-8") + "\\ncommitted\\n",
+                    encoding="utf-8")
+    subprocess.run(["git", "add", "README.md"], check=True)
+    subprocess.run(
+        ["git", "-c", "commit.gpgsign=false", "commit", "-m", "worker commit"],
+        check=True, capture_output=True,
+    )
+
+emit({"type": "step_start", "timestamp": 1,
+      "part": {"type": "step-start", "sessionID": "ses_fake"}})
+emit({"type": "text", "timestamp": 2,
+      "part": {"type": "text", "text": "worker report"}})
+emit({"type": "step_finish", "timestamp": 3,
+      "part": {"type": "step-finish", "reason": "stop",
+               "tokens": {"input": 10, "output": 5, "reasoning": 0,
+                          "cache": {"read": 0, "write": 0}},
+               "cost": 0.0}})
+'''
 
 
 class DispatchCase(unittest.TestCase):
@@ -200,6 +264,11 @@ class DispatchCase(unittest.TestCase):
     def fresh_dir(self, name: str) -> Path:
         path = self.case_dir / name
         path.mkdir()
+        return path
+
+    def helper_worker(self) -> Path:
+        path = self.case_dir / "t224_worker.py"
+        path.write_text(T224_WORKER, encoding="utf-8")
         return path
 
     def oc(self, *argv: str, env: dict | None = None, timeout: int = 90):
@@ -331,6 +400,36 @@ class DispatchCase(unittest.TestCase):
         self.assertIn("--agent", first["argv"])
         self.assertNotIn("--auto", first["argv"])
         self.assertEqual(first["argv"][-1], PROMPT)
+
+    def test_prompt_carries_the_standing_instruction(self) -> None:
+        # Every worker gets the standing foreground/timeout/commit rule in
+        # its prompt, while the original first sentence stays first.
+        self.assertTrue(OCMOD.PROMPT.startswith(
+            "Read BRIEF.md in this directory and do what it says."
+        ))
+        text = OCMOD.PROMPT.lower()
+        self.assertIn("foreground", text)
+        self.assertIn("explicit timeout", text)
+        self.assertIn("never notified about background work", text)
+        self.assertIn("run ends the moment you stop replying", text)
+        self.assertIn("kills anything still running", text)
+        self.assertIn("commit your work before your final reply", text)
+
+    def test_stall_retry_appends_stall_sentence_after_prompt(self) -> None:
+        task = self.tid()
+        call_log = self.fresh_file("calls.jsonl")
+        state = self.fresh_dir("state")
+        result = self.oc_run(
+            task,
+            env={
+                "FAKE_OC_MODE": "stall-once",
+                "FAKE_OC_STATE": str(state),
+                "FAKE_OC_LOG": str(call_log),
+            },
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        second = self.fake_calls(call_log)[1]["argv"][-1]
+        self.assertEqual(second, f"{PROMPT} {STALL_SENTENCE}")
 
     def test_1x_argv_keeps_dir_and_variant_flag(self) -> None:
         # When the executable reports 1.x, oc.py keeps the --dir form.
@@ -867,7 +966,8 @@ class DispatchCase(unittest.TestCase):
         self.assertIn("src/lib.rs", status)
         self.assertIn("tests/t.rs", status)
 
-    def test_implement_run_is_not_committed_by_oc(self) -> None:
+    def test_uncommitted_implement_run_is_no_finish_and_not_committed(self) -> None:
+        """Replaced the old PASS expectation on the user's request of 2026-12-26 (T224)."""
         task = self.tid()
         verify_log = self.fresh_file("verify.jsonl")
         result = self.oc_run(
@@ -875,13 +975,109 @@ class DispatchCase(unittest.TestCase):
             extra=["--json"],
             env={"FAKE_OC_MODE": "grunt-edit", "FAKE_VERIFY_LOG": str(verify_log)},
         )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         payload = json.loads(result.stdout)
+        self.assertNotEqual(payload["verdict"], "PASS")
+        self.assertEqual(payload["cause"], "no-finish")
+        self.assertEqual(payload["failed_checks"], ["no-finish"])
         self.assertIsNone(payload["commit"])
         self.assertNotIn("committed ", payload["summary"])
-        slot = self.slot_from_verify_log(verify_log)
+        self.assertFalse(verify_log.exists())
+        slot = self.slot1
         self.assertEqual(self.commits_since_base(slot), 0)
         self.assertIn("src/lib.rs", self.status_paths(slot))
+        record = self.read_record(task)
+        self.assertEqual(record["cause"], "no-finish")
+        self.assertEqual(record["failed_checks"], ["no-finish"])
+        self.assertTrue(OCMOD.is_failure(record))
+        self.assertIn("WIP commit", payload["summary"])
+        self.assertIn("--slug", payload["summary"])
+        self.assertIn("--base", payload["summary"])
+
+    def test_uncommitted_tracked_edit_is_no_finish_not_pass(self) -> None:
+        task = self.tid()
+        verify_log = self.fresh_file("verify.jsonl")
+        result = self.oc_run(
+            task,
+            extra=["--json"],
+            env={"CRPG_OPENCODE": str(self.helper_worker()),
+                 "T224_WORKER_MODE": "tracked",
+                 "FAKE_VERIFY_LOG": str(verify_log)},
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertNotEqual(payload["verdict"], "PASS")
+        self.assertEqual(payload["cause"], "no-finish")
+        self.assertEqual(payload["failed_checks"], ["no-finish"])
+        self.assertIsNone(payload["commit"])
+        self.assertFalse(verify_log.exists())
+        self.assertEqual(self.commits_since_base(self.slot1), 0)
+        self.assertIn("README.md", self.status_paths(self.slot1))
+        self.assertIn("WIP commit", payload["summary"])
+        self.assertIn("--slug", payload["summary"])
+        self.assertIn("--base", payload["summary"])
+
+    def test_untracked_file_is_no_finish_not_pass(self) -> None:
+        task = self.tid()
+        verify_log = self.fresh_file("verify.jsonl")
+        result = self.oc_run(
+            task,
+            role="tests",
+            extra=["--json"],
+            env={"CRPG_OPENCODE": str(self.helper_worker()),
+                 "T224_WORKER_MODE": "untracked",
+                 "FAKE_VERIFY_LOG": str(verify_log)},
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertNotEqual(payload["verdict"], "PASS")
+        self.assertEqual(payload["cause"], "no-finish")
+        self.assertEqual(payload["failed_checks"], ["no-finish"])
+        self.assertFalse(verify_log.exists())
+        self.assertIn("UNTRACKED.txt", self.status_paths(self.slot1))
+
+    def test_committing_implement_run_still_verifies_and_passes(self) -> None:
+        task = self.tid()
+        verify_log = self.fresh_file("verify.jsonl")
+        result = self.oc_run(
+            task,
+            env={"CRPG_OPENCODE": str(self.helper_worker()),
+                 "T224_WORKER_MODE": "commit",
+                 "FAKE_VERIFY_LOG": str(verify_log)},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(result.stdout.splitlines()[0].startswith(f"PASS {task}"))
+        self.assertEqual(self.commits_since_base(self.slot1), 1)
+        self.assertTrue(verify_log.is_file())
+
+    def test_generated_folder_output_is_not_no_finish(self) -> None:
+        task = self.tid()
+        result = self.oc_run(
+            task,
+            env={"CRPG_OPENCODE": str(self.helper_worker()),
+                 "T224_WORKER_MODE": "generated"},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(result.stdout.splitlines()[0].startswith(f"PASS {task}"))
+        self.assertTrue((self.slot1 / ".atlas" / "x").is_file())
+        self.assertTrue((self.slot1 / "target" / "x").is_file())
+
+    def assert_generated_worker_passes(self, mode: str, folder: str) -> None:
+        task = self.tid()
+        result = self.oc_run(
+            task,
+            env={"CRPG_OPENCODE": str(self.helper_worker()),
+                 "T224_WORKER_MODE": mode},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(result.stdout.splitlines()[0].startswith(f"PASS {task}"))
+        self.assertTrue((self.slot1 / folder / "x").is_file())
+
+    def test_atlas_folder_alone_is_not_no_finish(self) -> None:
+        self.assert_generated_worker_passes("atlas", ".atlas")
+
+    def test_target_folder_alone_is_not_no_finish(self) -> None:
+        self.assert_generated_worker_passes("target", "target")
 
     def test_provider_error_with_no_change_is_infra_not_pass(self) -> None:
         task = self.tid()
@@ -1333,6 +1529,53 @@ class DispatchCase(unittest.TestCase):
             self.assertFalse(lock.exists(), "a refused slot was left locked")
         finally:
             dirty.unlink()
+
+    def test_generated_folders_do_not_occupy_a_slot(self) -> None:
+        for folder in (".atlas", "target"):
+            (self.slot1 / folder).mkdir(exist_ok=True)
+            (self.slot1 / folder / "x").write_text("generated\n", encoding="utf-8")
+        task = self.tid()
+        picked = self.oc(
+            "run", "--task", task, "--role", "implement", "--model", MODEL,
+            "--base", "master", "--brief", self.brief(),
+            "--slot", "1", "--dry-run", env={},
+        )
+        self.assertEqual(picked.returncode, 0, picked.stdout + picked.stderr)
+        self.assertIn("slot-1", picked.stdout)
+        self.assertNotIn("slot-occupied", picked.stdout + picked.stderr)
+        self.assertTrue((self.slot1 / ".atlas" / "x").is_file())
+        self.assertTrue((self.slot1 / "target" / "x").is_file())
+
+    def assert_generated_folder_does_not_occupy(self, folder: str) -> None:
+        (self.slot1 / folder).mkdir(exist_ok=True)
+        (self.slot1 / folder / "x").write_text("generated\n", encoding="utf-8")
+        task = self.tid()
+        picked = self.oc(
+            "run", "--task", task, "--role", "implement", "--model", MODEL,
+            "--base", "master", "--brief", self.brief(),
+            "--slot", "1", "--dry-run", env={},
+        )
+        self.assertEqual(picked.returncode, 0, picked.stdout + picked.stderr)
+        self.assertIn("slot-1", picked.stdout)
+        self.assertNotIn("slot-occupied", picked.stdout + picked.stderr)
+        self.assertTrue((self.slot1 / folder / "x").is_file())
+
+    def test_atlas_folder_alone_does_not_occupy_a_slot(self) -> None:
+        self.assert_generated_folder_does_not_occupy(".atlas")
+
+    def test_target_folder_alone_does_not_occupy_a_slot(self) -> None:
+        self.assert_generated_folder_does_not_occupy("target")
+
+    def test_tracked_edit_still_occupies_a_slot(self) -> None:
+        (self.slot1 / "README.md").write_text("changed\n", encoding="utf-8")
+        task = self.tid()
+        refused = self.oc(
+            "run", "--task", task, "--role", "implement", "--model", MODEL,
+            "--base", "master", "--brief", self.brief(),
+            "--slot", "1", "--dry-run", env={},
+        )
+        self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+        self.assertIn("slot-occupied", refused.stdout + refused.stderr)
 
     # -- slot occupancy: another task's work (A0-12) ----------------------
 
@@ -3062,6 +3305,9 @@ class HarnessUnitCase(unittest.TestCase):
                                               cause="no-text")))
         fixed = dict(base, outcomes=[{"outcome": "review-fix"}])
         self.assertFalse(OCMOD.is_failure(fixed))
+        # T224: an unfinished run counts against the model.
+        self.assertIn("no-finish", OCMOD.MODEL_FAULT_CAUSES)
+        self.assertTrue(OCMOD.is_failure(dict(base, cause="no-finish")))
 
 
 if __name__ == "__main__":

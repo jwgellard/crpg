@@ -37,7 +37,13 @@ VERIFY_ROLES = ("implement", "tests", "grunt")
 REVIEW_OUTCOMES = ("review-ready", "review-fix", "review-reject", "merged", "reverted")
 PASS_OUTCOMES = {"review-ready", "merged"}
 
-PROMPT = "Read BRIEF.md in this directory and do what it says."
+PROMPT = (
+    "Read BRIEF.md in this directory and do what it says. "
+    "Run every command in the foreground with an explicit timeout: "
+    "you are never notified about background work, and the run ends the "
+    "moment you stop replying, which kills anything still running. "
+    "Commit your work before your final reply."
+)
 STALL_SENTENCE = (
     "Write the code in small edits; do not plan the whole solution in one step."
 )
@@ -52,6 +58,10 @@ LOCK_RETRIES = 2
 MAX_SUMMARY_LINES = 40
 WORKER_TAIL_LINES = 14
 CHECK_TAIL_LINES = 12
+# Untracked build/analysis output: folders whose entries do not occupy a slot
+# and do not count as a worker's unfinished work (T224). Tracked changes
+# inside them still count. More generated folders can be appended here.
+GENERATED_DIRS = (".atlas/", "target/")
 
 # Thresholds from docs/agents/MODELS.md section 4.1 (demote and promote rule).
 DEMOTE_WINDOW = 4
@@ -67,7 +77,7 @@ NON_FAULT_CAUSES = frozenset({
     "bad-ref", "empty-diff",
 })
 # Infra causes that are the model's fault: they count against it.
-MODEL_FAULT_CAUSES = frozenset({"no-edit", "timeout", "hang"})
+MODEL_FAULT_CAUSES = frozenset({"no-edit", "timeout", "hang", "no-finish"})
 
 # docs/agents/MODELS.md section 4: the Zen LongCat ID now lives on the Go
 # subscription, so the Zen form is refused with a pointer at the Go form.
@@ -565,14 +575,22 @@ def current_branch(slot: Path) -> str | None:
 
 
 def slot_changed(slot: Path) -> bool:
-    """True when the slot holds edits other than BRIEF.md."""
+    """True when the slot holds edits other than BRIEF.md.
+
+    Untracked entries under GENERATED_DIRS are output, not work, so they do
+    not count; tracked changes and other untracked paths always do (T224).
+    """
     proc = git(["status", "--porcelain"], slot)
     if proc.returncode != 0:
         return True
     for line in proc.stdout.splitlines():
-        path = line[3:] if len(line) > 3 else line
-        path = path.strip().strip('"')
+        if len(line) < 4:
+            continue
+        status = line[:2]
+        path = line[3:].strip().strip('"')
         if path == "BRIEF.md" or path.endswith("/BRIEF.md"):
+            continue
+        if status == "??" and path.startswith(GENERATED_DIRS):
             continue
         if path:
             return True
@@ -1401,6 +1419,9 @@ def verdict_line(info: dict) -> str:
 
 def next_line(task: str, verdict: str, cause: str | None, attempt: int,
               role: str | None = None) -> str:
+    if cause == "no-finish":
+        return ("next: commit the slot as a WIP commit and retry with the "
+                "same --slug and --base")
     if verdict == "PASS":
         # Ask, scout and review runs answer a question or give a verdict;
         # there is no PR step for them.
@@ -1548,10 +1569,10 @@ def is_failure(record: dict) -> bool:
     """A run the model is blamed for, exactly per MODELS.md section 4.1.
 
     A failure is a verify FAIL, a review reject, or an infra exit the model
-    caused (no-edit, timeout, hang). Anything else is not: a synthesized
-    record from `record` (cause "recorded") counts only through an explicit
-    review-reject outcome, and a review/scout run that left no text
-    (cause "no-text") never counts.
+    caused (no-edit, timeout, hang, no-finish). Anything else is not: a
+    synthesized record from `record` (cause "recorded") counts only through
+    an explicit review-reject outcome, and a review/scout run that left no
+    text (cause "no-text") never counts.
     """
     for outcome in record.get("outcomes") or []:
         if outcome.get("outcome") == "review-reject":
@@ -2019,6 +2040,15 @@ def do_run(args: argparse.Namespace) -> int:
 
         # -- verify ---------------------------------------------------------
         if args.role in VERIFY_ROLES:
+            if args.role in ("implement", "tests") and slot_changed(slot):
+                # A worker that stopped with uncommitted edits (tracked
+                # changes or non-ignored untracked files other than BRIEF.md
+                # and the generated folders) did not finish: never a PASS
+                # (T224, T220 attempt 4). oc.py commits or discards nothing.
+                info["verdict"] = "FAIL"
+                info["cause"] = "no-finish"
+                info["failed_checks"] = ["no-finish"]
+                return finish(1, None)
             if args.role == "grunt" and not slot_edited(slot, base):
                 # A grunt worker cannot commit and every check passes on an
                 # untouched slot, so a run that changed nothing against the

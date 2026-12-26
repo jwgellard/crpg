@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRPG Atlas spike — Cytoscape.js (whole graph)</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 12px; color: #111; background: #fff; display: flex; flex-direction: column; }
+  header { border-bottom: 1px solid #d0d7de; padding: 8px 10px; background: #f6f8fa; flex: 0 0 auto; }
+  h1 { font-size: 14px; margin: 0 0 6px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 4px; }
+  .muted { color: #57606a; }
+  .banner { padding: 10px; margin: 10px; border: 1px solid #cf222e; color: #82071e; background: #ffebe9; }
+  #cy { flex: 1 1 auto; min-height: 0; width: 100%; }
+  .badge { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CRPG Atlas spike — Cytoscape.js · View C (whole graph)</h1>
+  <div class="row">
+    <span id="stats" class="badge">loading sample graph…</span>
+    <label>load JSON <input id="file" type="file" accept=".json,application/json"></label>
+    <span class="muted">layout: built-in <b>cose</b> (ships with Cytoscape.js; no extension). Click a node to highlight its neighbours; hover for temporary highlight.</span>
+  </div>
+</header>
+<div id="error" class="banner" style="display:none"></div>
+<div id="cy"></div>
+<script type="module">
+import cytoscapeImport from 'https://esm.sh/cytoscape@3.30.2';
+
+const cytoscape = typeof cytoscapeImport === 'function' ? cytoscapeImport : cytoscapeImport.default;
+const SAMPLE_URL = '../../../../docs/architecture-explorer/sample-graph.json';
+const statsEl = document.getElementById('stats');
+const errorEl = document.getElementById('error');
+const fileEl = document.getElementById('file');
+
+let cy = null;
+
+function showError(message) {
+  errorEl.textContent = message;
+  errorEl.style.display = 'block';
+}
+
+function clearError() {
+  errorEl.textContent = '';
+  errorEl.style.display = 'none';
+}
+
+function nodeColor(kind) {
+  switch (kind) {
+    case 'crate': return '#dbeafe';
+    case 'package': return '#f3f4f6';
+    case 'module': return '#dcfce7';
+    case 'file': return '#fef9c3';
+    case 'symbol': return '#ede9fe';
+    case 'test': return '#ffedd5';
+    case 'feature': return '#fce7f3';
+    default: return '#f1f5f9';
+  }
+}
+
+function buildStyle() {
+  return [
+    {
+      selector: 'node',
+      style: {
+        'label': 'data(label)',
+        'font-size': 8,
+        'color': '#111',
+        'text-valign': 'center',
+        'text-halign': 'center',
+        'text-max-width': '120px',
+        'text-wrap': 'ellipsis',
+        'shape': 'round-rectangle',
+        'width': 126,
+        'height': 28,
+        'background-color': nodeColor('file'),
+        'border-width': 1,
+        'border-color': '#57606a',
+      },
+    },
+    { selector: 'node[kind = "crate"]', style: { 'background-color': '#dbeafe', 'border-width': 2, 'border-color': '#1d4ed8' } },
+    { selector: 'node[kind = "package"]', style: { 'background-color': '#f3f4f6', 'border-style': 'dashed', 'border-color': '#4b5563' } },
+    { selector: 'node[kind = "module"]', style: { 'background-color': '#dcfce7', 'border-color': '#15803d' } },
+    { selector: 'node[kind = "file"]', style: { 'background-color': '#fef9c3', 'border-color': '#a16207' } },
+    { selector: 'node[kind = "symbol"]', style: { 'background-color': '#ede9fe', 'border-color': '#6d28d9' } },
+    { selector: 'node[kind = "test"]', style: { 'background-color': '#ffedd5', 'border-color': '#c2410c' } },
+    { selector: 'node[kind = "feature"]', style: { 'background-color': '#fce7f3', 'border-color': '#be185d' } },
+    {
+      selector: 'edge',
+      style: {
+        'curve-style': 'bezier',
+        'line-color': '#9aa4af',
+        'target-arrow-shape': 'triangle',
+        'target-arrow-color': '#9aa4af',
+        'width': 1,
+        'arrow-scale': 0.6,
+      },
+    },
+    {
+      selector: 'edge[evidence_class = "unknown_or_unresolved"]',
+      style: {
+        'line-style': 'dashed',
+        'line-color': '#cf222e',
+        'target-arrow-color': '#cf222e',
+        'width': 1.5,
+      },
+    },
+    { selector: 'node.highlighted', style: { 'border-width': 3, 'border-color': '#0969da' } },
+    { selector: 'edge.highlighted', style: { 'line-color': '#0969da', 'target-arrow-color': '#0969da', 'width': 2 } },
+    { selector: '.dimmed', style: { 'opacity': 0.15 } },
+  ];
+}
+
+function renderGraph(graph) {
+  clearError();
+  if (!graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges) || !graph.snapshot) {
+    showError('The selected file is not a crpg-atlas-graph JSON snapshot (missing nodes, edges or snapshot).');
+    return;
+  }
+  if (cy) {
+    cy.destroy();
+    cy = null;
+  }
+  const elements = [];
+  const nodeIds = new Set();
+  for (const n of graph.nodes) {
+    nodeIds.add(n.id);
+    elements.push({ data: { id: n.id, label: n.name, kind: n.kind } });
+  }
+  let drawnEdges = 0;
+  let skippedNull = 0;
+  for (const e of graph.edges) {
+    if (!e.to) {
+      skippedNull += 1;
+      continue;
+    }
+    if (!nodeIds.has(e.from) || !nodeIds.has(e.to)) continue;
+    elements.push({
+      data: {
+        id: e.id,
+        source: e.from,
+        target: e.to,
+        kind: e.kind,
+        evidence_class: e.evidence_class,
+      },
+    });
+    drawnEdges += 1;
+  }
+
+  cy = cytoscape({
+    container: document.getElementById('cy'),
+    elements,
+    style: buildStyle(),
+    layout: { name: 'preset' },
+    wheelSensitivity: 0.2,
+    motionBlur: false,
+  });
+
+  const t0 = performance.now();
+  cy.layout({
+    name: 'cose',
+    animate: false,
+    randomize: true,
+    fit: true,
+    padding: 30,
+    nodeDimensionsIncludeLabels: true,
+  }).run();
+  const layoutMs = performance.now() - t0;
+
+  statsEl.textContent =
+    'nodes: ' + cy.nodes().length +
+    ' (file ' + graph.nodes.length + ')' +
+    ' · edges: ' + cy.edges().length + ' drawn' +
+    ' (file ' + graph.edges.length + (skippedNull ? '; ' + skippedNull + ' unresolved edge with to=null skipped' : '') + ')' +
+    ' · layout cose: ' + layoutMs.toFixed(1) + ' ms' +
+    (graph.schema_version ? ' · schema ' + graph.schema_version : '') +
+    (graph.snapshot && graph.snapshot.commit ? ' · commit ' + String(graph.snapshot.commit).slice(0, 8) : '');
+
+  let pinned = null;
+
+  function highlight(node) {
+    cy.elements().removeClass('dimmed highlighted');
+    if (!node || !node.length) return;
+    const hood = node.closedNeighborhood();
+    cy.elements().difference(hood).addClass('dimmed');
+    hood.addClass('highlighted');
+  }
+
+  function clearHighlight() {
+    cy.elements().removeClass('dimmed highlighted');
+  }
+
+  cy.on('tap', 'node', (evt) => {
+    pinned = evt.target;
+    highlight(pinned);
+  });
+  cy.on('tap', (evt) => {
+    if (evt.target === cy) {
+      pinned = null;
+      clearHighlight();
+    }
+  });
+  cy.on('mouseover', 'node', (evt) => {
+    if (!pinned) highlight(evt.target);
+  });
+  cy.on('mouseout', 'node', () => {
+    if (!pinned) clearHighlight();
+  });
+
+  window.addEventListener('resize', () => {
+    if (cy) {
+      cy.resize();
+      cy.fit(undefined, 30);
+    }
+  });
+}
+
+fetch(SAMPLE_URL)
+  .then((response) => {
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return response.json();
+  })
+  .then((json) => renderGraph(json))
+  .catch((err) => {
+    showError(
+      'Could not fetch ' + SAMPLE_URL + ' (' + err.message + '). Serve the repository root with "python -m http.server" and open /tools/crpg-atlas/spike/render/atlas-cytoscape.html, or choose sample-graph.json with the file picker.'
+    );
+  });
+
+fileEl.addEventListener('change', async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    renderGraph(JSON.parse(text));
+  } catch (err) {
+    showError('Could not read the chosen JSON file: ' + err.message);
+  }
+  event.target.value = '';
+});
+</script>
+</body>
+</html>
