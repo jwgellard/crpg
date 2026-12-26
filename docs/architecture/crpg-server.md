@@ -89,7 +89,7 @@ the thirteen area files, and each method lives in its area's file.
 | `src/host/read.rs` | Read-only session queries | `legal_intents`, `legal_orders`, `replica_id` |
 | `src/host/approach.rs` | Real-time and turn-based approach orders, intents and step | `approach_orders`, `approach_intents`, `turn_approach`, `approach`, `approach_step` |
 | `src/host/bindings.rs` | Peer bindings, session setup, grants and control | `bind_peer`, `bind_snapshot_peer`, `bind`, `session_epoch`, `blank_session`, `bind_v3_peer`, `bind_v4_peer`, `set_position_withheld`, `session_wire`, `set_fact_grants`, `set_pause_rights`, `pause_rights`, `unbind_peer`, `fence`, `set_grants`, `set_v3_grants`, `set_control` |
-| `src/host/bootstrap.rs` | The one `attach` binding of a compiled definition (T196b) | `Bootstrap`, `BootstrapError`, `Attachment`, `HOST_OPERATION_BUNDLE`; `attach`, `is_attached`, `definition_digest` |
+| `src/host/bootstrap.rs` | The one `start`/`attach` binding of a compiled definition (T196b, T196c) | `Bootstrap`, `BootstrapError`, `SeatGrant`, `Attachment`, `HOST_OPERATION_BUNDLE`, `Prepared`; `start`, `attach`, `is_attached`, `definition_digest`, `seat_grants`, `placements`, `area`, `opening`, `derive_seats`, `prepare`, `install` |
 | `src/host/admission.rs` | Lane-0 ingestion, the admission pipeline and rejections | `ingest`, `pump`, `release_ingress`, `restage_front`, `decode`, `canonical`, `admit`, `reject`, `cache_hit`, `receipt_frame`, `commit_rejection` |
 | `src/host/accept.rs` | Accepted-command commit, captures and capture reading | `commit_accepted`, `capture_accepted`, `receipt_template_len`, `accepted_room`, `room`, `room_for`, `chunk_frames`, `state_frames`, `read_captures`, `read_capture_entries`, `acknowledge_captures`, `capture_acknowledged`, `last_capture` |
 | `src/host/replication.rs` | Snapshot staging, paging and v3/v4 publication | `stage_snapshot`, `host_input`, `plan_stage`, `plan_v3_stage`, `plan_v4_stage`, `close_throttle`, `pace`, `try_resync`, `plan_page`, `plan_v3_page`, `plan_v4_page`, `decide_v3`, `decide_v3_pages`, `commit_v3`, `publish_v3`, `publish_v3_with`, `heartbeat_for` |
@@ -1820,8 +1820,9 @@ intent body's half is F0g's.
 
 T196b adds the one binding of a compiled `crpg_game::GameDefinition` to a
 `Host`: `Host::attach`, `Host::is_attached`, `Host::definition_digest`,
-`Bootstrap` and `BootstrapError`, all in `src/host/bootstrap.rs` and
-re-exported from `host` (`start`, the opening rule, seat grants, the AI
+`Bootstrap` and `BootstrapError`; T196c adds `Host::start`,
+`Host::seat_grants`, `Host::placements`, `Host::area` and `SeatGrant`. All
+live in `src/host/bootstrap.rs` and are re-exported from `host` (the AI
 driver, the save header and `serve` arrive in the later T196 parts).
 
 - **`Bootstrap`.** What a hosting brings: its `HostSettings` (its preset plus
@@ -1846,7 +1847,57 @@ driver, the save header and `serve` arrive in the later T196 parts).
   delegates for `Host` and `Registry` and renders every other variant as
   `<Variant> at host/bootstrap`; it has no `source`. The attachment is host
   state, never checkpointed.
-- **Tests.** `tests/host_attach.rs` (B1–B5, B7) and the unit test `g25` (B6).
+- **`start` checks (C-1).** `Host::start(definition, seed, config, now_ms,
+  bootstrap)` runs `attach`'s read-only steps 5–9 against `entry.area`, first
+  failure wins: zero turn timer (`Host(InvalidSettings)`), registry
+  (`Registry`), interpreter (`Pages`), missing bounds (`MissingBounds`; a
+  guard, since `compile` refuses an invalid entry area and records every
+  area's bounds), then the bake (`Host(NavBake)`). Nothing is built before
+  the checks pass.
+- **World and opening (C-2, C-3).** The world is
+  `HistoryWorld::new_in_area(seed, entry.area)`. `opening(definition)` reads
+  `definition.entry_encounters()` only, never world state: the first with
+  `engage == None` starts in `bootstrap.settings.initial_mode`; else the
+  first with a nonempty `engage` (`Some(n)`, `n > 0`) starts in
+  `EncounterMode::RealTime` (Decision 2 B); else none starts. A chosen
+  encounter's spec is `spec_tables().encounter(id)` (`None` is
+  `Host(Invariant("opening has no spec"))`); `start_encounter_in_mode`
+  failure is `Opening { encounter, error }`. No opening is stored.
+- **Seat members (C-4).** The record ruleset is the opening's ruleset; with
+  no opening, the sole id of `definition.rulesets()` when it holds exactly
+  one; else none. For each placement in `seats().slots()`, slot order then
+  `controls` order, first occurrence only: skip it when its `PlacedCreature`
+  area is not `entry.area` or a combatant or creature record already holds
+  it; otherwise register `creature_spec(p, r)` as a creature record at its
+  authored transform (nothing is moved; `entry.spawn`'s placement stands at
+  `entry.transform`). No ruleset is `RecordRuleset { placement }`, a missing
+  spec is `Host(Invariant)`, a sim refusal is `Record { placement, error }`.
+- **Wrap and install (C-5).** `history.acknowledge(history.last_sequence())`,
+  then `Host::from_history(history, config, now_ms)`, then B-2's install
+  (`bind_nav_mesh`, `bind_event_pages` with `Limits::DEFAULT`, `set_settings`
+  at `now_ms`, the registry, and `Attachment { digest, seats }`). The host
+  is unpaused and attached.
+- **Seat grants (C-6).** The shared install derives them for both `start`
+  and `attach` from the definition and the live world, one per
+  `seats().slots()` in authored order: `control.actors` is every combatant
+  and creature record whose placement is in the slot's `controls`, ascending;
+  `disclosure.entities` is every combatant and creature record, ascending,
+  with all ten `EntityDisclosure` flags true; `disclosure.abilities` is the
+  opening encounter's `spec.ruleset.abilities`, ascending and deduplicated
+  (empty when `opening` is `None`), and `disclosure.encounters` is
+  `[opening.id]` or empty; `turn_round`, `encounter_end` and `turn_state` are
+  true; `facts` is one pools-only `EntityFactGrant` (`pools: true`,
+  `effects`/`stats`/`tags: false`) per control actor with the rest of
+  `FactGrants::default()`. `opening` is recomputed here, so `start` and
+  `attach` agree (C11).
+- **Reads (C-7, C-8).** `seat_grants()` is empty before `attach`;
+  `placements()` lists every combatant and creature record with its placement,
+  ascending by entity; `area()` is `world.area()`. `start` reads no file and
+  takes no entity id: control comes only from placements through the seat
+  plan.
+- **Tests.** `tests/host_start.rs` (C1–C12), `tests/host_attach.rs` (B1–B5,
+  B7) and the unit test `g25` (B6); `tests/support/definition.rs` carries the
+  shared campaign helpers including `ent(h, p)`.
 
 ## Agent log
 
@@ -1896,3 +1947,4 @@ driver, the save header and `serve` arrive in the later T196 parts).
 - 2026-12-24 (UTC) · claude-code/sonnet-5.5 (implementer) + T195c · Added "The `Intent` vocabulary (T195c, AT20)" (the five variants, `Resolved.combat`, both resolvers, what `admit` reads from each, and why `Intent` is not `Copy`) and updated the tests row to `g00`–`g23`, so the doc records the host half of AT20.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196b · Added "Host bootstrap (T196)" for the `attach` binding (`Bootstrap`, `BootstrapError`, check and install order, reads and tests), the `bootstrap.rs` file-map row, and the `crpg-game` edge in the diagram and edge paragraph, so the doc describes the attach binding F0l part b lands.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196b fix · Recorded that the `attach` tests pin the registry install, the `AlreadyAttached` precedence and the `now_ms` that `attach` records, so the doc names the check and install points the tests guard.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196c · Extended "Host bootstrap (T196)" and the `bootstrap.rs` file-map row with `Host::start`, the opening rule, seat members, seat grants, `placements` and `area`, so the doc describes the `start` half of F0l part c.

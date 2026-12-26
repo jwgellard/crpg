@@ -52,7 +52,7 @@ use crate::nav::HostNav;
 
 mod ai;
 pub use ai::{AiBudget, AiReport, AiStep, MVP_AI_BUDGET};
-pub use bootstrap::{Bootstrap, BootstrapError};
+pub use bootstrap::{Bootstrap, BootstrapError, SeatGrant};
 mod accept;
 mod admission;
 mod approach;
