@@ -1061,3 +1061,4 @@ newer status is in the handover above and in `tasks/BACKLOG.md`.
 
 - 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + S155 handover · Pointed the handover at the session 155 batch, the T223 runs still going and the T217 contract next.
 - 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + S155 handover update · Recorded T217 draft b on the batch, so only the T223 runs remain in flight.
+- 2026-12-27 (UTC) · claude-code/opus-5.5 (manager) + S156 handover · Pointed the handover at the session 156 batch, the T196d fix run still going, T229 for the Atlas and T217a next.
