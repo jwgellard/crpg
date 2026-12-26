@@ -511,12 +511,12 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T190a | done (batch `mgr/session-147-batch`, `9ccabadc`) | — | ADR-0039 F0c-2b: Quest move, step 2: `advance_staged` and `PageContext` over `StagedState` (`crpg-script`; kind C; depends on F0c-2a) |
 | T190b | done (batch, `f9b075f4`) | — | ADR-0039 F0c-2b: the `crpg-game` caller of `advance` (`crpg-game`, tests only; depends on T190a) |
 | T213 | open | — | ADR-0039 F0c-2b2: Quest move, step 2b: delete the `advance` adapter (`crpg-script`; kind C; depends on F0f; before F0c-2d) |
-| T214 | open | — | F1-04, F1-05: create, address and plan `crpg.actions/1`, and let an `on` page use its declared actions, checks and operations (`crpg-edit`, then `crpg-cli`; kind C; depends on F13a) |
+| T214 | contract approved (D102), after T216 | — | F1-04, F1-05: create, address and plan `crpg.actions/1`, and let an `on` page use its declared actions, checks and operations (`crpg-edit`, then `crpg-cli`; kind C; depends on F13a) |
 | T215 | contract approved (D101), ready | — | F1-06, D87 Q3: an `on` page with no area goes into the entry area's triggers, so it runs (`crpg-edit`; kind C; depends on —) |
 | T216 | contract approved (D101), after T215 | — | F1-01: `create ruleset` without `from`, a minimal valid ruleset (`crpg-edit`; kind C; before T110's contract) |
 | T217 | open | — | D100 item 5 (T172 question 5; F1-23): `crpgc new` offers every document family that has a create recipe (`crpg-cli`; kind C; depends on T214, T216) |
 | T191a | implemented (`task/T191a`, `9c393d62`), reviewed; two test gaps, two keys and the user's S-set code review remain | — | ADR-0039 F0i-1: Page bridge, sim step: a staged operation entry on `StagedState` and the wider guard of `Campaign::run_script` (`crpg-sim`; kind C, S; depends on F0b, F0c-2a; split approved by the user 2026-12-25) |
-| T191b | open | — | ADR-0039 F0i-2: Page bridge, script step (`crpg-script`; kind C; depends on F0i-1, F0c-2b) |
+| T191b | contract approved (D102), after T191a merges | — | ADR-0039 F0i-2: Page bridge, script step (`crpg-script`; kind C; depends on F0i-1, F0c-2b) |
 | T192 | done (PR #120, 871f5008) | — | ADR-0039 F0k: Campaign-directory walker (`crpg-persist`; kind C; depends on Acceptance) |
 | T193 | done (PR #120, 871f5008) | — | ADR-0039 F0j-1: The `crpg-game` crate (`crpg-game` (new), `tools/lint`, root `AGENTS.md` (one new-crate task, as T152 was); kind A (H-dep), then C; depends on F0p, F0q (data step), F0s) |
 | T194a | done (PR #121, 19d65704) | — | ADR-0039 F0j-2 part a: the unsupported_variable_scope code (crpg-data; kind C; one unit with T194b; D95 Q2 A) |
@@ -995,3 +995,4 @@ Record it here, one line per week.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D100 · Split T203 into its five approved parts and added T217 for the user's `crpgc new` answer.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D101 · Set T215 and T216 to approved, T199a to done on the batch and T191a to in progress.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + S151 handover · Set T196c to done on the batch, T196d to ready and T191a to where session 151 left it.
+- 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + D102 · Marked T214 and T191b contract-approved after the user's approval.
