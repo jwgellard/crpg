@@ -2271,6 +2271,23 @@ this section wins.
 - `area.travel` is refused from a page until F11, which designs travel as a
   page action. A page may not mint and remove one entity in one commit.
 
+### Notes from the F0g contract (D100, 2026-12-26)
+- **A1.10, variables.** "Each behind a per-seat grant" is, until a later row,
+  "every seat is granted every replicated declaration". The seat filter's
+  input keeps a per-row grant, and an ungranted row never reaches the wire.
+- **A1.10, bounds.** An intent frame is at most 4,096 bytes and its call at
+  most 4,046. The seat filter withholds an over-bound row; it never errors.
+- **A1.10, abilities.** "Abilities per entity" is an optional list, sent for
+  the seat's own creatures only, plus a label table for the ruleset.
+- **A1.10, preview.** The actor must be the seat's own creature; any target
+  the seat can currently see is answered; a disabled preview answers
+  `Disabled`.
+- **A1.1, A1.3, refusals.** A reason id is handler-author text, sent for game
+  rules only and only when it passes the A1.1 grammar. A combat refusal sends
+  no reason.
+- The contracts for F0h, F0m-3, F4 and F0q start from the "Manager edits this
+  contract implies" section of `tasks/T203.md`.
+
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Filed the product-scope ADR as Proposed from D85 and the T169 fact pack, after checking the engine's state at `53cf475`. It gives a tiered range table across seven layers, the three-layer test, the extension route, the game-creator persona, tier-2 guards, an ordered follow-on list and ten open questions, so that T171, T172 and the held M6 contracts have one scope to cite.
@@ -2287,3 +2304,4 @@ this section wins.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D97 · Added the notes the approved T190 and T196 contracts imply, so the opening rule, the attach gate and the adapter's deletion row match what will be built.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D98 · Added the dated notes the approved T199 contract implies, so row F0n, A3.3 and AT22 match what will be built.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D99 · Added the dated notes the approved T191a contract implies, so A1.7 and row F11 match what will be built.
+- 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D100 · Added the dated notes the approved T203 contract implies, so A1.10 matches what will be built.

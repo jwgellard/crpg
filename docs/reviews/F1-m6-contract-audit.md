@@ -268,8 +268,10 @@ F1-08) and the open questions. The lower findings are unchecked.
 - **Questions 1 to 4 are answered by accepted text, each with the audit's pick
   (a):** Q1 by GC2, L3 and X5; Q2 by SP9; Q3 by T186's manager edits
   (`tasks/T186.md:514-517`); Q4 by GD2 and SP4.
-- **Question 5** (which kinds `crpgc new` offers) is the user's.
+- **Question 5** (which kinds `crpgc new` offers): the user chose (a), every
+  family with a create recipe (D100, 2026-12-26). Row T217.
 
 ## Agent log
 - 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T172 · Audit M6 contracts against ADR-0039 and record findings for the next M6 contracts.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + T172 check · Recorded the outcome of checking the high findings and open questions, because the audit was one model's unchecked work and new M6 contracts wait on it.
+- 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D100 · Recorded the answer to question 5.
