@@ -935,7 +935,7 @@ def file_facts(atlas: object, index: object, path: str, root: str) -> list[str]:
     if tests:
         result.append(f"  tests: {tests}")
     elif tests_mod_line is not None:
-        result.append(f"  tests: only the module's own tests mod:{tests_mod_line}")
+        result.append(f"  tests: none in the index (it cannot see tests that run a binary); the module's own tests mod:{tests_mod_line}")
     return result
 
 

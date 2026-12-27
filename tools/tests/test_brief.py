@@ -1466,7 +1466,7 @@ class OwnedFileFacts(unittest.TestCase):
         fallback = "crates/demo/src/fallback.rs"
         self.write_extra(fallback, "pub fn only() {}\n#[cfg(test)]\nmod tests {\n}\n")
         fallback_facts = self.facts(fallback, [], [])
-        self.assertIn("  tests: only the module's own tests mod:3", fallback_facts)
+        self.assertIn("  tests: none in the index (it cannot see tests that run a binary); the module's own tests mod:3", fallback_facts)
 
     def test_b5_empty_lines_omitted_and_graph_lacking_file(self) -> None:
         path = "crates/demo/src/hidden.rs"
@@ -1579,7 +1579,7 @@ class OwnedFileFacts(unittest.TestCase):
         kept_lines = brief.atlas_section(few_names, str(self.repo.graph_path), str(self.repo.root))
         self.assertEqual(len(kept_lines), 37)
         self.assertIn(f"`{capped}` · 4 lines · items: capped:1, tests mod:3", kept_lines)
-        self.assertIn("  tests: only the module's own tests mod:3", kept_lines)
+        self.assertIn("  tests: none in the index (it cannot see tests that run a binary); the module's own tests mod:3", kept_lines)
 
     def test_b8_brace_groups_expand_and_globs_skip(self) -> None:
         body = (
