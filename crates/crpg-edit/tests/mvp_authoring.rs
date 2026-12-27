@@ -54,6 +54,7 @@ fn creature(n: u128, slug: &str, tag: &str, stats: BTreeMap<String, Fx16_16>) ->
         faction: None,
         inventory: Vec::new(),
         model: None,
+        equipped: None,
     })
 }
 
@@ -133,6 +134,7 @@ fn mvp_campaign_shape_is_authorable_headlessly() {
                 stats: [("damage".to_owned(), whole(3))].into_iter().collect(),
                 tags: vec!["weapon".to_owned()],
                 model: None,
+                equip: None,
             }),
         ),
         text("mvp.sword", "Sword"),

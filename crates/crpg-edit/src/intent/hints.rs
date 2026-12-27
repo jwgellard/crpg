@@ -179,5 +179,8 @@ pub(crate) fn diagnostic_hint(code: DiagnosticCode) -> Option<&'static str> {
         DiagnosticCode::UnsupportedVariableScope => Some(
             "set the variable's scope to campaign or area, or remove the argument that names it",
         ),
+        DiagnosticCode::MisplacedEffect => {
+            Some("set the effect's lifetime to suit where it is used, or name another effect")
+        }
     }
 }
