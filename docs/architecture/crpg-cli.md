@@ -794,16 +794,36 @@ crpgc run --ticks N --hash-every M [--seed S]
   arguments stay `OsString` until I/O validation, so a non-Unicode path
   parses and fails later as exit-1 `io`. Parsing completes before any
   filesystem access or output.
-- `new`: type is `creature`/`item`/`dialogue`/`quest`; `--slug`/`--id`
-  required, `--entry-id` required only for dialogue/quest and forbidden
-  otherwise, with distinct object/entry ids. Slug grammar
-  `[a-z0-9]+(?:-[a-z0-9]+)*` is checked without a regex crate; ids parse via
-  `Ulid::from_str` with no trimming (core aliases apply, all-zero is
-  valid). Exit `0` writes one canonical typed `write_document` through
-  stdout; exit `1` is a serialization failure as one data-owned line;
-  exit `2` is bad grammar, unsupported type, malformed id, equal ids, or
-  invalid slug. No clock, RNG, registry, or filesystem lookup; notes
-  absent; repeated operands repeat bytes.
+- `new`: types are the fifteen words `world`, `area`, `creature`, `item`,
+  `prop`, `faction`, `dialogue`, `quest`, `encounter`, `ability`,
+  `outcome-table`, `effect`, `ruleset`, `variable`, `actions`. The five
+  T013/T167 kinds (`creature`/`item`/`prop`/`dialogue`/`quest`) keep
+  `--slug`/`--id` required, `--entry-id` required only for dialogue/quest and
+  forbidden otherwise, with distinct object/entry ids. The ten T217 families
+  take exactly the flags in the table below, each flag once; every flag listed
+  is required, and any missing, duplicate or unlisted flag, missing or
+  flag-shaped value, non-Unicode value, second positional, malformed ULID,
+  equal ULIDs on one command, or bad slug is usage. Slug grammar
+  `[a-z0-9]+(?:-[a-z0-9]+)*` is checked without a regex crate (`actions`'
+  namespace slug instead passes `is_id_part` and is not an engine namespace);
+  ids parse via `Ulid::from_str` with no trimming (core aliases apply,
+  all-zero is valid).
+
+  | family | flags (all required) |
+  |---|---|
+  | `world`, `area`, `faction`, `outcome-table` | `--slug`, `--id` |
+  | `effect` | `--slug`, `--id`, `--modifier-id` |
+  | `ability` | `--slug`, `--id`, `--outcome-table` |
+  | `ruleset` | `--slug`, `--id`, `--pool-id`, `--ability` |
+  | `encounter` | `--slug`, `--id`, `--rules`, `--with` |
+  | `variable` | `--campaign` |
+  | `actions` | `--slug` |
+
+  Exit `0` writes one canonical typed `write_document` through stdout; exit
+  `1` is a serialization failure as one data-owned line; exit `2` is bad
+  grammar, unsupported type, malformed id, equal ids, or invalid slug. No
+  clock, RNG, registry, or filesystem lookup; notes absent; repeated operands
+  repeat bytes.
 - `schema`: exactly one of the seventeen stems (`campaign`, `world`,
   `area`, `creature`, `item`, `dialogue`, `quest`, `faction`, `graph`,
   `placements`, `triggers`, `locale`, `variables`, `campaign-lock`,
@@ -872,13 +892,17 @@ approval.
 ## Scaffolding and introspection boundaries (T013)
 
 `new` takes explicit caller-supplied identities (`--id` always, plus a
-distinct `--entry-id` for dialogue/quest; forbidden otherwise) with the
-slug grammar `[a-z0-9]+(?:-[a-z0-9]+)*` checked without a regex crate, then
-builds the existing public typed `Document` variants and calls
-`write_document` — never handwriting envelopes, schema tags, or canonical
-JSON. No clock, RNG, registry, or filesystem lookup; the author supplies
-locale entries and file placement, and repeated calls with identical
-operands produce identical bytes.
+distinct `--entry-id` for dialogue/quest; forbidden otherwise; every ULID on
+one family command line is pairwise distinct) with the slug grammar
+`[a-z0-9]+(?:-[a-z0-9]+)*` (or `actions`' namespace rule) checked without a
+regex crate, then builds the existing public typed `Document` variants and
+calls `write_document` — never handwriting envelopes, schema tags, or
+canonical JSON. The ten T217 families' default field values are the
+`crpg-edit` create recipes' defaults (area bounds 0..16 m, 0..4 m, 0..16 m;
+outcome bands; effect; the minimal ruleset and ability), and `--with` is given
+exactly once, so an encounter scaffold has one participant. No clock, RNG,
+registry, or filesystem lookup; the author supplies locale entries and file
+placement, and repeated calls with identical operands produce identical bytes.
 
 `schema` writes `generated_schemas()` bytes for the requested stem
 unchanged; `explain` parses the id with `Ulid::from_str`, collects, calls
@@ -912,6 +936,35 @@ Bounded writes everywhere: saves stop at the first failure with no atomic
 replacement, rollback, crash recovery, or directory transaction, and may
 leave a partial prefix. Stream-write failures exit 1 without panic or
 recursion.
+
+## `new` families (T217)
+
+`crpgc new` makes the fifteen standalone document families: the five
+T013/T167 kinds and T217's ten (`world`, `area`, `faction`, `outcome-table`,
+`effect`, `ability`, `ruleset`, `encounter`, `variable`, `actions`). The four
+`create` node words (`dialogue-line`, `dialogue-choice`, `dialogue-end`,
+`quest-state`) and the eight no-recipe families (`campaign`, `graph`,
+`placements`, `triggers`, `locale`, `campaign-lock`, `assets-lock`, `ui`) are
+usage: one `NEW_USAGE` line, exit 2.
+
+What writes what `new` does not make:
+
+- dialogue nodes and quest states: `create` (`apply`);
+- placements: `place`, though an empty placements document comes with
+  `create area`;
+- triggers and graphs: `on`;
+- locale: `text`;
+- `campaign.lock`: `crpgc lock`;
+- `assets.lock`: `import`;
+- `ui`: F22's future `create ui`;
+- campaign: K1 (`crpgc new campaign`, row T228).
+
+Parent links (`world.areas`, `ruleset.abilities`), locale entries and
+companion documents are the author's or `apply`'s, never `new`'s. The drift
+guard `the_offered_kinds_track_create_recipes` reads
+`crates/crpg-edit/src/intent/recipes.rs` as text and pins `new`'s fifteen
+words against `KINDS` minus the four node words; `crpg-cli` gains no
+`crpg-edit` dependency for it.
 
 ## Test and acceptance arrangement (T013)
 
@@ -1102,3 +1155,4 @@ network-dependent CI step.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T199a · Documented the shared-walker migration: every campaign walk is `crpg-persist`'s under `walk_limits()` (A3.1 limits) and maps refusals through `walk_error_diagnostic`, with no private walker remaining.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T214b · Documented `op_on.when.trigger` as a pattern (the two built-in words or an A1.1 id) so the plan schema can accept per-campaign declared triggers without a fixed enum.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T199c · Updated `validate` in the CLI contract, flow, and invariants to one `crpg_game::compile` (stage order, single load, Reading 5 `CompileError` mapping, gate 8 reading `compile_expected.json`).
+- 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash + T217a · Listed the fifteen `new` words with the family flag table, recorded the recipe defaults and single `--with`, and added the `new` families section naming what stays `apply`/lock/import/K1 and the drift guard on `recipes.rs`.
