@@ -10,8 +10,9 @@ T010, [T011a](../../tasks/T011a.md) and [T012](../../tasks/T012.md).
 
 Public modules `types`, `ir`, `document`, `canonical`, `package`, `loader`,
 `schema`, `error`, `validation`, `migrations`, `introspection`,
-`action_signatures` (T029a), `pointer_edit` (T058a), `runnable` (T186) re-export their
-public items at the root. T010 lists every required model, field and variant.
+`action_signatures` (T029a), `pointer_edit` (T058a), `runnable` (T186),
+`condition` (T171a1a), `equipment` (T171a1b/c) and `rest` (T171a1d) re-export
+their public items at the root. T010 lists every required model, field and variant.
 Operations are `read_document`, `write_document`, `canonical_json`,
 `generated_schemas`, `resolve_packages`, `asset_digest`, `assets_lock_digest`,
 `make_campaign_lock`, both lock read/write pairs, `load_campaign`,
@@ -49,7 +50,10 @@ extend the surface casually.
   `measure`, encounter `respawns` and `engage`, the prefab `model` of
   creature, item and prop, a placement's `tags`, a `death` trigger's `subject`
   a `quest_state_change` trigger's `quest` and `state`, the campaign's `players`
-  and a variable declaration's `replicated`) may
+  and a variable declaration's `replicated`, the effect `lifetime` and modifier
+  `condition`, item `equip`, creature `equipped`, ruleset `slots`, `item_totals`
+  and `rests`, ability `item_costs`, and the optional members of the `condition`,
+  `equipment` and `rest` shapes) may
   be missing; other nullable fields
   need a required-nullable serde helper and matching schema required annotation.
 - A field may join a family at its current version, with no tag change and no
@@ -595,7 +599,7 @@ Surface: `ir.rs` adds `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
 `MAX_ID_PART_BYTES`, `MAX_OPERATION_ID_BYTES`, `Trigger::kind_word`,
 `NodeBody::kind_word`, `id_namespace`, `is_engine_namespace`, `is_id_part` and
 `is_operation_id`. `runnable` adds `Condition`, `NotExecutedRow`,
-`NOT_EXECUTED` (34 rows after T211b) and `not_executed_findings`; `validate_runnable`
+`NOT_EXECUTED` (43 rows after T171a1d) and `not_executed_findings`; `validate_runnable`
 emits T186's seat findings plus B-3–B-7 page and encounter findings plus the
 table, sorted once. Seven codes join `DiagnosticCode` after T186's three.
 
@@ -675,3 +679,34 @@ compile does (ADR-0039 A2.2).
 
 - 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T194a · Recorded the `unsupported_variable_scope` code and that only `crpg-game`'s compile emits it, so no `crpg-data` pass gains one.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T199b · Recorded that `compile_expected.json` and the `*.compile.json` snapshots are what `crpgc validate` (compile) prints per root, while `expected.json` stays `validate_files`' manifest and the migration gate's.
+
+## Equipment and rests (T171a1)
+
+Public modules `condition`, `equipment` and `rest` (re-exported at the root)
+carry the F2 data shapes: `ConditionWire`/`CompareWire` and the 256-node,
+32-deep condition check; `ItemEquipWire`, `Creature.equipped`, `SlotWire`,
+`ItemTotalWire`, `ItemScopeWire`, `ItemSelectWire` and `ItemCostWire`;
+`RestKindWire`, `RecoveryWire`, `RecoveryTargetWire` and `RecoveryAmountWire`.
+`Effect.lifetime`, `EffectModifierWire.condition`, `Item.equip`,
+`Creature.equipped`, `Ruleset.slots`, `Ruleset.item_totals`, `Ruleset.rests` and
+`Ability.item_costs` are optional-missing at the current tags (D32c).
+`validate`'s `misplaced_effect` (`DiagnosticCode::MisplacedEffect`, Error)
+reports an item equip effect whose lifetime is not `while_equipped` and an
+ability or rest grant whose lifetime is `while_equipped`; `removes` is never
+judged. `NOT_EXECUTED` ends with N1–N9 (owner `F3`), and the two example
+rulesets (T171a1e) live in `tests/misplaced_effect.rs`.
+
+- **Trap: a modifier's condition is tags only; a stat leaf belongs to
+  whole-entity sites.** `check_condition(..., tags_only = true)` on modifier
+  conditions refuses `stat` with C4; the false call sites are whole-entity
+  requirements (item equip, rest requirement, T171a2 prerequisites).
+- **Trap: a prefab property that must not be overridden joins `PREFAB_ONLY`.**
+  `override_table_covers_prefab_fields` accepts a closed `PREFAB_ONLY` list;
+  each listed name must exist in its schema and be neither own nor overridable
+  (`item.schema.json` `equip` is the one entry). A new prefab property still
+  fails the test until it is made overridable or listed.
+- `src/validation.rs` holds the `misplaced_effect` pass after `walk_combat`;
+  the new members are read-time `Malformed` in their owning modules and the
+  cross-document references go through the one `inventory` list.
+
+- 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a1e · Recorded the three equipment/rest modules and `misplaced_effect`, the optional-missing members, the N1–N9 count and the two traps (tags-only modifier conditions, `PREFAB_ONLY`) so later parts extend the one rule and closed list.
