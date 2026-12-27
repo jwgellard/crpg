@@ -324,6 +324,27 @@ pub const NOT_EXECUTED: &[NotExecutedRow] = &[
         status: "no rule reads a modifier's condition",
         owner: "F3",
     },
+    NotExecutedRow {
+        family: "crpg.item",
+        pattern: "/equip",
+        condition: Condition::Present,
+        status: "no run time equips an item",
+        owner: "F3",
+    },
+    NotExecutedRow {
+        family: "crpg.creature",
+        pattern: "/equipped",
+        condition: Condition::Present,
+        status: "no run time equips a creature's starting items",
+        owner: "F3",
+    },
+    NotExecutedRow {
+        family: "crpg.placements",
+        pattern: "/placements/*/overrides/~1equipped",
+        condition: Condition::Present,
+        status: "no run time reads a placement's equipped override",
+        owner: "F3",
+    },
 ];
 
 /// The manifest: the first `Document::Campaign` in key order, with its path.

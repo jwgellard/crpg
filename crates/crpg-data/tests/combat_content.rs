@@ -644,6 +644,7 @@ fn participant_creature_coverage_reports_codes() {
                 stats: BTreeMap::new(),
                 tags: Vec::new(),
                 model: None,
+                equip: None,
             }),
         );
         for doc in docs.values_mut() {

@@ -342,6 +342,7 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             stats: BTreeMap::new(),
             tags: Vec::new(),
             model: None,
+            equip: None,
         }),
         Document::Prop(Prop {
             id: id(27),

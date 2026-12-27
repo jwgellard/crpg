@@ -456,6 +456,7 @@ pub(crate) fn override_field(prefab: &Document, pointer: &str) -> Option<Overrid
         (Document::Creature(_) | Document::Item(_), ["stats", _]) => Some(OverrideField::Fixed),
         (Document::Creature(_), ["faction"]) => Some(OverrideField::NullableRef(ALLOWED_FACTION)),
         (Document::Creature(_), ["inventory"]) => Some(OverrideField::RefList(ALLOWED_ITEM)),
+        (Document::Creature(_), ["equipped"]) => Some(OverrideField::RefList(ALLOWED_ITEM)),
         (Document::Creature(_) | Document::Item(_) | Document::Prop(_), ["model"]) => {
             Some(OverrideField::AssetKey)
         }
@@ -1025,8 +1026,48 @@ pub(crate) fn reference_occurrences(
                         "creature inventory item",
                     );
                 }
+                for (i, item) in v.equipped.iter().flatten().enumerate() {
+                    push_generic(
+                        &mut out,
+                        path,
+                        format!("/equipped/{i}"),
+                        Some(v.id),
+                        *item,
+                        ALLOWED_ITEM,
+                        None,
+                        "creature equipped item",
+                    );
+                }
             }
-            Document::Item(_) | Document::Prop(_) => {}
+            Document::Item(v) => {
+                if let Some(equip) = &v.equip {
+                    for (i, effect) in equip.effects.iter().flatten().enumerate() {
+                        push_generic(
+                            &mut out,
+                            path,
+                            format!("/equip/effects/{i}"),
+                            Some(v.id),
+                            *effect,
+                            ALLOWED_EFFECT,
+                            None,
+                            "item equip effect",
+                        );
+                    }
+                    for (i, ability) in equip.abilities.iter().flatten().enumerate() {
+                        push_generic(
+                            &mut out,
+                            path,
+                            format!("/equip/abilities/{i}"),
+                            Some(v.id),
+                            *ability,
+                            ALLOWED_ABILITY,
+                            None,
+                            "item equip ability",
+                        );
+                    }
+                }
+            }
+            Document::Prop(_) => {}
             Document::Ruleset(v) => {
                 for (i, ability) in v.abilities.iter().enumerate() {
                     push_generic(

@@ -156,6 +156,7 @@ fn documents(
         stats: BTreeMap::from([(text.clone(), Fx16_16::from_raw(raw))]),
         tags: vec![text.clone(), String::new()],
         model: None,
+        equip: None,
     }));
     result.push(Document::Dialogue(Dialogue {
         id,
@@ -622,6 +623,7 @@ fn old_and_new_item_bytes_converge_to_current() {
         stats: BTreeMap::new(),
         tags: Vec::new(),
         model: None,
+        equip: None,
     };
     let current_bytes = write_document(&Document::Item(item.clone())).unwrap();
     let current_value: serde_json::Value = serde_json::from_slice(&current_bytes).unwrap();

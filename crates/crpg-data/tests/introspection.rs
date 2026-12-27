@@ -176,6 +176,7 @@ fn every_object_kind_has_its_report_spelling() {
         stats: BTreeMap::new(),
         tags: Vec::new(),
         model: None,
+        equip: None,
     });
     campaign
         .documents
@@ -751,6 +752,7 @@ fn duplicates_cycles_self_edges_nullable_aggregates_and_subtrees() {
             faction: None,
             inventory: Vec::new(),
             model: None,
+            equipped: None,
         }),
     );
     let parent = explain(&with_dialogue, 501).expect("parent");
