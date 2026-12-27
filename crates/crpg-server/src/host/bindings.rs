@@ -60,6 +60,7 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
+        self.require_attached()?;
         self.check_time(now_ms)?;
         let control = normalize_control(control)?;
         let grants = normalize_grants(grants)?;
@@ -169,6 +170,7 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
+        self.require_attached()?;
         self.check_time(now_ms)?;
         let control = normalize_control(control)?;
         let grants = normalize_grants(grants)?;
@@ -213,6 +215,7 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
+        self.require_attached()?;
         self.check_time(now_ms)?;
         let control = normalize_control(control)?;
         let grants = normalize_grants(grants)?;

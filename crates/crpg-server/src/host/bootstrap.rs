@@ -375,7 +375,8 @@ impl Host {
     /// and attachment digest (T196b B-1, B-2; T196c C-6).
     ///
     /// Precedence, read-only, first failure wins: closed, already attached,
-    /// `now_ms` before the last accepted time, a zero turn timer, the
+    /// `now_ms` before the last accepted time, a saved digest that differs from
+    /// the definition's (`DigestMismatch`, T196e), a zero turn timer, the
     /// registry, the interpreter, the area's bounds, then the mesh bake. A
     /// refused call changes nothing.
     pub fn attach(
@@ -391,6 +392,15 @@ impl Host {
             return Err(BootstrapError::AlreadyAttached);
         }
         self.check_time(now_ms).map_err(BootstrapError::Host)?;
+        if let Some(saved) = self.saved_digest {
+            let digest = definition.identity().digest;
+            if saved != digest {
+                return Err(BootstrapError::DigestMismatch {
+                    saved,
+                    definition: digest,
+                });
+            }
+        }
         let Bootstrap { settings, handlers } = bootstrap;
         let area = self
             .history
@@ -442,9 +452,30 @@ impl Host {
         self.attached.is_some()
     }
 
-    /// The attached definition's content digest (T196e adds the saved one).
+    /// The attached definition's content digest, else the digest a version 2
+    /// save carried (T196e E-3); `None` for a host that has neither.
     pub fn definition_digest(&self) -> Option<Digest> {
-        self.attached.as_ref().map(|attachment| attachment.digest)
+        self.attached
+            .as_ref()
+            .map(|attachment| attachment.digest)
+            .or(self.saved_digest)
+    }
+
+    /// Records the digest a version 2 save carried (T196e E-2). Called only by
+    /// `decode_host_save`, on a host that has just been restored.
+    pub(crate) fn set_saved_digest(&mut self, digest: Digest) {
+        self.saved_digest = Some(digest);
+    }
+
+    /// The E-5 gate: a host restored from a digest-bearing save refuses its
+    /// operating entries until `attach` lifts it. Each gated entry calls it
+    /// right after its own `Closed` check, before anything else.
+    pub(super) fn require_attached(&self) -> Result<(), HostError> {
+        if self.saved_digest.is_some() && self.attached.is_none() {
+            Err(HostError::NotAttached)
+        } else {
+            Ok(())
+        }
     }
 
     /// The seat grants derived at `start` or `attach` (T196c C-6), empty

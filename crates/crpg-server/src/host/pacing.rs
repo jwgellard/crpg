@@ -76,6 +76,7 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
+        self.require_attached()?;
         self.check_time(now_ms)?;
         self.last_now_ms = now_ms;
         if self.paused.take().is_some() {
@@ -99,6 +100,7 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
+        self.require_attached()?;
         self.check_time(now_ms)?;
         self.last_now_ms = now_ms;
         // D-5: the lane-1 decision window runs before the timer, paused or

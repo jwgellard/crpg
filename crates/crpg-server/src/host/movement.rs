@@ -92,6 +92,7 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
+        self.require_attached()?;
         match self.history.place(entity, position) {
             Ok(()) => Ok(()),
             Err(HistoryError::Move(error)) => Err(HostError::Move(error)),
@@ -116,6 +117,7 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
+        self.require_attached()?;
         let route = self.host_route(actor, destination)?;
         match self.history.set_route(actor, route) {
             Ok(replaced) => Ok(replaced),
@@ -133,6 +135,7 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
+        self.require_attached()?;
         match self.history.clear_route(actor) {
             Ok(cleared) => Ok(cleared),
             Err(HistoryError::Move(error)) => Err(HostError::Move(error)),
@@ -161,6 +164,7 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
+        self.require_attached()?;
         self.reserve_host_record()?;
         validate_action(self.history.world(), &CombatAction::EndTurn { actor })
             .map_err(HostError::Combat)?;
