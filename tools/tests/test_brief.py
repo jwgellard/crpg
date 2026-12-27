@@ -1279,6 +1279,337 @@ class AtlasSection(unittest.TestCase):
         )
 
 
+class OwnedFileFacts(unittest.TestCase):
+    """T229b: file_facts and owned-path entries in the Atlas section."""
+
+    OWNED_FILE = "\n".join(
+        [
+            "// leading comment",
+            "pub struct Alpha<T> { value: T }",
+            "pub(crate) enum Beta { A, B }",
+            "pub(super) fn gamma() -> u8 { 0 }",
+            'pub async unsafe extern "C" fn delta() {}',
+            "pub const fn epsilon() -> u8 { 0 }",
+            "const LIMIT: usize = 3;",
+            "static mut COUNTER: u8 = 0;",
+            "type Alias = u8;",
+            "trait Shape {}",
+            "mod helper;",
+            "macro_rules! mac { () => {} }",
+            "impl<T> Shape for Alpha<T> {}",
+            "impl<T> Alpha<T> { }",
+            "    fn indented() {}",
+            "#[cfg(test)]",
+            "mod tests {",
+            "    fn inner() {}",
+            "}",
+            "pub fn after_tests() {}",
+        ]
+    ) + "\n"
+
+    @staticmethod
+    def owned_names(*paths: str, interface: str = "") -> list[str]:
+        lines = ["# T950 — owned facts", "", "## Task", "", "base", ""]
+        if interface:
+            lines += ["## Interface", "", interface, ""]
+        lines += ["### Files you own", ""]
+        lines += [f"- `{path}`" for path in paths]
+        text = "\n".join(lines) + "\n"
+        headings, sections, _ = brief.parse(text)
+        current = brief.select_current(sections)
+        return brief.atlas_names(text, headings, current)
+
+    def setUp(self) -> None:
+        self.repo = AtlasRepo()
+        self.addCleanup(self.repo.close)
+        self.atlas = brief._import_atlas(str(self.repo.root))
+
+    def facts(self, path: str, nodes: list[dict] | None = None, edges: list[dict] | None = None) -> list[str]:
+        if nodes is not None or edges is not None:
+            self.repo.write_graph(self.repo.head, extra_nodes=nodes, extra_edges=edges)
+        graph = self.atlas.load_graph(str(self.repo.graph_path))
+        index = self.atlas.Index(graph)
+        return brief.file_facts(self.atlas, index, path, str(self.repo.root))
+
+    def write_extra(self, path: str, content: str) -> None:
+        target = self.repo.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8", newline="")
+
+    @staticmethod
+    def node(node_id: str, kind: str, name: str, path: str, line: int | None = None) -> dict:
+        node = {"id": node_id, "kind": kind, "name": name, "path": path}
+        if line is not None:
+            node["span"] = {"path": path, "start_line": line, "end_line": line}
+        return node
+
+    @staticmethod
+    def edge(kind: str, source: str, target: str) -> dict:
+        return {
+            "id": f"{kind}:{source}>{target}",
+            "kind": kind,
+            "from": source,
+            "to": target,
+        }
+
+    def test_b1_outline_and_cap(self) -> None:
+        path = "crates/demo/src/owned.rs"
+        self.write_extra(path, self.OWNED_FILE)
+        facts = self.facts(path)
+        self.assertEqual(
+            facts[0],
+            "`crates/demo/src/owned.rs` · 20 lines · items: Alpha:2, Beta:3, gamma:4, "
+            "delta:5, epsilon:6, LIMIT:7, COUNTER:8, Alias:9, Shape:10, helper:11, "
+            "mac:12, impl Shape for Alpha:13, impl Alpha:14, tests mod:17",
+        )
+        many = "crates/demo/src/many.rs"
+        self.write_extra(many, "".join(f"pub fn f{index}() {{}}\n" for index in range(43)))
+        self.assertEqual(
+            self.facts(many)[0],
+            "`crates/demo/src/many.rs` · 43 lines · items: "
+            + ", ".join(f"f{index}:{index + 1}" for index in range(40))
+            + " (+3)",
+        )
+
+    def test_b2_uses_line(self) -> None:
+        path = "crates/demo/src/facts.rs"
+        self.write_extra(path, "pub fn anchor() {}\n")
+        own_module = self.node("module:facts#facts", "module", "facts", path, 1)
+        anchor = self.node("symbol:facts#Anchor", "symbol", "Anchor", path, 1)
+        nodes = [own_module, anchor]
+        edges = [self.edge("imports", own_module["id"], anchor["id"])]
+        for index in range(14):
+            target_path = f"crates/demo/src/dep_{index:02d}.rs"
+            target = self.node(
+                f"symbol:dep{index}#Target{index:02d}",
+                "symbol",
+                f"Target{index:02d}",
+                target_path,
+                10 + index,
+            )
+            nodes.append(target)
+            edges.append(self.edge("imports", own_module["id"], target["id"]))
+        facts = self.facts(path, nodes, edges)
+        expected = ", ".join(
+            f"Target{index:02d} crates/demo/src/dep_{index:02d}.rs:{10 + index}"
+            for index in range(12)
+        )
+        self.assertIn(f"  uses: {expected} (+2)", facts)
+        self.assertFalse(any("Anchor" in line for line in facts))
+
+    def test_b3_used_by_line(self) -> None:
+        path = "crates/demo/src/facts.rs"
+        self.write_extra(path, "pub fn anchor() {}\n")
+        own_module = self.node("module:facts#facts", "module", "facts", path, 1)
+        anchor = self.node("symbol:facts#Anchor", "symbol", "Anchor", path, 1)
+        same_module = self.node("module:facts#same", "module", "same", path, 1)
+        nodes = [own_module, anchor, same_module]
+        edges = [
+            self.edge("imports", same_module["id"], anchor["id"]),
+        ]
+        for index in range(14):
+            source_path = f"crates/demo/src/src_{index:02d}.rs"
+            source = self.node(
+                f"module:src{index}#Source{index:02d}",
+                "module",
+                f"Source{index:02d}",
+                source_path,
+                1,
+            )
+            nodes.append(source)
+            edges.append(self.edge("imports", source["id"], own_module["id"]))
+            if index == 0:
+                edges.append(self.edge("imports", source["id"], anchor["id"]))
+        facts = self.facts(path, nodes, edges)
+        expected = ", ".join(f"Source{index:02d}" for index in range(12))
+        self.assertIn(f"  used by: {expected} (+2)", facts)
+        self.assertNotIn("same", " ".join(facts))
+
+    def test_b4_tests_line_and_tests_mod_fallback(self) -> None:
+        path = "crates/demo/src/facts.rs"
+        self.write_extra(path, "pub fn anchor() {}\n")
+        own_module = self.node("module:facts#facts", "module", "facts", path, 1)
+        anchor = self.node("symbol:facts#Anchor", "symbol", "Anchor", path, 1)
+        beta = self.node("symbol:facts#Beta", "symbol", "Beta", path, 2)
+        nodes = [own_module, anchor, beta]
+        edges: list[dict] = []
+
+        def add_tests(target_id: str, test_path: str, names: list[str]) -> None:
+            for name in names:
+                test_id = f"test:{test_path}#{name}"
+                nodes.append(
+                    self.node(test_id, "test", name, test_path)
+                )
+                edges.append(self.edge("tested_by", target_id, test_id))
+
+        add_tests(anchor["id"], "crates/demo/tests/gamma_tests.rs", ["g1", "g2", "g3"])
+        add_tests(beta["id"], "crates/demo/tests/gamma_tests.rs", ["g1"])
+        add_tests(anchor["id"], "crates/demo/tests/alpha_tests.rs", ["a1", "a2"])
+        add_tests(beta["id"], "crates/demo/tests/alpha_tests.rs", ["a1"])
+        add_tests(own_module["id"], "crates/demo/tests/beta_tests.rs", ["b1"])
+        for stem in ("delta", "epsilon", "eta", "zeta"):
+            add_tests(
+                beta["id"],
+                f"crates/demo/tests/{stem}_tests.rs",
+                [f"{stem}_1"],
+            )
+        facts = self.facts(path, nodes, edges)
+        self.assertIn(
+            "  tests: crates/demo/tests/gamma_tests.rs (3), "
+            "crates/demo/tests/alpha_tests.rs (2), "
+            "crates/demo/tests/beta_tests.rs (1), "
+            "crates/demo/tests/delta_tests.rs (1), "
+            "crates/demo/tests/epsilon_tests.rs (1), "
+            "crates/demo/tests/eta_tests.rs (1) (+1)",
+            facts,
+        )
+        fallback = "crates/demo/src/fallback.rs"
+        self.write_extra(fallback, "pub fn only() {}\n#[cfg(test)]\nmod tests {\n}\n")
+        fallback_facts = self.facts(fallback, [], [])
+        self.assertIn("  tests: none in the index (it cannot see tests that run a binary); the module's own tests mod:3", fallback_facts)
+
+    def test_b5_empty_lines_omitted_and_graph_lacking_file(self) -> None:
+        path = "crates/demo/src/hidden.rs"
+        self.write_extra(path, "pub fn hidden() {}\n")
+        names = self.owned_names(path, interface="`NoSuchName`")
+        lines = brief.atlas_section(names, str(self.repo.graph_path), str(self.repo.root))
+        self.assertIn("`crates/demo/src/hidden.rs` · 1 lines · items: hidden:1", lines)
+        self.assertNotIn("crates/demo/src/hidden.rs", "\n".join(
+            line for line in lines if line.startswith("Not in the index")
+        ))
+        self.assertIn(
+            "Not in the index (new, private, or added since it was built): NoSuchName",
+            lines,
+        )
+        self.assertEqual(len(lines), 2)
+        # A graph file with only a uses line omits the empty used by and tests lines.
+        uses_path = "crates/demo/src/uses_only.rs"
+        self.write_extra(uses_path, "pub fn u() {}\n")
+        module = self.node("module:uses#uses", "module", "uses", uses_path, 1)
+        target = self.node("symbol:target#T", "symbol", "T", "crates/demo/src/t.rs", 4)
+        graph_facts = self.facts(
+            uses_path, [module, target], [self.edge("imports", module["id"], target["id"])]
+        )
+        self.assertEqual(
+            graph_facts,
+            [
+                "`crates/demo/src/uses_only.rs` · 1 lines · items: u:1",
+                "  uses: T crates/demo/src/t.rs:4",
+            ],
+        )
+
+    def test_b6_other_paths_and_new_files_line(self) -> None:
+        self.write_extra("docs/owned.md", "# doc\n")
+        self.write_extra("schemas/thing.json", "{}\n")
+        new_a = "crates/demo/src/new_a.rs"
+        new_b = "crates/demo/src/new_b.rs"
+        names = self.owned_names(
+            "docs/owned.md",
+            "schemas/thing.json",
+            new_b,
+            new_a,
+            interface="`NoSuchSymbol`",
+        )
+        lines = brief.atlas_section(names, str(self.repo.graph_path), str(self.repo.root))
+        text = "\n".join(lines)
+        self.assertNotIn("docs/owned.md", text)
+        self.assertNotIn("schemas/thing.json", text)
+        new_line = "New files (do not exist yet): " + ", ".join(sorted([new_a, new_b]))
+        self.assertIn(new_line, lines)
+        not_index = next(line for line in lines if line.startswith("Not in the index"))
+        self.assertIn("NoSuchSymbol", not_index)
+        self.assertLess(lines.index(new_line), lines.index(not_index))
+        self.assertNotIn(new_a, not_index)
+        self.assertNotIn(new_b, not_index)
+
+    def test_b7_stale_mark_and_whole_block_cap(self) -> None:
+        stale = AtlasRepo(stale=True)
+        self.addCleanup(stale.close)
+        names = self.owned_names("crates/demo/src/lib.rs")
+        lines = brief.atlas_section(names, str(stale.graph_path), str(stale.root))
+        self.assertTrue(lines[0].startswith("Index is 2 commits behind;"))
+        self.assertTrue(lines[1].startswith("`crates/demo/src/lib.rs` · 2 lines · items: DemoThing:1"))
+        self.assertFalse(lines[1].startswith("* "))
+        self.assertEqual(
+            lines[2],
+            "*   used by: alpha, beta, use_a, use_b, use_c, use_d, use_e, use_f",
+        )
+        self.assertEqual(lines[3], "  tests: crates/demo/tests/demo_tests.rs (7)")
+        # A changed file with only line 1 gets no star.
+        only = stale.root / "crates" / "demo" / "src" / "only.rs"
+        only.write_text("pub fn only() {}\n", encoding="utf-8")
+        stale._git("add", "crates/demo/src/only.rs")
+        stale._git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "only")
+        only_names = self.owned_names("crates/demo/src/only.rs")
+        only_lines = brief.atlas_section(only_names, str(stale.graph_path), str(stale.root))
+        only_outline = [line for line in only_lines if line.startswith("`crates/demo/src/only.rs`")]
+        self.assertEqual(len(only_outline), 1)
+        self.assertFalse(only_outline[0].startswith("* "))
+        self.assertFalse(any("only.rs" in line and line.startswith("* ") for line in only_lines))
+
+        # The cap keeps or drops a file block whole.
+        extras = []
+        for index in range(39):
+            extras.append(
+                {
+                    "id": f"symbol:crates/demo/src/lib.rs#extra::ExtraName{index:02d}",
+                    "kind": "symbol",
+                    "name": f"ExtraName{index:02d}",
+                    "path": "crates/demo/src/lib.rs",
+                    "span": {
+                        "path": "crates/demo/src/lib.rs",
+                        "start_line": 100 + index,
+                    },
+                }
+            )
+        self.repo.write_graph(self.repo.head, extra_nodes=extras)
+        capped = "crates/demo/src/capped.rs"
+        self.write_extra(capped, "pub fn capped() {}\n#[cfg(test)]\nmod tests {\n}\n")
+        all_names = brief._AtlasNames(
+            [f"ExtraName{index:02d}" for index in range(39)] + [capped], [capped]
+        )
+        capped_lines = brief.atlas_section(all_names, str(self.repo.graph_path), str(self.repo.root))
+        self.assertEqual(len(capped_lines), 40)
+        self.assertEqual(capped_lines[-1], "… 1 more names not shown")
+        self.assertNotIn(f"`{capped}`", "\n".join(capped_lines))
+        self.assertNotIn("only the module's own tests", "\n".join(capped_lines))
+        few_names = brief._AtlasNames(
+            [f"ExtraName{index:02d}" for index in range(35)] + [capped], [capped]
+        )
+        kept_lines = brief.atlas_section(few_names, str(self.repo.graph_path), str(self.repo.root))
+        self.assertEqual(len(kept_lines), 37)
+        self.assertIn(f"`{capped}` · 4 lines · items: capped:1, tests mod:3", kept_lines)
+        self.assertIn("  tests: none in the index (it cannot see tests that run a binary); the module's own tests mod:3", kept_lines)
+
+    def test_b8_brace_groups_expand_and_globs_skip(self) -> None:
+        body = (
+            "- `crates/demo/src/{alpha,beta}.rs`\n"
+            "- `crates/demo/src/*.rs`\n"
+            "- `crates/demo/src/gamma.rs`\n"
+        )
+        self.assertEqual(
+            brief._owns_paths(body),
+            [
+                "crates/demo/src/alpha.rs",
+                "crates/demo/src/beta.rs",
+                "crates/demo/src/gamma.rs",
+            ],
+        )
+        names = self.owned_names(
+            "crates/demo/src/{one,two}.rs",
+            "crates/demo/src/*.rs",
+            "crates/demo/src/three.rs",
+        )
+        self.assertEqual(
+            names,
+            [
+                "crates/demo/src/one.rs",
+                "crates/demo/src/two.rs",
+                "crates/demo/src/three.rs",
+            ],
+        )
+
+
 BASELINE_T901 = '# Brief \u2014 T901 \xb7 section stability\nRoute: <MANAGER: role> on <MANAGER: model> \xb7 Slot <MANAGER> \xb7 Branch task/T901-<MANAGER: slug> \xb7 Attempt 1\nContract: tasks/T901.md \xa7"Task" (lines 3\u20136) and tasks/T901.md \xa7"Interface" (lines 7\u201312) and tasks/T901.md \xa7"Behaviour" (lines 13\u201316) and tasks/T901.md \xa7"Test" (lines 17\u201322). The contract wins over this brief.\n\n## Goal\n<MANAGER: goal>\n\n## Files you own\n<MANAGER: files you own>\n\n## Read first, and nothing else unless you must\n- AGENTS.md\n- tasks/T901.md \xa7"Task" (lines 3\u20136)\n- tasks/T901.md \xa7"Interface" (lines 7\u201312)\n- tasks/T901.md \xa7"Behaviour" (lines 13\u201316)\n- tasks/T901.md \xa7"Test" (lines 17\u201322)\n- Architecture questions (where is X, what uses Y, which ADR or doc governs Z): ask the CRPG Atlas first, `python tools/crpg-atlas/atlas.py --graph /no-such-repo-root/.atlas/graph.json where|deps|tests|why <text>`. Its answers cite sources; a `STALE` first line lists files changed since the index, so check those by hand. Grep only for what it cannot answer.\n\n## Interface\n\n```rust\npub fn retained() -> i32 { 0 }\n```\n\n## Example to follow (follow-on tasks)\n<MANAGER: example to follow>\n\n## Related memory\nNone found.\n\n## Acceptance \u2014 your stopping condition\n- python -m unittest\n- bash tools/preflight.sh --crate <crate>   (Windows: tools/preflight.ps1 -Crate <crate>)\nPassing the tests that exist is not done. Done is the contract\'s Behaviour, with a\ntest for each numbered item.\n\n## Out of scope\n<MANAGER: out of scope>\n\n## Stop and report instead of working around if\nthe contract is ambiguous \xb7 a second crate is needed \xb7 a dependency is missing \xb7\na golden would change \xb7 a test would have to be weakened \xb7 `unsafe` outside\ncrpg-godot \xb7 an edit to crpg-contracts or rust-toolchain.toml.\n\n## Size budget\n<MANAGER: size budget>\n\n## Commit\n`git add` your files and commit once as `T901: <summary>`. Never push, merge,\nrebase or switch branches.\n\n## Report\nReply with the report format in docs/agents/TEMPLATES.md \xa72, at most 40 lines.\n'
 
 

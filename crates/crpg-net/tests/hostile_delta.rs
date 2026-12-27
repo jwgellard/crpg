@@ -9,10 +9,12 @@ use crpg_net::codec::{self, CodecError};
 use crpg_net::codec_v2;
 use crpg_net::codec_v3;
 use crpg_net::codec_v4;
+use crpg_net::codec_v5;
 use crpg_net::protocol::{self, LANE_COMBAT};
 use crpg_net::protocol_v2;
 use crpg_net::protocol_v3;
 use crpg_net::protocol_v4;
+use crpg_net::protocol_v5;
 
 #[path = "support/hostile.rs"]
 mod hostile;
@@ -30,19 +32,21 @@ enum Wire {
     V2,
     V3,
     V4,
+    V5,
 }
 
 /// Table order; every "for each wire" loop uses it.
-const WIRES: [Wire; 4] = [Wire::V1, Wire::V2, Wire::V3, Wire::V4];
+const WIRES: [Wire; 5] = [Wire::V1, Wire::V2, Wire::V3, Wire::V4, Wire::V5];
 
 impl Wire {
-    /// 1, 2, 3, 4.
+    /// 1, 2, 3, 4, 5.
     fn first_byte(self) -> u8 {
         match self {
             Wire::V1 => protocol::PROTOCOL_VERSION,
             Wire::V2 => protocol_v2::PROTOCOL_VERSION,
             Wire::V3 => protocol_v3::PROTOCOL_VERSION,
             Wire::V4 => protocol_v4::PROTOCOL_VERSION,
+            Wire::V5 => protocol_v5::PROTOCOL_VERSION,
         }
     }
 
@@ -75,6 +79,12 @@ impl Wire {
                 bytes,
                 codec_v4::decode_delta(bytes),
                 codec_v4::encode_delta,
+            ),
+            Wire::V5 => hostile::reencoded(
+                "V5",
+                bytes,
+                codec_v5::decode_delta(bytes),
+                codec_v5::encode_delta,
             ),
         }
     }
@@ -175,6 +185,17 @@ fn encode_d(wire: Wire) -> Vec<u8> {
             )],
         })
         .unwrap(),
+        Wire::V5 => codec_v5::encode_delta(&protocol_v5::DeltaFrame {
+            lane: LANE_COMBAT,
+            server_tick: 5,
+            event_seq: 1,
+            ops: vec![protocol_v5::DeltaOp::V4(protocol_v4::DeltaOp::V3(
+                protocol_v3::DeltaOp::EntityEnter {
+                    entity: hostile::net(9),
+                },
+            ))],
+        })
+        .unwrap(),
     }
 }
 
@@ -236,15 +257,25 @@ fn encode_r(wire: Wire) -> Vec<u8> {
             server_tick: 5,
             event_seq: 1,
             ops: vec![
-                protocol_v4::DeltaOp::V3(health_v3),
-                protocol_v4::DeltaOp::V3(receipt_v3),
+                protocol_v4::DeltaOp::V3(health_v3.clone()),
+                protocol_v4::DeltaOp::V3(receipt_v3.clone()),
+            ],
+        })
+        .unwrap(),
+        Wire::V5 => codec_v5::encode_delta(&protocol_v5::DeltaFrame {
+            lane: LANE_COMBAT,
+            server_tick: 5,
+            event_seq: 1,
+            ops: vec![
+                protocol_v5::DeltaOp::V4(protocol_v4::DeltaOp::V3(health_v3)),
+                protocol_v5::DeltaOp::V4(protocol_v4::DeltaOp::V3(receipt_v3)),
             ],
         })
         .unwrap(),
     }
 }
 
-/// The 8 fixtures of WA1 in table order, each built by its encoder.
+/// The 10 fixtures of WA1 in table order, each built by its encoder.
 fn fixtures() -> Vec<Fixture> {
     vec![
         Fixture {
@@ -295,10 +326,22 @@ fn fixtures() -> Vec<Fixture> {
             bytes: encode_r(Wire::V4),
             ulid_text: vec![],
         },
+        Fixture {
+            name: "D5",
+            wire: Wire::V5,
+            bytes: encode_d(Wire::V5),
+            ulid_text: vec![],
+        },
+        Fixture {
+            name: "R5",
+            wire: Wire::V5,
+            bytes: encode_r(Wire::V5),
+            ulid_text: vec![],
+        },
     ]
 }
 
-/// The 8 fixtures' hand-written literals, in the same order.
+/// The 10 fixtures' hand-written literals, in the same order.
 fn pinned() -> Vec<Fixture> {
     vec![
         Fixture {
@@ -349,6 +392,18 @@ fn pinned() -> Vec<Fixture> {
             bytes: r_literal(4),
             ulid_text: vec![],
         },
+        Fixture {
+            name: "D5",
+            wire: Wire::V5,
+            bytes: d_literal(5),
+            ulid_text: vec![],
+        },
+        Fixture {
+            name: "R5",
+            wire: Wire::V5,
+            bytes: r_literal(5),
+            ulid_text: vec![],
+        },
     ]
 }
 
@@ -371,8 +426,8 @@ const U64LAST: &[u8] = &[0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0
 fn fixtures_are_pinned() {
     let fx = fixtures();
     let literal = pinned();
-    assert_eq!(fx.len(), 8, "fixture count");
-    assert_eq!(literal.len(), 8, "literal count");
+    assert_eq!(fx.len(), 10, "fixture count");
+    assert_eq!(literal.len(), 10, "literal count");
 
     for (f, p) in fx.iter().zip(literal.iter()) {
         assert_eq!(f.name, p.name);
@@ -395,6 +450,7 @@ fn fixtures_are_pinned() {
     assert_eq!(Wire::V2.first_byte(), protocol_v2::PROTOCOL_VERSION);
     assert_eq!(Wire::V3.first_byte(), protocol_v3::PROTOCOL_VERSION);
     assert_eq!(Wire::V4.first_byte(), protocol_v4::PROTOCOL_VERSION);
+    assert_eq!(Wire::V5.first_byte(), protocol_v5::PROTOCOL_VERSION);
     for wire in WIRES {
         assert_eq!(wire.lane(), LANE_COMBAT, "{:?} lane", wire);
     }
@@ -542,7 +598,7 @@ fn every_truncation_is_malformed() {
             f.name
         );
     }
-    assert_eq!(count, 160);
+    assert_eq!(count, 200);
 }
 
 #[test]
@@ -572,7 +628,7 @@ fn trailing_bytes_are_malformed() {
             f.name
         );
     }
-    assert_eq!(count, 24);
+    assert_eq!(count, 30);
 }
 
 #[test]
@@ -617,7 +673,7 @@ fn foreign_first_bytes_are_unsupported() {
             f.name
         );
     }
-    assert_eq!(cross, 24);
+    assert_eq!(cross, 40);
 }
 
 #[test]
@@ -675,6 +731,12 @@ fn op_tag_expected(name: &str, t: u8, mutated: &[u8]) -> Verdict {
             5..=13 | 19..=22 => Verdict::Refused(CodecError::Malformed),
             _ => Verdict::Refused(CodecError::UnknownMessage),
         },
+        "D5" => match t {
+            0..=4 | 14 | 16 | 17 | 18 => Verdict::Accepted(mutated.to_vec()),
+            15 => Verdict::Refused(CodecError::UnknownMessage),
+            5..=13 | 19..=23 => Verdict::Refused(CodecError::Malformed),
+            _ => Verdict::Refused(CodecError::UnknownMessage),
+        },
         _ => panic!("no WA8 op-tag row for {name}"),
     }
 }
@@ -682,7 +744,7 @@ fn op_tag_expected(name: &str, t: u8, mutated: &[u8]) -> Verdict {
 #[test]
 fn op_tag_matrix() {
     let fx = fixtures();
-    let names = ["D1", "D2", "D3", "D4"];
+    let names = ["D1", "D2", "D3", "D4", "D5"];
     for name in names {
         let f = fixture(&fx, name);
         for t in 0..=255u8 {
@@ -725,73 +787,73 @@ fn header_scalars_and_op_count() {
     let rows = [
         row(
             "c-1",
-            &["D1", "D2", "D3", "D4"],
+            &["D1", "D2", "D3", "D4", "D5"],
             &[(4, 1, VAR_1)],
             Want::Same,
         ),
         row(
             "c-0",
-            &["D1", "D2", "D3", "D4"],
+            &["D1", "D2", "D3", "D4", "D5"],
             &[(4, 1, &[0x00])],
             Want::Refused(CodecError::Malformed),
         ),
         row(
             "c-2",
-            &["D1", "D2", "D3", "D4"],
+            &["D1", "D2", "D3", "D4", "D5"],
             &[(4, 1, &[0x02])],
             Want::Refused(CodecError::Malformed),
         ),
         row(
             "c-256",
-            &["D1", "D2", "D3", "D4"],
+            &["D1", "D2", "D3", "D4", "D5"],
             &[(4, 1, VAR_256)],
             Want::Refused(CodecError::Malformed),
         ),
         row(
             "c-257",
-            &["D1", "D2", "D3", "D4"],
+            &["D1", "D2", "D3", "D4", "D5"],
             &[(4, 1, VAR_257)],
             Want::Refused(CodecError::LimitExceeded),
         ),
         row(
             "c-u64max",
-            &["D1", "D2", "D3", "D4"],
+            &["D1", "D2", "D3", "D4", "D5"],
             &[(4, 1, U64MAX)],
             Want::Refused(CodecError::LimitExceeded),
         ),
         row(
             "c-ovf",
-            &["D1", "D2", "D3", "D4"],
+            &["D1", "D2", "D3", "D4", "D5"],
             &[(4, 1, U64OVF)],
             Want::Refused(CodecError::Malformed),
         ),
         row(
             "c-10cont",
-            &["D1", "D2", "D3", "D4"],
+            &["D1", "D2", "D3", "D4", "D5"],
             &[(4, 1, TEN_CONT)],
             Want::Refused(CodecError::Malformed),
         ),
         row(
             "tick-u64max",
-            &["D1", "D2", "D3", "D4"],
+            &["D1", "D2", "D3", "D4", "D5"],
             &[(2, 1, U64MAX)],
             Want::Same,
         ),
         row(
             "tick-ovf",
-            &["D1", "D2", "D3", "D4"],
+            &["D1", "D2", "D3", "D4", "D5"],
             &[(2, 1, U64OVF)],
             Want::Refused(CodecError::Malformed),
         ),
         row(
             "evseq-0",
-            &["D1", "D2", "D3", "D4"],
+            &["D1", "D2", "D3", "D4", "D5"],
             &[(3, 1, &[0x00])],
             Want::Same,
         ),
         row(
             "evseq-u64max",
-            &["D1", "D2", "D3", "D4"],
+            &["D1", "D2", "D3", "D4", "D5"],
             &[(3, 1, U64MAX)],
             Want::Same,
         ),
@@ -827,7 +889,7 @@ fn header_scalars_and_op_count() {
 #[test]
 fn health_and_receipt_fields() {
     let fx = fixtures();
-    let r_names = ["R1", "R2", "R3", "R4"];
+    let r_names = ["R1", "R2", "R3", "R4", "R5"];
     let rows = [
         row(
             "h-entity0",
@@ -919,7 +981,7 @@ fn health_and_receipt_fields() {
         ),
         row(
             "r-code21-v3",
-            &["R3", "R4"],
+            &["R3", "R4", "R5"],
             &[(32, 1, &[0x15])],
             Want::Same,
         ),
@@ -931,7 +993,7 @@ fn health_and_receipt_fields() {
         ),
         row(
             "r-code30-v3",
-            &["R3", "R4"],
+            &["R3", "R4", "R5"],
             &[(32, 1, &[0x1E])],
             Want::Same,
         ),
@@ -953,7 +1015,7 @@ fn health_and_receipt_fields() {
     }
 
     // Sweep: the Receipt status tag (index 31), all four wires.
-    for name in ["R1", "R2", "R3", "R4"] {
+    for name in ["R1", "R2", "R3", "R4", "R5"] {
         let f = fixture(&fx, name);
         for t in 0..=255u8 {
             let input = hostile::with_byte(&f.bytes, 31, t);
@@ -992,7 +1054,7 @@ fn health_and_receipt_fields() {
             );
         }
     }
-    for name in ["R3", "R4"] {
+    for name in ["R3", "R4", "R5"] {
         let f = fixture(&fx, name);
         for t in 0..=255u8 {
             let input = hostile::with_byte(&f.bytes, 32, t);
@@ -1014,7 +1076,7 @@ fn health_and_receipt_fields() {
 
 /// The four upstream `EndTurn` intents `U(v)` of WA11, each built by its
 /// wire's `encode_intent`.
-fn upstream_intents() -> [(Wire, Vec<u8>); 4] {
+fn upstream_intents() -> [(Wire, Vec<u8>); 5] {
     let epoch = hostile::EPOCH;
     let v12 = protocol::IntentFrame {
         epoch,
@@ -1044,11 +1106,21 @@ fn upstream_intents() -> [(Wire, Vec<u8>); 4] {
         body: protocol_v4::IntentBody::EndTurn,
     };
     let u4 = codec_v4::encode_intent(&v4).unwrap();
+    let v5 = protocol_v5::IntentFrame {
+        epoch,
+        lane: LANE_COMBAT,
+        seq: 1,
+        observed_tick: 41,
+        actor: hostile::net(7),
+        body: protocol_v5::IntentBody::Pause,
+    };
+    let u5 = codec_v5::encode_intent(&v5).unwrap();
     [
         (Wire::V1, u1),
         (Wire::V2, u2),
         (Wire::V3, u3),
         (Wire::V4, u4),
+        (Wire::V5, u5),
     ]
 }
 
@@ -1099,6 +1171,10 @@ fn upstream_intents_sent_down_are_refused() {
         codec_v4::encode_intent(&codec_v4::decode_intent(&intents[3].1).unwrap()).unwrap(),
         intents[3].1
     );
+    assert_eq!(
+        codec_v5::encode_intent(&codec_v5::decode_intent(&intents[4].1).unwrap()).unwrap(),
+        intents[4].1
+    );
 }
 
 #[test]
@@ -1111,7 +1187,7 @@ fn single_byte_corruption_is_refused_or_exact() {
         assert!(counts.exact >= 1, "{} has no accepted corruption", f.name);
     }
     let total_bytes: usize = fx.iter().map(|f| f.bytes.len()).sum();
-    assert_eq!(total_bytes * 255, 40_800, "WA12 input count");
+    assert_eq!(total_bytes * 255, 51_000, "WA12 input count");
 }
 
 /// One full WA13 run, driven by `rng`; returns the verdict sequence, the
@@ -1162,7 +1238,7 @@ fn seeded_run(rng: &mut hostile::XorShift64) -> (Vec<Verdict>, usize, usize) {
     }
 
     let fx = fixtures();
-    for name in ["R1", "R2", "R3", "R4"] {
+    for name in ["R1", "R2", "R3", "R4", "R5"] {
         let f = fixture(&fx, name);
         for _ in 0..256 {
             inputs += 1;
@@ -1216,7 +1292,7 @@ fn seeded_noise_is_stable() {
     assert_eq!(rng.next(), 0x18B5_5443_1CC3_6A52);
 
     let (first, accepted, inputs) = seeded_run(&mut rng);
-    assert_eq!(inputs, 8192, "WA13 input count");
+    assert_eq!(inputs, 9984, "WA13 input count");
     assert!(
         accepted >= 1024,
         "only {accepted} accepted verdicts in (c) and (d)"

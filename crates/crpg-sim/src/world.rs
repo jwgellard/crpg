@@ -1453,16 +1453,19 @@ impl World {
 
     /// Whether `staged` differs from `self` in script state only (T168a B-2a):
     /// quest progress, the continuation records of ids live in both, and the
-    /// spawn or despawn of continuation holders.
+    /// spawn or despawn of continuation holders, and in the stores `declared`
+    /// names (a page's operations, F0i-1); `StoreSet::EMPTY` is the bare
+    /// batch's guard.
     ///
     /// True iff every compared field — `transforms`, `timeline`, `rng`, `tick`,
     /// `combatants`, `combat`, `interners`, `area`, `creatures`, `movers`,
-    /// `nav` and `dialogues` — is equal, and every id live in exactly one of
-    /// the two worlds holds a continuation there. `quests`, the continuations
-    /// of ids live in both, the arena's free list and generations, and `events`
-    /// are deliberately not compared: a script batch may only rewrite script
-    /// state and journal the holders it spawns or despawns.
-    pub(crate) fn script_only_change(&self, staged: &World) -> bool {
+    /// `nav` and `dialogues` — is equal or declared, and, unless `Entities` is
+    /// declared, every id live in exactly one of the two worlds holds a
+    /// continuation there. `quests`, the continuations of ids live in both,
+    /// the arena's free list and generations, and `events` are deliberately
+    /// not compared: a script batch may only rewrite script state and journal
+    /// the holders it spawns or despawns.
+    pub(crate) fn script_only_change(&self, staged: &World, declared: StoreSet) -> bool {
         let World {
             // Compared through the holder loops below.
             entities: _,
@@ -1484,20 +1487,24 @@ impl World {
             // Script state: free to change.
             quests: _,
         } = self;
-        if *transforms != staged.transforms
-            || *timeline != staged.timeline
-            || *rng != staged.rng
-            || *tick != staged.tick
-            || *combatants != staged.combatants
-            || *combat != staged.combat
-            || *interners != staged.interners
-            || *area != staged.area
-            || *creatures != staged.creatures
-            || *movers != staged.movers
-            || *nav != staged.nav
-            || *dialogues != staged.dialogues
+        let kept = |store: Store, same: bool| same || declared.contains(store);
+        if !(kept(Store::Transforms, *transforms == staged.transforms)
+            && kept(Store::Timeline, *timeline == staged.timeline)
+            && kept(Store::Rng, *rng == staged.rng)
+            && kept(Store::Tick, *tick == staged.tick)
+            && kept(Store::Combatants, *combatants == staged.combatants)
+            && kept(Store::Combat, *combat == staged.combat)
+            && kept(Store::Interners, *interners == staged.interners)
+            && kept(Store::Area, *area == staged.area)
+            && kept(Store::Creatures, *creatures == staged.creatures)
+            && kept(Store::Movers, *movers == staged.movers)
+            && kept(Store::Nav, *nav == staged.nav)
+            && kept(Store::Dialogues, *dialogues == staged.dialogues))
         {
             return false;
+        }
+        if declared.contains(Store::Entities) {
+            return true;
         }
         // Every id live in exactly one world must hold a continuation there:
         // the only entities a script batch may mint or remove are holders.

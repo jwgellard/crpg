@@ -32,6 +32,7 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
+        self.require_attached()?;
         // A bound tick's pass may journal a holder's `Despawned` (T168 B-6);
         // an unbound turn-based tick still reserves nothing.
         if self.is_real_time() || self.pages.is_some() {
@@ -75,6 +76,7 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
+        self.require_attached()?;
         self.reserve_host_record()?;
         let before = self.history.last_sequence();
         let outcome = match as_performed(
@@ -98,6 +100,7 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
+        self.require_attached()?;
         self.request_mode_op(mode)
     }
 

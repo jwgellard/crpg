@@ -15,10 +15,11 @@ use crate::movement::{
     perform_move as perform_move_free, write_mirror, MoveOutcome, MoveRoute, MovementFact, Mover,
     NavRevision, RouteTag,
 };
+use crate::operation::StoreSet;
 use crate::transform::Transform;
 use crate::world::{EntityMeta, World};
 
-use super::apply::CombatStop;
+use super::apply::{CombatStop, Recorded};
 use super::event::{HistoryEnvelope, HistoryError, HistoryEvent};
 use super::{
     envelope_len, is_valid_outcome, push_lead, push_transition, resolved_event, translate_legacy,
@@ -311,8 +312,8 @@ impl HistoryWorld {
     /// continuation holders, journaling their drained `Spawned`/`Despawned`
     /// in drain order. Anything else is [`HistoryError::NotScriptChange`]
     /// and commits nothing; a commit refusal commits nothing. Its checked
-    /// tail is `commit_script_batch`, which `Campaign::run_script` shares
-    /// (T185).
+    /// tail is `commit_script_batch`, a forwarder to `commit_page_batch`,
+    /// which `Campaign::run_script` also ends in (T185, F0i-1).
     pub fn run_script<R>(
         &mut self,
         script: impl FnOnce(&mut World) -> R,
@@ -323,27 +324,56 @@ impl HistoryWorld {
         Ok(result)
     }
 
-    /// The checked tail of a script batch (T168, T185), shared by
-    /// `run_script` and `Campaign::run_script`. Refuses as
-    /// `HistoryError::NotScriptChange`, in this order: a drained payload that
-    /// is not `Spawned`/`Despawned`; drained holder ids not equal to the
-    /// live-id differences; `World::script_only_change` false;
-    /// `campaign_script_only` false. Then `commit`'s own refusals in its
-    /// order.
+    /// The checked tail of the bare script batch (T168, T185): a forwarder to
+    /// `commit_page_batch` with no records and no declared store, so the bare
+    /// batch's verdicts are unchanged.
     pub(crate) fn commit_script_batch(
         &mut self,
-        mut staged: World,
+        staged: World,
         campaign_script_only: bool,
+    ) -> Result<(), HistoryError> {
+        self.commit_page_batch(staged, Vec::new(), StoreSet::EMPTY, campaign_script_only)
+    }
+
+    /// The checked tail of a script or page batch (T168, T185, F0i-1). Refuses as
+    /// `HistoryError::NotScriptChange`, in this order: a `Recorded::Page` (then a
+    /// drained) payload that is not `Spawned`/`Despawned`; the `Spawned` and
+    /// `Despawned` ids of every recorded and drained event not equal to the
+    /// live-id differences; `World::script_only_change(staged, declared)` false;
+    /// `campaign_ok` false. Then `commit`'s own refusals. Journals the records
+    /// in order, then the drained events in drain order, at the staged tick.
+    pub(crate) fn commit_page_batch(
+        &mut self,
+        mut staged: World,
+        recorded: Vec<Recorded>,
+        declared: StoreSet,
+        campaign_ok: bool,
     ) -> Result<(), HistoryError> {
         let drained = staged.events_mut().drain();
         let mut spawned: Vec<EntityId> = Vec::new();
         let mut despawned: Vec<EntityId> = Vec::new();
-        for envelope in &drained {
-            match &envelope.payload {
-                SimEvent::Spawned { entity } => spawned.push(*entity),
-                SimEvent::Despawned { entity } => despawned.push(*entity),
-                _ => return Err(HistoryError::NotScriptChange),
+        let mut events: Vec<HistoryEvent> = Vec::with_capacity(recorded.len() + drained.len());
+        let records = recorded.into_iter().chain(
+            drained
+                .into_iter()
+                .map(|envelope| Recorded::Page(envelope.payload)),
+        );
+        for record in records {
+            let event = match record {
+                Recorded::Page(payload) => match payload {
+                    SimEvent::Spawned { .. } | SimEvent::Despawned { .. } => {
+                        translate_legacy(&payload)
+                    }
+                    _ => return Err(HistoryError::NotScriptChange),
+                },
+                Recorded::Run(event) => event,
+            };
+            match &event {
+                HistoryEvent::Spawned { entity } => spawned.push(*entity),
+                HistoryEvent::Despawned { entity } => despawned.push(*entity),
+                _ => {}
             }
+            events.push(event);
         }
         spawned.sort();
         despawned.sort();
@@ -361,17 +391,13 @@ impl HistoryWorld {
         if spawned != live_staged_only || despawned != live_owned_only {
             return Err(HistoryError::NotScriptChange);
         }
-        if !self.world.script_only_change(&staged) {
+        if !self.world.script_only_change(&staged, declared) {
             return Err(HistoryError::NotScriptChange);
         }
-        if !campaign_script_only {
+        if !campaign_ok {
             return Err(HistoryError::NotScriptChange);
         }
         let tick = staged.tick();
-        let events: Vec<HistoryEvent> = drained
-            .iter()
-            .map(|envelope| translate_legacy(&envelope.payload))
-            .collect();
         self.commit(staged, events, tick)
     }
 

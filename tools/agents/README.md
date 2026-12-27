@@ -252,6 +252,15 @@ matches with `used by` and `tests`, one last line for unmatched names, `* `
 markers and a first line when the graph is stale, and at most 40 lines
 (overflow ends `… K more names not shown`). A missing, unreadable or unsupported
 graph, or no names, gives one line and exit 0; `--json` adds `atlas_lines`.
+For each owned `.rs` path that exists under the checkout, the brief replaces
+the one-line file match with up to four lines: the checkout's own outline
+(`path · N lines · items: name:line …`, stopped at the `#[cfg(test)] mod
+tests`), the file's outgoing imports, the modules that import it or its
+symbols, and its test files; a changed file's `* ` mark goes on its second line
+(else third or fourth), never on the checkout-read first line. Owned paths
+that exist but are not `.rs` are dropped silently, and missing owned paths
+share `New files (do not exist yet): …` before `Not in the index`; `{a,b}`
+groups in Owns expand and globs are skipped.
 
 ## Neighbours (other workers, not this script)
 
@@ -306,3 +315,4 @@ graph, or no names, gives one line and exit 0; `--json` adds `atlas_lines`.
 - 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T224 · Documented the standing prompt instruction, the exit-1 model-fault `no-finish` cause for uncommitted implement/tests runs, and the generated-folder rule (`.atlas/`, `target/`) for slot occupancy and unfinished work, so workers stop quitting mid-run and leave recoverable state.
 - 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash + T229 · Documented the pre-answered Atlas section that brief.py now adds after the Interface, so workers and the manager know what the Atlas answers and its one-line failure modes.
 - 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash + T229 attempt 2 · Updated the paragraph to cover every Interface/Owns heading (levels 2 to 4) in file order and skipping bare lowercase backticked command words, fixing T190's empty section and T217's spurious module matches.
+- 2026-12-27 (UTC) · opencode/deepseek-v4.1-flash-free + T229b · Documented the per-owned-file outline, uses, used-by, tests and new-files facts and the line-2 `* ` mark, so workers know what the fuller Atlas section answers.

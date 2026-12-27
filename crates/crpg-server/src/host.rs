@@ -657,6 +657,9 @@ pub enum HostError {
     NotResumable,
     /// A frame's connection fence is not the session's current one (G-1).
     SessionFenced,
+    /// The host was restored from a save that carries a definition digest and
+    /// has not been attached yet (T196e E-5).
+    NotAttached,
 }
 
 impl fmt::Display for HostError {
@@ -687,6 +690,7 @@ impl fmt::Display for HostError {
             Self::NotV4Peer => "NotV4Peer",
             Self::NotResumable => "NotResumable",
             Self::SessionFenced => "SessionFenced",
+            Self::NotAttached => "NotAttached",
         };
         write!(f, "{name} at host/admission")
     }
@@ -1066,6 +1070,11 @@ pub struct Host {
     /// The definition binding of an attached host (T196b): host state, never
     /// saved.
     attached: Option<Attachment>,
+    /// The definition digest a version 2 save carried (T196e), set only by
+    /// `decode_host_save`; while it is set and the host is not attached, the
+    /// operating entries refuse with `NotAttached`. Host state, never saved
+    /// by the checkpoint.
+    saved_digest: Option<crpg_game::Digest>,
     closed: bool,
     last_now_ms: u64,
     next_handle: u64,
@@ -1140,6 +1149,7 @@ impl Host {
             history,
             registry: OperationRegistry::builtins(),
             attached: None,
+            saved_digest: None,
             closed: false,
             last_now_ms: now_ms,
             next_handle: 1,

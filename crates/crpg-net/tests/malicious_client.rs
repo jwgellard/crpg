@@ -9,6 +9,7 @@ use crpg_net::codec_transfer;
 use crpg_net::codec_v2;
 use crpg_net::codec_v3;
 use crpg_net::codec_v4;
+use crpg_net::codec_v5;
 use crpg_net::movement_v4::{self, MoveBody, MoveDown, MoveIntent, MoveOutcome, MoveReceipt};
 use crpg_net::protocol::{self, NetId, LANE_COMBAT};
 use crpg_net::protocol_resume::{
@@ -21,6 +22,7 @@ use crpg_net::protocol_transfer::{
 use crpg_net::protocol_v2;
 use crpg_net::protocol_v3::{self, EncounterMode};
 use crpg_net::protocol_v4::{self, Point};
+use crpg_net::protocol_v5;
 use crpg_net::transfer_v3;
 
 /// `[0x01, 0x02, …, 0x10]`, as `tests/audit_gaps.rs:20–22`.
@@ -48,6 +50,7 @@ enum Wire {
     V2,
     V3,
     V4,
+    V5,
     T81,
     T82,
     R91,
@@ -55,11 +58,12 @@ enum Wire {
 }
 
 /// Table order; every "for each wire" loop uses it.
-const WIRES: [Wire; 8] = [
+const WIRES: [Wire; 9] = [
     Wire::V1,
     Wire::V2,
     Wire::V3,
     Wire::V4,
+    Wire::V5,
     Wire::T81,
     Wire::T82,
     Wire::R91,
@@ -67,13 +71,14 @@ const WIRES: [Wire; 8] = [
 ];
 
 impl Wire {
-    /// 1, 2, 3, 4, 0x81, 0x82, 0x91, 0xA1.
+    /// 1, 2, 3, 4, 5, 0x81, 0x82, 0x91, 0xA1.
     fn first_byte(self) -> u8 {
         match self {
             Wire::V1 => protocol::PROTOCOL_VERSION,
             Wire::V2 => protocol_v2::PROTOCOL_VERSION,
             Wire::V3 => protocol_v3::PROTOCOL_VERSION,
             Wire::V4 => protocol_v4::PROTOCOL_VERSION,
+            Wire::V5 => protocol_v5::PROTOCOL_VERSION,
             Wire::T81 => protocol_transfer::TRANSFER_VERSION,
             Wire::T82 => transfer_v3::TRANSFER_VERSION_V3,
             Wire::R91 => protocol_resume::RESUME_VERSION,
@@ -81,18 +86,18 @@ impl Wire {
         }
     }
 
-    /// Index of the lane byte: 17, 17, 17, 17, 1, 1, 1, 17.
+    /// Index of the lane byte: 17, 17, 17, 17, 17, 1, 1, 1, 17.
     fn lane_at(self) -> usize {
         match self {
-            Wire::V1 | Wire::V2 | Wire::V3 | Wire::V4 | Wire::A1 => 17,
+            Wire::V1 | Wire::V2 | Wire::V3 | Wire::V4 | Wire::V5 | Wire::A1 => 17,
             Wire::T81 | Wire::T82 | Wire::R91 => 1,
         }
     }
 
-    /// The lane byte: 0, 0, 0, 0, 2, 2, 3, 1.
+    /// The lane byte: 0, 0, 0, 0, 0, 2, 2, 3, 1.
     fn lane(self) -> u8 {
         match self {
-            Wire::V1 | Wire::V2 | Wire::V3 | Wire::V4 => LANE_COMBAT,
+            Wire::V1 | Wire::V2 | Wire::V3 | Wire::V4 | Wire::V5 => LANE_COMBAT,
             Wire::T81 | Wire::T82 => protocol_transfer::LANE_SNAPSHOT,
             Wire::R91 => protocol_resume::LANE_SESSION,
             Wire::A1 => movement_v4::LANE_MOVEMENT,
@@ -127,6 +132,12 @@ impl Wire {
                 bytes,
                 codec_v4::decode_intent(bytes),
                 codec_v4::encode_intent,
+            ),
+            Wire::V5 => reencoded(
+                self,
+                bytes,
+                codec_v5::decode_intent(bytes),
+                codec_v5::encode_intent,
             ),
             Wire::T81 => reencoded(
                 self,
@@ -190,7 +201,7 @@ struct Fixture {
     tag_at: usize,
 }
 
-/// The 17 fixtures of W-1, in its table order, each built by its wire's
+/// The 20 fixtures of W-1, in its table order, each built by its wire's
 /// encoder from the value in that table (never from hand-written bytes).
 fn fixtures() -> Vec<Fixture> {
     let ability = ability();
@@ -433,6 +444,71 @@ fn fixtures() -> Vec<Fixture> {
         tag_at: 20,
     });
 
+    let v5_frame = |body: protocol_v5::IntentBody| protocol_v5::IntentFrame {
+        epoch: EPOCH,
+        lane: LANE_COMBAT,
+        seq: 1,
+        observed_tick: 41,
+        actor: net(7),
+        body,
+    };
+    out.push(Fixture {
+        name: "C5",
+        wire: Wire::V5,
+        bytes: codec_v5::encode_intent(&v5_frame(protocol_v5::IntentBody::Pause)).unwrap(),
+        tag_at: 21,
+    });
+    let use_ability = protocol_v5::Call {
+        id: "combat.use_ability".to_owned(),
+        target: Some(net(9)),
+        args: [(
+            "ability".to_owned(),
+            protocol_v5::WireValue::ObjectRef(Ulid::from_u128(9)),
+        )]
+        .into_iter()
+        .collect(),
+    };
+    out.push(Fixture {
+        name: "K5",
+        wire: Wire::V5,
+        bytes: codec_v5::encode_intent(&v5_frame(protocol_v5::IntentBody::Operation {
+            call: use_ability,
+            preview: false,
+        }))
+        .unwrap(),
+        tag_at: 21,
+    });
+    let nested = protocol_v5::Call {
+        id: "test.nested".to_owned(),
+        target: Some(net(9)),
+        args: [(
+            "m".to_owned(),
+            protocol_v5::WireValue::Map(
+                [(
+                    "k".to_owned(),
+                    protocol_v5::WireValue::List(vec![
+                        protocol_v5::WireValue::Unsigned(5),
+                        protocol_v5::WireValue::Text("x".to_owned()),
+                    ]),
+                )]
+                .into_iter()
+                .collect(),
+            ),
+        )]
+        .into_iter()
+        .collect(),
+    };
+    out.push(Fixture {
+        name: "G5",
+        wire: Wire::V5,
+        bytes: codec_v5::encode_intent(&v5_frame(protocol_v5::IntentBody::Operation {
+            call: nested,
+            preview: true,
+        }))
+        .unwrap(),
+        tag_at: 21,
+    });
+
     out
 }
 
@@ -481,6 +557,21 @@ fn pinned() -> Vec<Fixture> {
     let mut mh = vec![0xA1];
     mh.extend_from_slice(&EPOCH);
     mh.extend_from_slice(&[0x01, 0x01, 0x07, 0x01]);
+
+    let mut k5 = h(5);
+    k5.extend_from_slice(&[0x07, 0x00, 0x12]);
+    k5.extend_from_slice(b"combat.use_ability");
+    k5.extend_from_slice(&[0x01, 0x09, 0x01, 0x07]);
+    k5.extend_from_slice(b"ability");
+    k5.extend_from_slice(&[0x05, 0x1A]);
+    k5.extend_from_slice(b"00000000000000000000000009");
+    let mut g5 = h(5);
+    g5.extend_from_slice(&[0x07, 0x01, 0x0B]);
+    g5.extend_from_slice(b"test.nested");
+    g5.extend_from_slice(&[
+        0x01, 0x09, 0x01, 0x01, 0x6D, 0x07, 0x01, 0x01, 0x6B, 0x06, 0x02, 0x02, 0x05, 0x04, 0x01,
+        0x78,
+    ]);
 
     let out = vec![
         Fixture {
@@ -593,6 +684,28 @@ fn pinned() -> Vec<Fixture> {
             bytes: mh,
             tag_at: 20,
         },
+        Fixture {
+            name: "C5",
+            wire: Wire::V5,
+            bytes: {
+                let mut b = h(5);
+                b.push(0x03);
+                b
+            },
+            tag_at: 21,
+        },
+        Fixture {
+            name: "K5",
+            wire: Wire::V5,
+            bytes: k5,
+            tag_at: 21,
+        },
+        Fixture {
+            name: "G5",
+            wire: Wire::V5,
+            bytes: g5,
+            tag_at: 21,
+        },
     ];
     out
 }
@@ -652,7 +765,7 @@ fn fixture<'a>(all: &'a [Fixture], name: &str) -> &'a Fixture {
 fn fixtures_are_pinned() {
     let fx = fixtures();
     let literal = pinned();
-    assert_eq!(fx.len(), 17, "fixture count");
+    assert_eq!(fx.len(), 20, "fixture count");
 
     for (f, p) in fx.iter().zip(literal.iter()) {
         assert_eq!(f.name, p.name);
@@ -677,12 +790,13 @@ fn fixtures_are_pinned() {
     assert_eq!(Wire::V2.first_byte(), protocol_v2::PROTOCOL_VERSION);
     assert_eq!(Wire::V3.first_byte(), protocol_v3::PROTOCOL_VERSION);
     assert_eq!(Wire::V4.first_byte(), protocol_v4::PROTOCOL_VERSION);
+    assert_eq!(Wire::V5.first_byte(), protocol_v5::PROTOCOL_VERSION);
     assert_eq!(Wire::T81.first_byte(), protocol_transfer::TRANSFER_VERSION);
     assert_eq!(Wire::T82.first_byte(), transfer_v3::TRANSFER_VERSION_V3);
     assert_eq!(Wire::R91.first_byte(), protocol_resume::RESUME_VERSION);
     assert_eq!(Wire::A1.first_byte(), movement_v4::MOVEMENT_VERSION);
 
-    for wire in [Wire::V1, Wire::V2, Wire::V3, Wire::V4] {
+    for wire in [Wire::V1, Wire::V2, Wire::V3, Wire::V4, Wire::V5] {
         assert_eq!(wire.lane_at(), 17, "{wire:?} lane index");
         assert_eq!(wire.lane(), LANE_COMBAT, "{wire:?} lane");
     }
@@ -835,7 +949,7 @@ fn every_truncation_is_malformed() {
             f.name
         );
     }
-    assert_eq!(count, 503);
+    assert_eq!(count, 657);
 }
 
 #[test]
@@ -865,7 +979,7 @@ fn trailing_bytes_are_malformed() {
             f.name
         );
     }
-    assert_eq!(count, 51);
+    assert_eq!(count, 60);
 }
 
 #[test]
@@ -909,7 +1023,7 @@ fn foreign_first_bytes_are_unsupported() {
             f.name
         );
     }
-    assert_eq!(cross, 119);
+    assert_eq!(cross, 160);
 }
 
 #[test]
@@ -967,6 +1081,17 @@ fn tag_expected(name: &str, t: u8, original: &[u8], mutated: &[u8]) -> Verdict {
             1 => Verdict::Accepted(original.to_vec()),
             _ => Verdict::Refused(CodecError::UnknownMessage),
         },
+        "C5" => match t {
+            3 => Verdict::Accepted(original.to_vec()),
+            4 => Verdict::Accepted(mutated.to_vec()),
+            5..=7 => Verdict::Refused(CodecError::Malformed),
+            _ => Verdict::Refused(CodecError::UnknownMessage),
+        },
+        "K5" | "G5" => match t {
+            3..=6 => Verdict::Refused(CodecError::Malformed),
+            7 => Verdict::Accepted(original.to_vec()),
+            _ => Verdict::Refused(CodecError::UnknownMessage),
+        },
         "P81" | "P82" => match t {
             0x10..=0x12 => Verdict::Refused(CodecError::WrongDirection),
             0x20 => Verdict::Accepted(original.to_vec()),
@@ -985,7 +1110,9 @@ fn tag_expected(name: &str, t: u8, original: &[u8], mutated: &[u8]) -> Verdict {
 #[test]
 fn tag_matrix() {
     let fx = fixtures();
-    let names = ["E1", "E2", "E3", "E4", "MH", "P81", "P82", "Q91"];
+    let names = [
+        "E1", "E2", "E3", "E4", "MH", "C5", "K5", "G5", "P81", "P82", "Q91",
+    ];
     for name in names {
         let f = fixture(&fx, name);
         for t in 0..=255u8 {
@@ -1015,7 +1142,7 @@ fn tag_matrix() {
 fn zero_ids_and_field_order() {
     let fx = fixtures();
 
-    for name in ["E1", "E2", "E3", "E4", "MH"] {
+    for name in ["E1", "E2", "E3", "E4", "MH", "C5"] {
         let f = fixture(&fx, name);
         let seq_at = 18;
         let actor_at = if name == "MH" { 19 } else { 20 };
@@ -1066,16 +1193,16 @@ fn zero_ids_and_field_order() {
         );
     }
 
-    for name in ["D1", "D2", "D3", "D4"] {
+    for (name, target_at) in [("D1", 49), ("D2", 49), ("D3", 49), ("D4", 49), ("K5", 43)] {
         let f = fixture(&fx, name);
         assert_eq!(
-            f.wire.verdict(&with_byte(&f.bytes, 49, 0)),
+            f.wire.verdict(&with_byte(&f.bytes, target_at, 0)),
             Verdict::Refused(CodecError::Malformed),
             "{name} target 0: {:02X?}",
-            with_byte(&f.bytes, 49, 0)
+            with_byte(&f.bytes, target_at, 0)
         );
         assert_eq!(
-            f.wire.verdict(&with_byte(&f.bytes, 49, 9)),
+            f.wire.verdict(&with_byte(&f.bytes, target_at, 9)),
             Verdict::Accepted(f.bytes.clone()),
             "control: {name} target 9"
         );
@@ -1178,6 +1305,81 @@ fn hostile_lengths_are_bounded() {
             body_256
         );
     }
+
+    // K5's first 23 bytes are the header, the tag and the mode byte.
+    let k5 = fixture(&fx, "K5");
+    let head = &k5.bytes[..23];
+    let after_id = |tail: &[u8]| -> Vec<u8> {
+        let mut input = head.to_vec();
+        input.extend_from_slice(&[0x03]);
+        input.extend_from_slice(b"a.b");
+        input.extend_from_slice(tail);
+        input
+    };
+    let mut id_body_257 = head.to_vec();
+    id_body_257.extend_from_slice(&[0x81, 0x02]);
+    id_body_257.extend_from_slice(&[b'A'; 257]);
+    let k5_rows: Vec<(&str, Vec<u8>, CodecError)> = vec![
+        (
+            "id length 257, no body",
+            [head, &[0x81, 0x02][..]].concat(),
+            CodecError::LimitExceeded,
+        ),
+        (
+            "id length 256, no body",
+            [head, &[0x80, 0x02][..]].concat(),
+            CodecError::Malformed,
+        ),
+        (
+            "id length 257 with 257 bytes",
+            id_body_257,
+            CodecError::LimitExceeded,
+        ),
+        (
+            "arg count 257",
+            after_id(&[0x00, 0x81, 0x02]),
+            CodecError::LimitExceeded,
+        ),
+        (
+            "arg count 256",
+            after_id(&[0x00, 0x80, 0x02]),
+            CodecError::Malformed,
+        ),
+        (
+            "text length 4097",
+            after_id(&[0x00, 0x01, 0x01, 0x61, 0x04, 0x81, 0x20]),
+            CodecError::LimitExceeded,
+        ),
+        (
+            "text length 4096",
+            after_id(&[0x00, 0x01, 0x01, 0x61, 0x04, 0x80, 0x20]),
+            CodecError::Malformed,
+        ),
+        (
+            "list count 4096",
+            after_id(&[0x00, 0x01, 0x01, 0x61, 0x06, 0x80, 0x20]),
+            CodecError::LimitExceeded,
+        ),
+        (
+            "list count 4095",
+            after_id(&[0x00, 0x01, 0x01, 0x61, 0x06, 0xFF, 0x1F]),
+            CodecError::Malformed,
+        ),
+    ];
+    for (what, input, expected) in k5_rows {
+        assert_eq!(
+            k5.wire.verdict(&input),
+            Verdict::Refused(expected),
+            "K5 {what}: {:02X?}",
+            input
+        );
+    }
+    // The control: K5 itself, over the same first 23 bytes.
+    assert_eq!(
+        k5.wire.verdict(&k5.bytes),
+        Verdict::Accepted(k5.bytes.clone()),
+        "control: K5"
+    );
 
     let q91 = fixture(&fx, "Q91");
     let cases = [
@@ -1312,6 +1514,22 @@ fn downstream_frames_sent_up_are_refused() {
     );
     assert_eq!(codec_v4::decode_delta(&z4), Ok(v4_delta));
 
+    let v5_delta = protocol_v5::DeltaFrame {
+        lane: LANE_COMBAT,
+        server_tick: 5,
+        event_seq: 1,
+        ops: vec![],
+    };
+    let z5 = codec_v5::encode_delta(&v5_delta).unwrap();
+    assert_eq!(z5, vec![5, 0x00, 0x05, 0x01, 0x00]);
+    assert_eq!(
+        Wire::V5.verdict(&z5),
+        Verdict::Refused(CodecError::Malformed),
+        "Z5 upstream: {:02X?}",
+        z5
+    );
+    assert_eq!(codec_v5::decode_delta(&z5), Ok(v5_delta));
+
     let receipt = MoveDown::Receipt(MoveReceipt {
         epoch: EPOCH,
         seq: 1,
@@ -1332,7 +1550,7 @@ fn downstream_frames_sent_up_are_refused() {
     );
     assert_eq!(movement_v4::decode_down(&k1), Ok(receipt));
 
-    let frames: [(u8, &[u8]); 8] = [
+    let frames: [(u8, &[u8]); 9] = [
         (0x81, &c81),
         (0x82, &c82),
         (0x91, &j91),
@@ -1340,6 +1558,7 @@ fn downstream_frames_sent_up_are_refused() {
         (2, &z2),
         (3, &z3),
         (4, &z4),
+        (5, &z5),
         (0xA1, &k1),
     ];
     for (first, bytes) in frames {
@@ -1381,8 +1600,9 @@ fn single_byte_corruption_is_refused_or_exact() {
                         if canonical == mutated {
                             accepted += 1;
                         } else {
-                            let ulid_text = matches!(f.name, "D1" | "D2" | "D3" | "D4")
-                                && (23..=48).contains(&i);
+                            let ulid_text = (matches!(f.name, "D1" | "D2" | "D3" | "D4")
+                                && (23..=48).contains(&i))
+                                || (f.name == "K5" && (55..=80).contains(&i));
                             assert!(
                                 ulid_text,
                                 "{:?} fixture {} byte {i} := {v:02X} re-encoded to a different value: {:02X?} -> {:02X?}",
@@ -1431,7 +1651,7 @@ fn single_byte_corruption_is_refused_or_exact() {
         );
     }
 
-    assert_eq!(total, 128_265, "W-12 input count");
+    assert_eq!(total, 167_535, "W-12 input count");
 
     let e3 = fixture(&fx, "E3");
     for tag in [2u8, 3, 4] {
@@ -1464,7 +1684,7 @@ fn seeded_noise_is_stable() {
     assert_eq!(rng.next(), 0x18B5_5443_1CC3_6A52);
 
     let (first, accepted, inputs) = seeded_run(&mut rng);
-    assert_eq!(inputs, 17_920, "W-13 input count");
+    assert_eq!(inputs, 20_480, "W-13 input count");
     assert!(
         accepted >= 4_352,
         "only {accepted} accepted verdicts in (c) and (d)"

@@ -13,13 +13,149 @@ use crate::campaign::CampaignState;
 use crate::combat::{
     perform_action_tracked, validate_action, ActionOutcome, CombatAction, CombatError,
 };
+use crate::event::SimEvent;
 use crate::operation::{
     travel_refusal, Applied, Entry, HandlerRefusal, Operation, OperationContext, OperationRefusal,
-    OperationRegistry, Store, AREA_NO_CAMPAIGN, COMBAT_CHANGES,
+    OperationRegistry, Store, StoreSet, AREA_NO_CAMPAIGN, COMBAT_CHANGES,
 };
+use crate::world::World;
 
 use super::event::{HistoryError, HistoryEvent};
 use super::{push_transition, resolved_event, translate_legacy, HistoryWorld};
+
+/// One record of a page batch (F0i-1): a page event (`Spawned`/`Despawned`
+/// only, checked at the commit) or an event an accepted operation produced.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Recorded {
+    /// Drained from the staged queue: a script effect.
+    Page(SimEvent),
+    /// Journaled by an accepted call, as the live path journals it.
+    Run(HistoryEvent),
+}
+
+/// What steps 4–6 of one entry staged (F0i-1).
+pub(crate) struct StagedEntry {
+    pub(crate) world: World,
+    pub(crate) state: Option<CampaignState>,
+    pub(crate) events: Vec<HistoryEvent>,
+    pub(crate) applied: Applied,
+    pub(crate) declared: StoreSet,
+}
+
+/// A1.3 steps 4–6 of an entry that passed steps 1–2 (T182c, T182d, F0i-1),
+/// on clones of `world` and `campaign`; shared by `apply_checked`, which
+/// commits the result, and `StagedState::apply_operation`, which records it.
+pub(crate) fn stage_entry(
+    world: &World,
+    campaign: Option<&CampaignState>,
+    entry: &Entry,
+    call: String,
+    operation: &Operation,
+) -> Result<StagedEntry, OperationRefusal> {
+    let handler = match entry {
+        Entry::Combat(verb) => {
+            return match stage_combat(world, &verb.action(operation)) {
+                Ok((staged, events, outcome)) => Ok(StagedEntry {
+                    world: staged,
+                    state: None,
+                    events,
+                    applied: Applied::Combat(outcome),
+                    declared: COMBAT_CHANGES,
+                }),
+                Err(CombatStop::Precondition(error)) => Err(OperationRefusal::Precondition(
+                    HandlerRefusal::Combat(error),
+                )),
+                Err(CombatStop::Run(error)) => {
+                    Err(OperationRefusal::Run(HandlerRefusal::Combat(error)))
+                }
+                Err(CombatStop::Undeclared(store)) => {
+                    Err(OperationRefusal::NotAllowedChange { store })
+                }
+                Err(CombatStop::Commit(error)) => Err(OperationRefusal::Commit(error)),
+            };
+        }
+        Entry::Handler(handler) => handler,
+        Entry::Travel => {
+            return Err(OperationRefusal::Precondition(HandlerRefusal::Rule(
+                AREA_NO_CAMPAIGN,
+            )));
+        }
+    };
+    (handler.precondition)(world, operation).map_err(OperationRefusal::Precondition)?;
+    let mut staged = world.clone();
+    let mut staged_state = campaign.cloned();
+    let mut context = OperationContext::with_campaign(
+        &mut staged,
+        staged_state.as_mut(),
+        operation.actor,
+        operation.target,
+    );
+    let ran = (handler.run)(&mut context, operation);
+    if context.exhausted() {
+        return Err(OperationRefusal::Budget);
+    }
+    ran.map_err(OperationRefusal::Run)?;
+    let undeclared = Store::ALL
+        .into_iter()
+        .filter(|store| !handler.changes.contains(*store))
+        .find(|store| {
+            world.store_differs(&staged, *store)
+                || match (campaign, staged_state.as_ref()) {
+                    (Some(live), Some(next)) => live.store_differs(next, *store),
+                    _ => false,
+                }
+        });
+    if let Some(store) = undeclared {
+        return Err(OperationRefusal::NotAllowedChange { store });
+    }
+    let drained = staged.events_mut().drain();
+    let mut events = Vec::with_capacity(drained.len() + 1);
+    events.push(HistoryEvent::Operation {
+        id: operation.id.clone(),
+        actor: operation.actor,
+        target: operation.target,
+        call,
+    });
+    for envelope in &drained {
+        events.push(translate_legacy(&envelope.payload));
+    }
+    Ok(StagedEntry {
+        world: staged,
+        state: staged_state,
+        events,
+        applied: Applied::Done,
+        declared: handler.changes,
+    })
+}
+
+/// Steps 4–6 of a combat built-in (T182d): `apply_combat`'s body before its
+/// commit, on `world`.
+///
+/// Step 4 is `validate_action` on `world`; step 5 is
+/// `perform_action_tracked` on one staged clone (it validates again on
+/// equal state, so every error and its precedence is today's); step 6 is
+/// the declared-change check against `COMBAT_CHANGES`.
+fn stage_combat(
+    world: &World,
+    action: &CombatAction,
+) -> Result<(World, Vec<HistoryEvent>, Option<ActionOutcome>), CombatStop> {
+    validate_action(world, action).map_err(CombatStop::Precondition)?;
+    let mut staged = world.clone();
+    let (outcome, facts) = perform_action_tracked(&mut staged, action).map_err(CombatStop::Run)?;
+    if let Some(store) = world.undeclared_change(&staged, COMBAT_CHANGES) {
+        return Err(CombatStop::Undeclared(store));
+    }
+    let drained = staged.events_mut().drain();
+    let mut events = Vec::with_capacity(drained.len() + 2);
+    if let Some(ref produced) = outcome {
+        events.push(resolved_event(produced));
+    }
+    for envelope in &drained {
+        events.push(translate_legacy(&envelope.payload));
+    }
+    push_transition(&mut events, &facts);
+    Ok((staged, events, outcome))
+}
 
 /// Why `apply_combat` stopped; each variant is one A1.3 step's refusal.
 #[derive(Debug)]
@@ -67,74 +203,14 @@ impl HistoryWorld {
         operation: &Operation,
         campaign: Option<&mut CampaignState>,
     ) -> Result<Applied, OperationRefusal> {
-        let handler = match entry {
-            Entry::Combat(verb) => {
-                return match self.apply_combat(&verb.action(operation)) {
-                    Ok(outcome) => Ok(Applied::Combat(outcome)),
-                    Err(CombatStop::Precondition(error)) => Err(OperationRefusal::Precondition(
-                        HandlerRefusal::Combat(error),
-                    )),
-                    Err(CombatStop::Run(error)) => {
-                        Err(OperationRefusal::Run(HandlerRefusal::Combat(error)))
-                    }
-                    Err(CombatStop::Undeclared(store)) => {
-                        Err(OperationRefusal::NotAllowedChange { store })
-                    }
-                    Err(CombatStop::Commit(error)) => Err(OperationRefusal::Commit(error)),
-                };
-            }
-            Entry::Handler(handler) => handler,
-            Entry::Travel => {
-                return Err(OperationRefusal::Precondition(HandlerRefusal::Rule(
-                    AREA_NO_CAMPAIGN,
-                )));
-            }
-        };
-        (handler.precondition)(&self.world, operation).map_err(OperationRefusal::Precondition)?;
-        let mut staged = self.world.clone();
-        let mut staged_state = campaign.as_deref().cloned();
-        let mut context = OperationContext::with_campaign(
-            &mut staged,
-            staged_state.as_mut(),
-            operation.actor,
-            operation.target,
-        );
-        let ran = (handler.run)(&mut context, operation);
-        if context.exhausted() {
-            return Err(OperationRefusal::Budget);
-        }
-        ran.map_err(OperationRefusal::Run)?;
-        let undeclared = Store::ALL
-            .into_iter()
-            .filter(|store| !handler.changes.contains(*store))
-            .find(|store| {
-                self.world.store_differs(&staged, *store)
-                    || match (campaign.as_deref(), staged_state.as_ref()) {
-                        (Some(live), Some(next)) => live.store_differs(next, *store),
-                        _ => false,
-                    }
-            });
-        if let Some(store) = undeclared {
-            return Err(OperationRefusal::NotAllowedChange { store });
-        }
-        let drained = staged.events_mut().drain();
-        let tick = staged.tick();
-        let mut events = Vec::with_capacity(drained.len() + 1);
-        events.push(HistoryEvent::Operation {
-            id: operation.id.clone(),
-            actor: operation.actor,
-            target: operation.target,
-            call,
-        });
-        for envelope in &drained {
-            events.push(translate_legacy(&envelope.payload));
-        }
-        self.commit(staged, events, tick)
+        let staged = stage_entry(&self.world, campaign.as_deref(), entry, call, operation)?;
+        let tick = staged.world.tick();
+        self.commit(staged.world, staged.events, tick)
             .map_err(OperationRefusal::Commit)?;
-        if let (Some(live), Some(next)) = (campaign, staged_state) {
+        if let (Some(live), Some(next)) = (campaign, staged.state) {
             *live = next;
         }
-        Ok(Applied::Done)
+        Ok(staged.applied)
     }
 
     /// `area.travel` steps 4–7 (T184d): `self` is the actor's area,
@@ -181,23 +257,8 @@ impl HistoryWorld {
         &mut self,
         action: &CombatAction,
     ) -> Result<Option<ActionOutcome>, CombatStop> {
-        validate_action(&self.world, action).map_err(CombatStop::Precondition)?;
-        let mut world = self.world.clone();
-        let (outcome, facts) =
-            perform_action_tracked(&mut world, action).map_err(CombatStop::Run)?;
-        if let Some(store) = self.world.undeclared_change(&world, COMBAT_CHANGES) {
-            return Err(CombatStop::Undeclared(store));
-        }
-        let drained = world.events_mut().drain();
+        let (world, events, outcome) = stage_combat(&self.world, action)?;
         let tick = world.tick();
-        let mut events = Vec::with_capacity(drained.len() + 2);
-        if let Some(ref produced) = outcome {
-            events.push(resolved_event(produced));
-        }
-        for envelope in &drained {
-            events.push(translate_legacy(&envelope.payload));
-        }
-        push_transition(&mut events, &facts);
         self.commit(world, events, tick)
             .map_err(CombatStop::Commit)?;
         Ok(outcome)

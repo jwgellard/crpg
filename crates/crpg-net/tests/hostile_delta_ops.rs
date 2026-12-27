@@ -10,10 +10,12 @@ use crpg_net::codec::{self, CodecError};
 use crpg_net::codec_v2;
 use crpg_net::codec_v3;
 use crpg_net::codec_v4;
+use crpg_net::codec_v5;
 use crpg_net::protocol::{self, LANE_COMBAT};
 use crpg_net::protocol_v2;
 use crpg_net::protocol_v3;
 use crpg_net::protocol_v4;
+use crpg_net::protocol_v5;
 
 #[path = "support/hostile.rs"]
 mod hostile;
@@ -38,19 +40,21 @@ enum Wire {
     V2,
     V3,
     V4,
+    V5,
 }
 
 /// Table order; every "for each wire" loop uses it.
-const WIRES: [Wire; 4] = [Wire::V1, Wire::V2, Wire::V3, Wire::V4];
+const WIRES: [Wire; 5] = [Wire::V1, Wire::V2, Wire::V3, Wire::V4, Wire::V5];
 
 impl Wire {
-    /// 1, 2, 3, 4.
+    /// 1, 2, 3, 4, 5.
     fn first_byte(self) -> u8 {
         match self {
             Wire::V1 => protocol::PROTOCOL_VERSION,
             Wire::V2 => protocol_v2::PROTOCOL_VERSION,
             Wire::V3 => protocol_v3::PROTOCOL_VERSION,
             Wire::V4 => protocol_v4::PROTOCOL_VERSION,
+            Wire::V5 => protocol_v5::PROTOCOL_VERSION,
         }
     }
 
@@ -83,6 +87,12 @@ impl Wire {
                 bytes,
                 codec_v4::decode_delta(bytes),
                 codec_v4::encode_delta,
+            ),
+            Wire::V5 => hostile::reencoded(
+                "V5",
+                bytes,
+                codec_v5::decode_delta(bytes),
+                codec_v5::encode_delta,
             ),
         }
     }
@@ -146,6 +156,7 @@ fn x_literal(version: u8) -> Vec<u8> {
 fn encode_x(wire: Wire) -> Vec<u8> {
     match wire {
         Wire::V1 => panic!("no X fixture on V1"),
+        Wire::V5 => panic!("no X fixture on V5"),
         Wire::V2 => codec_v2::encode_delta(&protocol_v2::DeltaFrame {
             lane: LANE_COMBAT,
             server_tick: 5,
@@ -188,6 +199,40 @@ fn encode_x(wire: Wire) -> Vec<u8> {
         })
         .unwrap(),
     }
+}
+
+/// `L5` literal: `H(5) ++ [0x01, 0x17]`, the epoch, `seq` 1, `tick` 41, status
+/// 1 (refused), code 7, reason flag 1 and the 17-byte reason (45 bytes).
+fn l_literal() -> Vec<u8> {
+    let head = h(5);
+    hostile::cat(&[
+        &head[..],
+        &[0x01, 0x17][..],
+        &hostile::EPOCH[..],
+        &[0x01, 0x29, 0x01, 0x07, 0x01, 0x11][..],
+        b"rest.in_encounter",
+    ])
+}
+
+/// The `OperationResult` frame, built by v5's encoder.
+fn encode_l() -> Vec<u8> {
+    codec_v5::encode_delta(&protocol_v5::DeltaFrame {
+        lane: LANE_COMBAT,
+        server_tick: 5,
+        event_seq: 1,
+        ops: vec![protocol_v5::DeltaOp::OperationResult(
+            protocol_v5::OperationResult {
+                epoch: hostile::EPOCH,
+                seq: 1,
+                tick: 41,
+                status: protocol_v5::OperationStatus::Refused {
+                    code: protocol_v5::RefusalCode::Precondition,
+                    reason: Some(protocol_v5::ReasonId::new("rest.in_encounter").unwrap()),
+                },
+            },
+        )],
+    })
+    .unwrap()
 }
 
 /// `E3` literal: `H(3) ++ [0x01, 0x0D, 0x09]` then the five fact families
@@ -363,7 +408,7 @@ fn encode_p() -> Vec<u8> {
     .unwrap()
 }
 
-/// The 6 fixtures of WB1 in table order, each built by its encoder.
+/// The 7 fixtures of WB1 in table order, each built by its encoder.
 fn fixtures() -> Vec<Fixture> {
     vec![
         Fixture {
@@ -402,10 +447,16 @@ fn fixtures() -> Vec<Fixture> {
             bytes: encode_p(),
             ulid_text: vec![],
         },
+        Fixture {
+            name: "L5",
+            wire: Wire::V5,
+            bytes: encode_l(),
+            ulid_text: vec![],
+        },
     ]
 }
 
-/// The 6 fixtures' hand-written literals, in the same order.
+/// The 7 fixtures' hand-written literals, in the same order.
 fn pinned() -> Vec<Fixture> {
     vec![
         Fixture {
@@ -444,10 +495,17 @@ fn pinned() -> Vec<Fixture> {
             bytes: p_literal(),
             ulid_text: vec![],
         },
+        Fixture {
+            name: "L5",
+            wire: Wire::V5,
+            bytes: l_literal(),
+            ulid_text: vec![],
+        },
     ]
 }
 
 /// Pinned varint byte sequences (the "Row notation" of the contract).
+const U64MAX: &[u8] = &[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01];
 const U32MAX: &[u8] = &[0xFF, 0xFF, 0xFF, 0xFF, 0x0F];
 const U32OVF: &[u8] = &[0xFF, 0xFF, 0xFF, 0xFF, 0x10];
 
@@ -498,8 +556,8 @@ const STAT_NAME_33: &[u8] = &[
 fn fixtures_are_pinned() {
     let fx = fixtures();
     let literal = pinned();
-    assert_eq!(fx.len(), 6, "fixture count");
-    assert_eq!(literal.len(), 6, "literal count");
+    assert_eq!(fx.len(), 7, "fixture count");
+    assert_eq!(literal.len(), 7, "literal count");
 
     for (f, p) in fx.iter().zip(literal.iter()) {
         assert_eq!(f.name, p.name);
@@ -530,6 +588,7 @@ fn fixtures_are_pinned() {
     assert_eq!(Wire::V2.first_byte(), protocol_v2::PROTOCOL_VERSION);
     assert_eq!(Wire::V3.first_byte(), protocol_v3::PROTOCOL_VERSION);
     assert_eq!(Wire::V4.first_byte(), protocol_v4::PROTOCOL_VERSION);
+    assert_eq!(Wire::V5.first_byte(), protocol_v5::PROTOCOL_VERSION);
     for wire in WIRES {
         assert_eq!(wire.lane(), LANE_COMBAT, "{:?} lane", wire);
     }
@@ -544,6 +603,7 @@ fn fixtures_are_pinned() {
     assert_eq!(fixture(&fx, "E3").bytes.len(), 155, "E3 length");
     assert_eq!(fixture(&fx, "S3").bytes.len(), 35, "S3 length");
     assert_eq!(fixture(&fx, "P4").bytes.len(), 21, "P4 length");
+    assert_eq!(fixture(&fx, "L5").bytes.len(), 45, "L5 length");
 }
 
 #[test]
@@ -570,7 +630,7 @@ fn every_truncation_is_malformed() {
             f.name
         );
     }
-    assert_eq!(count, 343, "WB2 input count");
+    assert_eq!(count, 388, "WB2 input count");
 }
 
 #[test]
@@ -600,7 +660,7 @@ fn trailing_bytes_are_malformed() {
             f.name
         );
     }
-    assert_eq!(count, 18, "WB3 input count");
+    assert_eq!(count, 21, "WB3 input count");
 }
 
 #[test]
@@ -645,7 +705,7 @@ fn foreign_first_bytes_are_unsupported() {
             f.name
         );
     }
-    assert_eq!(cross, 18, "WB4 cross-wire count");
+    assert_eq!(cross, 28, "WB4 cross-wire count");
 }
 
 #[test]
@@ -943,6 +1003,48 @@ fn moved_and_position_fields() {
 }
 
 #[test]
+fn result_fields() {
+    let fx = fixtures();
+    let l5 = ["L5"];
+    // L5: op tag at 5, epoch 6..22, seq 22, tick 23, status tag 24, code 25,
+    // reason flag 26, reason length 27, reason 28..45.
+    let rows = [
+        row("l-seq0", &l5, &[(22, 1, &[0x00])], MAL),
+        row("l-seq-u64max", &l5, &[(22, 1, U64MAX)], MAL),
+        row("l-status2", &l5, &[(24, 1, &[0x02])], UNKNOWN),
+        row("l-code0", &l5, &[(25, 1, &[0x00])], UNKNOWN),
+        row("l-code12", &l5, &[(25, 1, &[0x0C])], UNKNOWN),
+        row("l-code9-reason", &l5, &[(25, 1, &[0x09])], MAL),
+        row("l-flag2", &l5, &[(26, 1, &[0x02])], MAL),
+        row("l-reason-title", &l5, &[(28, 1, &[0x52])], MAL),
+        row("l-reason-len-65", &l5, &[(27, 18, &[0x41])], LIMIT),
+        row("l-reason-len-64", &l5, &[(27, 18, &[0x40])], MAL),
+        row(
+            "l-seq0-status2",
+            &l5,
+            &[(22, 1, &[0x00]), (24, 1, &[0x02])],
+            MAL,
+        ),
+    ];
+
+    for r in &rows {
+        for name in &r.fixtures {
+            let f = fixture(&fx, name);
+            assert_eq!(
+                f.wire.verdict(&f.bytes),
+                Verdict::Accepted(f.bytes.clone()),
+                "control: {:?} fixture {} is not canonical",
+                f.wire,
+                f.name
+            );
+            let mutated = mutate(f, r);
+            let got = f.wire.verdict(&mutated);
+            hostile::assert_row(name, r, &f.bytes, &mutated, &got);
+        }
+    }
+}
+
+#[test]
 fn single_byte_corruption_is_refused_or_exact() {
     let fx = fixtures();
     for f in &fx {
@@ -950,12 +1052,12 @@ fn single_byte_corruption_is_refused_or_exact() {
             hostile::check_corruption(f.name, &|b| f.wire.verdict(b), &f.bytes, &f.ulid_text);
         assert!(counts.refused >= 1, "{} has no refused corruption", f.name);
         assert!(counts.exact >= 1, "{} has no accepted corruption", f.name);
-        if f.name != "S3" && f.name != "P4" {
+        if f.name != "S3" && f.name != "P4" && f.name != "L5" {
             assert!(counts.alias >= 1, "{} has no ULID alias corruption", f.name);
         }
     }
     let total: usize = fx.iter().map(|f| f.bytes.len()).sum();
-    assert_eq!(total * 255, 87_465, "WB10 input count");
+    assert_eq!(total * 255, 98_940, "WB10 input count");
 }
 
 #[test]
@@ -987,7 +1089,7 @@ fn seeded_noise_is_stable() {
             }
         }
     }
-    assert_eq!(inputs, 3_072, "WB11 input count");
+    assert_eq!(inputs, 3_584, "WB11 input count");
     assert!(
         accepted >= 300,
         "only {accepted} accepted verdicts in the WB11 noise run"

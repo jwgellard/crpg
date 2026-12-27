@@ -275,7 +275,7 @@ pub fn decode_intent(bytes: &[u8]) -> Result<IntentFrame, CodecError> {
 
 /// Encodes one v4 delta operation, including its tag byte. Tags 0..=20 are
 /// written by `codec_v3::extend_op`.
-fn extend_op(mut out: Vec<u8>, op: &DeltaOp) -> Result<Vec<u8>, CodecError> {
+pub(crate) fn extend_op(mut out: Vec<u8>, op: &DeltaOp) -> Result<Vec<u8>, CodecError> {
     match op {
         DeltaOp::V3(inner) => crate::codec_v3::extend_op(out, inner),
         DeltaOp::Moved { entity, points } => {
@@ -344,7 +344,7 @@ fn take_position(rest: &mut &[u8]) -> Result<DeltaOp, CodecError> {
 
 /// Decodes one v4 delta operation, tag byte first. Tags 0..=20 are read only
 /// by `codec_v3::take_op`; 23..=255 are [`CodecError::UnknownMessage`].
-fn take_op(rest: &mut &[u8]) -> Result<DeltaOp, CodecError> {
+pub(crate) fn take_op(rest: &mut &[u8]) -> Result<DeltaOp, CodecError> {
     let Some(&tag) = rest.first() else {
         return Err(CodecError::Malformed);
     };

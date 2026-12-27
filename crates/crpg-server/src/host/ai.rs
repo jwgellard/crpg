@@ -115,6 +115,7 @@ impl Host {
         if self.closed {
             return Err(HostError::Closed);
         }
+        self.require_attached()?;
 
         // D-3: the controlled set, ascending with duplicates removed.
         let mut ctl: Vec<EntityId> = actors.to_vec();
