@@ -322,6 +322,50 @@ fn misplaced_effect() {
     assert!(misplaced(&campaign).is_empty());
 }
 
+/// M2 is only about `while_equipped` (B-20).
+#[test]
+fn m2_only_while_equipped() {
+    // An ability naming an until_rest effect gives no misplaced_effect.
+    let until_rest = example_campaign(|c| {
+        let Document::Ability(ability) =
+            c.documents.get_mut(&path("abilities/heavy.json")).unwrap()
+        else {
+            panic!("ability")
+        };
+        ability.effect = Some(u("40").parse().unwrap());
+    });
+    assert_eq!(validate(&until_rest), Vec::<Diagnostic>::new());
+
+    // An ability naming a permanent effect gives no misplaced_effect.
+    let permanent = example_campaign(|c| {
+        add(
+            c,
+            "effects/permanent.json",
+            json!({"schema": "crpg.effect/1", "id": u("45"), "slug": "permanent",
+              "name": "fixture.permanent", "aim": {"type": "slf"}, "mod_type": "steady",
+              "policy": {"type": "stack_all"},
+              "modifiers": [{"id": u("47"), "target": {"type": "roll"},
+                             "op": {"type": "add"}, "value": 1, "priority": 0, "name": null}],
+              "duration_rounds": 0, "lifetime": "permanent"}),
+        );
+        for document in c.documents.values_mut() {
+            if let Document::Locale(locale) = document {
+                locale
+                    .strings
+                    .insert("fixture.permanent".into(), "x".into());
+            }
+        }
+        let Document::Ability(ability) =
+            c.documents.get_mut(&path("abilities/heavy.json")).unwrap()
+        else {
+            panic!("ability")
+        };
+        ability.effect = Some(u("45").parse().unwrap());
+    });
+    let findings = validate(&permanent);
+    assert_eq!(findings, Vec::<Diagnostic>::new(), "{findings:?}");
+}
+
 fn stable_read(value: &Value) -> Vec<u8> {
     let doc = read_value(value);
     let first = write_document(&doc).unwrap();

@@ -192,6 +192,46 @@ fn item_total_rules() {
     assert_eq!(refused(&both), "ruleset slots must list at least one slot");
 }
 
+/// B-12 (2)-(4) check order within item totals.
+#[test]
+fn item_total_check_order() {
+    let t2 = "ruleset item total \"nope\" must name a declared int stat that is neither health nor derived";
+    // T2 before T4 on one entry.
+    let t2_t4 = json!([{"stat": "nope", "item_stat": "", "scope": "carried"}]);
+    assert_eq!(refused(&totals(&[load_stat()], t2_t4)), t2);
+    // T2 before T3 across two entries.
+    let t2_t3 = json!([
+        {"stat": "nope", "item_stat": "weight", "scope": "carried"},
+        {"stat": "nope", "item_stat": "weight", "scope": "carried"}
+    ]);
+    assert_eq!(refused(&totals(&[load_stat()], t2_t3)), t2);
+    // T3 before T4 on the later entry.
+    let t3_t4 = json!([
+        {"stat": "load", "item_stat": "weight", "scope": "carried"},
+        {"stat": "load", "item_stat": "", "scope": "carried"}
+    ]);
+    assert_eq!(
+        refused(&totals(&[load_stat()], t3_t4)),
+        "ruleset item total \"load\" appears twice"
+    );
+}
+
+/// B-13 (2)-(4) check order within one item cost.
+#[test]
+fn item_cost_check_order() {
+    let p1 = format!("{NO_ITEM_COST} amount must be at least one");
+    let p2 = format!("{NO_ITEM_COST} tag must be nonempty");
+    let p3 = format!("{NO_ITEM_COST} charge stat must be nonempty");
+    let all = json!([{"item": {"type": "tag", "value": ""}, "amount": 0, "charge": ""}]);
+    assert_eq!(refused(&heavy_with(all)), p1);
+    let p1_p3 = json!([{"item": {"type": "tag", "value": "bomb"}, "amount": 0, "charge": ""}]);
+    assert_eq!(refused(&heavy_with(p1_p3)), p1);
+    let p2_p3 = json!([{"item": {"type": "tag", "value": ""}, "amount": 1, "charge": ""}]);
+    assert_eq!(refused(&heavy_with(p2_p3)), p2);
+    let p3_only = json!([{"item": {"type": "tag", "value": "bomb"}, "amount": 1, "charge": ""}]);
+    assert_eq!(refused(&heavy_with(p3_only)), p3);
+}
+
 fn heavy_with(costs: Value) -> Value {
     let mut value = file_value("abilities/heavy.json");
     value["item_costs"] = costs;

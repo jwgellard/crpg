@@ -254,7 +254,7 @@ generator only.
 - Read-time (`Malformed`) covers the single-document rules: pools nonempty
   with unique ids, every extra amount `>= 1`, `TargetStat` stat nonempty,
   `mod_type` nonempty, modifiers nonempty (`<= MAX_EFFECT_MODIFIERS`, 4096,
-  mirroring T014) with unique ids, `duration_rounds >= 1`, `natural_die`
+  mirroring T014) with unique ids, `duration_rounds >= 1` when `lifetime` is absent, `natural_die`
   well-formed `u32` only. Empty total spend (`cost == 0` with empty
   `extra_costs`) and over-maximum costs are semantic `invalid_cost`, not
   `Malformed`; dice-count validity against `natural_die` is B3's check.
@@ -710,3 +710,4 @@ rulesets (T171a1e) live in `tests/misplaced_effect.rs`.
   cross-document references go through the one `inventory` list.
 
 - 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a1e · Recorded the three equipment/rest modules and `misplaced_effect`, the optional-missing members, the N1–N9 count and the two traps (tags-only modifier conditions, `PREFAB_ONLY`) so later parts extend the one rule and closed list.
+- 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a1j · Corrected the `duration_rounds` rule to hold only while `lifetime` is absent.

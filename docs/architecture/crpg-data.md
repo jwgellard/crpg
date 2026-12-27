@@ -183,7 +183,7 @@ inventory by explicit decision.
 vocabulary that lets a second ruleset vary behavior through content alone:
 `Effect` (self/target aim, one shared `mod_type` with one effect-scoped
 `PolicyWire`, ordered `EffectModifierWire` entries with `i32` values and
-`i16` priorities, `duration_rounds >= 1`), `Ruleset.pools` (ordered
+`i16` priorities, `duration_rounds >= 1` when `lifetime` is absent), `Ruleset.pools` (ordered
 templates replacing the single `action_pool`), and `Ability` with retained
 primary-pool `cost` plus `extra_costs`, `ends_turn`, optional `effect`,
 `DefenseWire`, and optional `natural_die` index. `crpg.effect/1` is the
@@ -779,7 +779,7 @@ surface: `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
 `MAX_ID_PART_BYTES`, `MAX_OPERATION_ID_BYTES`, `Trigger::kind_word`,
 `NodeBody::kind_word`, `id_namespace`, `is_engine_namespace`, `is_id_part` and
 `is_operation_id`. `runnable` adds `Condition`, `NotExecutedRow`,
-`NOT_EXECUTED` (34 rows) and `not_executed_findings`, and extends
+`NOT_EXECUTED` (43 rows) and `not_executed_findings`, and extends
 `validate_runnable` with the five positioned page and encounter errors, the
 `several_start_encounters` warning and the table warnings, sorted once. Seven
 `DiagnosticCode` variants join after T186's three.
@@ -970,7 +970,7 @@ ADR-0039 F2 adds the data shapes F3 needs for equipment and rests, all
 optional-missing at the current tags (D32c): no tag, migration edge, new
 family or count pin changes. Three new public modules are re-exported at the
 root: `condition` (`ConditionWire`, `CompareWire`, `MAX_CONDITION_NODES`,
-`MAX_CONDITION_DEPTH`, `check_condition`); `equipment` (the item half
+`MAX_CONDITION_DEPTH`); `equipment` (the item half
 `ItemEquipWire` with `Item.equip` and `Creature.equipped`, the ruleset half
 `SlotWire`, `ItemTotalWire`, `ItemScopeWire`, `ItemSelectWire`, `ItemCostWire`
 with `Ruleset.slots`, `Ruleset.item_totals` and `Ability.item_costs`); and
@@ -1094,3 +1094,4 @@ example.
   clock are unchanged.
 
 - 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a1e · Documented the condition, equipment and rest shapes, the readings behind them, `misplaced_effect` and the normative F3 run-time meaning.
+- 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a1j · Corrected the `check_condition` re-export, `NOT_EXECUTED` row count and the `duration_rounds` rule without `lifetime`.

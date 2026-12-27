@@ -384,6 +384,120 @@ fn rest_ids_resolve() {
     assert_eq!(validate(&campaign), Vec::<Diagnostic>::new());
 }
 
+/// C3 at a whole-entity site: a rest's `requires`.
+#[test]
+fn rest_requires_stat_nonempty() {
+    let bad = json!({"type": "stat", "value": {"stat": "", "op": "at_least", "value": 1}});
+    assert_eq!(
+        refused(&changed(|v| v["rests"][1]["requires"] = bad)),
+        format!("rest {} condition stat must be nonempty", u("31"))
+    );
+}
+
+/// B-15, B-16, B-17: neighbouring categories with both faults present report
+/// the earlier one; S21 before S22, S15 before S16, S17 before S18.
+#[test]
+fn rest_check_order() {
+    let bad_tag = json!({"type": "has_tag", "value": ""});
+    let cases: Vec<(Value, String)> = vec![
+        // name before includes
+        (
+            changed(|v| {
+                v["rests"][0]["name"] = json!("");
+                v["rests"][0]["includes"] = json!([]);
+            }),
+            rest_message("30", "name must be nonempty"),
+        ),
+        // includes before requires
+        (
+            changed(|v| {
+                v["rests"][0]["includes"] = json!([]);
+                v["rests"][0]["requires"] = bad_tag.clone();
+            }),
+            rest_message("30", "includes must list at least one rest"),
+        ),
+        // requires before costs
+        (
+            changed(|v| {
+                v["rests"][0]["requires"] = bad_tag.clone();
+                v["rests"][0]["costs"] = json!([]);
+            }),
+            rest_message("30", "condition tag must be nonempty"),
+        ),
+        // costs before item_costs
+        (
+            changed(|v| {
+                v["rests"][0]["costs"] = json!([]);
+                v["rests"][0]["item_costs"] = json!([]);
+            }),
+            rest_message("30", "costs must list at least one cost"),
+        ),
+        // item_costs before recovers
+        (
+            changed(|v| {
+                v["rests"][0]["item_costs"] = json!([]);
+                v["rests"][0]["recovers"] = json!([]);
+            }),
+            rest_message("30", "item_costs must list at least one cost"),
+        ),
+        // recovers before grants
+        (
+            changed(|v| {
+                v["rests"][0]["recovers"] = json!([]);
+                v["rests"][0]["grants"] = json!([]);
+            }),
+            rest_message("30", "recovers must list at least one recovery"),
+        ),
+        // grants before removes
+        (
+            changed(|v| {
+                v["rests"][0]["grants"] = json!([]);
+                v["rests"][0]["removes"] = json!([]);
+            }),
+            rest_message("30", "grants must be a nonempty list of distinct ids"),
+        ),
+    ];
+    for (document, expected) in cases {
+        assert_eq!(refused(&document), expected);
+    }
+
+    // S21 before S22.
+    assert_eq!(
+        refused(&changed(|v| {
+            v["rests"][0]["includes"] = json!([u("31")]);
+            v["pools"][2]["refresh"]["value"] = json!(u("99"));
+        })),
+        format!(
+            "ruleset rests include each other in a cycle through {}",
+            u("30")
+        )
+    );
+
+    // S15 before S16 on one recovery.
+    assert_eq!(
+        refused(&changed(|v| {
+            v["rests"][0]["recovers"] = json!([{"target": {"type": "stat", "value": "luck"}}]);
+        })),
+        rest_message(
+            "30",
+            "recovers stat \"luck\", which is not a declared int stat"
+        )
+    );
+
+    // S17 before S18, both faults in one document.
+    assert_eq!(
+        refused(&changed(|v| {
+            v["rests"][0]["recovers"] = json!([
+                {"target": {"type": "stat", "value": "health"},
+                 "amount": {"type": "fixed", "value": 0}},
+                {"target": {"type": "stat", "value": "health"},
+                 "amount": {"type": "stat", "value": "luck"}}
+            ]);
+        })),
+        rest_message("30", "recovery amount must be nonzero")
+    );
+}
+
 fn add(campaign: &mut LoadedCampaign, file: &str, value: Value) {
     campaign
         .documents

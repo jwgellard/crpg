@@ -181,6 +181,68 @@ fn item_equip_rules() {
         .contains("equip"));
 }
 
+/// C3 at a whole-entity site: an item's equip `requires`.
+#[test]
+fn equip_requires_stat_nonempty() {
+    let bad = json!({"type": "stat", "value": {"stat": "", "op": "at_least", "value": 1}});
+    assert_eq!(
+        refused(&equip_with("requires", bad)),
+        "item equip condition stat must be nonempty"
+    );
+}
+
+/// B-7 (3)-(7) check order and I3 on `takes`.
+#[test]
+fn equip_check_order() {
+    let c2 = "item equip condition tag must be nonempty";
+    let i5 = "item equip effects must be a nonempty list of distinct ids";
+    let bad_tag = json!({"type": "has_tag", "value": ""});
+
+    // requires before effects.
+    let mut requires_effects = longsword_value();
+    requires_effects["equip"]["requires"] = bad_tag.clone();
+    requires_effects["equip"]["effects"] = json!([]);
+    assert_eq!(refused(&requires_effects), c2);
+
+    // requires before abilities.
+    let mut requires_abilities = longsword_value();
+    requires_abilities["equip"]["requires"] = bad_tag;
+    requires_abilities["equip"]["abilities"] = json!([]);
+    assert_eq!(refused(&requires_abilities), c2);
+
+    // effects before abilities.
+    let mut effects_abilities = longsword_value();
+    effects_abilities["equip"]["effects"] = json!([]);
+    effects_abilities["equip"]["abilities"] = json!([]);
+    assert_eq!(refused(&effects_abilities), i5);
+
+    // I3 applies to a takes entry too.
+    let mut takes_bad = longsword_value();
+    takes_bad["equip"]["takes"] = json!(["Off"]);
+    assert_eq!(
+        refused(&takes_bad),
+        "item equip slot \"Off\" must be 1-32 bytes of a-z, 0-9 and _ starting with a-z"
+    );
+
+    // fits entries are checked before takes entries.
+    let mut fits_takes = longsword_value();
+    fits_takes["equip"]["fits"] = json!(["a", "a"]);
+    fits_takes["equip"]["takes"] = json!(["Off"]);
+    assert_eq!(refused(&fits_takes), "item equip slot \"a\" appears twice");
+
+    // I4 across fits and takes.
+    let mut across = longsword_value();
+    across["equip"]["fits"] = json!(["a"]);
+    across["equip"]["takes"] = json!(["a", "a"]);
+    assert_eq!(refused(&across), "item equip slot \"a\" appears twice");
+
+    // I5 before I6 when both lists are present and faulty.
+    let mut both_lists = longsword_value();
+    both_lists["equip"]["effects"] = json!([u("42"), u("42")]);
+    both_lists["equip"]["abilities"] = json!([u("17"), u("17")]);
+    assert_eq!(refused(&both_lists), i5);
+}
+
 /// Q2 (B-8).
 #[test]
 fn starting_equipment_rules() {

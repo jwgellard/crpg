@@ -256,6 +256,24 @@ fn effect_lifetime_rules() {
     assert!(!String::from_utf8(bytes).unwrap().contains("lifetime"));
 }
 
+/// E1 order (B-2, B-3): after the last existing effect check, before modifier
+/// conditions.
+#[test]
+fn e1_order() {
+    let mut existing = lifetime_case(Some(json!("permanent")), 2);
+    existing["grants"] = json!([]);
+    assert_eq!(
+        refused(&existing),
+        "effect grants must hold 1..=1024 distinct nonempty tags"
+    );
+    let mut condition = lifetime_case(Some(json!("permanent")), 2);
+    condition["modifiers"][0]["condition"] = tag("");
+    assert_eq!(
+        refused(&condition),
+        "effect lifetime permanent needs duration_rounds 0"
+    );
+}
+
 /// The effect of L5/L6: lifetime `permanent`, no rounds, a condition on `U1G`.
 fn lifetime_effect() -> Value {
     let mut value = with_condition(0, tag("fixture"));
