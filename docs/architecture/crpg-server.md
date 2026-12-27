@@ -89,7 +89,7 @@ the thirteen area files, and each method lives in its area's file.
 | `src/host/read.rs` | Read-only session queries | `legal_intents`, `legal_orders`, `replica_id` |
 | `src/host/approach.rs` | Real-time and turn-based approach orders, intents and step | `approach_orders`, `approach_intents`, `turn_approach`, `approach`, `approach_step` |
 | `src/host/bindings.rs` | Peer bindings, session setup, grants and control | `bind_peer`, `bind_snapshot_peer`, `bind`, `session_epoch`, `blank_session`, `bind_v3_peer`, `bind_v4_peer`, `set_position_withheld`, `session_wire`, `set_fact_grants`, `set_pause_rights`, `pause_rights`, `unbind_peer`, `fence`, `set_grants`, `set_v3_grants`, `set_control` |
-| `src/host/bootstrap.rs` | The one `start`/`attach` binding of a compiled definition (T196b–T196d) | `Bootstrap`, `BootstrapError`, `SeatGrant`, `Attachment` (digest, seats, seated), `HOST_OPERATION_BUNDLE`, `Prepared`; `start`, `attach`, `is_attached`, `definition_digest`, `seat_grants`, `placements`, `area`, `opening`, `derive_seats`, `prepare`, `install` |
+| `src/host/bootstrap.rs` | The one `start`/`attach` binding of a compiled definition (T196b–T196e) | `Bootstrap`, `BootstrapError`, `SeatGrant`, `Attachment` (digest, seats, seated), `HOST_OPERATION_BUNDLE`, `Prepared`; `start`, `attach`, `is_attached`, `definition_digest`, `set_saved_digest`, `require_attached`, `seat_grants`, `placements`, `area`, `opening`, `derive_seats`, `prepare`, `install` |
 | `src/host/admission.rs` | Lane-0 ingestion, the admission pipeline and rejections | `ingest`, `pump`, `release_ingress`, `restage_front`, `decode`, `canonical`, `admit`, `reject`, `cache_hit`, `receipt_frame`, `commit_rejection` |
 | `src/host/accept.rs` | Accepted-command commit, captures and capture reading | `commit_accepted`, `capture_accepted`, `receipt_template_len`, `accepted_room`, `room`, `room_for`, `chunk_frames`, `state_frames`, `read_captures`, `read_capture_entries`, `acknowledge_captures`, `capture_acknowledged`, `last_capture` |
 | `src/host/replication.rs` | Snapshot staging, paging and v3/v4 publication | `stage_snapshot`, `host_input`, `plan_stage`, `plan_v3_stage`, `plan_v4_stage`, `close_throttle`, `pace`, `try_resync`, `plan_page`, `plan_v3_page`, `plan_v4_page`, `decide_v3`, `decide_v3_pages`, `commit_v3`, `publish_v3`, `publish_v3_with`, `heartbeat_for` |
@@ -167,7 +167,15 @@ the thirteen area files, and each method lives in its area's file.
   payload cap, so a file save accepts a checkpoint of at most
   16 MiB minus the header length. The pure `encode_host_save`/
   `decode_host_save` expose the same format without a file. Exact contract:
-  [T039](../../tasks/T039.md) §2–§4.
+  [T039](../../tasks/T039.md) §2–§4. T196e adds header **version 2**: version
+  1's header with bytes 0..4 = `2` and the definition's 32 digest bytes
+  (`crpg_game::Digest::as_bytes`) before the checkpoint (digest at
+  `22 + cv_len + ev_len`, checkpoint at `54 + cv_len + ev_len`; at most 182
+  bytes, same cap). Version 1 is unchanged byte for byte. The reader accepts
+  1 and 2 and refuses any other version before reading a layout byte; a
+  version 2 payload shorter than its header plus 32 is `Malformed`, and any 32
+  bytes are a digest. `save_host_file` writes version 2 with
+  `Host::definition_digest()` when that is `Some`, else version 1.
 - `quic` — the real-transport adapter (T023b) and the crate's only network
   I/O, all of it through `crpg-net-quic`'s non-blocking API. `QuicHost`
   owns one `Host` and one `QuicServer`. `start` refuses a closed host, a
@@ -1824,15 +1832,16 @@ T196b adds the one binding of a compiled `crpg_game::GameDefinition` to a
 `Host::seat_grants`, `Host::placements`, `Host::area` and `SeatGrant`. T196d
 adds `Host::ai_actors` and `Host::ai_sides` in `src/host/ai.rs`, the
 attachment's `seated` set in `src/host/bootstrap.rs`, and the one AI driver
-`AiDriver` with `AI_STEP_DELAY_MS` in `src/run.rs` (the save header and
-`serve` arrive in the later T196 parts).
+`AiDriver` with `AI_STEP_DELAY_MS` in `src/run.rs`; T196e adds the digest save
+header and the `NotAttached` gate (`serve` arrives in a later T196 part).
 
 - **`Bootstrap`.** What a hosting brings: its `HostSettings` (its preset plus
   the hosting's own overrides) and its trusted `HandlerBinding`s (empty until
   F13).
 - **`attach` checks (B-1).** Read-only, first failure wins: closed, already
-  attached, `now_ms` before the last accepted time, a zero turn timer, the
-  operation registry over the declared signatures and the bootstrap's
+  attached, `now_ms` before the last accepted time, a saved digest that
+  differs from the definition's (`DigestMismatch`, T196e), a zero turn timer,
+  the operation registry over the declared signatures and the bootstrap's
   handlers, `definition.build_interpreter(PageVocabulary::builtin())`, the
   host area's authored bounds (`world.area()`, else `definition.entry().area`),
   then `area_mesh` over those bounds. The registry's bundle id is `u(0)`, so
@@ -1847,10 +1856,28 @@ attachment's `seated` set in `src/host/bootstrap.rs`, and the one AI driver
   host-side `Invariant` from the install steps is reported as
   `BootstrapError::Host`.
 - **Reads and errors (B-4).** `is_attached()` is `attachment.is_some()`;
-  `definition_digest()` is the attached digest. `BootstrapError`'s `Display`
+  `definition_digest()` is the attached digest, else the digest a version 2
+  save carried (T196e). `BootstrapError`'s `Display`
   delegates for `Host` and `Registry` and renders every other variant as
   `<Variant> at host/bootstrap`; it has no `source`. The attachment is host
   state, never checkpointed.
+- **The digest check and the gate (T196e, E-2–E-5).** A host holds a private
+  `saved_digest`, set only by `decode_host_save` for a version 2 save (a
+  version 1 load leaves it `None`). `attach` compares it with
+  `definition.identity().digest` at step 4: a difference is
+  `DigestMismatch { saved, definition }` with the host unchanged; a locale-only
+  edit keeps the digest, so it attaches; with no saved digest `attach`
+  succeeds and stamps the host, so the next save is version 2. While a digest
+  is saved and the host is not attached, `bind_peer`, `bind_snapshot_peer`,
+  `bind_v3_peer`, `bind_v4_peer`, `host_action`, `host_move`, `move_to`,
+  `halt`, `place`, `request_mode`, `tick`, `advance`, `drive_ai` and `unpause`
+  return `HostError::NotAttached` (`NotAttached at host/admission`) right
+  after their own `Closed` check, changing nothing (`host_action`'s check is
+  in `run_host_action`, which also serves the turn timer). Reads, `pause`,
+  `set_settings`, the bounds, mesh and page binds, `save_checkpoint` and
+  `shutdown` are not gated, and a successful `attach` lifts it. Hosts from
+  `new`, `from_history` and a version 1 load, and a bare `load_checkpoint`,
+  are never gated (T196 Reading 7; row F0f closes that gap).
 - **`start` checks (C-1).** `Host::start(definition, seed, config, now_ms,
   bootstrap)` runs `attach`'s read-only steps 5–9 against `entry.area`, first
   failure wins: zero turn timer (`Host(InvalidSettings)`), registry
@@ -1923,7 +1950,8 @@ attachment's `seated` set in `src/host/bootstrap.rs`, and the one AI driver
   B7), `tests/host_ai_driver.rs` (D1–D7; its D6 loopback helper copies
   `run_dedicated.rs`'s private `bind_dual`) and the unit test `g25` (B6);
   `tests/support/definition.rs` carries the shared campaign helpers including
-  `ent(h, p)`.
+  `ent(h, p)`; `tests/host_save_digest.rs` (E1–E9 and two order and range
+  pins) covers the version 2 header, the digest check and the gate.
 
 ## Agent log
 
@@ -1975,3 +2003,4 @@ attachment's `seated` set in `src/host/bootstrap.rs`, and the one AI driver
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196b fix · Recorded that the `attach` tests pin the registry install, the `AlreadyAttached` precedence and the `now_ms` that `attach` records, so the doc names the check and install points the tests guard.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196c · Extended "Host bootstrap (T196)" and the `bootstrap.rs` file-map row with `Host::start`, the opening rule, seat members, seat grants, `placements` and `area`, so the doc describes the `start` half of F0l part c.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196d · Extended "Host bootstrap (T196)" with `Host::{ai_actors, ai_sides}`, `Attachment`'s `seated` set and `run::AiDriver`/`AI_STEP_DELAY_MS` (pacer, hooks, tests D1–D7), and updated the `ai.rs` and `bootstrap.rs` file-map rows, so the doc describes the one AI driver F0l part d lands.
+- 2026-12-27 (UTC) · claude-code/sonnet-5.5 (implementer) + T196e · Added the version 2 save header, the attach digest check and the `NotAttached` gate to the `save` bullet and "Host bootstrap (T196)", and the new `bootstrap.rs` items to the file-map row, so the doc describes the digest header F0l part e lands.

@@ -213,6 +213,17 @@ whose placement is not in `seated`, ascending; `ai_sides()` is
 `crpg_ai::Sides::of_encounter(world)`. `run.rs` still names no `crpg_ai`
 type.
 
+T196e's additive items: in `save`, `HOST_SAVE_DIGEST_VERSION` (2),
+`HOST_SAVE_DIGEST_BYTES` (32), `MAX_HOST_SAVE_DIGEST_HEADER_BYTES` (182) and
+`encode_host_save_digest(identity, &Digest, checkpoint)`; in `host`,
+`HostError::NotAttached` (`NotAttached at host/admission`) and
+`BootstrapError::DigestMismatch`'s first raise. `HOST_SAVE_VERSION` stays 1
+(the digest-free form) with its value, `HOST_SAVE_FIXED_BYTES` and
+`MAX_HOST_SAVE_HEADER_BYTES` unchanged. `Host::definition_digest()` is the
+attached digest, else the saved one. Private: `Host::saved_digest`, its
+`pub(crate)` setter (called only by `decode_host_save`) and
+`Host::require_attached`.
+
 ## Invariants
 
 1. **The host is the only mutator.** `HistoryWorld` stays private: no
@@ -299,6 +310,7 @@ cargo fmt --all
 cargo clippy -p crpg-server --all-targets --locked -- -D warnings
 cargo test -p crpg-server --test host_capture --locked
 cargo test -p crpg-server --test host_save --locked
+cargo test -p crpg-server --test host_save_digest --locked
 cargo test -p crpg-server --test host_quic --locked
 cargo test -p crpg-server --test host_quic_move --locked
 cargo test -p crpg-server --test server_binary --locked
@@ -453,7 +465,8 @@ git diff --check
   bytes plus both version texts, at most 150) shares `crpg-persist`'s
   16 MiB payload cap, so a file save accepts at most
   `MAX_PAYLOAD_BYTES − header_len` checkpoint bytes and refuses more as
-  `TooLarge` before touching the filesystem.
+  `TooLarge` before touching the filesystem. A version 2 header (T196e) is 32
+  bytes longer (at most 182) under the same cap.
 - **Never compare save bytes, digests or hashes across targets.** Saves are
   deterministic per build and per target (ADR-0012); gate 10 compares runs
   inside one process and adds no golden.
@@ -793,13 +806,29 @@ git diff --check
   bootstrap settings at `now_ms`, the registry (bundle id `u(0)`, the
   definition's declared signatures and the bootstrap's handlers) and the
   attachment digest; a second call is `AlreadyAttached`. Every check is
-  read-only and ordered (closed, attached, time regression, zero timer,
-  registry, interpreter, bounds, bake), so a refused `attach` changes nothing.
+  read-only and ordered (closed, attached, time regression, saved-digest
+  mismatch, zero timer, registry, interpreter, bounds, bake), so a refused
+  `attach` changes nothing.
   The registry with no declared operation equals `OperationRegistry::builtins()`.
   The attachment and the registry are host state: never saved. `Digest` and
   the rest of the definition types come through `crpg-game`'s re-exports; do
   not add a `crpg-data` edge.
 
+- **A version 2 load is gated until it is attached (T196e).** A host restored
+  from a save that carries a digest refuses `bind_peer`, `bind_snapshot_peer`,
+  `bind_v3_peer`, `bind_v4_peer`, `host_action`, `host_move`, `move_to`,
+  `halt`, `place`, `request_mode`, `tick`, `advance`, `drive_ai` and `unpause`
+  with `NotAttached`, each right after its own `Closed` check and before any
+  other check or change. A new entry that operates a host belongs in that list
+  with one `require_attached()?` line. Version 1 loads, bare checkpoint
+  restores, `Host::new` and `from_history` are never gated (Reading 7, until
+  row F0f); a restore that skips `attach` runs with no pages bound.
+- **The save header is version 1 unless the host carries a digest (T196e).**
+  `save_host_file` writes version 2 only when `definition_digest()` is `Some`
+  (attached, or loaded from a version 2 save); any other host writes today's
+  version 1 bytes. Never move a version 1 byte. The digest is host state
+  copied into the header, not part of the checkpoint JSON, and a version 1
+  load attaches and is stamped, so its next save is version 2.
 - **`start` is the one world bootstrap (T196c).** `opening(definition)` reads
   `entry_encounters()` only (first `engage`-absent in `settings.initial_mode`,
   else first nonempty `engage` in `RealTime`, else none) and is recomputed by
@@ -903,3 +932,4 @@ production child file imports by name from the defining module (no glob).
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196b fix · Noted that tests pin the registry install, the `AlreadyAttached` precedence and the `now_ms` that `attach` records, with the registry call-site comment updated to match, so the attach mutants are caught.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196c · Added `SeatGrant` and `Host::{start, seat_grants, placements, area}` to the surface and the `start`-bootstrap trap (opening rule, seat members and grants derived by the shared install), so the crate contract matches the `start` half of F0l part c.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196d · Added `Host::{ai_actors, ai_sides}` and `AI_STEP_DELAY_MS`/`AiDriver` to the surface and the AI-driver trap (no session, never-saved pacer, closed-first, both hostings' hooks), so the crate contract matches the one driver F0l part d lands.
+- 2026-12-27 (UTC) · claude-code/sonnet-5.5 (implementer) + T196e · Added the digest save header items to the surface, the v2 header and `NotAttached` gate traps, and widened the header-narrows-ceiling and attach-once traps, so the crate contract matches the digest header F0l part e lands.
