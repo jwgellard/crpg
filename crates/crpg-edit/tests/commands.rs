@@ -58,6 +58,7 @@ fn item(n: u128, slug: &str) -> Item {
         stats: BTreeMap::new(),
         tags: Vec::new(),
         model: None,
+        equip: None,
     }
 }
 

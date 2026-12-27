@@ -539,6 +539,8 @@ including the toggle-refresh count (T10).
 
 2026-12-17 (UTC): ADR-0039 is accepted. Its SP8 now amends K5 and the K6 rows marked OOS for levels and reactions, and its UA1–UA5 (D86 Q4) amend U2, U4 and U10 and fulfil U8, exactly as the 2026-12-06 note above describes.
 
+2026-12-27 (UTC): K6's percentile row "Skill minus target defence ... SG: roll-under ignores target stats" is narrower today. A target stat already runs as a defence: `DefenseWire::TargetStat` (`crates/crpg-data/src/combat.rs:237–240`) is read from the target (`crates/crpg-sim/src/combat/plan.rs:156–166`). What roll-under lacks is a target stat on the roll side, beside an actor-stat defence. `tasks/T171a3.md` (proposed) adds `Ability.target_bonus_stats` for that, as data that F3 runs with no kernel change. The row above is kept as written.
+
 ## Amendment 1: sides, the end of a fight, and engagement (T157)
 
 Status: **Accepted** by the user on 2026-11-22 (D79a (c), D79b (c), D80;
@@ -651,3 +653,4 @@ encounter now waits for the fight before its AI acts.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Added a dated forward pointer naming ADR-0039 (Proposed) and the clauses it would amend (K5, K6's OOS rows, U2, U4, U8, U10), so readers of this accepted ADR see the pending scope change; no prior text or entry changed.
 - 2026-12-17 (UTC) · opencode/deepseek-v4.1-flash-free + T170-sp (ADR-0039 accepted) · Appended a dated note that ADR-0039 is accepted and its SP8 and UA1–UA5 amendments now apply, leaving the 2026-12-06 note and earlier text untouched.
 - 2026-12-24 (UTC) · opencode-go/gpt-6-luna + S140-edits · Added the T183 D93 note that fight liveness uses opposed living sides, preserving the no-relations equivalence.
+- 2026-12-27 (UTC) · claude-code/opus-5.5 (architect) + T171a3 contract · Added a dated note that a target stat already runs as a defence and that T171a3 adds the roll-side target stat K6's percentile row lacks, so readers do not plan around a gap that is mostly closed; no prior text or entry changed.

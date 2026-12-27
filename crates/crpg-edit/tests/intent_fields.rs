@@ -1125,6 +1125,10 @@ fn diagnostic_hints() {
             DiagnosticCode::UnsupportedVariableScope,
             "set the variable's scope to campaign or area, or remove the argument that names it",
         ),
+        (
+            DiagnosticCode::MisplacedEffect,
+            "set the effect's lifetime to suit where it is used, or name another effect",
+        ),
     ];
     for (code, expected) in some {
         let hint = diagnostic_hint(code).expect("has a hint");

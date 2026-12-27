@@ -524,6 +524,7 @@ fn add_item_and_placement(loaded: &mut LoadedCampaign) {
             stats: BTreeMap::new(),
             tags: Vec::new(),
             model: None,
+            equip: None,
         }),
     );
     let transform = hero_transform(loaded);

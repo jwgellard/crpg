@@ -644,6 +644,7 @@ fn participant_creature_coverage_reports_codes() {
                 stats: BTreeMap::new(),
                 tags: Vec::new(),
                 model: None,
+                equip: None,
             }),
         );
         for doc in docs.values_mut() {
@@ -797,6 +798,7 @@ fn duplicate_slugs_and_missing_locale_cover_new_kinds() {
                 repeats_in_real_time: None,
                 bonus_stats: None,
                 range: None,
+                item_costs: None,
             }),
         );
     });

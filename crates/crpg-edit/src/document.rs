@@ -105,6 +105,9 @@ struct Working {
 }
 
 /// What a resolved command does to the working documents.
+// `Document` is large by contract and still growing; these values are few and
+// short-lived, so a size gap between variants costs nothing worth a `Box`.
+#[allow(clippy::large_enum_variant)]
 enum Mutation {
     /// Insert a whole document at an unused path.
     Insert {

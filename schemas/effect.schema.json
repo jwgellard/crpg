@@ -1,5 +1,144 @@
 {
   "$defs": {
+    "CompareWire": {
+      "description": "How a stat leaf compares with its constant.",
+      "oneOf": [
+        {
+          "const": "at_least",
+          "description": "The stat is greater than or equal to the constant.",
+          "type": "string"
+        },
+        {
+          "const": "at_most",
+          "description": "The stat is less than or equal to the constant.",
+          "type": "string"
+        }
+      ]
+    },
+    "ConditionWire": {
+      "description": "A closed tag and stat condition.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The subject holds the tag.",
+          "properties": {
+            "type": {
+              "const": "has_tag",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The subject's `int` stat compares true against a constant.",
+          "properties": {
+            "type": {
+              "const": "stat",
+              "type": "string"
+            },
+            "value": {
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "$ref": "#/$defs/CompareWire",
+                  "description": "The comparison."
+                },
+                "stat": {
+                  "description": "Declared `int` stat name.",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "The constant compared against.",
+                  "format": "int32",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "stat",
+                "op",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "True when the inner condition is false.",
+          "properties": {
+            "type": {
+              "const": "not",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/ConditionWire"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "True when every inner condition is true; empty is true.",
+          "properties": {
+            "type": {
+              "const": "all",
+              "type": "string"
+            },
+            "value": {
+              "items": {
+                "$ref": "#/$defs/ConditionWire"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "True when any inner condition is true; empty is false.",
+          "properties": {
+            "type": {
+              "const": "any",
+              "type": "string"
+            },
+            "value": {
+              "items": {
+                "$ref": "#/$defs/ConditionWire"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "EffectAimWire": {
       "description": "Who an effect's modifiers apply to.",
       "oneOf": [
@@ -31,10 +170,41 @@
         }
       ]
     },
+    "EffectLifetimeWire": {
+      "description": "How long an effect lasts when it is not bound to a number of rounds.",
+      "oneOf": [
+        {
+          "const": "permanent",
+          "description": "Ends only when something removes it.",
+          "type": "string"
+        },
+        {
+          "const": "while_equipped",
+          "description": "Attached while its item is equipped.",
+          "type": "string"
+        },
+        {
+          "const": "until_rest",
+          "description": "Ends at the bearer's next completed rest.",
+          "type": "string"
+        }
+      ]
+    },
     "EffectModifierWire": {
       "additionalProperties": false,
       "description": "One modifier entry inside an authored effect.",
       "properties": {
+        "condition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConditionWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tag gate on this modifier; absent means true. Tags only."
+        },
         "id": {
           "$ref": "#/$defs/UlidText",
           "description": "Stable modifier identity doubling as kernel ordering tiebreak input."
@@ -235,7 +405,7 @@
           "description": "Who the modifiers apply to."
         },
         "duration_rounds": {
-          "description": "Lifetime in rounds, always at least one.",
+          "description": "Lifetime in rounds: at least one, or 0 exactly when `lifetime` is present.",
           "format": "uint32",
           "maximum": 4294967295,
           "minimum": 0,
@@ -254,6 +424,17 @@
         "id": {
           "$ref": "#/$defs/UlidText",
           "description": "Stable authored-object identity."
+        },
+        "lifetime": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EffectLifetimeWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-round lifetime; present means `duration_rounds` is 0."
         },
         "mod_type": {
           "description": "Shared modifier-type name governing all modifiers in this effect.",

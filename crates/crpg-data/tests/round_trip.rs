@@ -156,6 +156,7 @@ fn documents(
         stats: BTreeMap::from([(text.clone(), Fx16_16::from_raw(raw))]),
         tags: vec![text.clone(), String::new()],
         model: None,
+        equip: None,
     }));
     result.push(Document::Dialogue(Dialogue {
         id,
@@ -279,6 +280,9 @@ fn documents(
             effects_on_exit: None,
             movement: None,
             preview: None,
+            item_totals: None,
+            slots: None,
+            rests: None,
         }));
     }
     result.push(Document::Ability(Ability {
@@ -328,6 +332,7 @@ fn documents(
         repeats_in_real_time: None,
         bonus_stats: None,
         range: None,
+        item_costs: None,
     }));
     result.push(Document::Effect(Effect {
         id,
@@ -344,9 +349,11 @@ fn documents(
             value: raw,
             priority: 0,
             name: None,
+            condition: None,
         }],
         duration_rounds: 1,
         grants: None,
+        lifetime: None,
     }));
     result.push(Document::OutcomeTable(OutcomeTable {
         id,
@@ -620,6 +627,7 @@ fn old_and_new_item_bytes_converge_to_current() {
         stats: BTreeMap::new(),
         tags: Vec::new(),
         model: None,
+        equip: None,
     };
     let current_bytes = write_document(&Document::Item(item.clone())).unwrap();
     let current_value: serde_json::Value = serde_json::from_slice(&current_bytes).unwrap();

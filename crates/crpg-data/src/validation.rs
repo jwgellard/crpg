@@ -155,6 +155,8 @@ pub enum DiagnosticCode {
     /// A page argument names a `World` or `Graph` variable, which has no
     /// store (ADR-0039 A2.2); `crpg-game`'s compile emits it.
     UnsupportedVariableScope,
+    /// An effect's lifetime does not suit the site that names it.
+    MisplacedEffect,
 }
 
 impl DiagnosticCode {
@@ -220,6 +222,7 @@ impl DiagnosticCode {
             Self::DuplicateNamespace => "duplicate_namespace",
             Self::DuplicateRelation => "duplicate_relation",
             Self::UnsupportedVariableScope => "unsupported_variable_scope",
+            Self::MisplacedEffect => "misplaced_effect",
         }
     }
 }
@@ -1077,6 +1080,112 @@ fn walk_combat(tables: &Tables, docs: &BTreeMap<SourcePath, Document>, out: &mut
                     }
                 }
             }
+        }
+    }
+}
+
+/// B-20 `misplaced_effect`: an item's equip effect must be `while_equipped`,
+/// and an ability's `effect` or a rest's `grants` must not be. A rest's
+/// `removes` is never judged; unresolved or wrong-kind ids give no finding.
+fn walk_misplaced_effects(
+    tables: &Tables,
+    docs: &BTreeMap<SourcePath, Document>,
+    out: &mut Vec<Diagnostic>,
+) {
+    let effect_of = |id: &Ulid| -> Option<&crate::Effect> {
+        let entry = tables.first.get(id)?;
+        if entry.kind != ObjectKind::Effect {
+            return None;
+        }
+        match docs.get(&entry.path) {
+            Some(Document::Effect(effect)) if effect.id == *id => Some(effect),
+            _ => None,
+        }
+    };
+    let site_message = |site: &str, effect_id: Ulid| {
+        format!(
+            "{site} names effect {effect_id}, whose lifetime while_equipped only an item's equip effects may use"
+        )
+    };
+    for (path, document) in docs {
+        match document {
+            Document::Item(item) => {
+                let Some(effects) = item.equip.as_ref().and_then(|equip| equip.effects.as_ref())
+                else {
+                    continue;
+                };
+                for (i, effect_id) in effects.iter().enumerate() {
+                    let Some(effect) = effect_of(effect_id) else {
+                        continue;
+                    };
+                    if effect.lifetime != Some(crate::EffectLifetimeWire::WhileEquipped) {
+                        let lifetime = effect
+                            .lifetime
+                            .map(crate::EffectLifetimeWire::as_str)
+                            .unwrap_or("rounds");
+                        push(
+                            out,
+                            path,
+                            format!("/equip/effects/{i}"),
+                            DiagnosticCode::MisplacedEffect,
+                            format!(
+                                "item {} equips effect {effect_id}, whose lifetime is {lifetime}, not while_equipped",
+                                item.id
+                            ),
+                            Some(
+                                "set the effect's lifetime to while_equipped, or name another effect",
+                            ),
+                        );
+                    }
+                }
+            }
+            Document::Ability(ability) => {
+                let Some(effect_id) = ability.effect else {
+                    continue;
+                };
+                let Some(effect) = effect_of(&effect_id) else {
+                    continue;
+                };
+                if effect.lifetime == Some(crate::EffectLifetimeWire::WhileEquipped) {
+                    push(
+                        out,
+                        path,
+                        "/effect".into(),
+                        DiagnosticCode::MisplacedEffect,
+                        site_message(&format!("ability {}", ability.id), effect_id),
+                        Some("name an effect with another lifetime"),
+                    );
+                }
+            }
+            Document::Ruleset(ruleset) => {
+                let Some(rests) = &ruleset.rests else {
+                    continue;
+                };
+                for (i, rest) in rests.iter().enumerate() {
+                    let Some(grants) = &rest.grants else {
+                        continue;
+                    };
+                    for (j, effect_id) in grants.iter().enumerate() {
+                        let Some(effect) = effect_of(effect_id) else {
+                            continue;
+                        };
+                        if effect.lifetime == Some(crate::EffectLifetimeWire::WhileEquipped) {
+                            push(
+                                out,
+                                path,
+                                format!("/rests/{i}/grants/{j}"),
+                                DiagnosticCode::MisplacedEffect,
+                                site_message(
+                                    &format!("rest {} of ruleset {}", rest.id.0, ruleset.id),
+                                    *effect_id,
+                                ),
+                                Some("name an effect with another lifetime"),
+                            );
+                        }
+                    }
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -2100,6 +2209,9 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                     "/slug".into(),
                 ));
                 locale_refs.push((path.clone(), "/name".into(), v.name.clone()));
+                for (i, rest) in v.rests.iter().flatten().enumerate() {
+                    locale_refs.push((path.clone(), format!("/rests/{i}/name"), rest.name.clone()));
+                }
             }
             Document::Ability(v) => {
                 slugs.push((
@@ -2263,6 +2375,7 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     walk_overrides(docs, &mut out);
     walk_seats(&tables, docs, &mut out);
     walk_combat(&tables, docs, &mut out);
+    walk_misplaced_effects(&tables, docs, &mut out);
     walk_ui(&tables, docs, &mut out);
     walk_namespaces(docs, &mut out);
     walk_relations(docs, &mut out);

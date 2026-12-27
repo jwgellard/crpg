@@ -135,6 +135,7 @@ mod tests {
                     stats: BTreeMap::new(),
                     tags: Vec::new(),
                     model: None,
+                    equip: None,
                 }),
             ),
             (
@@ -188,6 +189,7 @@ mod tests {
                     modifiers: Vec::new(),
                     duration_rounds: 1,
                     grants: None,
+                    lifetime: None,
                 }),
             ),
             ("Placements", read(BASIC_PLACEMENTS)),

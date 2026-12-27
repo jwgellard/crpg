@@ -39,6 +39,7 @@ fn item(n: u128, note: Option<String>) -> Document {
         stats: BTreeMap::new(),
         tags: Vec::new(),
         model: None,
+        equip: None,
     })
 }
 

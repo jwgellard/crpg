@@ -645,6 +645,7 @@ fn fixture_with_item_placement() -> LoadedCampaign {
             stats: BTreeMap::new(),
             tags: vec![],
             model: None,
+            equip: None,
         }),
     );
     let mut placement = placements_mut(&mut b).placements[0].clone();
@@ -1003,7 +1004,7 @@ const PROP: Condition = Condition::RefersTo(&[crpg_data::ObjectKind::Prop]);
 const ITEM_PREFAB: Condition = Condition::PlacementPrefabIn(&[crpg_data::ObjectKind::Item]);
 
 #[rustfmt::skip]
-const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 34] = [
+const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 43] = [
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1stats~1*", condition: ITEM_PREFAB, status: "no run time applies a placement's stat override", owner: "F0j-1" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1inventory", condition: P, status: "no run time reads a placement's inventory override", owner: "F3" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1model", condition: P, status: "no client loads a placement's model override", owner: "none" },
@@ -1038,12 +1039,21 @@ const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 34] = [
     NotExecutedRow { family: "crpg.locale", pattern: "", condition: Condition::AfterFirst, status: "only one locale is read", owner: "none" },
     NotExecutedRow { family: "crpg.faction", pattern: "/relations", condition: NE, status: "no run time reads faction relations yet", owner: "F0l" },
     NotExecutedRow { family: "crpg.ui", pattern: "", condition: P, status: "no client draws the ruleset UI document yet", owner: "F9" },
+    NotExecutedRow { family: "crpg.effect", pattern: "/lifetime", condition: P, status: "no run time applies a permanent, while-equipped or until-rest lifetime", owner: "F3" },
+    NotExecutedRow { family: "crpg.effect", pattern: "/modifiers/*/condition", condition: P, status: "no rule reads a modifier's condition", owner: "F3" },
+    NotExecutedRow { family: "crpg.item", pattern: "/equip", condition: P, status: "no run time equips an item", owner: "F3" },
+    NotExecutedRow { family: "crpg.creature", pattern: "/equipped", condition: P, status: "no run time equips a creature's starting items", owner: "F3" },
+    NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1equipped", condition: P, status: "no run time reads a placement's equipped override", owner: "F3" },
+    NotExecutedRow { family: "crpg.ruleset", pattern: "/slots", condition: P, status: "no run time uses equipment slots", owner: "F3" },
+    NotExecutedRow { family: "crpg.ruleset", pattern: "/item_totals", condition: P, status: "no run time sums item stats into a stat", owner: "F3" },
+    NotExecutedRow { family: "crpg.ability", pattern: "/item_costs", condition: P, status: "no run time pays an ability's item cost", owner: "F3" },
+    NotExecutedRow { family: "crpg.ruleset", pattern: "/rests", condition: P, status: "no run time reads a declared rest kind", owner: "F3" },
 ];
 
 /// S8 (B-8).
 #[test]
 fn table_is_the_contract() {
-    assert_eq!(NOT_EXECUTED.len(), 34);
+    assert_eq!(NOT_EXECUTED.len(), 43);
     assert_eq!(NOT_EXECUTED, EXPECTED_NOT_EXECUTED.as_slice());
 }
 /// S9, S10, S11.

@@ -167,6 +167,11 @@ pub struct Creature {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-asset" = true))]
     pub model: Option<String>,
+    /// Items that start equipped, a multiset inside `inventory`; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<Vec<crate::schema::UlidText>>")]
+    #[schemars(extend("x-ref-kinds" = crate::inventory::ref_kinds(crate::inventory::ALLOWED_ITEM)))]
+    pub equipped: Option<Vec<Ulid>>,
 }
 
 /// Authored item prefab.
@@ -194,6 +199,9 @@ pub struct Item {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-asset" = true))]
     pub model: Option<String>,
+    /// How the item is equipped; absent means it cannot be.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equip: Option<crate::ItemEquipWire>,
 }
 
 /// Authored placeable scenery prefab with tags and an optional model.
@@ -642,6 +650,8 @@ pub(crate) fn validate_local(document: &Document) -> Result<(), DataError> {
         Document::Ui(ui) => crate::ui::validate_ui_local(ui),
         Document::Actions(actions) => crate::actions::validate_actions_local(actions),
         Document::Campaign(campaign) => validate_campaign_local(campaign),
+        Document::Item(item) => crate::equipment::validate_item_local(item),
+        Document::Creature(creature) => crate::equipment::validate_creature_local(creature),
         _ => Ok(()),
     }
 }

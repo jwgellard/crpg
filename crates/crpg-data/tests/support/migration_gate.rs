@@ -342,6 +342,7 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             stats: BTreeMap::new(),
             tags: Vec::new(),
             model: None,
+            equip: None,
         }),
         Document::Prop(Prop {
             id: id(27),
@@ -431,6 +432,9 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             effects_on_exit: None,
             movement: None,
             preview: None,
+            item_totals: None,
+            slots: None,
+            rests: None,
         }),
         Document::Ability(Ability {
             id: id(21),
@@ -457,6 +461,7 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             repeats_in_real_time: None,
             bonus_stats: None,
             range: None,
+            item_costs: None,
         }),
         Document::OutcomeTable(OutcomeTable {
             id: id(22),
@@ -497,9 +502,11 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
                 value: 1,
                 priority: 0,
                 name: None,
+                condition: None,
             }],
             duration_rounds: 2,
             grants: None,
+            lifetime: None,
         }),
         Document::Ui(UiDocument {
             ruleset: id(70),
