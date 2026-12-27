@@ -2295,6 +2295,17 @@ this section wins.
 - Each F2 and F3 contract lists what it assumes of the F0 contracts not yet
   written (`tasks/DECISIONS-D106.md`).
 
+### Note on row 6.2 (T171a3 contract, proposed, 2026-12-27)
+- **A target stat already runs as a defence.** `DefenseWire::TargetStat`
+  (`crates/crpg-data/src/combat.rs:237–240`) becomes a defence read from the
+  target (`crates/crpg-sim/src/combat/plan.rs:156–166`), so "roll + bonus
+  against the target's stat" works today; the row's "`DefenseWire` adds
+  actor-side stats only" is out of date. What roll-under "skill minus target
+  defence" lacks is a target stat on the roll side. `tasks/T171a3.md`
+  (proposed) adds `Ability.target_bonus_stats`, which with an `actor_stat`
+  defence says `1d100 ≤ skill − dodge` as data; F3 runs it. The row's cells
+  are unchanged.
+
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Filed the product-scope ADR as Proposed from D85 and the T169 fact pack, after checking the engine's state at `53cf475`. It gives a tiered range table across seven layers, the three-layer test, the extension route, the game-creator persona, tier-2 guards, an ordered follow-on list and ten open questions, so that T171, T172 and the held M6 contracts have one scope to cite.
@@ -2313,3 +2324,4 @@ this section wins.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D99 · Added the dated notes the approved T191a contract implies, so A1.7 and row F11 match what will be built.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D100 · Added the dated notes the approved T203 contract implies, so A1.10 matches what will be built.
 - 2026-12-27 (UTC) · claude-code/opus-5.6 + D106 · Added the dated note that lets the F2 and F3 contracts start beside the remaining F0 rows.
+- 2026-12-27 (UTC) · claude-code/opus-5.5 (architect) + T171a3 contract · Added a dated note on row 6.2: a target stat already runs as a defence, and T171a3 adds the roll-side target stat that roll-under needs; no prior text or entry changed.
