@@ -239,6 +239,20 @@ either side is empty text. The verdict line comes first, then up to 40
 `{verdict, checked, lost: [{path, line, ratio, text}]}` instead. Exits 0 when
 nothing is lost, 1 when a block is, 2 on a usage or bad-ref error.
 
+## brief.py — pre-answered Atlas facts (T229)
+
+`brief.py` asks the CRPG Atlas itself for up to 16 names from every Interface
+and Owns heading (levels 2 to 4) of the task file, in file order — backticked
+identifiers and names after `struct`/`enum`/`fn`/`trait`/`type`/`const`/`mod`
+from Interface, backticked paths from Owns — skipping bare lowercase backticked
+words that no keyword introduces, and loads the graph once through
+`tools/crpg-atlas/atlas.py`. It prints `## What the Atlas knows (pre-answered)`
+directly after `## Interface`: exact symbol/module/crate-name or file-path
+matches with `used by` and `tests`, one last line for unmatched names, `* `
+markers and a first line when the graph is stale, and at most 40 lines
+(overflow ends `… K more names not shown`). A missing, unreadable or unsupported
+graph, or no names, gives one line and exit 0; `--json` adds `atlas_lines`.
+
 ## Neighbours (other workers, not this script)
 
 - `tools/agents/verify_task.py` — the verifier `oc.py` runs (A0-4). Faked in
@@ -290,3 +304,5 @@ nothing is lost, 1 when a block is, 2 on a usage or bad-ref error.
 - 2026-10-30 (UTC) · opencode-go/deepseek-v4.1-flash + A0-15 · Documented the extended `docsig` above (prior entries kept in order, bad separators and trailing heredoc remnants flagged, details capped) so a doc trim cannot silently drop or corrupt an agent-log line.
 - 2026-10-30 (UTC) · opencode-go/deepseek-v4.1-flash + A0-16 · Documented `lost.py`, the block/shingle doc-move check that replaces the manager's private script, so a trim that drops whole blocks fails a named check instead of a "no info lost" report (L8).
 - 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T224 · Documented the standing prompt instruction, the exit-1 model-fault `no-finish` cause for uncommitted implement/tests runs, and the generated-folder rule (`.atlas/`, `target/`) for slot occupancy and unfinished work, so workers stop quitting mid-run and leave recoverable state.
+- 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash + T229 · Documented the pre-answered Atlas section that brief.py now adds after the Interface, so workers and the manager know what the Atlas answers and its one-line failure modes.
+- 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash + T229 attempt 2 · Updated the paragraph to cover every Interface/Owns heading (levels 2 to 4) in file order and skipping bare lowercase backticked command words, fixing T190's empty section and T217's spurious module matches.

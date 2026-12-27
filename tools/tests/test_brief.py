@@ -652,5 +652,635 @@ class DecisionSectionsPinned(unittest.TestCase):
 
 
 
+ATLAS_PY = REPO / "tools" / "crpg-atlas" / "atlas.py"
+
+
+def _git_run(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(root), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+
+def _base_graph_nodes() -> list[dict]:
+    lib = "crates/demo/src/lib.rs"
+    other = "crates/demo/src/other.rs"
+
+    def symbol(node_id: str, name: str, path: str, line: int) -> dict:
+        return {
+            "id": node_id,
+            "kind": "symbol",
+            "name": name,
+            "qualified_name": f"demo::{name}",
+            "path": path,
+            "span": {"path": path, "start_line": line, "end_line": line + 1},
+        }
+
+    def module(name: str, path: str) -> dict:
+        return {
+            "id": f"module:{path}#{name}",
+            "kind": "module",
+            "name": name,
+            "qualified_name": name,
+            "path": path,
+            "span": {"path": path, "start_line": 1, "end_line": 1},
+        }
+
+    def test_node(name: str) -> dict:
+        return {
+            "id": f"test:crates/demo/tests/demo_tests.rs#demo_tests::{name}",
+            "kind": "test",
+            "name": name,
+            "qualified_name": f"demo_tests::{name}",
+            "path": "crates/demo/tests/demo_tests.rs",
+        }
+
+    nodes = [
+        symbol(f"symbol:{lib}#demo::DemoThing", "DemoThing", lib, 10),
+        symbol(f"symbol:{other}#demo_other::DemoThing", "DemoThing", other, 7),
+        symbol(f"symbol:{lib}#demo::DemoThingExtra", "DemoThingExtra", lib, 20),
+        symbol(f"symbol:{other}#demo_other::OtherThing", "OtherThing", other, 30),
+        symbol(f"symbol:{lib}#demo::Plain", "Plain", lib, 40),
+        symbol(f"symbol:{lib}#demo::Popular", "Popular", lib, 50),
+        module("demo_mod", lib),
+        module("alpha", "crates/demo/src/alpha.rs"),
+        module("beta", "crates/demo/src/beta.rs"),
+        {
+            "id": "crate:crates/demo/Cargo.toml#crpg-demo",
+            "kind": "crate",
+            "name": "crpg-demo",
+            "path": "crates/demo/Cargo.toml",
+        },
+        {
+            "id": "crate:crates/demo-other/Cargo.toml#crpg-other",
+            "kind": "crate",
+            "name": "crpg-other",
+            "path": "crates/demo-other/Cargo.toml",
+        },
+        {"id": f"file:{lib}", "kind": "file", "name": "lib.rs", "path": lib},
+        {"id": f"file:{other}", "kind": "file", "name": "other.rs", "path": other},
+        test_node("t_one"),
+        test_node("t_two"),
+        {
+            "id": "task:tasks/T999.md",
+            "kind": "task",
+            "name": "DemoThing",
+            "path": "tasks/T999.md",
+        },
+        {
+            "id": "document:docs/guide.md",
+            "kind": "document",
+            "name": "guide",
+            "path": "docs/guide.md",
+        },
+    ]
+    for index in range(4):
+        nodes.append(symbol(f"symbol:{lib}#demo::many_{index + 1}", "Many", lib, 60 + index))
+    for index in range(6):
+        letter = "abcdef"[index]
+        nodes.append(module(f"use_{letter}", f"crates/demo/src/use_{letter}.rs"))
+    for index in range(5):
+        letter = "abcde"[index]
+        nodes.append(test_node(f"test_{letter}"))
+    return nodes
+
+
+def _base_graph_edges() -> list[dict]:
+    lib = "crates/demo/src/lib.rs"
+    edges: list[dict] = []
+
+    def add(kind: str, source: str, target: str) -> None:
+        edges.append(
+            {
+                "id": f"{kind}:{source}>{target}",
+                "kind": kind,
+                "from": source,
+                "to": target,
+            }
+        )
+
+    demo_thing = f"symbol:{lib}#demo::DemoThing"
+    add("imports", "module:crates/demo/src/alpha.rs#alpha", demo_thing)
+    add("imports", "module:crates/demo/src/beta.rs#beta", demo_thing)
+    add("tested_by", demo_thing, "test:crates/demo/tests/demo_tests.rs#demo_tests::t_one")
+    add("tested_by", demo_thing, "test:crates/demo/tests/demo_tests.rs#demo_tests::t_two")
+    add(
+        "depends_on",
+        "crate:crates/demo-other/Cargo.toml#crpg-other",
+        "crate:crates/demo/Cargo.toml#crpg-demo",
+    )
+    popular = f"symbol:{lib}#demo::Popular"
+    for letter in "abcdef":
+        add("imports", f"module:crates/demo/src/use_{letter}.rs#use_{letter}", popular)
+    for letter in "abcde":
+        add(
+            "tested_by",
+            popular,
+            f"test:crates/demo/tests/demo_tests.rs#demo_tests::test_{letter}",
+        )
+    return edges
+
+
+class AtlasRepo:
+    """A throwaway git checkout with atlas.py, brief.py, recall.py and a small graph."""
+
+    def __init__(self, stale: bool = False) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="brief_atlas_"))
+        self.root = self.tmp / "repo"
+        (self.root / "tools" / "agents").mkdir(parents=True)
+        (self.root / "tools" / "crpg-atlas").mkdir(parents=True)
+        for source in (BRIEF_PY, RECALL_PY):
+            shutil.copy(source, self.root / "tools" / "agents" / source.name)
+        shutil.copy(ATLAS_PY, self.root / "tools" / "crpg-atlas" / "atlas.py")
+        (self.root / "crates" / "demo" / "src").mkdir(parents=True)
+        (self.root / "crates" / "demo" / "src" / "lib.rs").write_text(
+            "pub struct DemoThing;\n", encoding="utf-8"
+        )
+        (self.root / "crates" / "demo" / "src" / "other.rs").write_text(
+            "pub struct OtherThing;\n", encoding="utf-8"
+        )
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.first = self._commit("first", ["crates"])
+        self.head = self.first
+        if stale:
+            lib = self.root / "crates" / "demo" / "src" / "lib.rs"
+            lib.write_text("pub struct DemoThing;\n// second\n", encoding="utf-8")
+            self._commit("second", ["crates/demo/src/lib.rs"])
+            lib.write_text("pub struct DemoThing;\n// third\n", encoding="utf-8")
+            self._commit("third", ["crates/demo/src/lib.rs"])
+            self.head = self._git("rev-parse", "HEAD").stdout.strip()
+        self.graph_path = self.root / ".atlas" / "graph.json"
+        self.graph_path.parent.mkdir(parents=True, exist_ok=True)
+        self.write_graph(self.first if stale else self.head)
+
+    def close(self) -> None:
+        shutil.rmtree(self.tmp, True)
+
+    def _git(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return _git_run(self.root, *args)
+
+    def _commit(self, message: str, paths: list[str]) -> str:
+        added = self._git("add", *paths)
+        assert added.returncode == 0, added.stderr
+        committed = self._git(
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "-q",
+            "-m",
+            message,
+        )
+        assert committed.returncode == 0, committed.stderr
+        return self._git("rev-parse", "HEAD").stdout.strip()
+
+    def write_graph(
+        self,
+        commit: str,
+        extra_nodes: list[dict] | None = None,
+        extra_edges: list[dict] | None = None,
+    ) -> None:
+        graph = {
+            "schema_version": "crpg-atlas-graph/0.2",
+            "snapshot": {"commit": commit, "indexed_at": "2026-12-27T00:00:00Z"},
+            "nodes": _base_graph_nodes() + list(extra_nodes or []),
+            "edges": _base_graph_edges() + list(extra_edges or []),
+        }
+        self.graph_path.write_text(json.dumps(graph), encoding="utf-8")
+
+    def write_task(self, task_id: str, text: str) -> Path:
+        path = self.root / "tasks" / f"{task_id}.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="")
+        return path
+
+    def run_brief(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(self.root / "tools" / "agents" / "brief.py"), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            cwd=str(self.root),
+        )
+
+
+class AtlasNames(unittest.TestCase):
+    def test_sources_order_dedup_and_filter(self) -> None:
+        text = textwrap.dedent(
+            """\
+            # T910 — extraction
+
+            ## Task
+
+            base
+
+            ## Interface
+
+            `KeepMe` `Type::method` `module::Short` `Vec` `u8` `bool` `Item` `KeepMe`.
+
+            ```rust
+            pub struct StructName { field: u64 }
+            pub enum EnumName { A }
+            pub fn function_name() -> Result<(), String> {}
+            pub trait TraitName {}
+            pub type AliasName = Option<Box<Vec<String>>>;
+            pub const CONST_NAME: u32 = 1;
+            mod module_name;
+            struct struct-ignored {}
+            ```
+
+            ### 2. Files you own
+
+            - `crates/demo/src/lib.rs` and `crates/demo/src/other.rs`
+            - `tools-baseline.txt`
+            - `world.areas`, `crpg-edit`, `--flag`
+
+            ```
+            crates/demo/src/fenced.rs
+            ```
+            """
+        )
+        headings, sections, _ = brief.parse(text)
+        current = brief.select_current(sections)
+        self.assertEqual(
+            brief.atlas_names(text, headings, current),
+            [
+                "KeepMe",
+                "method",
+                "Short",
+                "Item",
+                "StructName",
+                "EnumName",
+                "function_name",
+                "TraitName",
+                "AliasName",
+                "CONST_NAME",
+                "module_name",
+                "crates/demo/src/lib.rs",
+                "crates/demo/src/other.rs",
+                "tools-baseline.txt",
+                "crates/demo/src/fenced.rs",
+            ],
+        )
+
+    def test_at_most_sixteen_names(self) -> None:
+        names = " ".join(f"`Name{index:02d}`" for index in range(20))
+        text = f"# T911 — cap\n\n## Task\n\n## Interface\n\n{names}\n"
+        headings, sections, _ = brief.parse(text)
+        current = brief.select_current(sections)
+        found = brief.atlas_names(text, headings, current)
+        self.assertEqual(len(found), 16)
+        self.assertEqual(found[0], "Name00")
+        self.assertEqual(found[-1], "Name15")
+
+    def test_attempt2_reads_every_interface_and_owns_heading_in_file_order(self) -> None:
+        # Attempt 2 item 1: per-part `### Interface`/`### Owns` headings live
+        # under history sections, so `build_interface` alone sees none of them.
+        text = textwrap.dedent(
+            """\
+            # T912 — per-part headings
+
+            ## Task
+
+            base
+
+            ## Shared interface
+
+            `SharedType`
+
+            ## Part A
+
+            ### Interface
+
+            `AlphaType` `shared_name`
+
+            ### Owns
+
+            `crates/demo/src/a.rs`
+
+            ## Part B
+
+            ### Interface
+
+            `BetaType`
+
+            #### Owns
+
+            `crates/demo/src/b.rs`
+            """
+        )
+        headings, sections, _ = brief.parse(text)
+        current = brief.select_current(sections)
+        self.assertEqual(
+            brief.atlas_names(text, headings, current),
+            [
+                "SharedType",
+                "AlphaType",
+                "shared_name",
+                "crates/demo/src/a.rs",
+                "BetaType",
+                "crates/demo/src/b.rs",
+            ],
+        )
+
+
+class AtlasSection(unittest.TestCase):
+    def setUp(self) -> None:
+        self.repo = AtlasRepo()
+        self.addCleanup(self.repo.close)
+
+    def names(self, *names: str) -> list[str]:
+        return brief.atlas_section(list(names), str(self.repo.graph_path), str(self.repo.root))
+
+    def test_a1_only_exact_matches_count(self) -> None:
+        lines = self.names("DemoThing")
+        matched = [line for line in lines if line.startswith("`DemoThing`")]
+        self.assertEqual(len(matched), 2)
+        self.assertTrue(all("(symbol)" in line for line in matched))
+        self.assertFalse(any("DemoThingExtra" in line for line in lines))
+        self.assertNotIn("(task)", "\n".join(lines))
+        self.assertEqual(
+            self.names("Demo"),
+            ["Not in the index (new, private, or added since it was built): Demo"],
+        )
+        self.assertEqual(
+            self.names("t_one"),
+            ["Not in the index (new, private, or added since it was built): t_one"],
+        )
+        self.assertEqual(
+            self.names("docs/guide.md"),
+            ["Not in the index (new, private, or added since it was built): docs/guide.md"],
+        )
+        self.assertEqual(
+            self.names("crates/demo/src/other.rs"),
+            ["`crates/demo/src/other.rs` (file) crates/demo/src/other.rs"],
+        )
+
+    def test_a2_line_format_caps_sorting_and_empty_parts(self) -> None:
+        lines = self.names("DemoThing", "crpg-demo", "Popular", "Plain", "Many")
+        self.assertEqual(
+            lines,
+            [
+                "`DemoThing` (symbol) crates/demo/src/lib.rs:10 · used by: alpha, beta · "
+                "tests: demo_tests::t_one, demo_tests::t_two",
+                "`DemoThing` (symbol) crates/demo/src/other.rs:7",
+                "`crpg-demo` (crate) crates/demo/Cargo.toml · used by: crpg-other",
+                "`Popular` (symbol) crates/demo/src/lib.rs:50 · "
+                "used by: use_a, use_b, use_c, use_d (+2) · "
+                "tests: demo_tests::test_a, demo_tests::test_b, demo_tests::test_c (+2)",
+                "`Plain` (symbol) crates/demo/src/lib.rs:40",
+                "`Many` (symbol) crates/demo/src/lib.rs:60",
+                "`Many` (symbol) crates/demo/src/lib.rs:61",
+                "`Many` (symbol) crates/demo/src/lib.rs:62",
+            ],
+        )
+        self.assertEqual(
+            self.names("DemoThing", "Plain"), lines[:2] + lines[4:5]
+        )
+        self.assertEqual(
+            self.names("DemoThing", "crpg-demo", "Popular", "Plain", "Many"), lines
+        )
+
+    def test_a3_unmatched_names_share_one_last_line(self) -> None:
+        lines = self.names("DemoThing", "ZetaMissing", "AlphaMissing")
+        self.assertEqual(len(lines), 3)
+        self.assertEqual(
+            lines[-1],
+            "Not in the index (new, private, or added since it was built): "
+            "AlphaMissing, ZetaMissing",
+        )
+        self.assertNotIn("does not exist", "\n".join(lines))
+        self.assertEqual(
+            sum(1 for line in lines if line.startswith("Not in the index")), 1
+        )
+
+    def test_a4_stale_first_line_and_starred_changed_paths(self) -> None:
+        repo = AtlasRepo(stale=True)
+        self.addCleanup(repo.close)
+        lines = brief.atlas_section(
+            ["DemoThing", "OtherThing"], str(repo.graph_path), str(repo.root)
+        )
+        self.assertEqual(
+            lines[0],
+            "Index is 2 commits behind; lines marked * point at files changed since: "
+            "check those by hand.",
+        )
+        self.assertIn(
+            "* `DemoThing` (symbol) crates/demo/src/lib.rs:10 · used by: alpha, beta · "
+            "tests: demo_tests::t_one, demo_tests::t_two",
+            lines,
+        )
+        self.assertIn("`DemoThing` (symbol) crates/demo/src/other.rs:7", lines)
+        self.assertIn("`OtherThing` (symbol) crates/demo/src/other.rs:30", lines)
+        self.assertFalse(any(line.startswith("* `OtherThing`") for line in lines))
+
+    def test_a5_over_forty_lines_truncates_with_count(self) -> None:
+        extras = []
+        for index in range(41):
+            extras.append(
+                {
+                    "id": f"symbol:crates/demo/src/lib.rs#extra::ExtraName{index:02d}",
+                    "kind": "symbol",
+                    "name": f"ExtraName{index:02d}",
+                    "path": "crates/demo/src/lib.rs",
+                    "span": {
+                        "path": "crates/demo/src/lib.rs",
+                        "start_line": 100 + index,
+                    },
+                }
+            )
+        self.repo.write_graph(self.repo.head, extra_nodes=extras)
+        names = [f"ExtraName{index:02d}" for index in range(41)]
+        lines = self.names(*names)
+        self.assertEqual(len(lines), 40)
+        self.assertEqual(lines[0], "`ExtraName00` (symbol) crates/demo/src/lib.rs:100")
+        self.assertEqual(lines[-2], "`ExtraName38` (symbol) crates/demo/src/lib.rs:138")
+        self.assertEqual(lines[-1], "… 2 more names not shown")
+        forty = self.names(*names[:40])
+        self.assertEqual(len(forty), 40)
+        self.assertEqual(forty[-1], "`ExtraName39` (symbol) crates/demo/src/lib.rs:139")
+
+    def test_a6_missing_unreadable_refused_and_no_names_one_line_exit_zero(self) -> None:
+        missing = brief.atlas_section(
+            ["DemoThing"], str(self.repo.root / "no-graph.json"), str(self.repo.root)
+        )
+        self.assertEqual(len(missing), 1)
+        self.assertIn("No Atlas graph", missing[0])
+
+        unreadable_path = self.repo.root / "broken.json"
+        unreadable_path.write_text("{not json", encoding="utf-8")
+        unreadable = brief.atlas_section(
+            ["DemoThing"], str(unreadable_path), str(self.repo.root)
+        )
+        self.assertEqual(len(unreadable), 1)
+        self.assertIn("unreadable", unreadable[0])
+
+        refused_path = self.repo.root / "refused.json"
+        refused_path.write_text(
+            json.dumps({"schema_version": "other/1", "nodes": [], "edges": []}),
+            encoding="utf-8",
+        )
+        refused = brief.atlas_section(
+            ["DemoThing"], str(refused_path), str(self.repo.root)
+        )
+        self.assertEqual(len(refused), 1)
+        self.assertIn("schema refused", refused[0])
+
+        no_names = brief.atlas_section(
+            [], str(self.repo.graph_path), str(self.repo.root)
+        )
+        self.assertEqual(len(no_names), 1)
+        self.assertIn("No names", no_names[0])
+        for line in missing + unreadable + refused + no_names:
+            self.assertNotIn("\n", line)
+
+        self.repo.write_task("T900", FIXTURE.read_text(encoding="utf-8"))
+        self.repo.graph_path.write_text(
+            json.dumps({"schema_version": "other/1", "nodes": [], "edges": []}),
+            encoding="utf-8",
+        )
+        result = self.repo.run_brief("T900")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        section = result.stdout.split("## What the Atlas knows (pre-answered)\n", 1)[1]
+        self.assertTrue(section.startswith("Atlas graph schema refused: "))
+        self.assertEqual(section.split("\n## ", 1)[0].strip().count("\n"), 0)
+        self.repo.graph_path.unlink()
+        result = self.repo.run_brief("T900")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        section = result.stdout.split("## What the Atlas knows (pre-answered)\n", 1)[1]
+        self.assertTrue(section.startswith("No Atlas graph"))
+        self.repo.write_task("T902", "# T902 — none\n\n## Task\n\nbase\n")
+        result = self.repo.run_brief("T902")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        section = result.stdout.split("## What the Atlas knows (pre-answered)\n", 1)[1]
+        self.assertTrue(section.startswith("No names"))
+
+    def test_a7_other_sections_are_byte_identical(self) -> None:
+        text = textwrap.dedent(
+            """\
+            # T901 — section stability
+
+            ## Task
+
+            base task
+
+            ## Interface
+
+            ```rust
+            pub fn retained() -> i32 { 0 }
+            ```
+
+            ## Behaviour
+
+            - **B1** stays.
+
+            ## Test
+
+            ```text
+            python -m unittest
+            ```
+
+            ## Agent log
+
+            - none
+            """
+        )
+        with mock.patch.object(
+            brief,
+            "atlas_section",
+            return_value=[
+                "`DemoThing` (symbol) crates/demo/src/lib.rs:10",
+                "… 1 more names not shown",
+            ],
+        ) as mocked:
+            built, document = brief.build("T901", text, "/no-such-repo-root")
+            self.assertEqual(mocked.call_count, 1)
+        marker = "## What the Atlas knows (pre-answered)\n"
+        next_heading = "## Example to follow (follow-on tasks)"
+        self.assertIn(marker, built)
+        before, rest = built.split(marker, 1)
+        self.assertTrue(before.endswith("```\n\n"))
+        self.assertTrue(
+            rest.startswith("`DemoThing` (symbol) crates/demo/src/lib.rs:10\n")
+        )
+        _, after = rest.split(next_heading, 1)
+        stripped = before + next_heading + after
+        self.assertEqual(stripped, BASELINE_T901)
+        self.assertEqual(document["atlas_lines"], 2)
+
+    def test_json_reports_atlas_lines(self) -> None:
+        self.repo.write_task("T900", FIXTURE.read_text(encoding="utf-8"))
+        result = self.repo.run_brief("T900", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        document = json.loads(result.stdout)
+        self.assertIsInstance(document["atlas_lines"], int)
+        self.assertGreaterEqual(document["atlas_lines"], 1)
+
+    def test_attempt2_plain_backtick_words_are_skipped(self) -> None:
+        # Attempt 2 item 2: a bare lowercase backticked word is a command word,
+        # not a type; it is neither asked about nor listed as unmatched.
+        world = {
+            "id": "module:crates/demo/src/world.rs#world",
+            "kind": "module",
+            "name": "world",
+            "qualified_name": "world",
+            "path": "crates/demo/src/world.rs",
+            "span": {"path": "crates/demo/src/world.rs", "start_line": 1, "end_line": 1},
+        }
+        self.repo.write_graph(self.repo.head, extra_nodes=[world])
+        text = textwrap.dedent(
+            """\
+            # T913 — plain words
+
+            ## Task
+
+            base
+
+            ## Interface
+
+            `DemoThing` `world` `area` `ability` `ruleset` `actions` `parse`
+            `Type::method` `entry_area` `AreaType` `module::plain` `Vec`.
+
+            ```rust
+            pub struct plainthing {}
+            pub mod othercase;
+            ```
+            """
+        )
+        headings, sections, _ = brief.parse(text)
+        current = brief.select_current(sections)
+        self.assertEqual(
+            brief.atlas_names(text, headings, current),
+            [
+                "DemoThing",
+                "method",
+                "entry_area",
+                "AreaType",
+                "plain",
+                "plainthing",
+                "othercase",
+            ],
+        )
+        self.repo.write_task("T913", text)
+        result = self.repo.run_brief("T913")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        section = result.stdout.split("## What the Atlas knows (pre-answered)\n", 1)[1]
+        section = section.split("\n## ", 1)[0]
+        self.assertIn("`DemoThing` (symbol)", section)
+        for skipped in ("world", "area", "ability", "ruleset", "actions", "parse"):
+            self.assertNotRegex(section, rf"(?<![A-Za-z0-9_]){skipped}(?![A-Za-z0-9_])")
+        self.assertIn(
+            "Not in the index (new, private, or added since it was built): "
+            "AreaType, entry_area, method, othercase, plain, plainthing",
+            section,
+        )
+
+
+BASELINE_T901 = '# Brief \u2014 T901 \xb7 section stability\nRoute: <MANAGER: role> on <MANAGER: model> \xb7 Slot <MANAGER> \xb7 Branch task/T901-<MANAGER: slug> \xb7 Attempt 1\nContract: tasks/T901.md \xa7"Task" (lines 3\u20136) and tasks/T901.md \xa7"Interface" (lines 7\u201312) and tasks/T901.md \xa7"Behaviour" (lines 13\u201316) and tasks/T901.md \xa7"Test" (lines 17\u201322). The contract wins over this brief.\n\n## Goal\n<MANAGER: goal>\n\n## Files you own\n<MANAGER: files you own>\n\n## Read first, and nothing else unless you must\n- AGENTS.md\n- tasks/T901.md \xa7"Task" (lines 3\u20136)\n- tasks/T901.md \xa7"Interface" (lines 7\u201312)\n- tasks/T901.md \xa7"Behaviour" (lines 13\u201316)\n- tasks/T901.md \xa7"Test" (lines 17\u201322)\n- Architecture questions (where is X, what uses Y, which ADR or doc governs Z): ask the CRPG Atlas first, `python tools/crpg-atlas/atlas.py --graph /no-such-repo-root/.atlas/graph.json where|deps|tests|why <text>`. Its answers cite sources; a `STALE` first line lists files changed since the index, so check those by hand. Grep only for what it cannot answer.\n\n## Interface\n\n```rust\npub fn retained() -> i32 { 0 }\n```\n\n## Example to follow (follow-on tasks)\n<MANAGER: example to follow>\n\n## Related memory\nNone found.\n\n## Acceptance \u2014 your stopping condition\n- python -m unittest\n- bash tools/preflight.sh --crate <crate>   (Windows: tools/preflight.ps1 -Crate <crate>)\nPassing the tests that exist is not done. Done is the contract\'s Behaviour, with a\ntest for each numbered item.\n\n## Out of scope\n<MANAGER: out of scope>\n\n## Stop and report instead of working around if\nthe contract is ambiguous \xb7 a second crate is needed \xb7 a dependency is missing \xb7\na golden would change \xb7 a test would have to be weakened \xb7 `unsafe` outside\ncrpg-godot \xb7 an edit to crpg-contracts or rust-toolchain.toml.\n\n## Size budget\n<MANAGER: size budget>\n\n## Commit\n`git add` your files and commit once as `T901: <summary>`. Never push, merge,\nrebase or switch branches.\n\n## Report\nReply with the report format in docs/agents/TEMPLATES.md \xa72, at most 40 lines.\n'
+
+
 if __name__ == "__main__":
     unittest.main()

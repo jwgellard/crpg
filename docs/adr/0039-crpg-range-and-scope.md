@@ -2288,6 +2288,13 @@ this section wins.
 - The contracts for F0h, F0m-3, F4 and F0q start from the "Manager edits this
   contract implies" section of `tasks/T203.md`.
 
+### Notes on the order rule (D106, 2026-12-27)
+- **A0 (a), narrowed.** The F2 and F3 contracts may be written, approved and
+  implemented before the remaining F0 contracts are approved. F4 and F5 still
+  wait. The Depends-on column, A0 (b) and the same-crate order are unchanged.
+- Each F2 and F3 contract lists what it assumes of the F0 contracts not yet
+  written (`tasks/DECISIONS-D106.md`).
+
 ## Agent log
 
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Filed the product-scope ADR as Proposed from D85 and the T169 fact pack, after checking the engine's state at `53cf475`. It gives a tiered range table across seven layers, the three-layer test, the extension route, the game-creator persona, tier-2 guards, an ordered follow-on list and ten open questions, so that T171, T172 and the held M6 contracts have one scope to cite.
@@ -2305,3 +2312,4 @@ this section wins.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D98 · Added the dated notes the approved T199 contract implies, so row F0n, A3.3 and AT22 match what will be built.
 - 2026-12-25 (UTC) · claude-code/opus-5.6 (manager) + D99 · Added the dated notes the approved T191a contract implies, so A1.7 and row F11 match what will be built.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D100 · Added the dated notes the approved T203 contract implies, so A1.10 matches what will be built.
+- 2026-12-27 (UTC) · claude-code/opus-5.6 + D106 · Added the dated note that lets the F2 and F3 contracts start beside the remaining F0 rows.

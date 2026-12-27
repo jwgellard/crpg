@@ -168,6 +168,11 @@ Command-specific traps (validate/migrate/T013/lock/LLM trials) moved to
   `--entry-id` forbidden (usage exit 2), and the output is the explicit
   `crpg.prop/1` document with `prop.<slug>.name`, empty tags, no note and no
   model. Do not add a clock, RNG, registry or file lookup to it.
+- The `new` word list follows `crpg-edit`'s `KINDS` through
+  `tests/new_kinds.rs::the_offered_kinds_track_create_recipes`, which reads
+  `crates/crpg-edit/src/intent/recipes.rs` as text. Never add a `crpg-edit`
+  dependency or a second hand list to satisfy it, and never edit the frozen
+  authorbench `tools-baseline.txt` for a `new` change.
 
 ## Agent log
 
@@ -211,3 +216,4 @@ Command-specific traps (validate/migrate/T013/lock/LLM trials) moved to
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T199a · Recorded the `crpg-persist` dependency and the one-walker trap so every campaign walk uses the shared bounded walker and maps refusals through `walk_error_diagnostic`.
 """
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T199c · Recorded the `crpg-game` edge so `validate` and the combat commands run the shared compile instead of a CLI-side check.
+- 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash + T217a · Recorded that the `new` word list follows `crpg-edit` `KINDS` through the text-reading drift test, with no dependency, no second hand list, and no edit to the frozen authorbench baseline.
