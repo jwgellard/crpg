@@ -50,6 +50,20 @@ fn valid_root() -> PathBuf {
         .join("one_area_one_creature")
 }
 
+/// `json(ONE)`: compile's findings for `one_area_one_creature` (T199c).
+fn json_one() -> Vec<u8> {
+    let bytes = std::fs::read(
+        data_dir()
+            .join("tests")
+            .join("snapshots")
+            .join("one_area_one_creature.compile.json"),
+    )
+    .expect("ONE compile snapshot must exist");
+    let diagnostics: Vec<crpg_data::Diagnostic> =
+        serde_json::from_slice(&bytes).expect("ONE compile snapshot must parse");
+    crpg_data::canonical_json(&diagnostics).expect("ONE serializes")
+}
+
 /// A fresh unique temp directory for one test. Tests run in parallel, so the
 /// name carries the test's own slug; stale leftovers are removed first so a
 /// crashed run cannot fake a result.
@@ -569,8 +583,8 @@ fn new_prop() {
         trial.to_str().expect("temp root is unicode"),
         "--json",
     ]);
-    assert_eq!(validate.status.code(), Some(0));
-    assert_eq!(validate.stdout, b"[]\n");
+    assert_eq!(validate.status.code(), Some(1));
+    assert_eq!(validate.stdout, json_one());
     assert!(validate.stderr.is_empty());
     let _ = std::fs::remove_dir_all(&root);
 

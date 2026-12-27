@@ -509,8 +509,8 @@ crpgc validate <campaign-root> [--json]
   <campaign-root>  directory containing campaign.json
   --json           emit one canonical JSON diagnostic array to stdout
 
-exit 0  campaign loads and has no Severity::Error diagnostic
-exit 1  I/O, structural load, or semantic Error failure
+exit 0  compile succeeds and has no Severity::Error diagnostic
+exit 1  I/O, structural load, semantic Error, or page refusal
 exit 2  usage error
 ```
 
@@ -518,18 +518,31 @@ exit 2  usage error
 extra positionals, unknown flags, and a missing root are usage errors
 (exit 2). Warnings print
 (plain) or are included (JSON) but never fail: exit stays `0` when no `Error`
-is present. The engine version is the compile-time Cargo package version
-parsed as semver; an unparsable version is exit 1 with a fixed internal
-line, never a panic. That is one of two fixed-text internal failures (exit
-1); the other is a canonical serialization failure. These are the same three
-exit buckets as `replay`, extended, not replaced.
+is present. `validate` is one `crpg_game::compile` (T199c): the document set
+loads once and the findings print in compile's stage order — `validate`'s
+sorted findings, then `validate_runnable`'s, then stage 4's — with no CLI-side
+sorting, merging, or deduplication. `CompileError` maps per Reading 5:
+`EngineVersion` is the fixed internal line (`Err(())`), `Load` is
+`diagnostic_for_data_error`, `Invalid(v)` is `v`, `Pages` is one diagnostic
+per problem at `<campaign>` (code from `page_problem_code`: `unknown_action`
+is `unknown_action`, the interpreter's other words map to their `crpg-data`
+codes, and every call-signature word is `invalid_action_call`), and
+`DuplicatePlacement` is one `duplicate_id` diagnostic. The engine version is
+the compile-time Cargo package version parsed as semver; an unparsable version
+is exit 1 with a fixed internal line, never a panic. That is one of two
+fixed-text internal failures (exit 1); the other is a canonical serialization
+failure. These are the same three exit buckets as `replay`, extended, not
+replaced.
 
-## Validate flow and boundaries (T011b)
+## Validate flow and boundaries (T011b, T199c)
 
 The implementation flow is exactly parse (`args_os`, so a non-Unicode root
 never panics) → collect classified files in sorted depth-first pre-order →
-`crpg_data::validate_files(files, package engine version)` → render the
-returned diagnostics → map no-Error/any-Error to `0/1`. The campaign walk is
+`crpg_game::compile(files, package engine version)` → render the returned
+findings → map no-Error/any-Error to `0/1`. The set loads once inside compile;
+`crpg_data::validate_files` is no longer called by the CLI. Compile's error
+mapping and stage order are Reading 5's (see the contract above). The campaign
+walk is
 `crpg-persist`'s shared bounded walker (`walk_campaign` /
 `walk_campaign_with_paths`, T199a) under `walk_limits()`, a field copy of
 `crpg_data::CAMPAIGN_LIMITS` (A3.1: `file_bytes`, `entries`, `depth`,
@@ -541,8 +554,9 @@ classifier; no `read_dir`, recursion, or classification remains in
 `diagnostic_for_data_error`, and `Limit` is one `content_limit` error naming
 the limit and logical path (`file_bytes`/`total_bytes` carry the path as
 `file`; `entries`/`depth` name the directory or `<campaign-root>`). Every
-validation semantic lives in `crpg-data`, unchanged and un-duplicated here —
-no kind tables, graph walks, diagnostic sorts, or second diagnostic shape.
+semantic and compile-owned finding lives in `crpg-data` and `crpg-game`,
+unchanged and un-duplicated here — no kind tables, graph walks, diagnostic
+sorts, or second diagnostic shape.
 The `WalkFs` seam is `crpg_persist::WalkFs`, so tests inject unreadable files,
 symlinks, non-Unicode names, limit cases, and walk-order oracles without
 platform privileges; production passes `crpg_persist::RealFs`.
@@ -554,21 +568,28 @@ clean; stderr empty). Collection `io` failures are the single CLI-owned
 diagnostic shape — always `Error`, empty pointer, no fix, portable
 `cannot <op> <logical>: <kind>` text with no raw OS detail — while
 classifier rejections pass through `diagnostic_for_data_error` unchanged as
-`invalid_path`. Gate 8 is the ordinary black-box test over T011a's
-data-owned `expected.json` manifest: manifest roots must equal the
+`invalid_path`. Gate 8 is the ordinary black-box test over T199b's
+data-owned `compile_expected.json` manifest (T199c; it replaces
+`expected.json` there): manifest roots must equal the
 discovered `campaign.json` roots exactly, and each root is invoked through
 the shipped binary (`clean` → exit `0` with exact `[]\n`; `diagnostics` →
-exit `1` with stdout byte-equal to the checked-in snapshot). A future
+exit `1` with stdout byte-equal to the checked-in compile snapshot). A future
 fixture-owning task extends the manifest in `crpg-data`; this test picks it
 up generically with no CLI edit.
 
-## Validate invariants (T011b, moved from AGENTS.md)
+## Validate invariants (T011b, moved from AGENTS.md; T199c)
 
-1. **Data owns semantics; the CLI owns traversal and process behavior.**
-   No kind tables, dangling-reference walks, graph traversal, diagnostic
-   sorting, or second diagnostic shape may exist in `crpg-cli`. The only
-   classifier is `crpg_data::campaign_document_path`; its rejections pass
-   through `diagnostic_for_data_error` unchanged as `invalid_path`.
+1. **Compile and data own semantics; the CLI owns traversal and process
+   behavior.** `validate` is one `crpg_game::compile`, loading the set once
+   and printing its findings in compile's stage order (`validate` then
+   `validate_runnable`, then stage 4's); the CLI never sorts, merges, or
+   deduplicates them. No kind tables, dangling-reference walks, graph
+   traversal, diagnostic sorting, or second diagnostic shape may exist in
+   `crpg-cli`. `CompileError` maps per Reading 5 (`EngineVersion` fixed line,
+   `Load` data diagnostic, `Invalid(v)` `v`, `Pages` one diagnostic per
+   problem with `page_problem_code`, `DuplicatePlacement` one `duplicate_id`).
+   The only classifier is `crpg_data::campaign_document_path`; its rejections
+   pass through `diagnostic_for_data_error` unchanged as `invalid_path`.
 2. **Shared bounded read-only walk (T199a).** Every campaign walk is
    `crpg-persist`'s `walk_campaign_with_paths` under `walk_limits()`, a field
    copy of `crpg_data::CAMPAIGN_LIMITS` (A3.1: `file_bytes`, `entries`,
@@ -593,20 +614,21 @@ up generically with no CLI edit.
    line on stderr with exit 2; `--json` never promises JSON for an
    unparsable command line.
 5. **Gate 8 is the ordinary black-box test, never a placeholder.** The
-   `gate_8_manifest_drives_every_fixture_campaign` test reads T011a's
-   data-owned `expected.json` as data, requires discovered `campaign.json`
-   roots to equal manifest roots exactly (non-vacuous), and invokes the
-   shipped binary per entry. Future fixtures extend the manifest in
-   `crpg-data`; this test picks them up generically with no CLI edit.
+   `gate_8_manifest_drives_every_fixture_campaign` test reads T199b's
+   data-owned `compile_expected.json` as data (T199c), requires discovered
+   `campaign.json` roots to equal manifest roots exactly (non-vacuous), and
+   invokes the shipped binary per entry. Future fixtures extend the manifest
+   in `crpg-data`; this test picks them up generically with no CLI edit.
 6. **Replay stays byte-for-byte, exit-for-exit** — plus the one authorized
    T011b repair: a flag in first position (`replay --bogus`,
    `replay --golden g`) is usage exit 2, not missing-file exit 1, with
    regression tests on both sides. No other replay semantic, default, or
    golden behavior may change here.
 7. **Dependencies for validate.** `std`, the `crpg-data` path edge (thin data
-   direction), and T199a's `crpg-persist` edge for the shared walker, plus
-   `serde_json` and the path crates. The engine version type is inferred from
-   `validate_files`, so no semver edge exists. No parser, error, snapshot, or
+   direction), T199a's `crpg-persist` edge for the shared walker, T199c's
+   `crpg-game` edge for the one compile and its `CompileError` mapping, plus
+   `serde_json` and the path crates. Compile parses the engine version text
+   itself, so no semver edge exists. No parser, error, snapshot, or
    tempfile crate — T013 retained hand-rolled parsing crate-wide with no
    library.
 
@@ -1079,3 +1101,4 @@ network-dependent CI step.
 - 2026-12-22 (UTC) · opencode-go/deepseek-v4.1-flash + T188c+T189d · Corrected the generated stem count to 25 and added `actions`, matching `generated_schemas()` after T186 and T189 added stems.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T199a · Documented the shared-walker migration: every campaign walk is `crpg-persist`'s under `walk_limits()` (A3.1 limits) and maps refusals through `walk_error_diagnostic`, with no private walker remaining.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T214b · Documented `op_on.when.trigger` as a pattern (the two built-in words or an A1.1 id) so the plan schema can accept per-campaign declared triggers without a fixed enum.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T199c · Updated `validate` in the CLI contract, flow, and invariants to one `crpg_game::compile` (stage order, single load, Reading 5 `CompileError` mapping, gate 8 reading `compile_expected.json`).

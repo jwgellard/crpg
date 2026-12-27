@@ -18,6 +18,9 @@ crpg-data = { path = "../crpg-data" }
 # T199a (T199/F0n, ADR-0039 A3.3): every campaign walk is crpg-persist's
 # shared bounded walker, with A3.1's limits.
 crpg-persist = { path = "../crpg-persist" }
+# T199c (T199/F0n, ADR-0039 A3.8): validate is one crpg-game compile, so it
+# refuses what the hosts refuse; the combat commands (T199d) share it.
+crpg-game = { path = "../crpg-game" }
 crpg-sim = { path = "../crpg-sim" }
 crpg-testkit = { path = "../crpg-testkit" }
 serde_json = { workspace = true }

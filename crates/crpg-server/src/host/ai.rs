@@ -81,6 +81,29 @@ pub(crate) struct AiTurn {
 }
 
 impl Host {
+    /// The AI-controlled combatants: empty unless attached; otherwise every
+    /// combatant whose placement no seat names, ascending by entity (T196d
+    /// D-1).
+    pub fn ai_actors(&self) -> Vec<EntityId> {
+        let Some(attachment) = self.attached.as_ref() else {
+            return Vec::new();
+        };
+        let world = self.history.world();
+        let mut actors: Vec<EntityId> = world
+            .combatants()
+            .iter()
+            .filter(|(_, state)| !attachment.seated.contains(&state.placement()))
+            .map(|(entity, _)| entity)
+            .collect();
+        actors.sort_unstable();
+        actors
+    }
+
+    /// Who is on which side in the live encounter (T196d D-1).
+    pub fn ai_sides(&self) -> crpg_ai::Sides {
+        crpg_ai::Sides::of_encounter(self.history.world())
+    }
+
     /// One AI drive (D-1..D-12): `Closed` first; otherwise always `Ok`.
     pub fn drive_ai(
         &mut self,

@@ -22,7 +22,7 @@ use crpg_net::transport::Transport;
 
 use crate::host::{
     AdvanceReport, Host, HostError, IngestDisposition, MoveAdmission, PeerHandle,
-    TransferDisposition, TransferRefusal,
+    TransferDisposition, TransferRefusal, MVP_AI_BUDGET,
 };
 use crate::quic::{QuicHost, QuicHostError, QuicPumpReport, MAX_DRAIN_PER_CONNECTION};
 
@@ -32,6 +32,102 @@ pub const TICK_PERIOD_MS: u64 = 50;
 /// The most retirement records a `LocalHost` keeps; the oldest is dropped
 /// first (B-9; crate invariant 6: every ledger is bounded).
 pub const MAX_RETIRED_RECORDS: usize = 64;
+
+/// The server AI's wait before each act (D78b; moved from crpg-godot v4.rs:120).
+pub const AI_STEP_DELAY_MS: u64 = 600;
+
+/// The one server-side AI driver (ADR-0039 A3.7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AiDriver {
+    /// Milliseconds the driver waits before an AI act.
+    delay_ms: u64,
+    /// The time the next act is due, while armed.
+    due: Option<u64>,
+}
+
+impl AiDriver {
+    /// A driver with [`AI_STEP_DELAY_MS`], disarmed.
+    pub fn new() -> Self {
+        Self {
+            delay_ms: AI_STEP_DELAY_MS,
+            due: None,
+        }
+    }
+
+    /// A driver with an explicit delay, disarmed.
+    pub fn with_delay(delay_ms: u64) -> Self {
+        Self {
+            delay_ms,
+            due: None,
+        }
+    }
+
+    /// One cycle's AI stage over `host` at `now_ms` (T196d D-2).
+    pub fn step(&mut self, host: &mut Host, now_ms: u64) -> Result<(), HostError> {
+        if host.is_closed() {
+            return Err(HostError::Closed);
+        }
+        let actors = host.ai_actors();
+        if !host.ai_due(&actors) {
+            self.due = None;
+            return Ok(());
+        }
+        match self.due {
+            None => {
+                self.due = Some(now_ms.saturating_add(self.delay_ms));
+                Ok(())
+            }
+            Some(due) if now_ms >= due => {
+                self.due = None;
+                let sides = host.ai_sides();
+                host.drive_ai(&sides, &actors, MVP_AI_BUDGET)?;
+                Ok(())
+            }
+            Some(_) => Ok(()),
+        }
+    }
+
+    /// One cycle's AI stage over `quic` at `now_ms` (T196d D-3).
+    pub fn step_quic(&mut self, quic: &mut QuicHost, now_ms: u64) -> Result<(), QuicHostError> {
+        let actors = quic.host().ai_actors();
+        if !quic.host().ai_due(&actors) {
+            self.due = None;
+            return Ok(());
+        }
+        match self.due {
+            None => {
+                self.due = Some(now_ms.saturating_add(self.delay_ms));
+                Ok(())
+            }
+            Some(due) if now_ms >= due => {
+                self.due = None;
+                let sides = quic.host().ai_sides();
+                quic.drive_ai(&sides, &actors, MVP_AI_BUDGET)?;
+                Ok(())
+            }
+            Some(_) => Ok(()),
+        }
+    }
+
+    /// Boxes [`step`](Self::step) as a `LocalHost` AI hook (T196d D-4).
+    pub fn into_hook(self) -> AiHook {
+        let mut driver = self;
+        Box::new(move |host, now_ms| driver.step(host, now_ms))
+    }
+
+    /// Boxes [`step_quic`](Self::step_quic) as a `QuicHosting` AI hook
+    /// (T196d D-4).
+    pub fn into_quic_hook(self) -> QuicAiHook {
+        let mut driver = self;
+        Box::new(move |quic, now_ms| driver.step_quic(quic, now_ms))
+    }
+}
+
+impl Default for AiDriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 /// One hosting of the one `Host`: the five stages of a cycle.
 pub trait Hosting {

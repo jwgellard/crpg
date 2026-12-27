@@ -64,12 +64,29 @@ fn broken_root() -> PathBuf {
     fixtures_dir().join("broken_references")
 }
 
-/// T011a's checked-in canonical diagnostic snapshot for the broken fixture.
+/// T199b's checked-in compile snapshot for the broken fixture (T199c).
 fn broken_snapshot_path() -> PathBuf {
     data_dir()
         .join("tests")
         .join("snapshots")
-        .join("broken_references.diagnostics.json")
+        .join("broken_references.compile.json")
+}
+
+/// `ONE`: compile's findings for `one_area_one_creature` (T199c Notation).
+fn one() -> Vec<crpg_data::Diagnostic> {
+    let bytes = std::fs::read(
+        data_dir()
+            .join("tests")
+            .join("snapshots")
+            .join("one_area_one_creature.compile.json"),
+    )
+    .expect("ONE compile snapshot must exist");
+    serde_json::from_slice(&bytes).expect("ONE compile snapshot must parse")
+}
+
+/// `json(ONE)`.
+fn json_one() -> Vec<u8> {
+    crpg_data::canonical_json(&one()).expect("ONE serializes")
 }
 
 /// A fresh unique temp directory for one test.
@@ -453,7 +470,8 @@ fn fmt_validate_before_save_is_read_only() {
     let before = snapshot_dir(&trial);
     let trial_text = trial.to_str().expect("unicode").to_owned();
     let validate = run(&["validate", &trial_text, "--json"]);
-    assert_eq!(validate.status.code(), Some(0));
+    assert_eq!(validate.status.code(), Some(1));
+    assert_eq!(validate.stdout, json_one());
     assert_eq!(
         snapshot_dir(&trial),
         before,

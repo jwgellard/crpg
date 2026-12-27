@@ -204,6 +204,15 @@ combatant and creature record ascending by entity; `area()` is
 `world.area()`; `seat_grants()` is empty before attachment. `SeatGrant` lives
 in `src/host/bootstrap.rs` and is re-exported from `host`.
 
+T196d's additive `host` and `run` items: `Host::{ai_actors, ai_sides}` and
+`AI_STEP_DELAY_MS`, `AiDriver` (`new`, `with_delay`, `step`, `step_quic`,
+`into_hook`, `into_quic_hook`, `Default`). `Attachment` gains a private
+`seated` set filled at install from the union of every seat plan slot's
+`controls`. `ai_actors()` is empty before attachment, else every combatant
+whose placement is not in `seated`, ascending; `ai_sides()` is
+`crpg_ai::Sides::of_encounter(world)`. `run.rs` still names no `crpg_ai`
+type.
+
 ## Invariants
 
 1. **The host is the only mutator.** `HistoryWorld` stays private: no
@@ -801,6 +810,20 @@ git diff --check
   is the opening's or the sole ruleset. A second `start`-side rule belongs in
   the shared `prepare`/`install`, not beside one caller.
 
+- **The AI driver keeps no session; its pacer is never saved (T196d).**
+  `AiDriver` acts for `Host::ai_actors()` (attached combatants no seat
+  placement names, ascending) with `Host::ai_sides()`, gated by `Host::ai_due`,
+  waiting `AI_STEP_DELAY_MS` (600 ms by default; `with_delay` overrides it)
+  before each act. A closed host is `Err(Closed)` first with the driver
+  unchanged; not the AI's turn disarms; disarmed arms at
+  `now_ms.saturating_add(delay_ms)`; armed at or past due disarms and calls
+  `drive_ai` once with `MVP_AI_BUDGET`, discarding the report. `step_quic` is
+  the same over `quic.host()` and `quic.drive_ai` with no closed arm;
+  `into_hook`/`into_quic_hook` box it for the existing AI stage of the
+  unchanged cycle order. It stores only the delay and due time, never a
+  session or RNG, and a restore starts disarmed. A seat with no client is never
+  AI-driven (Decision 4). `run.rs` must not name `crpg_ai`.
+
 ### Where the host's code lives (F0d-1)
 
 The full per-file map of `src/host.rs` and `src/host/` is in
@@ -879,3 +902,4 @@ production child file imports by name from the defining module (no glob).
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196b · Added `Bootstrap`, `BootstrapError` and `Host::{attach, is_attached, definition_digest}` to the surface, the `crpg-game` edge to allowed dependencies, the registry-installed-once wording and the `attach`-once trap, so the contract matches the attach binding F0l part b lands.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196b fix · Noted that tests pin the registry install, the `AlreadyAttached` precedence and the `now_ms` that `attach` records, with the registry call-site comment updated to match, so the attach mutants are caught.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196c · Added `SeatGrant` and `Host::{start, seat_grants, placements, area}` to the surface and the `start`-bootstrap trap (opening rule, seat members and grants derived by the shared install), so the crate contract matches the `start` half of F0l part c.
+- 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196d · Added `Host::{ai_actors, ai_sides}` and `AI_STEP_DELAY_MS`/`AiDriver` to the surface and the AI-driver trap (no session, never-saved pacer, closed-first, both hostings' hooks), so the crate contract matches the one driver F0l part d lands.

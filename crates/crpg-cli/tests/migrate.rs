@@ -77,12 +77,39 @@ fn broken_root() -> PathBuf {
     fixtures_dir().join("broken_references")
 }
 
-/// T011a's checked-in canonical diagnostic snapshot for the broken fixture.
+/// T199b's checked-in compile snapshot for the broken fixture (T199c).
 fn broken_snapshot_path() -> PathBuf {
     data_dir()
         .join("tests")
         .join("snapshots")
-        .join("broken_references.diagnostics.json")
+        .join("broken_references.compile.json")
+}
+
+/// `lines(v)`: each diagnostic's `Display` plus one LF, concatenated.
+fn lines(diagnostics: &[crpg_data::Diagnostic]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for diagnostic in diagnostics {
+        out.extend_from_slice(diagnostic.to_string().as_bytes());
+        out.push(b'\n');
+    }
+    out
+}
+
+/// `ONE`: compile's findings for `one_area_one_creature` (T199c Notation).
+fn one() -> Vec<crpg_data::Diagnostic> {
+    let bytes = std::fs::read(
+        data_dir()
+            .join("tests")
+            .join("snapshots")
+            .join("one_area_one_creature.compile.json"),
+    )
+    .expect("ONE compile snapshot must exist");
+    serde_json::from_slice(&bytes).expect("ONE compile snapshot must parse")
+}
+
+/// `json(ONE)`.
+fn json_one() -> Vec<u8> {
+    crpg_data::canonical_json(&one()).expect("ONE serializes")
 }
 
 /// A fresh unique temp directory for one test. Tests run in parallel, so the
@@ -437,9 +464,11 @@ fn noncanonical_current_canonicalizes_only_on_explicit_migrate() {
     let validate_before = run(&["validate", &arg]);
     assert_eq!(
         validate_before.status.code(),
-        Some(0),
-        "noncanonical-current still validates clean: {validate_before:?}"
+        Some(1),
+        "noncanonical-current compile prints ONE: {validate_before:?}"
     );
+    assert!(validate_before.stdout.is_empty());
+    assert_eq!(validate_before.stderr, lines(&one()));
     assert_eq!(
         std::fs::read(&target).expect("must read"),
         compact.as_bytes(),
@@ -902,19 +931,19 @@ fn ascii_case_collision_reaches_data_as_layout() {
 }
 
 /// Replay and validate keep their full byte/exit contracts after the migrate
-/// addition: clean validate stays silent `[]\n`, broken validate still
-/// byte-equals its snapshot, and replay usage still exits 2.
+/// addition: validate prints compile's findings (T199c), broken validate still
+/// byte-equals its compile snapshot, and replay usage still exits 2.
 #[test]
 fn replay_and_validate_contracts_are_preserved() {
     let root = valid_root();
     let arg = root.to_str().expect("utf-8 fixture path").to_owned();
     let plain = run(&["validate", &arg]);
-    assert_eq!(plain.status.code(), Some(0), "{plain:?}");
+    assert_eq!(plain.status.code(), Some(1), "{plain:?}");
     assert!(plain.stdout.is_empty());
-    assert!(plain.stderr.is_empty());
+    assert_eq!(plain.stderr, lines(&one()));
     let json = run(&["validate", &arg, "--json"]);
-    assert_eq!(json.status.code(), Some(0));
-    assert_eq!(json.stdout, b"[]\n".to_vec());
+    assert_eq!(json.status.code(), Some(1));
+    assert_eq!(json.stdout, json_one());
     assert!(json.stderr.is_empty());
 
     let broken = broken_root();

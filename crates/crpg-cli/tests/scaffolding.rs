@@ -57,6 +57,37 @@ fn valid_root() -> PathBuf {
         .join("one_area_one_creature")
 }
 
+/// `ONE`: compile's findings for `one_area_one_creature` (T199c Notation).
+fn one() -> Vec<crpg_data::Diagnostic> {
+    let bytes = std::fs::read(
+        data_dir()
+            .join("tests")
+            .join("snapshots")
+            .join("one_area_one_creature.compile.json"),
+    )
+    .expect("ONE compile snapshot must exist");
+    serde_json::from_slice(&bytes).expect("ONE compile snapshot must parse")
+}
+
+/// `NX(file, pointer, status, owner)`: one `not_executed` warning.
+fn nx(file: &str, pointer: &str, status: &str, owner: &str) -> crpg_data::Diagnostic {
+    crpg_data::Diagnostic {
+        file: Some(file.parse().expect("valid logical path")),
+        pointer: pointer.to_owned(),
+        severity: crpg_data::Severity::Warning,
+        code: crpg_data::DiagnosticCode::NotExecuted,
+        message: format!("{status}; owner: {owner}"),
+        suggested_fix: Some("keep it for a later engine version, or remove it".to_owned()),
+    }
+}
+
+/// `ONE ++ extra`, serialized canonically.
+fn one_plus(extra: Vec<crpg_data::Diagnostic>) -> Vec<u8> {
+    let mut diagnostics = one();
+    diagnostics.extend(extra);
+    crpg_data::canonical_json(&diagnostics).expect("diagnostics serialize")
+}
+
 /// A fresh unique temp directory for one test. Tests run in parallel, so the
 /// name carries the test's own slug; stale leftovers are removed first so a
 /// crashed run cannot fake a result.
@@ -286,8 +317,15 @@ fn new_quest_scaffold_matches_independently_specified_bytes() {
 }
 
 /// Installs one scaffold document plus its locale entries in a fresh private
-/// copy of the clean fixture, then requires `validate --json` to accept it.
-fn validate_scaffold(name: &str, relative_path: &str, document: &[u8], locale_keys: &[&str]) {
+/// copy of the clean fixture, then requires `validate --json` to print
+/// compile's `ONE ++ extra` findings (T199c).
+fn validate_scaffold(
+    name: &str,
+    relative_path: &str,
+    document: &[u8],
+    locale_keys: &[&str],
+    extra: Vec<crpg_data::Diagnostic>,
+) {
     let root = temp_root(name);
     let trial = root.join("trial");
     copy_dir(&valid_root(), &trial);
@@ -319,8 +357,8 @@ fn validate_scaffold(name: &str, relative_path: &str, document: &[u8], locale_ke
         trial.to_str().expect("temp root is unicode"),
         "--json",
     ]);
-    assert_eq!(output.status.code(), Some(0), "trial {name}");
-    assert_eq!(output.stdout, b"[]\n", "trial {name}");
+    assert_eq!(output.status.code(), Some(1), "trial {name}");
+    assert_eq!(output.stdout, one_plus(extra), "trial {name}");
     assert!(output.stderr.is_empty(), "trial {name}");
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -332,6 +370,7 @@ fn new_creature_validates_in_a_private_campaign() {
         "creatures/scaffold-gadwall.json",
         EXPECTED_CREATURE.as_bytes(),
         &["creature.gadwall.name"],
+        Vec::new(),
     );
 }
 
@@ -342,6 +381,7 @@ fn new_item_validates_in_a_private_campaign() {
         "items/scaffold-baton.json",
         EXPECTED_ITEM.as_bytes(),
         &["item.baton.name"],
+        Vec::new(),
     );
 }
 
@@ -352,6 +392,12 @@ fn new_dialogue_validates_in_a_private_campaign() {
         "dialogue/scaffold-parley.json",
         EXPECTED_DIALOGUE.as_bytes(),
         &["dialogue.parley.name"],
+        vec![nx(
+            "dialogue/scaffold-parley.json",
+            "",
+            "no engine plays dialogue",
+            "F8",
+        )],
     );
 }
 
@@ -362,6 +408,12 @@ fn new_quest_validates_in_a_private_campaign() {
         "quests/scaffold-courier.json",
         EXPECTED_QUEST.as_bytes(),
         &["quest.courier.name", "quest.courier.state.done"],
+        vec![nx(
+            "quests/scaffold-courier.json",
+            "/states/0/terminal",
+            "no run time reads terminal; only validation does",
+            "T057",
+        )],
     );
 }
 
@@ -660,8 +712,20 @@ fn llm_trial_responses_validate_in_private_campaigns() {
             locale_bytes.push('\n');
             std::fs::write(&locale_path, locale_bytes).expect("locale must update");
             let output = run(&["validate", trial.to_str().expect("unicode"), "--json"]);
-            assert_eq!(output.status.code(), Some(0), "llm trial {stem}");
-            assert_eq!(output.stdout, b"[]\n", "llm trial {stem}");
+            let extra = match &document {
+                crpg_data::Document::Dialogue(_) => {
+                    vec![nx(relative, "", "no engine plays dialogue", "F8")]
+                }
+                crpg_data::Document::Quest(_) => vec![nx(
+                    relative,
+                    "/states/0/terminal",
+                    "no run time reads terminal; only validation does",
+                    "T057",
+                )],
+                _ => Vec::new(),
+            };
+            assert_eq!(output.status.code(), Some(1), "llm trial {stem}");
+            assert_eq!(output.stdout, one_plus(extra), "llm trial {stem}");
             assert!(output.stderr.is_empty(), "llm trial {stem}");
             let _ = std::fs::remove_dir_all(&root);
         }
