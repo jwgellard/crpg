@@ -1391,9 +1391,11 @@ fn item9_semantic_unknown_stat() {
                     value: 1,
                     priority: 0,
                     name: None,
+                    condition: None,
                 }],
                 duration_rounds: 1,
                 grants: None,
+                lifetime: None,
             }),
         );
     });

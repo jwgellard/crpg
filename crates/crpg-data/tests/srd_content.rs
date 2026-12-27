@@ -1081,9 +1081,11 @@ fn duplicate_slugs_and_missing_locale_cover_effects() {
                     value: 1,
                     priority: 0,
                     name: None,
+                    condition: None,
                 }],
                 duration_rounds: 1,
                 grants: None,
+                lifetime: None,
             }),
         );
     });
@@ -1147,9 +1149,11 @@ fn orphan_effects_keep_only_generic_checks_and_no_orphans_shipped() {
                     value: 1,
                     priority: 0,
                     name: None,
+                    condition: None,
                 }],
                 duration_rounds: 3,
                 grants: None,
+                lifetime: None,
             }),
         );
     });

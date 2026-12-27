@@ -310,6 +310,20 @@ pub const NOT_EXECUTED: &[NotExecutedRow] = &[
         status: "no client draws the ruleset UI document yet",
         owner: "F9",
     },
+    NotExecutedRow {
+        family: "crpg.effect",
+        pattern: "/lifetime",
+        condition: Condition::Present,
+        status: "no run time applies a permanent, while-equipped or until-rest lifetime",
+        owner: "F3",
+    },
+    NotExecutedRow {
+        family: "crpg.effect",
+        pattern: "/modifiers/*/condition",
+        condition: Condition::Present,
+        status: "no rule reads a modifier's condition",
+        owner: "F3",
+    },
 ];
 
 /// The manifest: the first `Document::Campaign` in key order, with its path.

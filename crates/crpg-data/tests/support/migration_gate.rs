@@ -497,9 +497,11 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
                 value: 1,
                 priority: 0,
                 name: None,
+                condition: None,
             }],
             duration_rounds: 2,
             grants: None,
+            lifetime: None,
         }),
         Document::Ui(UiDocument {
             ruleset: id(70),

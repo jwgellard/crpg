@@ -332,6 +332,32 @@ pub struct EffectModifierWire {
     #[serde(deserialize_with = "crate::types::required_nullable")]
     #[schemars(required, schema_with = "crate::schema::nullable_text")]
     pub name: Option<String>,
+    /// Tag gate on this modifier; absent means true. Tags only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub condition: Option<crate::ConditionWire>,
+}
+
+/// How long an effect lasts when it is not bound to a number of rounds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectLifetimeWire {
+    /// Ends only when something removes it.
+    Permanent,
+    /// Attached while its item is equipped.
+    WhileEquipped,
+    /// Ends at the bearer's next completed rest.
+    UntilRest,
+}
+
+impl EffectLifetimeWire {
+    /// The wire word of this lifetime.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Permanent => "permanent",
+            Self::WhileEquipped => "while_equipped",
+            Self::UntilRest => "until_rest",
+        }
+    }
 }
 
 /// Authored effect: lifetime-bearing modifiers with one shared policy.
@@ -357,11 +383,14 @@ pub struct Effect {
     pub policy: PolicyWire,
     /// Modifiers in authored order; every entry shares `mod_type`.
     pub modifiers: Vec<EffectModifierWire>,
-    /// Lifetime in rounds, always at least one.
+    /// Lifetime in rounds: at least one, or 0 exactly when `lifetime` is present.
     pub duration_rounds: u32,
     /// Distinct tag names held by the aimed combatant while attached; absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grants: Option<Vec<String>>,
+    /// Non-round lifetime; present means `duration_rounds` is 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifetime: Option<EffectLifetimeWire>,
 }
 
 /// Authored ruleset: stat declarations, health designation, pools, abilities.
@@ -1839,7 +1868,7 @@ pub(crate) fn validate_combat_local(document: &crate::Document) -> Result<(), Da
                     return Err(malformed("duplicate effect modifier id"));
                 }
             }
-            if effect.duration_rounds == 0 {
+            if effect.duration_rounds == 0 && effect.lifetime.is_none() {
                 return Err(malformed("effect duration must be at least one round"));
             }
             for modifier in &effect.modifiers {
@@ -1852,6 +1881,23 @@ pub(crate) fn validate_combat_local(document: &crate::Document) -> Result<(), Da
                     return Err(malformed(
                         "effect grants must hold 1..=1024 distinct nonempty tags",
                     ));
+                }
+            }
+            if let Some(lifetime) = effect.lifetime {
+                if effect.duration_rounds != 0 {
+                    return Err(malformed(format!(
+                        "effect lifetime {} needs duration_rounds 0",
+                        lifetime.as_str()
+                    )));
+                }
+            }
+            for modifier in &effect.modifiers {
+                if let Some(condition) = &modifier.condition {
+                    crate::condition::check_condition(
+                        condition,
+                        &format!("effect modifier {}", modifier.id),
+                        true,
+                    )?;
                 }
             }
             Ok(())
