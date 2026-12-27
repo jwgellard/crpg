@@ -15,8 +15,10 @@ use std::path::{Path, PathBuf};
 
 use crpg_core::{EntityId, Fx16_16};
 use crpg_game::{Digest, GameDefinition, SourcePath};
+use crpg_nav::{bake_box, NavRect};
 use crpg_net::protocol_v3::PauseRights;
 use crpg_persist::{load_file, save_file, MAX_PAYLOAD_BYTES};
+use crpg_script::{Limits, PageVocabulary};
 use crpg_server::checkpoint::CheckpointError;
 use crpg_server::host::{
     Bootstrap, BootstrapError, ControlGrant, DisclosureGrants, FactGrants, Host, HostError,
@@ -28,8 +30,9 @@ use crpg_server::save::{
     HOST_SAVE_FIXED_BYTES, HOST_SAVE_KIND, HOST_SAVE_VERSION, MAX_HOST_SAVE_DIGEST_HEADER_BYTES,
     MAX_HOST_SAVE_HEADER_BYTES,
 };
-use crpg_sim::{CombatAction, EncounterMode, NavRevision};
-use definition::{basic, def, ent, mp, sp, Files, CFG, E, F};
+use crpg_sim::{CombatAction, CombatError, EncounterMode, MoveError, NavRevision};
+use definition::{basic, def, ent, mp, sp, Files, CFG, D, E, F};
+use serde_json::json;
 
 // ---------------------------------------------------------------------------
 // Helpers.
@@ -149,6 +152,30 @@ fn saved_after_five(dir: &Path) -> (GameDefinition, Host, PathBuf) {
 
 fn payload_of(file: &Path) -> Vec<u8> {
     load_file(file, HOST_SAVE_KIND).expect("the envelope loads")
+}
+
+/// A well-formed entity id the saved world does not hold.
+fn ghost() -> EntityId {
+    serde_json::from_value(json!({"index": 4095, "generation": 1}))
+        .expect("a well-formed entity id")
+}
+
+/// The E4 save loaded at 500 and then attached at 500: the attached twin.
+fn loaded_attached(file: &Path, identity: &SaveIdentity, definition: &GameDefinition) -> Host {
+    let mut host = load_host_file(file, identity, 2, 500).expect("loads").host;
+    host.attach(definition, 500, mp()).expect("attaches");
+    host
+}
+
+/// A whole-metre 10 x 10 floor box for `bind_nav_mesh`.
+fn floor_mesh() -> crpg_nav::NavMesh {
+    let rect = NavRect {
+        min_x: Fx16_16::ZERO,
+        min_z: Fx16_16::ZERO,
+        max_x: Fx16_16::from_int(10),
+        max_z: Fx16_16::from_int(10),
+    };
+    bake_box(Fx16_16::ZERO, rect, &[]).expect("bakes")
 }
 
 /// A one-byte edit of `file`'s first occurrence of `from` (same length).
@@ -467,6 +494,205 @@ fn restore_without_attach_refuses_its_first_operation() {
     r.attach(&definition, 600, mp()).expect("attaches");
     assert_eq!(r.unpause(600), Ok(()));
     assert_eq!(r.tick(), Ok(()));
+}
+
+/// E-5 (Errors): the gate sits after each entry's `Closed` check and before
+/// whatever the entry checks next. Each row gives the unattached, digest-bearing
+/// load an argument its next check refuses, expects `NotAttached` with the host
+/// unchanged, and expects the attached twin to give a different result.
+#[test]
+fn e5_gate_precedes_other_checks() {
+    let dir = case_dir("e5_gate_precedes_other_checks");
+    let (definition, s, file) = saved_after_five(&dir);
+    let identity = identity_of(&definition);
+    let actor = ent(&s, E);
+    let foe = ent(&s, F);
+    let ghost = ghost();
+    let destination = [Fx16_16::from_int(4), Fx16_16::ZERO, Fx16_16::from_int(4)];
+    let rights = PauseRights {
+        pause: true,
+        unpause: true,
+    };
+
+    assert_ne!(ghost, actor);
+    assert_ne!(ghost, foe);
+
+    type Row = (
+        &'static str,
+        Box<dyn Fn(&mut Host) -> Result<(), HostError>>,
+        Result<(), HostError>,
+    );
+    let rows: Vec<Row> = vec![
+        (
+            "unpause",
+            Box::new(|h| h.unpause(100)),
+            Err(HostError::TimeRegression),
+        ),
+        (
+            "advance",
+            Box::new(|h| h.advance(100).map(|_| ())),
+            Err(HostError::TimeRegression),
+        ),
+        ("tick", Box::new(|h| h.tick()), Ok(())),
+        (
+            "bind_peer",
+            Box::new(|h| {
+                h.bind_peer(
+                    ControlGrant { actors: Vec::new() },
+                    DisclosureGrants::default(),
+                    100,
+                )
+                .map(|_| ())
+            }),
+            Err(HostError::TimeRegression),
+        ),
+        (
+            "bind_snapshot_peer",
+            Box::new(|h| {
+                h.bind_snapshot_peer(
+                    ControlGrant { actors: Vec::new() },
+                    DisclosureGrants::default(),
+                    100,
+                )
+                .map(|_| ())
+            }),
+            Err(HostError::TimeRegression),
+        ),
+        (
+            "bind_v3_peer",
+            Box::new(move |h| {
+                h.bind_v3_peer(
+                    ControlGrant { actors: Vec::new() },
+                    DisclosureGrants::default(),
+                    FactGrants::default(),
+                    rights,
+                    100,
+                )
+                .map(|_| ())
+            }),
+            Err(HostError::TimeRegression),
+        ),
+        (
+            "bind_v4_peer",
+            Box::new(move |h| {
+                h.bind_v4_peer(
+                    ControlGrant { actors: Vec::new() },
+                    DisclosureGrants::default(),
+                    FactGrants::default(),
+                    rights,
+                    100,
+                )
+                .map(|_| ())
+            }),
+            Err(HostError::TimeRegression),
+        ),
+        (
+            "host_action",
+            Box::new(move |h| {
+                h.host_action(&CombatAction::EndTurn { actor: ghost })
+                    .map(|_| ())
+            }),
+            Err(HostError::Combat(CombatError::AbsentActor { actor: ghost })),
+        ),
+        (
+            "host_move",
+            Box::new(move |h| h.host_move(ghost, destination).map(|_| ())),
+            Err(HostError::Combat(CombatError::AbsentActor { actor: ghost })),
+        ),
+        (
+            "move_to",
+            Box::new(move |h| h.move_to(ghost, destination).map(|_| ())),
+            Err(HostError::Move(MoveError::AbsentEntity { entity: ghost })),
+        ),
+        (
+            "halt",
+            Box::new(move |h| h.halt(ghost).map(|_| ())),
+            Err(HostError::Move(MoveError::AbsentEntity { entity: ghost })),
+        ),
+        (
+            "place",
+            Box::new(move |h| h.place(ghost, destination)),
+            Err(HostError::Move(MoveError::AbsentEntity { entity: ghost })),
+        ),
+        (
+            "request_mode",
+            Box::new(|h| h.request_mode(EncounterMode::RealTime)),
+            Err(HostError::Combat(CombatError::ModeUnsupported)),
+        ),
+    ];
+
+    let mut r = load_host_file(&file, &identity, 2, 500)
+        .expect("loads")
+        .host;
+    assert!(!r.is_attached());
+    assert!(r.definition_digest().is_some());
+    let before = state(&r);
+    for (name, call, attached_expected) in &rows {
+        assert_ne!(
+            attached_expected,
+            &Err(HostError::NotAttached),
+            "{name}: the attached twin must give a different result"
+        );
+        assert_eq!(call(&mut r), Err(HostError::NotAttached), "{name}");
+        assert_eq!(state(&r), before, "{name} changes nothing");
+
+        let mut twin = loaded_attached(&file, &identity, &definition);
+        assert_eq!(
+            &call(&mut twin),
+            attached_expected,
+            "{name}: the attached twin answers past the gate"
+        );
+    }
+}
+
+/// Errors: `HostError::NotAttached`'s Display text is the contract's.
+#[test]
+fn not_attached_error_text_is_pinned() {
+    assert_eq!(
+        HostError::NotAttached.to_string(),
+        "NotAttached at host/admission"
+    );
+}
+
+/// E-5 (E-5): bounds, mesh, pages and settings are ungated on the same
+/// unattached, digest-bearing load and succeed.
+#[test]
+fn e5_ungated_entries_answer_on_a_digest_bearing_load() {
+    let dir = case_dir("e5_ungated_entries");
+    let (definition, _s, file) = saved_after_five(&dir);
+    let identity = identity_of(&definition);
+    let mut r = load_host_file(&file, &identity, 2, 500)
+        .expect("loads")
+        .host;
+    assert!(!r.is_attached());
+    assert!(r.definition_digest().is_some());
+
+    let bounds = &definition.area_bounds()[&D];
+    assert_eq!(
+        r.bind_area_bounds(bounds.min, bounds.max).map(|_| ()),
+        Ok(()),
+        "bind_area_bounds"
+    );
+    assert_eq!(
+        r.bind_nav_mesh(floor_mesh()).map(|_| ()),
+        Ok(()),
+        "bind_nav_mesh"
+    );
+    let interpreter = definition
+        .build_interpreter(PageVocabulary::builtin())
+        .expect("the definition's pages build");
+    assert_eq!(
+        r.bind_event_pages(interpreter, Limits::DEFAULT),
+        Ok(()),
+        "bind_event_pages"
+    );
+    assert_eq!(
+        r.set_settings(HostSettings::multiplayer(), 500),
+        Ok(()),
+        "set_settings"
+    );
+    assert!(!r.is_attached());
+    assert!(r.definition_digest().is_some());
 }
 
 /// E6 (E-4, AT15): an edited document is refused, an edited locale is not.
