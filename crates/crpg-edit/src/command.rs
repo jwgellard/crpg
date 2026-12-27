@@ -11,6 +11,9 @@ pub enum EditTarget {
 }
 
 /// The closed set of editor mutations. Every mutation goes through one of these.
+// `Document` is large by contract and still growing; these values are few and
+// short-lived, so a size gap between variants costs nothing worth a `Box`.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditCommand {
     /// Add a complete new document at an unused path.
