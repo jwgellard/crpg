@@ -17,6 +17,7 @@ Exit 0 on success, 2 on a usage error or a missing task file (`no-task`).
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -70,6 +71,61 @@ FIXED_SECTIONS = [
     ("Out of scope", "<MANAGER: out of scope>"),
     ("Size budget", "<MANAGER: size budget>"),
 ]
+
+ATLAS_HEADING = "## What the Atlas knows (pre-answered)"
+ATLAS_MAX_NAMES = 16
+ATLAS_MAX_LINES = 40
+ATLAS_MAX_MATCHES = 3
+ATLAS_MAX_USED_BY = 4
+ATLAS_MAX_TESTS = 3
+
+RUST_KEYWORDS = frozenset(
+    """
+    as async await break const continue crate dyn else enum extern false fn for
+    if impl in let loop match mod move mut pub ref return self Self static
+    struct super trait true type unsafe use where while yield try abstract
+    become box do final macro override priv typeof unsized virtual union
+    """.split()
+)
+PRIMITIVE_TYPES = frozenset(
+    """
+    bool char str i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f16 f32
+    f64 f128
+    """.split()
+)
+STD_NAMES = frozenset(
+    """
+    Vec Option String Result BTreeMap BTreeSet HashMap HashSet Box Arc Rc Cell
+    RefCell Cow Path PathBuf OsStr OsString Ordering Duration Instant
+    SystemTime Iterator IntoIterator Default Clone Copy Debug Display
+    PartialEq Eq PartialOrd Ord Hash Some None Ok Err Send Sync Sized Unpin
+    AsRef From Into TryFrom TryInto ToString ToOwned Drop Fn FnMut FnOnce
+    Mutex RwLock MutexGuard OnceLock MaybeUninit NonNull PhantomData
+    ManuallyDrop Range RangeInclusive Read Write BufRead BufReader BufWriter
+    File Stdin Stdout Stderr Error TypeId Any Future Pin Context Waker Poll
+    Weak VecDeque BinaryHeap LinkedList Slice
+    """.split()
+)
+ATLAS_IGNORED_NAMES = RUST_KEYWORDS | PRIMITIVE_TYPES | STD_NAMES
+
+IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+INTERFACE_TOKEN_RE = re.compile(
+    r"`([^`\n]+)`|\b(?:struct|enum|fn|trait|type|const|mod)\s+([A-Za-z_][A-Za-z0-9_]*)"
+)
+INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
+PATH_TOKEN_RE = re.compile(r"^[A-Za-z0-9_.+/-]+$")
+PATH_EXTENSIONS = (
+    ".rs",
+    ".md",
+    ".py",
+    ".json",
+    ".toml",
+    ".txt",
+    ".ps1",
+    ".sh",
+    ".yml",
+    ".yaml",
+)
 
 
 # --------------------------------------------------------------------------
@@ -360,6 +416,262 @@ def section_reference(task_id: str, section: dict) -> str:
 
 
 # --------------------------------------------------------------------------
+# CRPG Atlas pre-answers (T229, D105)
+
+
+def _name_from_backtick(span: str) -> str | None:
+    """The identifier a backticked span names, last `::` segment if qualified."""
+    token = span.strip()
+    if "::" in token:
+        token = token.rsplit("::", 1)[-1]
+    if not IDENT_RE.match(token):
+        return None
+    return token
+
+
+def _looks_like_path(token: str) -> bool:
+    token = token.strip()
+    if not token or any(char.isspace() for char in token):
+        return False
+    if not PATH_TOKEN_RE.match(token):
+        return False
+    if "/" in token:
+        return True
+    return token.lower().endswith(PATH_EXTENSIONS)
+
+
+def _owns_paths(body: str) -> list[str]:
+    """Backticked paths in an Owns section body (inline code and fences)."""
+    paths: list[str] = []
+    inside_fence = False
+    for raw in body.split("\n"):
+        line = raw.rstrip("\r")
+        stripped = line.strip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            inside_fence = not inside_fence
+            continue
+        if inside_fence:
+            token = stripped.split()[0] if stripped.split() else ""
+            while token.startswith(("-", "*")):
+                token = token[1:]
+            if _looks_like_path(token) and token not in paths:
+                paths.append(token)
+            continue
+        for match in INLINE_CODE_RE.finditer(line):
+            token = match.group(1).strip()
+            if _looks_like_path(token) and token not in paths:
+                paths.append(token)
+    return paths
+
+
+def _owns_headings(headings: list[dict]) -> list[dict]:
+    found: list[dict] = []
+    for heading in headings:
+        if heading["level"] not in (2, 3, 4):
+            continue
+        name = _strip_prefix(normalize_heading(heading["text"]))
+        if name.startswith("owns") or name.startswith("files you own"):
+            found.append(heading)
+    found.sort(key=lambda heading: heading["line"])
+    return found
+
+
+def atlas_names(text: str, headings: list[dict], current: list[dict]) -> list[str]:
+    """Names the contract's Interface and Owns sections ask the Atlas about."""
+    names: list[str] = []
+    seen: set[str] = set()
+
+    def add(name: str | None) -> None:
+        if name is None or len(name) < 4:
+            return
+        if name in ATLAS_IGNORED_NAMES or name in seen:
+            return
+        if len(names) >= ATLAS_MAX_NAMES:
+            return
+        seen.add(name)
+        names.append(name)
+
+    interface = build_interface(text, headings, current)
+    for match in INTERFACE_TOKEN_RE.finditer(interface):
+        if match.group(1) is not None:
+            add(_name_from_backtick(match.group(1)))
+        else:
+            add(match.group(2))
+    for heading in _owns_headings(headings):
+        for path in _owns_paths(text[heading["body"] : heading["end"]]):
+            add(path)
+    return names
+
+
+def _one_line(text: object) -> str:
+    return " ".join(str(text).split())
+
+
+def _import_atlas(root: str) -> object:
+    path = os.path.join(root, "tools", "crpg-atlas", "atlas.py")
+    spec = importlib.util.spec_from_file_location("_crpg_atlas_brief", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _node_path(node: dict) -> str:
+    span = node.get("span")
+    if isinstance(span, dict) and isinstance(span.get("path"), str):
+        return span["path"]
+    path = node.get("path")
+    return path if isinstance(path, str) else ""
+
+
+def _exact_matches(atlas: object, index: object, name: str) -> list[dict]:
+    matches: list[dict] = []
+    for node in index.graph.get("nodes", []):
+        if not isinstance(node, dict):
+            continue
+        kind = node.get("kind")
+        if kind in ("symbol", "module", "crate") and node.get("name") == name:
+            matches.append(node)
+        elif kind == "file" and node.get("path") == name:
+            matches.append(node)
+    rank = getattr(atlas, "NODE_KIND_RANK", {})
+    matches.sort(
+        key=lambda node: (
+            rank.get(node.get("kind"), len(rank)),
+            str(node.get("id")),
+        )
+    )
+    return matches
+
+
+def _used_by(index: object, node: dict) -> str:
+    edge_kind = "depends_on" if node.get("kind") == "crate" else "imports"
+    sources: set[str] = set()
+    for edge in index.in_edges.get(node.get("id"), []):
+        if edge.get("kind") != edge_kind:
+            continue
+        source_id = edge.get("from")
+        source_node = index.nodes_by_id.get(source_id) if isinstance(source_id, str) else None
+        name = source_node.get("name") if isinstance(source_node, dict) else source_id
+        if isinstance(name, str) and name:
+            sources.add(name)
+    ordered = sorted(sources)
+    if not ordered:
+        return ""
+    text = ", ".join(ordered[:ATLAS_MAX_USED_BY])
+    if len(ordered) > ATLAS_MAX_USED_BY:
+        text += f" (+{len(ordered) - ATLAS_MAX_USED_BY})"
+    return text
+
+
+def _tests(index: object, node: dict) -> str:
+    targets: set[str] = set()
+    for edge in index.out_edges.get(node.get("id"), []):
+        if edge.get("kind") != "tested_by":
+            continue
+        target_id = edge.get("to")
+        target = index.nodes_by_id.get(target_id) if isinstance(target_id, str) else None
+        label: object = None
+        if isinstance(target, dict):
+            label = target.get("qualified_name")
+            if not isinstance(label, str) or not label:
+                label = target.get("name")
+            if (not isinstance(label, str) or not label) and isinstance(target.get("path"), str):
+                stem = os.path.splitext(os.path.basename(target["path"]))[0]
+                label = f"{stem}::{target.get('name')}"
+        if label is None:
+            label = target_id
+        if isinstance(label, str) and label:
+            targets.add(label)
+    ordered = sorted(targets)
+    if not ordered:
+        return ""
+    text = ", ".join(ordered[:ATLAS_MAX_TESTS])
+    if len(ordered) > ATLAS_MAX_TESTS:
+        text += f" (+{len(ordered) - ATLAS_MAX_TESTS})"
+    return text
+
+
+def _atlas_match_line(atlas: object, index: object, node: dict, name: str) -> str:
+    parts = [f"`{name}` ({node.get('kind')}) {atlas.node_location(node)}"]
+    used = _used_by(index, node)
+    if used:
+        parts.append(f"used by: {used}")
+    tests = _tests(index, node)
+    if tests:
+        parts.append(f"tests: {tests}")
+    return " · ".join(parts)
+
+
+def atlas_section(names: list[str], graph_path: str, root: str) -> list[str]:
+    """The pre-answered Atlas lines for `names`, at most 40 lines."""
+    if not names:
+        return ["No names in the contract's Interface or Owns sections to look up in the Atlas."]
+    if not graph_path or not os.path.isfile(graph_path):
+        return [
+            f"No Atlas graph at {graph_path}; build it with "
+            "tools/crpg-atlas/analyzer/atlas_index.py."
+        ]
+    try:
+        atlas = _import_atlas(root)
+    except Exception as error:
+        return [f"Atlas unavailable: {_one_line(error)}"]
+    try:
+        graph = atlas.load_graph(graph_path)
+    except atlas.GraphError as error:
+        message = _one_line(error)
+        if message.startswith("cannot read graph") or message.startswith("cannot parse graph"):
+            return [f"Atlas graph unreadable: {message}"]
+        return [f"Atlas graph schema refused: {message}"]
+    except Exception as error:
+        return [f"Atlas graph unreadable: {_one_line(error)}"]
+    try:
+        index = atlas.Index(graph)
+        freshness = atlas.compute_freshness(graph, root)
+    except Exception as error:
+        return [f"Atlas graph unreadable: {_one_line(error)}"]
+
+    changed = set(freshness.changed_files) if not freshness.fresh else set()
+    entries: list[tuple[str, list[str]]] = []
+    if not freshness.fresh:
+        behind = freshness.distance if isinstance(freshness.distance, int) else 0
+        entries.append(
+            (
+                f"Index is {behind} commits behind; lines marked * point at files "
+                "changed since: check those by hand.",
+                [],
+            )
+        )
+    unmatched: list[str] = []
+    for name in names:
+        matches = _exact_matches(atlas, index, name)
+        if not matches:
+            unmatched.append(name)
+            continue
+        for node in matches[:ATLAS_MAX_MATCHES]:
+            line = _atlas_match_line(atlas, index, node, name)
+            if not freshness.fresh and _node_path(node) in changed:
+                line = "* " + line
+            entries.append((line, [name]))
+    if unmatched:
+        entries.append(
+            (
+                "Not in the index (new, private, or added since it was built): "
+                + ", ".join(sorted(unmatched)),
+                list(unmatched),
+            )
+        )
+    if len(entries) > ATLAS_MAX_LINES:
+        kept = entries[: ATLAS_MAX_LINES - 1]
+        hidden = {item for _, entry_names in entries[ATLAS_MAX_LINES - 1 :] for item in entry_names}
+        lines = [line for line, _ in kept]
+        lines.append(f"… {len(hidden)} more names not shown")
+        return lines
+    return [line for line, _ in entries]
+
+
+# --------------------------------------------------------------------------
 # build
 
 
@@ -393,6 +705,7 @@ def build(task_id: str, text: str, root: str) -> tuple[str, dict]:
     )
 
     interface = build_interface(text, headings, current)
+    atlas_lines = atlas_section(atlas_names(text, headings, current), graph, root)
 
     # Title words, deduplicated case-insensitively: `Zebra zebra` must score
     # like `zebra` in recall, not double it.
@@ -425,6 +738,9 @@ def build(task_id: str, text: str, root: str) -> tuple[str, dict]:
         "",
         "## Interface",
         interface.rstrip("\n") if interface.endswith("\n") else interface,
+        "",
+        ATLAS_HEADING,
+        "\n".join(atlas_lines),
         "",
         "## Example to follow (follow-on tasks)",
         FIXED_SECTIONS[2][1],
@@ -469,6 +785,7 @@ def build(task_id: str, text: str, root: str) -> tuple[str, dict]:
         ],
         "bytes_in": len(text.encode("utf-8")),
         "bytes_out": len(brief.encode("utf-8")),
+        "atlas_lines": len(atlas_lines),
     }
     return brief, document
 
@@ -512,6 +829,7 @@ def main(argv: list[str] | None = None) -> int:
                         "sections": [],
                         "bytes_in": 0,
                         "bytes_out": 0,
+                        "atlas_lines": 0,
                     }
                 )
             )
