@@ -2007,7 +2007,7 @@ fn run_new(kind: NewKind, slug: &str, id: Ulid, entry_id: Option<Ulid>) -> Outco
 }
 
 /// Builds the family's template (B5) and prints `write_document` of it exactly as `run_new`
-/// does (`:1720-1727`), including its exit-1 `data_outcome` arm.
+/// does, including its exit-1 `data_outcome` arm.
 fn run_new_family(args: &FamilyArgs) -> Outcome {
     let document = match args.family {
         NewFamily::World => {
@@ -5552,6 +5552,167 @@ mod tests {
                         let _ = kind;
                     }
                     other => panic!("expected new for {argv:?}: {other:?}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn new_family_parser_fills_exactly_its_fields() {
+        let ulid = |text: &str| text.parse::<Ulid>().expect("fixture ulid");
+        let empty = |family: NewFamily| FamilyArgs {
+            family,
+            slug: None,
+            id: None,
+            modifier_id: None,
+            pool_id: None,
+            ability: None,
+            outcome_table: None,
+            rules: None,
+            with: None,
+            campaign: None,
+        };
+        let rows: Vec<(&str, Vec<&str>, FamilyArgs)> = vec![
+            (
+                "world",
+                vec!["--slug", "vale", "--id", "00000000000000000000000021"],
+                FamilyArgs {
+                    slug: Some("vale".to_owned()),
+                    id: Some(ulid("00000000000000000000000021")),
+                    ..empty(NewFamily::World)
+                },
+            ),
+            (
+                "area",
+                vec!["--slug", "cave", "--id", "00000000000000000000000022"],
+                FamilyArgs {
+                    slug: Some("cave".to_owned()),
+                    id: Some(ulid("00000000000000000000000022")),
+                    ..empty(NewFamily::Area)
+                },
+            ),
+            (
+                "faction",
+                vec!["--slug", "wolves", "--id", "00000000000000000000000023"],
+                FamilyArgs {
+                    slug: Some("wolves".to_owned()),
+                    id: Some(ulid("00000000000000000000000023")),
+                    ..empty(NewFamily::Faction)
+                },
+            ),
+            (
+                "outcome-table",
+                vec!["--slug", "odds", "--id", "00000000000000000000000024"],
+                FamilyArgs {
+                    slug: Some("odds".to_owned()),
+                    id: Some(ulid("00000000000000000000000024")),
+                    ..empty(NewFamily::OutcomeTable)
+                },
+            ),
+            (
+                "effect",
+                vec![
+                    "--slug",
+                    "bless",
+                    "--id",
+                    "00000000000000000000000025",
+                    "--modifier-id",
+                    "00000000000000000000000026",
+                ],
+                FamilyArgs {
+                    slug: Some("bless".to_owned()),
+                    id: Some(ulid("00000000000000000000000025")),
+                    modifier_id: Some(ulid("00000000000000000000000026")),
+                    ..empty(NewFamily::Effect)
+                },
+            ),
+            (
+                "ability",
+                vec![
+                    "--slug",
+                    "strike",
+                    "--id",
+                    "00000000000000000000000027",
+                    "--outcome-table",
+                    "00000000000000000000000024",
+                ],
+                FamilyArgs {
+                    slug: Some("strike".to_owned()),
+                    id: Some(ulid("00000000000000000000000027")),
+                    outcome_table: Some(ulid("00000000000000000000000024")),
+                    ..empty(NewFamily::Ability)
+                },
+            ),
+            (
+                "ruleset",
+                vec![
+                    "--slug",
+                    "house",
+                    "--id",
+                    "00000000000000000000000028",
+                    "--pool-id",
+                    "00000000000000000000000029",
+                    "--ability",
+                    "00000000000000000000000027",
+                ],
+                FamilyArgs {
+                    slug: Some("house".to_owned()),
+                    id: Some(ulid("00000000000000000000000028")),
+                    pool_id: Some(ulid("00000000000000000000000029")),
+                    ability: Some(ulid("00000000000000000000000027")),
+                    ..empty(NewFamily::Ruleset)
+                },
+            ),
+            (
+                "encounter",
+                vec![
+                    "--slug",
+                    "ambush",
+                    "--id",
+                    "00000000000000000000000030",
+                    "--rules",
+                    "00000000000000000000000028",
+                    "--with",
+                    "00000000000000000000000005",
+                ],
+                FamilyArgs {
+                    slug: Some("ambush".to_owned()),
+                    id: Some(ulid("00000000000000000000000030")),
+                    rules: Some(ulid("00000000000000000000000028")),
+                    with: Some(ulid("00000000000000000000000005")),
+                    ..empty(NewFamily::Encounter)
+                },
+            ),
+            (
+                "variable",
+                vec!["--campaign", "00000000000000000000000001"],
+                FamilyArgs {
+                    campaign: Some(ulid("00000000000000000000000001")),
+                    ..empty(NewFamily::Variable)
+                },
+            ),
+            (
+                "actions",
+                vec!["--slug", "mygame"],
+                FamilyArgs {
+                    slug: Some("mygame".to_owned()),
+                    ..empty(NewFamily::Actions)
+                },
+            ),
+        ];
+        for (word, tokens, expected) in &rows {
+            let mut forward = vec!["new", *word];
+            forward.extend_from_slice(tokens);
+            let reversed: Vec<&str> = tokens.chunks(2).rev().flatten().copied().collect();
+            let mut backward = vec!["new"];
+            backward.extend_from_slice(&reversed);
+            backward.push(*word);
+            for argv in [forward, backward] {
+                match parse_args(&args(&argv)) {
+                    Ok(Command::NewFamily(family)) => {
+                        assert_eq!(&family, expected, "argv {argv:?}");
+                    }
+                    other => panic!("expected new family for {argv:?}: {other:?}"),
                 }
             }
         }
