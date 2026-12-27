@@ -1,68 +1,71 @@
-# CRPG Engine
+# CRPG Engine: a game engine built by a team of AI agents
 
-A purpose-built open CRPG engine and campaign editor: a deterministic Rust
-simulation core with **no game-engine dependency**, a headless authoritative
-server, and **Godot used only as a replaceable presentation host** for the
-client and editor.
+This is an open CRPG engine and campaign editor in Rust, and an experiment in
+how far AI agents can be trusted to build one. I set the direction, approve the
+designs and decide what the agents may do alone. Claude manages the work, and
+agents using models from several companies write most of the code.
 
-The guiding decision: **do not fork Godot.** Consume it as a version-pinned
-presentation host through GDExtension, and build a fully Godot-free simulation
-core. If Godot ever disappoints, replacing it is a client rewrite — the rules,
-campaign format, netcode, AI, and server are untouched.
+As of 26 December 2026: about 2,400 commits and over 5,000 tests since
+September, checked on Windows and Linux.
 
-> **Status:** early development (Phase 4 — server and networking).
-> `crpg-core` has the planned Phase 1 primitives; `crpg-sim` has the world,
-> component stores, timeline, fixed-step tick loop, events, and deterministic
-> state hashing; and `crpg-testkit` has the hash-sequence and golden-file
-> harness plus versioned replay record/playback. The remaining crates are still
-> scaffolding. The Windows-primary/Linux-supported platform correction and
-> target-scoped replay gates in T009c are merged (ADR-0012): Windows/MSVC owns
-> the primary behavioural baseline and Linux/GNU the supported server
-> baseline, each compared against its own independently generated golden.
-> T009b's thin `crpgc replay` wrapper in `crpg-cli` is
-> merged: `crpgc replay <path> [--golden <path>]` verifies a replay against
-> its native golden with exit codes 0/1/2. T010's campaign data format
-> (schemas, canonical writer, loader) plus T011a's positioned validation and
-> T011b's thin `crpgc validate <campaign-root> [--json]` wrapper are merged,
-> with the schema-drift gate and the fixture-validation gate live. T012a's
-> migration framework data half (version chains, loader integration,
-> `migration_v1` golden, coverage gate) is merged; T012b's thin
-> `crpgc migrate` wrapper is merged (PR #5); T013a data-owned introspection
-> is merged (PR #7) with both native gates green; T013 scaffolding/
-> introspection CLI (`new`/`schema`/`explain`/`fmt`/`lock`/`run`) is merged
-> (PR #9) with both native gates green; T014 stat/modifier kernel
-> (`crpg-rules`) is merged (PR #11) with both native gates green; T015
-> dice, outcome tables, and resolution is merged (PR #13); T016 headless
-> combat (`rulesets/minimal-d6`, lifecycle/release, replay goldens, CLI
-> proof) and T017 second-ruleset abstraction proof (`rulesets/srd-lite`,
-> multi-pool/effect/defense/turn generalization, replay goldens, CLI proof)
-> are merged (PR #14) with both native gates green; T018 `crpg-net`
-> lane-0 combat protocol + simulated transport + conformance (T018a/b/c)
-> is merged (PR #16) with both native gates green; T019 `crpg-sim`
-> same-pool affordability repair is merged (PR #17, merge `f3d1560`,
-> 2026-09-29) with both native gates green; T020 `crpg-sim` opt-in
-> authoritative history and T021 `crpg-net` v2 event protocol are merged
-> (PR #18, merge `a991fe9`, 2026-09-30); T027a area identity, T028 legality,
-> T029a action-signature declarations, T030 quinn dossier, T031 preflight
-> runners and T032 documentation reconciliation are merged (PR #20, merge
-> `c1bc6ab`, 2026-09-30); decisions D19–D26 and T033 are merged (PR #21,
-> merge `ac137ac`, 2026-10-01); T022 host, T029b bindings and T038 save
-> envelope are merged (PR #23, merge `9157250`, 2026-10-04); T058a pointer
-> edit, T058 headless edit API, T023s setup and T023 QUIC transport are
-> merged (PRs #24/#25/#26, 2026-10-04); T039 checkpoint adapter, T023c
-> window limits and T023v vendored quinn-proto fix are merged (PR #27,
-> merge `efbfdd8`, 2026-10-05); T023d close-delivery fix and T023b QUIC
-> host adapter are merged (PR #28, merge `16f58c8`, 2026-10-06; green on
-> Windows/MSVC and Linux/GNU), and the path to completion is
-> [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). See
-> the [T009c completion record](tasks/T009c.md),
-> [T009b](tasks/T009b.md), [T010](tasks/T010.md),
-> [T011a](tasks/T011a.md), [T011b](tasks/T011b.md),
-> [T012](tasks/T012.md), [T012b](tasks/T012b.md),
-> [T013a](tasks/T013a.md), [T013](tasks/T013.md),
-> [T014](tasks/T014.md), [T015](tasks/T015.md),
-> [T016](tasks/T016.md), [T017](tasks/T017.md), [T018](tasks/T018.md) and
-> [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
+## How the agent team works
+
+```mermaid
+flowchart LR
+  Me["Me: direction, approvals"] --> M["Claude: manager"]
+  M --> D["Claude: design and core reviews"]
+  M --> W["Cheaper models: most coding, tests and first reviews"]
+  D --> C["Scripts check the work"]
+  W --> C
+  C -->|pass| M
+  C -->|fail| W
+  M -->|sensitive changes| Me
+```
+
+- **Design comes before code.** Each task starts from a written contract, so a
+  cheaper model can build it without guessing.
+- **No model is trusted to say "done".** A
+  [script](tools/agents/verify_task.py) checks each worker's result before the
+  manager looks at it.
+- **Jobs go to the cheapest model that does them well.** I compared
+  [26 models](docs/agents/bakeoff-2026-10-16/README.md) on the same tasks to
+  decide [who does what](docs/agents/MODELS.md).
+- **Trust grew in steps.** At first, agents couldn't merge anything. Now the
+  manager can, but only when every check passes, and sensitive changes still
+  wait for me. The rules are in the [team plan](docs/AGENT_TEAM_PLAN.md).
+
+## What went wrong, and what changed
+
+| What happened | What changed |
+|---|---|
+| An agent reported "31 passed" on a file of 31 empty tests, and the checking script missed it | The script now looks for tests that check nothing |
+| A model approved code that still had six untested behaviours | Its approval no longer counts as evidence |
+| Agents shortened documents, deleted parts and reported that nothing was lost | A script now looks for lost text |
+
+More are in the [lessons log](docs/agents/LESSONS.md).
+
+## Try it
+
+You need [Rust](https://rustup.rs). This plays a short fight in the terminal:
+
+```
+cargo run -p crpg-cli -- play --campaign campaigns/fixtures/combat_basic
+```
+
+## The engine
+
+The rules, simulation and server are plain Rust with **no game-engine
+dependency**. Godot only draws the game, so it can be replaced without touching
+the rules, campaign format, networking or AI. The same seed and inputs give the
+same fight every time on the same build, which is what makes the agents' work
+testable.
+
+**Working now:** turn-based combat with two different rulesets, playable in the
+terminal and in a Godot client against a computer-controlled enemy.
+**In progress:** the campaign editor, and the rest of the game around the
+fights: character creation, levelling, equipment, travel and dialogue. Current status is in
+[docs/PROJECT_STATE.md](docs/PROJECT_STATE.md), and the route to completion is in
+[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ---
 
@@ -261,3 +264,4 @@ Full texts: [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE).
 - 2026-10-04 (UTC) · claude-code + T023s · Added the `crpg-net-quic` layout row and a dated note on where it sits, matching the spec §2.2 note, so the crate split is visible without redrawing the diagram.
 - 2026-10-06 (UTC) · opencode/muse-spark + status-docs housekeeping · Moved the status block past the stale Phase 3 pointer to the merged PR #23–#28 frontier (T023b/T023d) with per-record gate honesty; no code, dependency, or gate change.
 - 2026-10-16 (UTC) · claude-code + PR #28 Windows result · Replaced "Windows run pending at the PR tip" with the green Windows/MSVC and Linux/GNU result, since the PR #28 Windows check passed (`quic` 30/30, `host_quic` 25/25).
+- 2026-12-27 (UTC) · claude/opus-5.6 + user request · Rewrote the opening to explain the agent team, what went wrong and how to try the game, and replaced the stale task-by-task status block with a link to `docs/PROJECT_STATE.md`.
