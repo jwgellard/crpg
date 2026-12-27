@@ -1091,6 +1091,68 @@ pub(crate) fn reference_occurrences(
                         "ruleset movement pool",
                     );
                 }
+                for (i, rest) in v.rests.iter().flatten().enumerate() {
+                    for (j, cost) in rest.costs.iter().flatten().enumerate() {
+                        push_pool(
+                            &mut out,
+                            path,
+                            format!("/rests/{i}/costs/{j}/pool"),
+                            Some(v.id),
+                            cost.pool,
+                            "rest cost pool",
+                        );
+                    }
+                    for (j, cost) in rest.item_costs.iter().flatten().enumerate() {
+                        if let crate::ItemSelectWire::Prefab(item) = &cost.item {
+                            push_generic(
+                                &mut out,
+                                path,
+                                format!("/rests/{i}/item_costs/{j}/item/value"),
+                                Some(v.id),
+                                *item,
+                                ALLOWED_ITEM,
+                                None,
+                                "rest item cost item",
+                            );
+                        }
+                    }
+                    for (j, recovery) in rest.recovers.iter().flatten().enumerate() {
+                        if let crate::RecoveryTargetWire::Pool(pool) = &recovery.target {
+                            push_pool(
+                                &mut out,
+                                path,
+                                format!("/rests/{i}/recovers/{j}/target/value"),
+                                Some(v.id),
+                                *pool,
+                                "rest recovery pool",
+                            );
+                        }
+                    }
+                    for (j, effect) in rest.grants.iter().flatten().enumerate() {
+                        push_generic(
+                            &mut out,
+                            path,
+                            format!("/rests/{i}/grants/{j}"),
+                            Some(v.id),
+                            *effect,
+                            ALLOWED_EFFECT,
+                            None,
+                            "rest granted effect",
+                        );
+                    }
+                    for (j, effect) in rest.removes.iter().flatten().enumerate() {
+                        push_generic(
+                            &mut out,
+                            path,
+                            format!("/rests/{i}/removes/{j}"),
+                            Some(v.id),
+                            *effect,
+                            ALLOWED_EFFECT,
+                            None,
+                            "rest removed effect",
+                        );
+                    }
+                }
             }
             Document::Ability(v) => {
                 push_generic(

@@ -1,5 +1,30 @@
 {
   "$defs": {
+    "AbilityCost": {
+      "additionalProperties": false,
+      "description": "One non-primary pool cost entry on an ability.",
+      "properties": {
+        "amount": {
+          "description": "Amount spent from that pool, always at least one.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pool": {
+          "$ref": "#/$defs/UlidText",
+          "description": "Pool-template identity drawn from the owning ruleset.",
+          "x-ref-kinds": [
+            "pool"
+          ]
+        }
+      },
+      "required": [
+        "pool",
+        "amount"
+      ],
+      "type": "object"
+    },
     "ActionPoolTemplate": {
       "additionalProperties": false,
       "description": "One action-pool template owned by a ruleset.",
@@ -26,6 +51,145 @@
         "refresh"
       ],
       "type": "object"
+    },
+    "CompareWire": {
+      "description": "How a stat leaf compares with its constant.",
+      "oneOf": [
+        {
+          "const": "at_least",
+          "description": "The stat is greater than or equal to the constant.",
+          "type": "string"
+        },
+        {
+          "const": "at_most",
+          "description": "The stat is less than or equal to the constant.",
+          "type": "string"
+        }
+      ]
+    },
+    "ConditionWire": {
+      "description": "A closed tag and stat condition.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The subject holds the tag.",
+          "properties": {
+            "type": {
+              "const": "has_tag",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The subject's `int` stat compares true against a constant.",
+          "properties": {
+            "type": {
+              "const": "stat",
+              "type": "string"
+            },
+            "value": {
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "$ref": "#/$defs/CompareWire",
+                  "description": "The comparison."
+                },
+                "stat": {
+                  "description": "Declared `int` stat name.",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "The constant compared against.",
+                  "format": "int32",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "stat",
+                "op",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "True when the inner condition is false.",
+          "properties": {
+            "type": {
+              "const": "not",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/ConditionWire"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "True when every inner condition is true; empty is true.",
+          "properties": {
+            "type": {
+              "const": "all",
+              "type": "string"
+            },
+            "value": {
+              "items": {
+                "$ref": "#/$defs/ConditionWire"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "True when any inner condition is true; empty is false.",
+          "properties": {
+            "type": {
+              "const": "any",
+              "type": "string"
+            },
+            "value": {
+              "items": {
+                "$ref": "#/$defs/ConditionWire"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "CreaturePersistenceWire": {
       "description": "Which placed creatures keep their state after an encounter.",
@@ -323,6 +487,35 @@
       ],
       "type": "object"
     },
+    "ItemCostWire": {
+      "additionalProperties": false,
+      "description": "An item cost of an ability or a rest.",
+      "properties": {
+        "amount": {
+          "description": "How many instances, or how many units of `charge`; at least one.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "charge": {
+          "description": "Item stat drained by `amount`; absent means `amount` instances are destroyed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "item": {
+          "$ref": "#/$defs/ItemSelectWire",
+          "description": "Which items are taken."
+        }
+      },
+      "required": [
+        "item",
+        "amount"
+      ],
+      "type": "object"
+    },
     "ItemScopeWire": {
       "description": "Which of a creature's items an item total sums over.",
       "oneOf": [
@@ -335,6 +528,50 @@
           "const": "equipped",
           "description": "Equipped items only.",
           "type": "string"
+        }
+      ]
+    },
+    "ItemSelectWire": {
+      "description": "Which items a cost takes.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Instances of one item prefab.",
+          "properties": {
+            "type": {
+              "const": "prefab",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/UlidText",
+              "x-ref-kinds": [
+                "item"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Instances of any prefab holding the tag.",
+          "properties": {
+            "type": {
+              "const": "tag",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -510,6 +747,119 @@
       ],
       "type": "object"
     },
+    "RecoveryAmountWire": {
+      "description": "How much a recovery adds.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A fixed whole amount; negative lowers.",
+          "properties": {
+            "type": {
+              "const": "fixed",
+              "type": "string"
+            },
+            "value": {
+              "format": "int32",
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The value of a declared `int` stat.",
+          "properties": {
+            "type": {
+              "const": "stat",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RecoveryTargetWire": {
+      "description": "What a recovery refills or changes.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A pool template of this ruleset.",
+          "properties": {
+            "type": {
+              "const": "pool",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/UlidText",
+              "x-ref-kinds": [
+                "pool"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A declared `int` stat.",
+          "properties": {
+            "type": {
+              "const": "stat",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RecoveryWire": {
+      "additionalProperties": false,
+      "description": "One recovery of a rest kind.",
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecoveryAmountWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How much; absent means in full."
+        },
+        "target": {
+          "$ref": "#/$defs/RecoveryTargetWire",
+          "description": "What recovers."
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "type": "object"
+    },
     "RefreshWire": {
       "description": "When an action pool refills to maximum.",
       "oneOf": [
@@ -591,6 +941,111 @@
     "RestId": {
       "$ref": "#/$defs/UlidText",
       "description": "Opaque rest identity for authored refresh triggers."
+    },
+    "RestKindWire": {
+      "additionalProperties": false,
+      "description": "One declared rest kind.",
+      "properties": {
+        "costs": {
+          "description": "Pool costs, from this ruleset's pools; absent means none.",
+          "items": {
+            "$ref": "#/$defs/AbilityCost"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "grants": {
+          "description": "Effects given; absent means none.",
+          "items": {
+            "$ref": "#/$defs/UlidText"
+          },
+          "type": [
+            "array",
+            "null"
+          ],
+          "x-ref-kinds": [
+            "effect"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/RestId",
+          "description": "The kind's identity, named by `on_rest` pools and `rest.take`."
+        },
+        "includes": {
+          "description": "Kinds also delivered; absent means none.",
+          "items": {
+            "$ref": "#/$defs/RestId"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "item_costs": {
+          "description": "Item costs; absent means none.",
+          "items": {
+            "$ref": "#/$defs/ItemCostWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Locale key for the display name.",
+          "type": "string",
+          "x-locale-key": true
+        },
+        "recovers": {
+          "description": "Pools and stats recovered; absent means none.",
+          "items": {
+            "$ref": "#/$defs/RecoveryWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "removes": {
+          "description": "Effects removed; absent means none.",
+          "items": {
+            "$ref": "#/$defs/UlidText"
+          },
+          "type": [
+            "array",
+            "null"
+          ],
+          "x-ref-kinds": [
+            "effect"
+          ]
+        },
+        "requires": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConditionWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Condition on the resting actor, tags and stats; absent means none."
+        },
+        "seconds": {
+          "description": "Campaign clock cost in game seconds; zero is allowed.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "seconds"
+      ],
+      "type": "object"
     },
     "SlotWire": {
       "additionalProperties": false,
@@ -1020,6 +1475,16 @@
             }
           ],
           "description": "Odds-preview policy (T143); absent means no preview is answered."
+        },
+        "rests": {
+          "description": "Declared rest kinds; absent means rest ids stay unvalidated.",
+          "items": {
+            "$ref": "#/$defs/RestKindWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "round_ticks": {
           "description": "Ticks per real-time round, nonzero; absent means turn-based only.",

@@ -452,6 +452,9 @@ pub struct Ruleset {
     /// Stats kept equal to a sum over items' stats; absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item_totals: Option<Vec<crate::ItemTotalWire>>,
+    /// Declared rest kinds; absent means rest ids stay unvalidated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rests: Option<Vec<crate::RestKindWire>>,
 }
 
 /// Which placed creatures keep their state after an encounter.
@@ -1724,6 +1727,7 @@ pub(crate) fn validate_combat_local(document: &crate::Document) -> Result<(), Da
                 }
             }
             crate::equipment::validate_ruleset_equipment(ruleset)?;
+            crate::rest::validate_rests_local(ruleset)?;
             Ok(())
         }
         crate::Document::Ability(ability) => {

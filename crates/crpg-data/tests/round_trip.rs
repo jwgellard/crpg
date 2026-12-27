@@ -282,6 +282,7 @@ fn documents(
             preview: None,
             item_totals: None,
             slots: None,
+            rests: None,
         }));
     }
     result.push(Document::Ability(Ability {

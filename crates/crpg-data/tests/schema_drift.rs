@@ -223,6 +223,7 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
                 "preview",
                 "slots",
                 "item_totals",
+                "rests",
             ],
             "effect" => &["_note", "grants", "lifetime"],
             "ui" => &[

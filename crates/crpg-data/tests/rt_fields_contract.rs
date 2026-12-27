@@ -404,6 +404,7 @@ fn t10_generated_schemas_carry_optional_rt_properties() {
             "package",
             "pools",
             "preview",
+            "rests",
             "round_ticks",
             "schema",
             "slots",
