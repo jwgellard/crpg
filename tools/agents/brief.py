@@ -419,14 +419,20 @@ def section_reference(task_id: str, section: dict) -> str:
 # CRPG Atlas pre-answers (T229, D105)
 
 
-def _name_from_backtick(span: str) -> str | None:
-    """The identifier a backticked span names, last `::` segment if qualified."""
+def _name_from_backtick(span: str) -> tuple[str, bool] | None:
+    """The identifier a backticked span names, and whether it was `::`-qualified."""
     token = span.strip()
-    if "::" in token:
+    qualified = "::" in token
+    if qualified:
         token = token.rsplit("::", 1)[-1]
     if not IDENT_RE.match(token):
         return None
-    return token
+    return token, qualified
+
+
+def _plain_backtick_word(name: str) -> bool:
+    """True for a bare lowercase word with no underscore (e.g. a command word)."""
+    return "_" not in name and not any("A" <= char <= "Z" for char in name)
 
 
 def _looks_like_path(token: str) -> bool:
@@ -477,7 +483,7 @@ def _owns_headings(headings: list[dict]) -> list[dict]:
 
 
 def atlas_names(text: str, headings: list[dict], current: list[dict]) -> list[str]:
-    """Names the contract's Interface and Owns sections ask the Atlas about."""
+    """Names from every Interface and Owns heading (levels 2 to 4), in file order."""
     names: list[str] = []
     seen: set[str] = set()
 
@@ -491,15 +497,34 @@ def atlas_names(text: str, headings: list[dict], current: list[dict]) -> list[st
         seen.add(name)
         names.append(name)
 
-    interface = build_interface(text, headings, current)
-    for match in INTERFACE_TOKEN_RE.finditer(interface):
-        if match.group(1) is not None:
-            add(_name_from_backtick(match.group(1)))
-        else:
-            add(match.group(2))
-    for heading in _owns_headings(headings):
-        for path in _owns_paths(text[heading["body"] : heading["end"]]):
-            add(path)
+    owns = {id(heading) for heading in _owns_headings(headings)}
+    selected: list[tuple[int, str, dict]] = []
+    for heading in headings:
+        if heading["level"] not in (2, 3, 4):
+            continue
+        if id(heading) in owns:
+            selected.append((heading["line"], "owns", heading))
+        elif "interface" in normalize_heading(heading["text"]):
+            selected.append((heading["line"], "interface", heading))
+    selected.sort(key=lambda item: item[0])
+
+    for _, kind, heading in selected:
+        body = text[heading["body"] : heading["end"]]
+        if kind == "owns":
+            for path in _owns_paths(body):
+                add(path)
+            continue
+        for match in INTERFACE_TOKEN_RE.finditer(body):
+            if match.group(1) is not None:
+                parsed = _name_from_backtick(match.group(1))
+                if parsed is None:
+                    continue
+                name, qualified = parsed
+                if not qualified and _plain_backtick_word(name):
+                    continue
+                add(name)
+            else:
+                add(match.group(2))
     return names
 
 

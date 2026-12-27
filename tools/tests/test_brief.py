@@ -936,6 +936,56 @@ class AtlasNames(unittest.TestCase):
         self.assertEqual(found[0], "Name00")
         self.assertEqual(found[-1], "Name15")
 
+    def test_attempt2_reads_every_interface_and_owns_heading_in_file_order(self) -> None:
+        # Attempt 2 item 1: per-part `### Interface`/`### Owns` headings live
+        # under history sections, so `build_interface` alone sees none of them.
+        text = textwrap.dedent(
+            """\
+            # T912 — per-part headings
+
+            ## Task
+
+            base
+
+            ## Shared interface
+
+            `SharedType`
+
+            ## Part A
+
+            ### Interface
+
+            `AlphaType` `shared_name`
+
+            ### Owns
+
+            `crates/demo/src/a.rs`
+
+            ## Part B
+
+            ### Interface
+
+            `BetaType`
+
+            #### Owns
+
+            `crates/demo/src/b.rs`
+            """
+        )
+        headings, sections, _ = brief.parse(text)
+        current = brief.select_current(sections)
+        self.assertEqual(
+            brief.atlas_names(text, headings, current),
+            [
+                "SharedType",
+                "AlphaType",
+                "shared_name",
+                "crates/demo/src/a.rs",
+                "BetaType",
+                "crates/demo/src/b.rs",
+            ],
+        )
+
 
 class AtlasSection(unittest.TestCase):
     def setUp(self) -> None:
@@ -1168,6 +1218,65 @@ class AtlasSection(unittest.TestCase):
         document = json.loads(result.stdout)
         self.assertIsInstance(document["atlas_lines"], int)
         self.assertGreaterEqual(document["atlas_lines"], 1)
+
+    def test_attempt2_plain_backtick_words_are_skipped(self) -> None:
+        # Attempt 2 item 2: a bare lowercase backticked word is a command word,
+        # not a type; it is neither asked about nor listed as unmatched.
+        world = {
+            "id": "module:crates/demo/src/world.rs#world",
+            "kind": "module",
+            "name": "world",
+            "qualified_name": "world",
+            "path": "crates/demo/src/world.rs",
+            "span": {"path": "crates/demo/src/world.rs", "start_line": 1, "end_line": 1},
+        }
+        self.repo.write_graph(self.repo.head, extra_nodes=[world])
+        text = textwrap.dedent(
+            """\
+            # T913 — plain words
+
+            ## Task
+
+            base
+
+            ## Interface
+
+            `DemoThing` `world` `area` `ability` `ruleset` `actions` `parse`
+            `Type::method` `entry_area` `AreaType` `module::plain` `Vec`.
+
+            ```rust
+            pub struct plainthing {}
+            pub mod othercase;
+            ```
+            """
+        )
+        headings, sections, _ = brief.parse(text)
+        current = brief.select_current(sections)
+        self.assertEqual(
+            brief.atlas_names(text, headings, current),
+            [
+                "DemoThing",
+                "method",
+                "entry_area",
+                "AreaType",
+                "plain",
+                "plainthing",
+                "othercase",
+            ],
+        )
+        self.repo.write_task("T913", text)
+        result = self.repo.run_brief("T913")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        section = result.stdout.split("## What the Atlas knows (pre-answered)\n", 1)[1]
+        section = section.split("\n## ", 1)[0]
+        self.assertIn("`DemoThing` (symbol)", section)
+        for skipped in ("world", "area", "ability", "ruleset", "actions", "parse"):
+            self.assertNotRegex(section, rf"(?<![A-Za-z0-9_]){skipped}(?![A-Za-z0-9_])")
+        self.assertIn(
+            "Not in the index (new, private, or added since it was built): "
+            "AreaType, entry_area, method, othercase, plain, plainthing",
+            section,
+        )
 
 
 BASELINE_T901 = '# Brief \u2014 T901 \xb7 section stability\nRoute: <MANAGER: role> on <MANAGER: model> \xb7 Slot <MANAGER> \xb7 Branch task/T901-<MANAGER: slug> \xb7 Attempt 1\nContract: tasks/T901.md \xa7"Task" (lines 3\u20136) and tasks/T901.md \xa7"Interface" (lines 7\u201312) and tasks/T901.md \xa7"Behaviour" (lines 13\u201316) and tasks/T901.md \xa7"Test" (lines 17\u201322). The contract wins over this brief.\n\n## Goal\n<MANAGER: goal>\n\n## Files you own\n<MANAGER: files you own>\n\n## Read first, and nothing else unless you must\n- AGENTS.md\n- tasks/T901.md \xa7"Task" (lines 3\u20136)\n- tasks/T901.md \xa7"Interface" (lines 7\u201312)\n- tasks/T901.md \xa7"Behaviour" (lines 13\u201316)\n- tasks/T901.md \xa7"Test" (lines 17\u201322)\n- Architecture questions (where is X, what uses Y, which ADR or doc governs Z): ask the CRPG Atlas first, `python tools/crpg-atlas/atlas.py --graph /no-such-repo-root/.atlas/graph.json where|deps|tests|why <text>`. Its answers cite sources; a `STALE` first line lists files changed since the index, so check those by hand. Grep only for what it cannot answer.\n\n## Interface\n\n```rust\npub fn retained() -> i32 { 0 }\n```\n\n## Example to follow (follow-on tasks)\n<MANAGER: example to follow>\n\n## Related memory\nNone found.\n\n## Acceptance \u2014 your stopping condition\n- python -m unittest\n- bash tools/preflight.sh --crate <crate>   (Windows: tools/preflight.ps1 -Crate <crate>)\nPassing the tests that exist is not done. Done is the contract\'s Behaviour, with a\ntest for each numbered item.\n\n## Out of scope\n<MANAGER: out of scope>\n\n## Stop and report instead of working around if\nthe contract is ambiguous \xb7 a second crate is needed \xb7 a dependency is missing \xb7\na golden would change \xb7 a test would have to be weakened \xb7 `unsafe` outside\ncrpg-godot \xb7 an edit to crpg-contracts or rust-toolchain.toml.\n\n## Size budget\n<MANAGER: size budget>\n\n## Commit\n`git add` your files and commit once as `T901: <summary>`. Never push, merge,\nrebase or switch branches.\n\n## Report\nReply with the report format in docs/agents/TEMPLATES.md \xa72, at most 40 lines.\n'
