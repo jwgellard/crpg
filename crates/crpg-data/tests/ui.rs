@@ -2335,6 +2335,7 @@ fn tags_and_groups() {
             stats: BTreeMap::new(),
             tags: vec!["other".into(), "potion".into()],
             model: None,
+            equip: None,
         }),
     );
     let found = run_one(&base, &ui);

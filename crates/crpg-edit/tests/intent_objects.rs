@@ -48,6 +48,7 @@ fn setup() -> CampaignDocument {
                 stats: BTreeMap::new(),
                 tags: vec![],
                 model: None,
+                equip: None,
             }),
         },
         EditCommand::CreateDocument {
@@ -99,6 +100,7 @@ fn setup_with_axe() -> CampaignDocument {
                 stats: BTreeMap::new(),
                 tags: vec![],
                 model: None,
+                equip: None,
             }),
         },
         EditCommand::SetValue {

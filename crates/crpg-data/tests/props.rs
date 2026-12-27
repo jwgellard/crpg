@@ -205,6 +205,7 @@ fn model_must_be_a_locked_asset() {
         stats: BTreeMap::new(),
         tags: Vec::new(),
         model: Some(key.into()),
+        equip: None,
     }))
     .unwrap();
     let barrel = write_document(&prop(20, "barrel", Some(key))).unwrap();

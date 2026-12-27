@@ -1944,6 +1944,7 @@ fn run_new(kind: NewKind, slug: &str, id: Ulid, entry_id: Option<Ulid>) -> Outco
             faction: None,
             inventory: Vec::new(),
             model: None,
+            equipped: None,
         }),
         NewKind::Item => crpg_data::Document::Item(crpg_data::Item {
             id,
@@ -1953,6 +1954,7 @@ fn run_new(kind: NewKind, slug: &str, id: Ulid, entry_id: Option<Ulid>) -> Outco
             stats: BTreeMap::new(),
             tags: Vec::new(),
             model: None,
+            equip: None,
         }),
         NewKind::Prop => crpg_data::Document::Prop(crpg_data::Prop {
             id,
@@ -2107,9 +2109,11 @@ fn run_new_family(args: &FamilyArgs) -> Outcome {
                     value: 0,
                     priority: 0,
                     name: None,
+                    condition: None,
                 }],
                 duration_rounds: 1,
                 grants: None,
+                lifetime: None,
             })
         }
         NewFamily::Ability => {
@@ -2146,6 +2150,7 @@ fn run_new_family(args: &FamilyArgs) -> Outcome {
                 repeats_in_real_time: None,
                 bonus_stats: None,
                 range: None,
+                item_costs: None,
             })
         }
         NewFamily::Ruleset => {
@@ -2192,6 +2197,9 @@ fn run_new_family(args: &FamilyArgs) -> Outcome {
                 effects_on_exit: None,
                 movement: None,
                 preview: None,
+                slots: None,
+                item_totals: None,
+                rests: None,
             })
         }
         NewFamily::Encounter => {

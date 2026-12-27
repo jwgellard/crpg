@@ -19,6 +19,19 @@
             "null"
           ]
         },
+        "equipped": {
+          "description": "Items that start equipped, a multiset inside `inventory`; absent means none.",
+          "items": {
+            "$ref": "#/$defs/UlidText"
+          },
+          "type": [
+            "array",
+            "null"
+          ],
+          "x-ref-kinds": [
+            "item"
+          ]
+        },
         "faction": {
           "anyOf": [
             {

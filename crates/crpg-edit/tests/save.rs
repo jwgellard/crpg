@@ -31,6 +31,7 @@ fn sword() -> EditCommand {
             stats: BTreeMap::new(),
             tags: Vec::new(),
             model: None,
+            equip: None,
         }),
     }
 }

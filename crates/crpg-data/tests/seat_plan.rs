@@ -359,6 +359,7 @@ fn players_ids_are_checked() {
                     stats: BTreeMap::new(),
                     tags: vec![],
                     model: None,
+                    equip: None,
                 }),
             )
         };
@@ -631,6 +632,7 @@ fn pointers_name_slot_then_control() {
                 stats: BTreeMap::new(),
                 tags: vec![],
                 model: None,
+                equip: None,
             })
         };
         seats

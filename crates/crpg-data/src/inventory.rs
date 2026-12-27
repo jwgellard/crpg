@@ -456,6 +456,7 @@ pub(crate) fn override_field(prefab: &Document, pointer: &str) -> Option<Overrid
         (Document::Creature(_) | Document::Item(_), ["stats", _]) => Some(OverrideField::Fixed),
         (Document::Creature(_), ["faction"]) => Some(OverrideField::NullableRef(ALLOWED_FACTION)),
         (Document::Creature(_), ["inventory"]) => Some(OverrideField::RefList(ALLOWED_ITEM)),
+        (Document::Creature(_), ["equipped"]) => Some(OverrideField::RefList(ALLOWED_ITEM)),
         (Document::Creature(_) | Document::Item(_) | Document::Prop(_), ["model"]) => {
             Some(OverrideField::AssetKey)
         }
@@ -1025,8 +1026,48 @@ pub(crate) fn reference_occurrences(
                         "creature inventory item",
                     );
                 }
+                for (i, item) in v.equipped.iter().flatten().enumerate() {
+                    push_generic(
+                        &mut out,
+                        path,
+                        format!("/equipped/{i}"),
+                        Some(v.id),
+                        *item,
+                        ALLOWED_ITEM,
+                        None,
+                        "creature equipped item",
+                    );
+                }
             }
-            Document::Item(_) | Document::Prop(_) => {}
+            Document::Item(v) => {
+                if let Some(equip) = &v.equip {
+                    for (i, effect) in equip.effects.iter().flatten().enumerate() {
+                        push_generic(
+                            &mut out,
+                            path,
+                            format!("/equip/effects/{i}"),
+                            Some(v.id),
+                            *effect,
+                            ALLOWED_EFFECT,
+                            None,
+                            "item equip effect",
+                        );
+                    }
+                    for (i, ability) in equip.abilities.iter().flatten().enumerate() {
+                        push_generic(
+                            &mut out,
+                            path,
+                            format!("/equip/abilities/{i}"),
+                            Some(v.id),
+                            *ability,
+                            ALLOWED_ABILITY,
+                            None,
+                            "item equip ability",
+                        );
+                    }
+                }
+            }
+            Document::Prop(_) => {}
             Document::Ruleset(v) => {
                 for (i, ability) in v.abilities.iter().enumerate() {
                     push_generic(
@@ -1049,6 +1090,68 @@ pub(crate) fn reference_occurrences(
                         m.turn.pool,
                         "ruleset movement pool",
                     );
+                }
+                for (i, rest) in v.rests.iter().flatten().enumerate() {
+                    for (j, cost) in rest.costs.iter().flatten().enumerate() {
+                        push_pool(
+                            &mut out,
+                            path,
+                            format!("/rests/{i}/costs/{j}/pool"),
+                            Some(v.id),
+                            cost.pool,
+                            "rest cost pool",
+                        );
+                    }
+                    for (j, cost) in rest.item_costs.iter().flatten().enumerate() {
+                        if let crate::ItemSelectWire::Prefab(item) = &cost.item {
+                            push_generic(
+                                &mut out,
+                                path,
+                                format!("/rests/{i}/item_costs/{j}/item/value"),
+                                Some(v.id),
+                                *item,
+                                ALLOWED_ITEM,
+                                None,
+                                "rest item cost item",
+                            );
+                        }
+                    }
+                    for (j, recovery) in rest.recovers.iter().flatten().enumerate() {
+                        if let crate::RecoveryTargetWire::Pool(pool) = &recovery.target {
+                            push_pool(
+                                &mut out,
+                                path,
+                                format!("/rests/{i}/recovers/{j}/target/value"),
+                                Some(v.id),
+                                *pool,
+                                "rest recovery pool",
+                            );
+                        }
+                    }
+                    for (j, effect) in rest.grants.iter().flatten().enumerate() {
+                        push_generic(
+                            &mut out,
+                            path,
+                            format!("/rests/{i}/grants/{j}"),
+                            Some(v.id),
+                            *effect,
+                            ALLOWED_EFFECT,
+                            None,
+                            "rest granted effect",
+                        );
+                    }
+                    for (j, effect) in rest.removes.iter().flatten().enumerate() {
+                        push_generic(
+                            &mut out,
+                            path,
+                            format!("/rests/{i}/removes/{j}"),
+                            Some(v.id),
+                            *effect,
+                            ALLOWED_EFFECT,
+                            None,
+                            "rest removed effect",
+                        );
+                    }
                 }
             }
             Document::Ability(v) => {
@@ -1083,6 +1186,20 @@ pub(crate) fn reference_occurrences(
                         cost.pool,
                         "ability extra pool",
                     );
+                }
+                for (i, cost) in v.item_costs.iter().flatten().enumerate() {
+                    if let crate::ItemSelectWire::Prefab(item) = &cost.item {
+                        push_generic(
+                            &mut out,
+                            path,
+                            format!("/item_costs/{i}/item/value"),
+                            Some(v.id),
+                            *item,
+                            ALLOWED_ITEM,
+                            None,
+                            "ability item cost item",
+                        );
+                    }
                 }
             }
             Document::OutcomeTable(_) => {}

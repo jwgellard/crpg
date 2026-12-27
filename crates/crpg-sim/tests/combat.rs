@@ -433,6 +433,7 @@ fn init_too_many_participants_leaves_world_unchanged() {
             faction: None,
             inventory: Vec::new(),
             model: None,
+            equipped: None,
         };
         let placement_doc = crpg_data::Placement {
             id: placement,

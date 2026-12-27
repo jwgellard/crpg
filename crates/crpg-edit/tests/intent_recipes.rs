@@ -326,6 +326,7 @@ fn creature() {
                     faction: None,
                     inventory: Vec::new(),
                     model: None,
+                    equipped: None,
                 }),
             },
             locale_set("creature.goblin", "Goblin"),
@@ -473,6 +474,7 @@ fn plain_kinds() {
             stats: BTreeMap::new(),
             tags: Vec::new(),
             model: None,
+            equip: None,
         })
     );
     assert_eq!(
@@ -533,9 +535,11 @@ fn plain_kinds() {
                 value: 0,
                 priority: 0,
                 name: None,
+                condition: None,
             }],
             duration_rounds: 1,
             grants: None,
+            lifetime: None,
         })
     );
     // The text is the slug when no name is given.
@@ -1326,9 +1330,11 @@ fn ruleset_copy_carries_the_effect() {
                 value: 0,
                 priority: 0,
                 name: None,
+                condition: None,
             }],
             duration_rounds: 1,
             grants: None,
+            lifetime: None,
         }),
     }));
     // The copied ruleset lists the copied ability.

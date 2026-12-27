@@ -101,6 +101,7 @@ fn item_doc(n: u128) -> Document {
         stats: BTreeMap::new(),
         tags: Vec::new(),
         model: None,
+        equip: None,
     })
 }
 
@@ -676,16 +677,37 @@ fn override_edges() {
     assert_eq!(edges[0]["pointer"], json!("/placements/0/prefab"));
 }
 
+/// Prefab properties no placement may override, each refused on purpose
+/// (T171a1 Reading 15): a different equip block is a different prefab.
+const PREFAB_ONLY: [(&str, &str); 1] = [("item.schema.json", "equip")];
+
 /// Reading 9's coverage rule: every prefab property is the placement's own or
-/// reachable by an accepted override pointer, and none is both.
+/// reachable by an accepted override pointer, and none is both; a property in
+/// the closed `prefab_only` list must be neither, and must exist in the schema.
 fn check_coverage(
     prefab_props: &[String],
     placement_props: &[String],
+    prefab_only: &[&str],
     accepted: &dyn Fn(&str) -> bool,
 ) -> Result<(), String> {
+    for listed in prefab_only {
+        if !prefab_props.iter().any(|p| p == listed) {
+            return Err(format!(
+                "{listed}: listed as prefab-only but not a property"
+            ));
+        }
+    }
     for property in prefab_props.iter().filter(|p| p.as_str() != "schema") {
         let own = placement_props.contains(property);
         let overridable = accepted(property);
+        if prefab_only.contains(&property.as_str()) {
+            if own || overridable {
+                return Err(format!(
+                    "{property}: own={own} overridable={overridable}, expected a refused prefab-only property"
+                ));
+            }
+            continue;
+        }
         if own == overridable {
             return Err(format!(
                 "{property}: own={own} overridable={overridable}, expected exactly one"
@@ -756,15 +778,41 @@ fn override_table_covers_prefab_fields() {
         ("prop.schema.json", prop_doc(20)),
     ] {
         let props = schema_properties(schema, "/oneOf/0/properties");
-        check_coverage(&props, &placement_props, &|p| accepts(&prefab, p))
-            .unwrap_or_else(|why| panic!("{schema}: {why}"));
+        let prefab_only: Vec<&str> = PREFAB_ONLY
+            .iter()
+            .filter(|(file, _)| *file == schema)
+            .map(|(_, property)| *property)
+            .collect();
+        check_coverage(&props, &placement_props, &prefab_only, &|p| {
+            accepts(&prefab, p)
+        })
+        .unwrap_or_else(|why| panic!("{schema}: {why}"));
+        for listed in &prefab_only {
+            assert!(!accepts(&prefab, listed), "{schema} {listed} is refused");
+        }
+        // A stale entry fails, and so does a listed property that is overridable.
+        let stale = [prefab_only.as_slice(), &["nope"]].concat();
+        assert!(
+            check_coverage(&props, &placement_props, &stale, &|p| accepts(&prefab, p)).is_err(),
+            "{schema}"
+        );
+        assert!(
+            check_coverage(&props, &placement_props, &["model"], &|p| accepts(
+                &prefab, p
+            ))
+            .is_err(),
+            "{schema}"
+        );
 
         // Control: a property that is neither the placement's own nor
         // overridable fails the coverage rule.
         let mut extended = props.clone();
         extended.push("zz".into());
         assert!(
-            check_coverage(&extended, &placement_props, &|p| accepts(&prefab, p)).is_err(),
+            check_coverage(&extended, &placement_props, &prefab_only, &|p| {
+                accepts(&prefab, p)
+            })
+            .is_err(),
             "{schema}"
         );
     }

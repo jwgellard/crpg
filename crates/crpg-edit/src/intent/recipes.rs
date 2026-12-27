@@ -756,6 +756,7 @@ fn compile_plain(
             faction: None,
             inventory: Vec::new(),
             model: None,
+            equipped: None,
         }),
         "item" => Document::Item(Item {
             id,
@@ -765,6 +766,7 @@ fn compile_plain(
             stats: BTreeMap::new(),
             tags: Vec::new(),
             model: None,
+            equip: None,
         }),
         "prop" => Document::Prop(Prop {
             id,
@@ -813,9 +815,11 @@ fn compile_plain(
                 value: 0,
                 priority: 0,
                 name: None,
+                condition: None,
             }],
             duration_rounds: 1,
             grants: None,
+            lifetime: None,
         }),
     };
     let mut stager = Stager::new(ctx);
@@ -1882,6 +1886,9 @@ fn minimal_ruleset(
         effects_on_exit: None,
         movement: None,
         preview: None,
+        slots: None,
+        item_totals: None,
+        rests: None,
     }
 }
 
@@ -1912,6 +1919,7 @@ fn minimal_ability(id: Ulid, table: Ulid, slug: &str, name: &str) -> Ability {
         repeats_in_real_time: None,
         bonus_stats: None,
         range: None,
+        item_costs: None,
     }
 }
 

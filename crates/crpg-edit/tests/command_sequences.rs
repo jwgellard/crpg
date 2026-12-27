@@ -160,6 +160,7 @@ fn command(doc: &CampaignDocument, op: &Op) -> EditCommand {
                 stats: BTreeMap::new(),
                 tags: Vec::new(),
                 model: None,
+                equip: None,
             }),
         },
         Op::DeleteDocument { pick: index } => EditCommand::DeleteDocument {

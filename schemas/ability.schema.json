@@ -178,6 +178,79 @@
         }
       ]
     },
+    "ItemCostWire": {
+      "additionalProperties": false,
+      "description": "An item cost of an ability or a rest.",
+      "properties": {
+        "amount": {
+          "description": "How many instances, or how many units of `charge`; at least one.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "charge": {
+          "description": "Item stat drained by `amount`; absent means `amount` instances are destroyed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "item": {
+          "$ref": "#/$defs/ItemSelectWire",
+          "description": "Which items are taken."
+        }
+      },
+      "required": [
+        "item",
+        "amount"
+      ],
+      "type": "object"
+    },
+    "ItemSelectWire": {
+      "description": "Which items a cost takes.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Instances of one item prefab.",
+          "properties": {
+            "type": {
+              "const": "prefab",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/UlidText",
+              "x-ref-kinds": [
+                "item"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Instances of any prefab holding the tag.",
+          "properties": {
+            "type": {
+              "const": "tag",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "OutcomeWire": {
       "description": "One data-selected outcome label.",
       "oneOf": [
@@ -342,6 +415,16 @@
         "id": {
           "$ref": "#/$defs/UlidText",
           "description": "Stable authored-object identity."
+        },
+        "item_costs": {
+          "description": "Items spent on use, besides the pool cost; absent means none.",
+          "items": {
+            "$ref": "#/$defs/ItemCostWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "name": {
           "description": "Locale key for the display name.",
