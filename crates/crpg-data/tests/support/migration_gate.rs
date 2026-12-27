@@ -432,6 +432,8 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             effects_on_exit: None,
             movement: None,
             preview: None,
+            item_totals: None,
+            slots: None,
         }),
         Document::Ability(Ability {
             id: id(21),
@@ -458,6 +460,7 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             repeats_in_real_time: None,
             bonus_stats: None,
             range: None,
+            item_costs: None,
         }),
         Document::OutcomeTable(OutcomeTable {
             id: id(22),

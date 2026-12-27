@@ -323,6 +323,45 @@
       ],
       "type": "object"
     },
+    "ItemScopeWire": {
+      "description": "Which of a creature's items an item total sums over.",
+      "oneOf": [
+        {
+          "const": "carried",
+          "description": "Every carried item, equipped ones included.",
+          "type": "string"
+        },
+        {
+          "const": "equipped",
+          "description": "Equipped items only.",
+          "type": "string"
+        }
+      ]
+    },
+    "ItemTotalWire": {
+      "additionalProperties": false,
+      "description": "A base `int` stat kept equal to a sum over items' stats.",
+      "properties": {
+        "item_stat": {
+          "description": "The item stat summed; an item without it counts as zero.",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/ItemScopeWire",
+          "description": "Which items are summed."
+        },
+        "stat": {
+          "description": "The declared stat that receives the sum.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stat",
+        "item_stat",
+        "scope"
+      ],
+      "type": "object"
+    },
     "LateJoinWire": {
       "description": "Where a turn-based first-round joiner acts when its initiative slot has passed.",
       "oneOf": [
@@ -552,6 +591,30 @@
     "RestId": {
       "$ref": "#/$defs/UlidText",
       "description": "Opaque rest identity for authored refresh triggers."
+    },
+    "SlotWire": {
+      "additionalProperties": false,
+      "description": "One equipment slot of a ruleset.",
+      "properties": {
+        "capacity": {
+          "description": "Items the slot holds at once; absent means one.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "slot": {
+          "description": "Slot name, a lowercase id part.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slot"
+      ],
+      "type": "object"
     },
     "StatDecl": {
       "additionalProperties": false,
@@ -899,6 +962,16 @@
           ],
           "description": "Rolled initiative rule; absent means each participant's authored key alone."
         },
+        "item_totals": {
+          "description": "Stats kept equal to a sum over items' stats; absent means none.",
+          "items": {
+            "$ref": "#/$defs/ItemTotalWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "late_join": {
           "anyOf": [
             {
@@ -961,6 +1034,16 @@
         "schema": {
           "const": "crpg.ruleset/2",
           "type": "string"
+        },
+        "slots": {
+          "description": "Equipment slots; absent means none declared.",
+          "items": {
+            "$ref": "#/$defs/SlotWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "slug": {
           "description": "Renameable human-facing slug.",

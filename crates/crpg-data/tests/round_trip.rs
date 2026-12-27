@@ -280,6 +280,8 @@ fn documents(
             effects_on_exit: None,
             movement: None,
             preview: None,
+            item_totals: None,
+            slots: None,
         }));
     }
     result.push(Document::Ability(Ability {
@@ -329,6 +331,7 @@ fn documents(
         repeats_in_real_time: None,
         bonus_stats: None,
         range: None,
+        item_costs: None,
     }));
     result.push(Document::Effect(Effect {
         id,

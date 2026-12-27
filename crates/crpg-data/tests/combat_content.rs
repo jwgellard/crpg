@@ -798,6 +798,7 @@ fn duplicate_slugs_and_missing_locale_cover_new_kinds() {
                 repeats_in_real_time: None,
                 bonus_stats: None,
                 range: None,
+                item_costs: None,
             }),
         );
     });

@@ -1363,6 +1363,7 @@ fn item9_semantic_unknown_stat() {
                 repeats_in_real_time: None,
                 bonus_stats: Some(vec!["bogus".into()]),
                 range: None,
+                item_costs: None,
             }),
         );
     });
@@ -1611,6 +1612,7 @@ fn item11_rt_warning() {
                 repeats_in_real_time: None,
                 bonus_stats: None,
                 range: None,
+                item_costs: None,
             }),
         );
     });

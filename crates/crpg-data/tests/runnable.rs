@@ -1279,7 +1279,7 @@ const PROP: Condition = Condition::RefersTo(&[crpg_data::ObjectKind::Prop]);
 const ITEM_PREFAB: Condition = Condition::PlacementPrefabIn(&[crpg_data::ObjectKind::Item]);
 
 #[rustfmt::skip]
-const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 39] = [
+const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 42] = [
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1stats~1*", condition: ITEM_PREFAB, status: "no run time applies a placement's stat override", owner: "F0j-1" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1inventory", condition: P, status: "no run time reads a placement's inventory override", owner: "F3" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1model", condition: P, status: "no client loads a placement's model override", owner: "none" },
@@ -1319,12 +1319,15 @@ const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 39] = [
     NotExecutedRow { family: "crpg.item", pattern: "/equip", condition: P, status: "no run time equips an item", owner: "F3" },
     NotExecutedRow { family: "crpg.creature", pattern: "/equipped", condition: P, status: "no run time equips a creature's starting items", owner: "F3" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1equipped", condition: P, status: "no run time reads a placement's equipped override", owner: "F3" },
+    NotExecutedRow { family: "crpg.ruleset", pattern: "/slots", condition: P, status: "no run time uses equipment slots", owner: "F3" },
+    NotExecutedRow { family: "crpg.ruleset", pattern: "/item_totals", condition: P, status: "no run time sums item stats into a stat", owner: "F3" },
+    NotExecutedRow { family: "crpg.ability", pattern: "/item_costs", condition: P, status: "no run time pays an ability's item cost", owner: "F3" },
 ];
 
 /// S8 (B-8).
 #[test]
 fn table_is_the_contract() {
-    assert_eq!(NOT_EXECUTED.len(), 39);
+    assert_eq!(NOT_EXECUTED.len(), 42);
     assert_eq!(NOT_EXECUTED, EXPECTED_NOT_EXECUTED.as_slice());
 }
 /// S9 (Reading 9).
@@ -1351,7 +1354,7 @@ fn deleting_a_row_removes_only_its_warning() {
         .filter(|(i, _)| *i != 2)
         .map(|(_, row)| row)
         .collect();
-    assert_eq!(without_row4.len(), 38);
+    assert_eq!(without_row4.len(), 41);
     let remaining = not_executed_findings(&b, &without_row4);
     assert_eq!(remaining.len(), 1, "{remaining:?}");
     assert_eq!(

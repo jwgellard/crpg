@@ -210,6 +210,7 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
                 "repeats_in_real_time",
                 "bonus_stats",
                 "range",
+                "item_costs",
             ],
             "ruleset" => &[
                 "_note",
@@ -220,6 +221,8 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
                 "effects_on_exit",
                 "movement",
                 "preview",
+                "slots",
+                "item_totals",
             ],
             "effect" => &["_note", "grants", "lifetime"],
             "ui" => &[

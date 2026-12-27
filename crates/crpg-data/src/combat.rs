@@ -446,6 +446,12 @@ pub struct Ruleset {
     /// Odds-preview policy (T143); absent means no preview is answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview: Option<PreviewWire>,
+    /// Equipment slots; absent means none declared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slots: Option<Vec<crate::SlotWire>>,
+    /// Stats kept equal to a sum over items' stats; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_totals: Option<Vec<crate::ItemTotalWire>>,
 }
 
 /// Which placed creatures keep their state after an encounter.
@@ -731,6 +737,9 @@ pub struct Ability {
     #[schemars(with = "Option<i32>")]
     #[schemars(extend("x-fixed-point" = true))]
     pub range: Option<Fx16_16>,
+    /// Items spent on use, besides the pool cost; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_costs: Option<Vec<crate::ItemCostWire>>,
 }
 
 /// One margin band: the inclusive lower bound selecting an outcome.
@@ -1714,6 +1723,7 @@ pub(crate) fn validate_combat_local(document: &crate::Document) -> Result<(), Da
                     return Err(malformed("ruleset preview max_cost must be 1..=16777216"));
                 }
             }
+            crate::equipment::validate_ruleset_equipment(ruleset)?;
             Ok(())
         }
         crate::Document::Ability(ability) => {
@@ -1791,6 +1801,14 @@ pub(crate) fn validate_combat_local(document: &crate::Document) -> Result<(), Da
             }
             if ability.range.is_some_and(|range| range.to_raw() < 1) {
                 return Err(malformed("ability range must be positive"));
+            }
+            if let Some(costs) = &ability.item_costs {
+                if costs.is_empty() {
+                    return Err(malformed("ability item_costs must list at least one cost"));
+                }
+                for cost in costs {
+                    crate::equipment::check_item_cost(cost, "ability")?;
+                }
             }
             Ok(())
         }

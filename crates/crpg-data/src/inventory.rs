@@ -1125,6 +1125,20 @@ pub(crate) fn reference_occurrences(
                         "ability extra pool",
                     );
                 }
+                for (i, cost) in v.item_costs.iter().flatten().enumerate() {
+                    if let crate::ItemSelectWire::Prefab(item) = &cost.item {
+                        push_generic(
+                            &mut out,
+                            path,
+                            format!("/item_costs/{i}/item/value"),
+                            Some(v.id),
+                            *item,
+                            ALLOWED_ITEM,
+                            None,
+                            "ability item cost item",
+                        );
+                    }
+                }
             }
             Document::OutcomeTable(_) => {}
             Document::Encounter(v) => {
