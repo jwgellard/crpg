@@ -967,7 +967,7 @@ fn header_refusals() {
     );
 
     // The version wins over everything else in the header.
-    for version in [0, 2, u32::MAX] {
+    for version in [0, 3, u32::MAX] {
         refuse(
             &dir,
             &format!("version_{version}"),
@@ -977,9 +977,9 @@ fn header_refusals() {
     }
     refuse(
         &dir,
-        "version_2_cv_len_0",
-        &concat(&raw_header(2, 700, 0, b"", ev_len, engine), &checkpoint),
-        &SaveError::UnsupportedVersion { version: 2 },
+        "version_3_cv_len_0",
+        &concat(&raw_header(3, 700, 0, b"", ev_len, engine), &checkpoint),
+        &SaveError::UnsupportedVersion { version: 3 },
     );
 
     // Length bytes out of range.
