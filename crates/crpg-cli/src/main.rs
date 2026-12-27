@@ -25,7 +25,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use crpg_core::Ulid;
+use crpg_core::{Fx16_16, Ulid};
 use crpg_data::{Diagnostic, DiagnosticCode, Severity, SourcePath};
 use crpg_testkit::ReplayError;
 
@@ -128,6 +128,7 @@ enum Command {
         id: Ulid,
         entry_id: Option<Ulid>,
     },
+    NewFamily(FamilyArgs),
     Schema {
         stem: String,
     },
@@ -186,6 +187,58 @@ impl NewKind {
             _ => None,
         }
     }
+}
+
+/// A document family `crpgc new` makes beyond the five T013/T167 kinds (T217).
+/// The words are `crpg-edit`'s `create` kind spellings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NewFamily {
+    World,
+    Area,
+    Faction,
+    OutcomeTable,
+    Effect,
+    Ability,
+    Ruleset,
+    Encounter,
+    Variable,
+    Actions,
+}
+
+impl NewFamily {
+    /// Exactly `world`, `area`, `faction`, `outcome-table`, `effect`, `ability`, `ruleset`,
+    /// `encounter`, `variable`, `actions`; anything else is `None`.
+    fn parse(text: &str) -> Option<Self> {
+        match text {
+            "world" => Some(Self::World),
+            "area" => Some(Self::Area),
+            "faction" => Some(Self::Faction),
+            "outcome-table" => Some(Self::OutcomeTable),
+            "effect" => Some(Self::Effect),
+            "ability" => Some(Self::Ability),
+            "ruleset" => Some(Self::Ruleset),
+            "encounter" => Some(Self::Encounter),
+            "variable" => Some(Self::Variable),
+            "actions" => Some(Self::Actions),
+            _ => None,
+        }
+    }
+}
+
+/// One parsed family scaffold. The parser sets exactly the fields its family takes (B3) and
+/// leaves every other field `None`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FamilyArgs {
+    family: NewFamily,
+    slug: Option<String>,
+    id: Option<Ulid>,
+    modifier_id: Option<Ulid>,
+    pool_id: Option<Ulid>,
+    ability: Option<Ulid>,
+    outcome_table: Option<Ulid>,
+    rules: Option<Ulid>,
+    with: Option<Ulid>,
+    campaign: Option<Ulid>,
 }
 
 /// A failure with a process exit code. Usage errors are `2` (clap's
@@ -490,6 +543,13 @@ fn parse_new(args: &[OsString]) -> Result<Command, CliError> {
     let mut slug: Option<String> = None;
     let mut id_text: Option<String> = None;
     let mut entry_text: Option<String> = None;
+    let mut modifier_id_text: Option<String> = None;
+    let mut pool_id_text: Option<String> = None;
+    let mut ability_text: Option<String> = None;
+    let mut outcome_table_text: Option<String> = None;
+    let mut rules_text: Option<String> = None;
+    let mut with_text: Option<String> = None;
+    let mut campaign_text: Option<String> = None;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match flag_text(arg) {
@@ -514,6 +574,55 @@ fn parse_new(args: &[OsString]) -> Result<Command, CliError> {
                 let value = take_option_value(&mut iter, NEW_USAGE)?;
                 entry_text = Some(option_text(value, NEW_USAGE)?);
             }
+            Some("--modifier-id") => {
+                if modifier_id_text.is_some() {
+                    return Err(new_usage(NEW_USAGE));
+                }
+                let value = take_option_value(&mut iter, NEW_USAGE)?;
+                modifier_id_text = Some(option_text(value, NEW_USAGE)?);
+            }
+            Some("--pool-id") => {
+                if pool_id_text.is_some() {
+                    return Err(new_usage(NEW_USAGE));
+                }
+                let value = take_option_value(&mut iter, NEW_USAGE)?;
+                pool_id_text = Some(option_text(value, NEW_USAGE)?);
+            }
+            Some("--ability") => {
+                if ability_text.is_some() {
+                    return Err(new_usage(NEW_USAGE));
+                }
+                let value = take_option_value(&mut iter, NEW_USAGE)?;
+                ability_text = Some(option_text(value, NEW_USAGE)?);
+            }
+            Some("--outcome-table") => {
+                if outcome_table_text.is_some() {
+                    return Err(new_usage(NEW_USAGE));
+                }
+                let value = take_option_value(&mut iter, NEW_USAGE)?;
+                outcome_table_text = Some(option_text(value, NEW_USAGE)?);
+            }
+            Some("--rules") => {
+                if rules_text.is_some() {
+                    return Err(new_usage(NEW_USAGE));
+                }
+                let value = take_option_value(&mut iter, NEW_USAGE)?;
+                rules_text = Some(option_text(value, NEW_USAGE)?);
+            }
+            Some("--with") => {
+                if with_text.is_some() {
+                    return Err(new_usage(NEW_USAGE));
+                }
+                let value = take_option_value(&mut iter, NEW_USAGE)?;
+                with_text = Some(option_text(value, NEW_USAGE)?);
+            }
+            Some("--campaign") => {
+                if campaign_text.is_some() {
+                    return Err(new_usage(NEW_USAGE));
+                }
+                let value = take_option_value(&mut iter, NEW_USAGE)?;
+                campaign_text = Some(option_text(value, NEW_USAGE)?);
+            }
             Some(_) => {
                 return Err(new_usage(NEW_USAGE));
             }
@@ -527,35 +636,140 @@ fn parse_new(args: &[OsString]) -> Result<Command, CliError> {
         }
     }
     let type_text = type_text.ok_or_else(|| new_usage(NEW_USAGE))?;
-    let slug = slug.ok_or_else(|| new_usage(NEW_USAGE))?;
-    let id_text = id_text.ok_or_else(|| new_usage(NEW_USAGE))?;
-    let kind = NewKind::parse(&type_text).ok_or_else(|| new_usage(NEW_USAGE))?;
-    if !is_valid_slug(&slug) {
+    if let Some(kind) = NewKind::parse(&type_text) {
+        if modifier_id_text.is_some()
+            || pool_id_text.is_some()
+            || ability_text.is_some()
+            || outcome_table_text.is_some()
+            || rules_text.is_some()
+            || with_text.is_some()
+            || campaign_text.is_some()
+        {
+            return Err(new_usage(NEW_USAGE));
+        }
+        let slug = slug.ok_or_else(|| new_usage(NEW_USAGE))?;
+        let id_text = id_text.ok_or_else(|| new_usage(NEW_USAGE))?;
+        if !is_valid_slug(&slug) {
+            return Err(new_usage(NEW_USAGE));
+        }
+        let id: Ulid = id_text.parse().map_err(|_| new_usage(NEW_USAGE))?;
+        let entry_id: Option<Ulid> = match entry_text {
+            Some(text) => Some(text.parse().map_err(|_| new_usage(NEW_USAGE))?),
+            None => None,
+        };
+        match (kind, entry_id) {
+            (NewKind::Dialogue | NewKind::Quest, None) => return Err(new_usage(NEW_USAGE)),
+            (NewKind::Creature | NewKind::Item | NewKind::Prop, Some(_)) => {
+                return Err(new_usage(NEW_USAGE));
+            }
+            _ => {}
+        }
+        if let Some(entry) = entry_id {
+            if entry == id {
+                return Err(new_usage(NEW_USAGE));
+            }
+        }
+        return Ok(Command::New {
+            kind,
+            slug,
+            id,
+            entry_id,
+        });
+    }
+    let family = NewFamily::parse(&type_text).ok_or_else(|| new_usage(NEW_USAGE))?;
+    let (
+        need_slug,
+        need_id,
+        need_modifier_id,
+        need_pool_id,
+        need_ability,
+        need_outcome_table,
+        need_rules,
+        need_with,
+        need_campaign,
+    ) = match family {
+        NewFamily::World | NewFamily::Area | NewFamily::Faction | NewFamily::OutcomeTable => {
+            (true, true, false, false, false, false, false, false, false)
+        }
+        NewFamily::Effect => (true, true, true, false, false, false, false, false, false),
+        NewFamily::Ability => (true, true, false, false, false, true, false, false, false),
+        NewFamily::Ruleset => (true, true, false, true, true, false, false, false, false),
+        NewFamily::Encounter => (true, true, false, false, false, false, true, true, false),
+        NewFamily::Variable => (false, false, false, false, false, false, false, false, true),
+        NewFamily::Actions => (true, false, false, false, false, false, false, false, false),
+    };
+    if entry_text.is_some()
+        || slug.is_some() != need_slug
+        || id_text.is_some() != need_id
+        || modifier_id_text.is_some() != need_modifier_id
+        || pool_id_text.is_some() != need_pool_id
+        || ability_text.is_some() != need_ability
+        || outcome_table_text.is_some() != need_outcome_table
+        || rules_text.is_some() != need_rules
+        || with_text.is_some() != need_with
+        || campaign_text.is_some() != need_campaign
+    {
         return Err(new_usage(NEW_USAGE));
     }
-    let id: Ulid = id_text.parse().map_err(|_| new_usage(NEW_USAGE))?;
-    let entry_id: Option<Ulid> = match entry_text {
-        Some(text) => Some(text.parse().map_err(|_| new_usage(NEW_USAGE))?),
-        None => None,
+    if let Some(slug_text) = slug.as_deref() {
+        let slug_ok = if family == NewFamily::Actions {
+            crpg_data::is_id_part(slug_text) && !crpg_data::is_engine_namespace(slug_text)
+        } else {
+            is_valid_slug(slug_text)
+        };
+        if !slug_ok {
+            return Err(new_usage(NEW_USAGE));
+        }
+    }
+    let parse_ulid = |text: Option<String>| -> Result<Option<Ulid>, CliError> {
+        match text {
+            Some(value) => value
+                .parse::<Ulid>()
+                .map(Some)
+                .map_err(|_| new_usage(NEW_USAGE)),
+            None => Ok(None),
+        }
     };
-    match (kind, entry_id) {
-        (NewKind::Dialogue | NewKind::Quest, None) => return Err(new_usage(NEW_USAGE)),
-        (NewKind::Creature | NewKind::Item | NewKind::Prop, Some(_)) => {
-            return Err(new_usage(NEW_USAGE));
+    let id = parse_ulid(id_text)?;
+    let modifier_id = parse_ulid(modifier_id_text)?;
+    let pool_id = parse_ulid(pool_id_text)?;
+    let ability = parse_ulid(ability_text)?;
+    let outcome_table = parse_ulid(outcome_table_text)?;
+    let rules = parse_ulid(rules_text)?;
+    let with = parse_ulid(with_text)?;
+    let campaign = parse_ulid(campaign_text)?;
+    let ulids: Vec<Ulid> = [
+        id,
+        modifier_id,
+        pool_id,
+        ability,
+        outcome_table,
+        rules,
+        with,
+        campaign,
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    for i in 0..ulids.len() {
+        for j in (i + 1)..ulids.len() {
+            if ulids[i] == ulids[j] {
+                return Err(new_usage(NEW_USAGE));
+            }
         }
-        _ => {}
     }
-    if let Some(entry) = entry_id {
-        if entry == id {
-            return Err(new_usage(NEW_USAGE));
-        }
-    }
-    Ok(Command::New {
-        kind,
+    Ok(Command::NewFamily(FamilyArgs {
+        family,
         slug,
         id,
-        entry_id,
-    })
+        modifier_id,
+        pool_id,
+        ability,
+        outcome_table,
+        rules,
+        with,
+        campaign,
+    }))
 }
 
 /// The seventeen T013 schema stems plus T167b's, T059c's and T189's later
@@ -1792,6 +2006,251 @@ fn run_new(kind: NewKind, slug: &str, id: Ulid, entry_id: Option<Ulid>) -> Outco
     }
 }
 
+/// Builds the family's template (B5) and prints `write_document` of it exactly as `run_new`
+/// does (`:1720-1727`), including its exit-1 `data_outcome` arm.
+fn run_new_family(args: &FamilyArgs) -> Outcome {
+    let document = match args.family {
+        NewFamily::World => {
+            let id = args.id.expect("parser requires --id for world");
+            let slug = args
+                .slug
+                .as_deref()
+                .expect("parser requires --slug for world");
+            crpg_data::Document::World(crpg_data::World {
+                id,
+                slug: slug.to_owned(),
+                name: format!("world.{slug}.name"),
+                note: None,
+                areas: Vec::new(),
+                variables: Vec::new(),
+            })
+        }
+        NewFamily::Area => {
+            let id = args.id.expect("parser requires --id for area");
+            let slug = args
+                .slug
+                .as_deref()
+                .expect("parser requires --slug for area");
+            let metres = |n: i32| Fx16_16::from_raw(n * 65_536);
+            crpg_data::Document::Area(crpg_data::Area {
+                id,
+                slug: slug.to_owned(),
+                name: format!("area.{slug}.name"),
+                note: None,
+                bounds: crpg_data::Bounds {
+                    min: [metres(0), metres(0), metres(0)],
+                    max: [metres(16), metres(4), metres(16)],
+                },
+                neighbours: Vec::new(),
+                ambience: None,
+            })
+        }
+        NewFamily::Faction => {
+            let id = args.id.expect("parser requires --id for faction");
+            let slug = args
+                .slug
+                .as_deref()
+                .expect("parser requires --slug for faction");
+            crpg_data::Document::Faction(crpg_data::Faction {
+                id,
+                slug: slug.to_owned(),
+                name: format!("faction.{slug}.name"),
+                note: None,
+                relations: Vec::new(),
+            })
+        }
+        NewFamily::OutcomeTable => {
+            let id = args.id.expect("parser requires --id for outcome-table");
+            let slug = args
+                .slug
+                .as_deref()
+                .expect("parser requires --slug for outcome-table");
+            crpg_data::Document::OutcomeTable(crpg_data::OutcomeTable {
+                id,
+                slug: slug.to_owned(),
+                name: format!("outcome_table.{slug}.name"),
+                note: None,
+                bands: vec![
+                    crpg_data::OutcomeBandWire {
+                        min_margin: i64::MIN,
+                        outcome: crpg_data::OutcomeWire::Success,
+                    },
+                    crpg_data::OutcomeBandWire {
+                        min_margin: 1,
+                        outcome: crpg_data::OutcomeWire::Failure,
+                    },
+                ],
+                natural_rules: Vec::new(),
+            })
+        }
+        NewFamily::Effect => {
+            let id = args.id.expect("parser requires --id for effect");
+            let slug = args
+                .slug
+                .as_deref()
+                .expect("parser requires --slug for effect");
+            let modifier_id = args
+                .modifier_id
+                .expect("parser requires --modifier-id for effect");
+            crpg_data::Document::Effect(crpg_data::Effect {
+                id,
+                slug: slug.to_owned(),
+                name: format!("effect.{slug}.name"),
+                note: None,
+                aim: crpg_data::EffectAimWire::Slf,
+                mod_type: slug.to_owned(),
+                policy: crpg_data::PolicyWire::StackAll,
+                modifiers: vec![crpg_data::EffectModifierWire {
+                    id: modifier_id,
+                    target: crpg_data::EffectTargetWire::Roll,
+                    op: crpg_data::EffectOpWire::Add,
+                    value: 0,
+                    priority: 0,
+                    name: None,
+                }],
+                duration_rounds: 1,
+                grants: None,
+            })
+        }
+        NewFamily::Ability => {
+            let id = args.id.expect("parser requires --id for ability");
+            let slug = args
+                .slug
+                .as_deref()
+                .expect("parser requires --slug for ability");
+            let outcome_table = args
+                .outcome_table
+                .expect("parser requires --outcome-table for ability");
+            crpg_data::Document::Ability(crpg_data::Ability {
+                id,
+                slug: slug.to_owned(),
+                name: format!("ability.{slug}.name"),
+                note: None,
+                dice: "1d1".to_owned(),
+                attribute: "attribute".to_owned(),
+                outcome_table,
+                damage: vec![crpg_data::DamageEntry {
+                    outcome: crpg_data::OutcomeWire::Success,
+                    amount: 0,
+                    dice: None,
+                }],
+                cost: 1,
+                extra_costs: Vec::new(),
+                ends_turn: true,
+                effect: None,
+                defense: crpg_data::DefenseWire::ActorAttribute,
+                natural_die: None,
+                requires_target: true,
+                allow_self_target: false,
+                recovery_ticks: None,
+                repeats_in_real_time: None,
+                bonus_stats: None,
+                range: None,
+            })
+        }
+        NewFamily::Ruleset => {
+            let id = args.id.expect("parser requires --id for ruleset");
+            let slug = args
+                .slug
+                .as_deref()
+                .expect("parser requires --slug for ruleset");
+            let pool_id = args.pool_id.expect("parser requires --pool-id for ruleset");
+            let ability = args.ability.expect("parser requires --ability for ruleset");
+            crpg_data::Document::Ruleset(crpg_data::Ruleset {
+                id,
+                slug: slug.to_owned(),
+                name: format!("ruleset.{slug}.name"),
+                note: None,
+                package: slug
+                    .parse::<crpg_data::PackageId>()
+                    .expect("a valid slug is a package id"),
+                version: "0.1.0".parse().expect("0.1.0 is a version"),
+                stats: vec![
+                    crpg_data::StatDecl {
+                        name: "health".to_owned(),
+                        kind: crpg_data::StatKindWire::Int,
+                        derived: None,
+                    },
+                    crpg_data::StatDecl {
+                        name: "attribute".to_owned(),
+                        kind: crpg_data::StatKindWire::Int,
+                        derived: None,
+                    },
+                ],
+                health_stat: "health".to_owned(),
+                attributes: vec!["attribute".to_owned()],
+                pools: vec![crpg_data::ActionPoolTemplate {
+                    id: pool_id,
+                    max: 1,
+                    refresh: crpg_data::RefreshWire::OnTurnStart,
+                }],
+                abilities: vec![ability],
+                round_ticks: None,
+                initiative: None,
+                creature_persistence: None,
+                late_join: None,
+                effects_on_exit: None,
+                movement: None,
+                preview: None,
+            })
+        }
+        NewFamily::Encounter => {
+            let id = args.id.expect("parser requires --id for encounter");
+            let slug = args
+                .slug
+                .as_deref()
+                .expect("parser requires --slug for encounter");
+            let rules = args.rules.expect("parser requires --rules for encounter");
+            let with = args.with.expect("parser requires --with for encounter");
+            crpg_data::Document::Encounter(crpg_data::Encounter {
+                id,
+                slug: slug.to_owned(),
+                name: format!("encounter.{slug}.name"),
+                note: None,
+                ruleset: rules,
+                participants: vec![crpg_data::EncounterParticipant {
+                    placement: with,
+                    initiative: 0,
+                }],
+                respawns: None,
+                engage: None,
+            })
+        }
+        NewFamily::Variable => {
+            let campaign = args
+                .campaign
+                .expect("parser requires --campaign for variable");
+            crpg_data::Document::Variables(crpg_data::VariablesDocument {
+                campaign,
+                variables: Vec::new(),
+                note: None,
+            })
+        }
+        NewFamily::Actions => {
+            let slug = args
+                .slug
+                .as_deref()
+                .expect("parser requires --slug for actions");
+            crpg_data::Document::Actions(crpg_data::ActionsDocument {
+                note: None,
+                namespace: slug.to_owned(),
+                actions: Vec::new(),
+                checks: Vec::new(),
+                operations: Vec::new(),
+                triggers: Vec::new(),
+            })
+        }
+    };
+    match crpg_data::write_document(&document) {
+        Ok(bytes) => Outcome {
+            code: 0,
+            stdout: bytes,
+            stderr: Vec::new(),
+        },
+        Err(error) => data_outcome(&error),
+    }
+}
+
 /// The hand-written `crpg.plan/1` JSON Schema (T059c, Reading 11). It is
 /// source data reviewed as content, not generated from a Rust shape, and its
 /// LF bytes are pinned by the root `.gitattributes` (Reading 18).
@@ -2626,6 +3085,7 @@ fn run(command: Command) -> Outcome {
             id,
             entry_id,
         } => run_new(kind, &slug, id, entry_id),
+        Command::NewFamily(args) => run_new_family(&args),
         Command::Schema { stem } => run_schema(&stem),
         Command::Explain { id, root } => run_explain(&root, id),
         Command::Fmt { root, check } => run_fmt(&root, check),
@@ -2775,6 +3235,7 @@ mod tests {
             Command::Validate { .. }
             | Command::Migrate { .. }
             | Command::New { .. }
+            | Command::NewFamily(_)
             | Command::Schema { .. }
             | Command::Explain { .. }
             | Command::Fmt { .. }
@@ -2801,6 +3262,7 @@ mod tests {
             Command::Validate { .. }
             | Command::Migrate { .. }
             | Command::New { .. }
+            | Command::NewFamily(_)
             | Command::Schema { .. }
             | Command::Explain { .. }
             | Command::Fmt { .. }
