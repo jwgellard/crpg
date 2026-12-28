@@ -455,6 +455,9 @@ pub struct Ruleset {
     /// Declared rest kinds; absent means rest ids stay unvalidated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rests: Option<Vec<crate::RestKindWire>>,
+    /// Authored options (race, class, perk, spell...); absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<crate::OptionWire>>,
 }
 
 /// Which placed creatures keep their state after an encounter.
@@ -1728,6 +1731,7 @@ pub(crate) fn validate_combat_local(document: &crate::Document) -> Result<(), Da
             }
             crate::equipment::validate_ruleset_equipment(ruleset)?;
             crate::rest::validate_rests_local(ruleset)?;
+            crate::grant::validate_options_local(ruleset)?;
             Ok(())
         }
         crate::Document::Ability(ability) => {

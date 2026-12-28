@@ -401,6 +401,7 @@ fn t10_generated_schemas_carry_optional_rt_properties() {
             "late_join",
             "movement",
             "name",
+            "options",
             "package",
             "pools",
             "preview",

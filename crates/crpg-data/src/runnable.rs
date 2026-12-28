@@ -373,6 +373,13 @@ pub const NOT_EXECUTED: &[NotExecutedRow] = &[
         status: "no run time reads a declared rest kind",
         owner: "F3",
     },
+    NotExecutedRow {
+        family: "crpg.ruleset",
+        pattern: "/options",
+        condition: Condition::Present,
+        status: "no run time applies a ruleset option's grants",
+        owner: "F3",
+    },
 ];
 
 /// The manifest: the first `Document::Campaign` in key order, with its path.

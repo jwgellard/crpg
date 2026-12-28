@@ -398,6 +398,80 @@ fn push_pool(
     });
 }
 
+/// The references of one grant list at `<base>/<j>/value` (T171a2): abilities,
+/// effects, items and pools. Options, progression levels and creation steps
+/// all call this, so the sites cannot drift.
+pub(crate) fn push_grant_refs(
+    out: &mut Vec<RefOccurrence>,
+    file: &SourcePath,
+    base: &str,
+    source: Ulid,
+    grants: &[crate::GrantWire],
+) {
+    for (j, grant) in grants.iter().enumerate() {
+        match grant {
+            crate::GrantWire::Ability(ability) => push_generic(
+                out,
+                file,
+                format!("{base}/{j}/value"),
+                Some(source),
+                *ability,
+                ALLOWED_ABILITY,
+                None,
+                "ruleset grant ability",
+            ),
+            crate::GrantWire::Effect(effect) => push_generic(
+                out,
+                file,
+                format!("{base}/{j}/value"),
+                Some(source),
+                *effect,
+                ALLOWED_EFFECT,
+                None,
+                "ruleset grant effect",
+            ),
+            crate::GrantWire::Items(items) => {
+                for (k, item) in items.inventory.iter().enumerate() {
+                    push_generic(
+                        out,
+                        file,
+                        format!("{base}/{j}/value/inventory/{k}"),
+                        Some(source),
+                        *item,
+                        ALLOWED_ITEM,
+                        None,
+                        "ruleset grant item",
+                    );
+                }
+                for (k, item) in items.equipped.iter().flatten().enumerate() {
+                    push_generic(
+                        out,
+                        file,
+                        format!("{base}/{j}/value/equipped/{k}"),
+                        Some(source),
+                        *item,
+                        ALLOWED_ITEM,
+                        None,
+                        "ruleset grant item",
+                    );
+                }
+            }
+            crate::GrantWire::Pool(pool) => push_pool(
+                out,
+                file,
+                format!("{base}/{j}/value/pool"),
+                Some(source),
+                pool.pool,
+                "ruleset grant pool",
+            ),
+            crate::GrantWire::Stat(_)
+            | crate::GrantWire::Tag(_)
+            | crate::GrantWire::Choice(_)
+            | crate::GrantWire::Advance(_) => {}
+        }
+    }
+}
+
 fn push_edge(
     out: &mut Vec<RefOccurrence>,
     file: &SourcePath,
@@ -1152,6 +1226,15 @@ pub(crate) fn reference_occurrences(
                             "rest removed effect",
                         );
                     }
+                }
+                for (i, option) in v.options.iter().flatten().enumerate() {
+                    push_grant_refs(
+                        &mut out,
+                        path,
+                        &format!("/options/{i}/grants"),
+                        v.id,
+                        &option.grants,
+                    );
                 }
             }
             Document::Ability(v) => {

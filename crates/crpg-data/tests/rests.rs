@@ -634,8 +634,8 @@ fn rest_references_and_row() {
         "{report}"
     );
 
-    assert_eq!(NOT_EXECUTED.len(), 43);
-    let last = NOT_EXECUTED.last().unwrap();
+    assert_eq!(NOT_EXECUTED.len(), 44);
+    let last = &NOT_EXECUTED[42];
     assert_eq!(
         (last.family, last.pattern, last.status, last.owner),
         (
@@ -645,7 +645,7 @@ fn rest_references_and_row() {
             "F3"
         )
     );
-    let findings = not_executed_findings(&clean, &NOT_EXECUTED[42..]);
+    let findings = not_executed_findings(&clean, &NOT_EXECUTED[42..43]);
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(findings[0].code, DiagnosticCode::NotExecuted);
     assert_eq!(findings[0].file, Some(path("rulesets/srd-lite.json")));
@@ -655,7 +655,7 @@ fn rest_references_and_row() {
         "no run time reads a declared rest kind; owner: F3"
     );
     assert_eq!(
-        not_executed_findings(&load_srd(), &NOT_EXECUTED[42..]),
+        not_executed_findings(&load_srd(), &NOT_EXECUTED[42..43]),
         Vec::new()
     );
 
