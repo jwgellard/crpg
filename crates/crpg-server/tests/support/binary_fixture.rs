@@ -116,6 +116,22 @@ pub fn campaign(dir: &Path, players: Option<Value>) {
     }
 }
 
+/// Adds a 4 m (`262144` raw) proximity `engage` trigger to the copied
+/// campaign's `encounters/first-blood.json` so `Host::start` opens the
+/// encounter in real time (Decision 2 B).
+pub fn add_engage_trigger(campaign_dir: &Path) {
+    let encounter_path = campaign_dir.join("encounters/first-blood.json");
+    let mut encounter: Value =
+        serde_json::from_slice(&fs::read(&encounter_path).expect("encounter reads"))
+            .expect("encounter is JSON");
+    encounter["engage"] = json!([{"type": "proximity", "value": {"distance": 262144}}]);
+    fs::write(
+        &encounter_path,
+        serde_json::to_vec_pretty(&encounter).expect("json"),
+    )
+    .expect("writes the engagement trigger");
+}
+
 /// Compiles the campaign copied at `dir`.
 pub fn definition(dir: &Path) -> GameDefinition {
     crpg_server::serve::load_definition(dir).expect("the fixture campaign compiles")

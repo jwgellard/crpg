@@ -25,11 +25,22 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use crpg_net::facts_v3::EncounterGrants;
+use crpg_net::pool_v3::{GateMode, ReassemblyPoolV3, ReplicaUpdateV3, TransferLimitsV3};
+use crpg_net::protocol_transfer::TransferUp;
 use crpg_net::protocol_v2::DeltaOp;
+use crpg_net::protocol_v3::{EncounterMode as NetMode, PauseRights, SessionEpoch};
+use crpg_net::replica_v3::ReplicaWorldV3;
+use crpg_net::transfer_v3;
 use crpg_net_quic::{ClientLimits, ConnectError, Framing, Hello, QuicClient};
 use crpg_persist::load_file;
+use crpg_server::host::{
+    Bootstrap, DeliveryKind, FactGrants, Host, HostSettings, TransferDisposition,
+    DEFAULT_HOST_GRANTS,
+};
 use crpg_server::save::{load_host_file, save_host_file, SaveIdentity, HOST_SAVE_KIND};
 use crpg_server::serve::load_definition;
+use crpg_sim::EncounterMode;
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivatePkcs8KeyDer};
 use serde_json::{json, Value};
@@ -1377,12 +1388,266 @@ fn saved_initial_health(s: &Setup, incarnation: u64) -> BTreeMap<u64, (u32, u32)
     health
 }
 
-/// G6 (G-1): `ai: true` reads `ai=on` and the served world's AI acts (the
-/// unseated head strikes E after `AI_STEP_DELAY_MS`); absent or `false` read
-/// `ai=off` and the world stays untouched.
+/// Loads `s`'s save at `incarnation` and attaches it to `s`'s campaign.
+fn loaded_attached_host(s: &Setup, incarnation: u64) -> Host {
+    let definition = fixture::definition(&s.path("campaign"));
+    let mut host = load_host_file(&s.path("world.save"), &s.identity(), incarnation, 0)
+        .expect("the save loads")
+        .host;
+    host.attach(&definition, 0, fixture::bootstrap())
+        .expect("the save attaches");
+    host
+}
+
+/// The encounter mode disclosed to a fresh v3 observer peer of attached `host`.
+fn disclosed_encounter_mode(host: &mut Host) -> Option<NetMode> {
+    let now = host.server_tick();
+    let grant = host.seat_grants()[0].clone();
+    let facts = FactGrants {
+        entities: Vec::new(),
+        encounter: EncounterGrants {
+            mode: true,
+            pending_mode: true,
+            clock: false,
+            timeline: false,
+        },
+        host: DEFAULT_HOST_GRANTS,
+    };
+    let peer = host
+        .bind_v3_peer(
+            grant.control.clone(),
+            grant.disclosure.clone(),
+            facts,
+            PauseRights::default(),
+            now,
+        )
+        .expect("binds v3 observer");
+    let epoch = host.epoch(peer).expect("bound");
+    let mut pool = ReassemblyPoolV3::new(TransferLimitsV3::v3()).expect("v3 limits");
+    let rid = pool
+        .add_receiver(epoch, GateMode::AwaitSnapshot)
+        .expect("receiver");
+    let mut replica = ReplicaWorldV3::new(SessionEpoch(epoch));
+    let entries = host.take_delivery_entries(peer).expect("delivery entries");
+    for entry in &entries {
+        match entry.kind {
+            DeliveryKind::Transfer => {
+                pool.offer_transfer(rid, &entry.bytes, now)
+                    .expect("transfer");
+            }
+            DeliveryKind::Delta => {
+                pool.offer_delta(rid, &entry.bytes, now).expect("delta");
+            }
+        }
+    }
+    if let Some(last) = entries.last() {
+        host.acknowledge_delivery(peer, last.ordinal).expect("acks");
+    }
+    let mut snapshot_transfer = None;
+    while let Some(update) = pool.pop_update(rid) {
+        if let ReplicaUpdateV3::Snapshot(publication) = update {
+            snapshot_transfer = Some(publication.transfer);
+            replica
+                .apply_snapshot(&publication)
+                .expect("applies snapshot");
+        }
+    }
+    let transfer = snapshot_transfer.expect("snapshot was published");
+    let published =
+        transfer_v3::encode_up(&TransferUp::Published { epoch, transfer }).expect("encodes");
+    assert_eq!(
+        host.ingest_transfer(peer, &published, now)
+            .expect("publishes"),
+        TransferDisposition::Published
+    );
+    let entries = host.take_delivery_entries(peer).expect("delivery entries");
+    for entry in &entries {
+        match entry.kind {
+            DeliveryKind::Transfer => {
+                pool.offer_transfer(rid, &entry.bytes, now)
+                    .expect("transfer");
+            }
+            DeliveryKind::Delta => {
+                pool.offer_delta(rid, &entry.bytes, now).expect("delta");
+            }
+        }
+    }
+    if let Some(last) = entries.last() {
+        host.acknowledge_delivery(peer, last.ordinal).expect("acks");
+    }
+    while let Some(update) = pool.pop_update(rid) {
+        match update {
+            ReplicaUpdateV3::Snapshot(publication) => {
+                replica
+                    .apply_snapshot(&publication)
+                    .expect("applies snapshot");
+            }
+            ReplicaUpdateV3::Delta(frame) => {
+                replica.apply_delta(&frame).expect("applies delta");
+            }
+        }
+    }
+    replica.encounter().mode
+}
+
+/// A set-up whose save starts from `campaigns/demo/walk` (empty `engage`) in
+/// [`EncounterMode::RealTime`], asserted to be in real time both on the
+/// started host and on the loaded save before serving.
+fn real_time_setup(name: &str) -> Setup {
+    let s = Setup::skeleton("server_binary", name);
+    let def = fixture::definition(&s.path("campaign"));
+    let rt_bootstrap = Bootstrap {
+        settings: HostSettings {
+            initial_mode: EncounterMode::RealTime,
+            ..HostSettings::multiplayer()
+        },
+        handlers: Vec::new(),
+    };
+    let mut started = Host::start(
+        &def,
+        fixture::SEED,
+        fixture::host_config(fixture::INCARNATION),
+        0,
+        rt_bootstrap,
+    )
+    .expect("the real-time fixture host starts");
+    assert_eq!(
+        disclosed_encounter_mode(&mut started),
+        Some(NetMode::RealTime),
+        "{name}: started host is in real time"
+    );
+    assert_eq!(
+        started.awaiting_orders().len(),
+        3,
+        "{name}: all three combatants are due in real time"
+    );
+    save_host_file(&s.path("world.save"), &started, &fixture::identity(&def))
+        .expect("the real-time save writes");
+
+    let mut loaded = loaded_attached_host(&s, 8);
+    assert_eq!(
+        disclosed_encounter_mode(&mut loaded),
+        Some(NetMode::RealTime),
+        "{name}: loaded save is in real time before serving"
+    );
+    assert_eq!(
+        loaded.awaiting_orders().len(),
+        3,
+        "{name}: loaded save has three due real-time combatants"
+    );
+    s
+}
+
+/// G6 (G-1): `ai: true` reads `ai=on` and the served real-time world's AI
+/// genuinely acts in real time (goblin F strikes hero E after
+/// `AI_STEP_DELAY_MS` while the encounter stays in `RealTime`); absent or
+/// `false` read `ai=off` and the world stays untouched in both real-time and
+/// turn-based modes.
 #[test]
 fn ai_flag() {
+    // `fixture::add_engage_trigger` (moved from `dedicated_smoke.rs`) opens a
+    // `Host::start` world in real time (Decision 2 B). Note: with a non-empty
+    // `engage` list, `serve.rs` always passes `HostSettings::multiplayer()`
+    // (`fight_mode: TurnBased`), so `Host::engaged()` stays `false` during
+    // real time and `ai_due`/`drive_ai` (`!engage.is_empty() && !self.engaged`)
+    // block real-time AI until a mode switch to turn-based; serving a real-time
+    // save with empty `engage` keeps `EncounterMode::RealTime` throughout and
+    // exercises the real-time `AiDriver` directly.
+    let engage_setup = Setup::skeleton("server_binary", "g6_engage_opens_rt");
+    fixture::add_engage_trigger(&engage_setup.path("campaign"));
+    let engage_def = fixture::definition(&engage_setup.path("campaign"));
+    let mut engage_host = fixture::start_host(&engage_def, fixture::SEED, 8);
+    assert_eq!(
+        disclosed_encounter_mode(&mut engage_host),
+        Some(NetMode::RealTime),
+        "add_engage_trigger opens Host::start in real time"
+    );
+    assert_eq!(engage_host.awaiting_orders().len(), 3);
+
+    // Real-time `ai: true`: world is in `RealTime` before serving, stays in
+    // `RealTime` throughout, and its AI strikes E for 2 damage (10 -> 8).
+    let rt_on = real_time_setup("g6_rt_on");
+    let mut rt_config = rt_on.config();
+    rt_config["ai"] = json!(true);
+    rt_on.write_config(&rt_config);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut next_incarnation = 8u64;
+    loop {
+        let mut server = Server::spawn(&rt_on.config_path(), true);
+        let start = server.start();
+        assert_eq!(start.line, start_line(start.port, next_incarnation, "on"));
+        std::thread::sleep(Duration::from_millis(2000));
+        server.send("quit\n");
+        assert_eq!(server.wait().code(), Some(0));
+        let mut quit_host = loaded_attached_host(&rt_on, next_incarnation + 1);
+        next_incarnation += 1;
+        if quit_host.server_tick() >= 15 || Instant::now() >= deadline {
+            assert_eq!(
+                disclosed_encounter_mode(&mut quit_host),
+                Some(NetMode::RealTime),
+                "the served world stayed in real time through quit"
+            );
+            assert_eq!(
+                quit_host.awaiting_orders().len(),
+                2,
+                "in real time, goblin F acted and was re-keyed ahead of the clock"
+            );
+            assert_eq!(
+                saved_initial_health(&rt_on, next_incarnation),
+                BTreeMap::from([(1, (8, 10)), (2, (10, 10)), (3, (6, 6))]),
+                "the real-time AI struck E"
+            );
+            break;
+        }
+        // Starved host (loop ticked < 15 times in 2 s): retry up to the 10 s bound.
+    }
+
+    // Real-time control with `ai` absent: same real-time save, stays in
+    // `RealTime`, ticks past `AI_STEP_DELAY_MS`, and nobody is struck.
+    let rt_absent = real_time_setup("g6_rt_absent");
+    let mut rt_absent_config = rt_absent.config();
+    rt_absent_config
+        .as_object_mut()
+        .expect("object")
+        .remove("ai");
+    rt_absent.write_config(&rt_absent_config);
+    let mut server = Server::spawn(&rt_absent.config_path(), true);
+    let start = server.start();
+    assert_eq!(start.line, start_line(start.port, 8, "off"));
+    std::thread::sleep(Duration::from_millis(1200));
+    server.send("quit\n");
+    assert_eq!(server.wait().code(), Some(0));
+    let mut quit_control = loaded_attached_host(&rt_absent, 9);
+    assert!(
+        quit_control.server_tick() >= 15,
+        "the real-time control loop ticked past AI_STEP_DELAY_MS: {}",
+        quit_control.server_tick()
+    );
+    assert_eq!(
+        disclosed_encounter_mode(&mut quit_control),
+        Some(NetMode::RealTime),
+        "the control world stayed in real time through quit"
+    );
+    assert_eq!(
+        quit_control.awaiting_orders().len(),
+        3,
+        "in real time without AI, all three combatants remain due"
+    );
+    assert_eq!(
+        saved_initial_health(&rt_absent, 9),
+        BTreeMap::from([(1, (10, 10)), (2, (10, 10)), (3, (6, 6))]),
+        "real-time control with ai absent: no AI act"
+    );
+
+    // Turn-based `ai: true`: world opens turn-based and the unseated head
+    // strikes E after `AI_STEP_DELAY_MS`.
     let s = Setup::new("server_binary", "g6_on");
+    let mut tb_before = loaded_attached_host(&s, 8);
+    assert_eq!(
+        disclosed_encounter_mode(&mut tb_before),
+        Some(NetMode::TurnBased),
+        "the default fixture opens turn-based"
+    );
     let mut config = s.config();
     config["ai"] = json!(true);
     s.write_config(&config);
@@ -1390,18 +1655,16 @@ fn ai_flag() {
     let start = server.start();
     assert_eq!(start.line, start_line(start.port, 8, "on"));
     std::thread::sleep(Duration::from_millis(1500));
-    server.send(
-        "quit
-",
-    );
+    server.send("quit\n");
     assert_eq!(server.wait().code(), Some(0));
     assert_eq!(
         saved_initial_health(&s, 9),
         BTreeMap::from([(1, (8, 10)), (2, (10, 10)), (3, (6, 6))]),
-        "the AI struck E"
+        "the turn-based AI struck E"
     );
 
-    // Control: with `ai` absent or false, `ai=off` and E keeps full health.
+    // Turn-based control: with `ai` absent or false, `ai=off` and E keeps
+    // full health.
     for (name, value) in [("g6_off", Some(json!(false))), ("g6_absent", None)] {
         let s = Setup::new("server_binary", name);
         let mut config = s.config();
@@ -1416,10 +1679,7 @@ fn ai_flag() {
         let start = server.start();
         assert_eq!(start.line, start_line(start.port, 8, "off"), "{name}");
         std::thread::sleep(Duration::from_millis(900));
-        server.send(
-            "quit
-",
-        );
+        server.send("quit\n");
         assert_eq!(server.wait().code(), Some(0), "{name}");
         assert_eq!(
             saved_initial_health(&s, 9),

@@ -646,16 +646,7 @@ fn movement_invitation_json(byte: u8, slot: &str) -> Value {
 /// on `two` with no pause right, and the configuration adds `movement`.
 fn movement_setup() -> fixture::Setup {
     let s = fixture::Setup::two_slots(SUITE, "t155e-g2");
-    let encounter_path = s.path("campaign/encounters/first-blood.json");
-    let mut encounter: Value =
-        serde_json::from_slice(&std::fs::read(&encounter_path).expect("encounter reads"))
-            .expect("encounter is JSON");
-    encounter["engage"] = json!([{"type": "proximity", "value": {"distance": 262144}}]);
-    std::fs::write(
-        &encounter_path,
-        serde_json::to_vec_pretty(&encounter).expect("json"),
-    )
-    .expect("writes the engagement trigger");
+    fixture::add_engage_trigger(&s.path("campaign"));
     let definition = fixture::definition(&s.path("campaign"));
     fixture::save_started(
         &s.path("world.save"),
