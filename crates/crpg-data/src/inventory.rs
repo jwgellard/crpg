@@ -42,6 +42,7 @@ pub(crate) static ALLOWED_CAMPAIGN: &[ObjectKind] = &[ObjectKind::Campaign];
 pub(crate) static ALLOWED_PLACEMENT: &[ObjectKind] = &[ObjectKind::Placement];
 pub(crate) static ALLOWED_FACTION: &[ObjectKind] = &[ObjectKind::Faction];
 pub(crate) static ALLOWED_ITEM: &[ObjectKind] = &[ObjectKind::Item];
+pub(crate) static ALLOWED_CREATURE: &[ObjectKind] = &[ObjectKind::Creature];
 pub(crate) static ALLOWED_PREFAB: &[ObjectKind] =
     &[ObjectKind::Creature, ObjectKind::Item, ObjectKind::Prop];
 pub(crate) static ALLOWED_CREATURE_PLACEMENT: &[ObjectKind] =
@@ -1235,6 +1236,31 @@ pub(crate) fn reference_occurrences(
                         v.id,
                         &option.grants,
                     );
+                }
+                if let Some(creation) = &v.creation {
+                    for (i, step) in creation.steps.iter().enumerate() {
+                        if let crate::CreationStepWire::Grant(grants) = step {
+                            push_grant_refs(
+                                &mut out,
+                                path,
+                                &format!("/creation/steps/{i}/value"),
+                                v.id,
+                                grants,
+                            );
+                        }
+                    }
+                    for (p, premade) in creation.premades.iter().flatten().enumerate() {
+                        push_generic(
+                            &mut out,
+                            path,
+                            format!("/creation/premades/{p}/creature"),
+                            Some(v.id),
+                            premade.creature,
+                            ALLOWED_CREATURE,
+                            None,
+                            "ruleset premade creature",
+                        );
+                    }
                 }
                 for (i, progression) in v.progressions.iter().flatten().enumerate() {
                     for (k, level) in progression.levels.iter().enumerate() {

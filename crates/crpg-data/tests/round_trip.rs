@@ -286,6 +286,7 @@ fn documents(
             options: None,
             choices: None,
             progressions: None,
+            creation: None,
         }));
     }
     result.push(Document::Ability(Ability {

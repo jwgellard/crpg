@@ -393,6 +393,7 @@ fn t10_generated_schemas_carry_optional_rt_properties() {
             "abilities",
             "attributes",
             "choices",
+            "creation",
             "creature_persistence",
             "effects_on_exit",
             "health_stat",

@@ -227,6 +227,7 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
                 "options",
                 "choices",
                 "progressions",
+                "creation",
             ],
             "effect" => &["_note", "grants", "lifetime"],
             "ui" => &[

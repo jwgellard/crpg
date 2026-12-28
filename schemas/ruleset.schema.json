@@ -52,6 +52,56 @@
       ],
       "type": "object"
     },
+    "AnswerWire": {
+      "description": "One answer to a choice.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Option ids, for an `options` choice.",
+          "properties": {
+            "type": {
+              "const": "options",
+              "type": "string"
+            },
+            "value": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Stat name to points, for a `points` choice.",
+          "properties": {
+            "type": {
+              "const": "points",
+              "type": "string"
+            },
+            "value": {
+              "additionalProperties": {
+                "format": "uint32",
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "ChoiceKindWire": {
       "description": "What a choice asks.",
       "oneOf": [
@@ -256,6 +306,77 @@
           "type": "object"
         }
       ]
+    },
+    "CreationStepWire": {
+      "description": "One creation step.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Asks a declared choice.",
+          "properties": {
+            "type": {
+              "const": "choose",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Applies fixed grants.",
+          "properties": {
+            "type": {
+              "const": "grant",
+              "type": "string"
+            },
+            "value": {
+              "items": {
+                "$ref": "#/$defs/GrantWire"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "CreationWire": {
+      "additionalProperties": false,
+      "description": "Character creation: steps in order and optional pre-mades. `Deserialize` is\nhand-written so an unknown or reserved step kind fails with a message naming\nthe kind and its pointer.",
+      "properties": {
+        "premades": {
+          "description": "Ready-made characters; absent means none.",
+          "items": {
+            "$ref": "#/$defs/PremadeWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "steps": {
+          "description": "The steps, in order.",
+          "items": {
+            "$ref": "#/$defs/CreationStepWire"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "type": "object"
     },
     "CreaturePersistenceWire": {
       "description": "Which placed creatures keep their state after an encounter.",
@@ -1200,6 +1321,31 @@
       ],
       "type": "object"
     },
+    "PremadeWire": {
+      "additionalProperties": false,
+      "description": "A ready-made character: an authored creature and authored answers.",
+      "properties": {
+        "answers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AnswerWire"
+          },
+          "description": "Choice id to answer; may be empty.",
+          "type": "object"
+        },
+        "creature": {
+          "$ref": "#/$defs/UlidText",
+          "description": "The creature the record is reseeded from.",
+          "x-ref-kinds": [
+            "creature"
+          ]
+        }
+      },
+      "required": [
+        "creature",
+        "answers"
+      ],
+      "type": "object"
+    },
     "PreviewWhenWire": {
       "description": "When the server answers a player's odds preview.",
       "oneOf": [
@@ -1943,6 +2089,17 @@
             "array",
             "null"
           ]
+        },
+        "creation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CreationWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Character creation steps and pre-mades; absent means none."
         },
         "creature_persistence": {
           "anyOf": [

@@ -438,6 +438,7 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             options: None,
             choices: None,
             progressions: None,
+            creation: None,
         }),
         Document::Ability(Ability {
             id: id(21),
