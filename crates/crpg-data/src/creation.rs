@@ -120,7 +120,7 @@ impl<'de> Deserialize<'de> for CreationWire {
         }
         let premades = match map.remove("premades") {
             None => None,
-            Some(value) => Some(serde_json::from_value(value).map_err(de::Error::custom)?),
+            Some(value) => serde_json::from_value(value).map_err(de::Error::custom)?,
         };
         Ok(CreationWire { steps, premades })
     }

@@ -74,6 +74,11 @@ fn step_kinds() {
         v["creation"].as_object_mut().unwrap().remove("premades");
     }))
     .expect("steps alone read");
+    // The schema allows `null`, which reads as absent and writes no key.
+    let doc = read_value(&rc(|v| v["creation"]["premades"] = Value::Null)).expect("null reads");
+    let written: Value =
+        serde_json::from_slice(&write_document(&doc).expect("writes")).expect("json");
+    assert_eq!(written["creation"].get("premades"), None);
 }
 
 /// D2 (B-17).
