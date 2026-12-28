@@ -1084,24 +1084,80 @@ fn walk_combat(tables: &Tables, docs: &BTreeMap<SourcePath, Document>, out: &mut
     }
 }
 
+/// Resolves `id` to an `Effect` by first occurrence; wrong kinds and unresolved
+/// ids give `None`.
+fn resolve_effect<'a>(
+    tables: &'a Tables,
+    docs: &'a BTreeMap<SourcePath, Document>,
+    id: &Ulid,
+) -> Option<&'a crate::Effect> {
+    let entry = tables.first.get(id)?;
+    if entry.kind != ObjectKind::Effect {
+        return None;
+    }
+    match docs.get(&entry.path) {
+        Some(Document::Effect(effect)) if effect.id == *id => Some(effect),
+        _ => None,
+    }
+}
+
+/// B-21: every `effect` grant at `<base>/<j>/value`: `while_equipped` is M2,
+/// rounds (no lifetime) is M3; `permanent` and `until_rest` give none.
+fn check_grant_effects(
+    out: &mut Vec<Diagnostic>,
+    path: &SourcePath,
+    ruleset_id: Ulid,
+    tables: &Tables,
+    docs: &BTreeMap<SourcePath, Document>,
+    base: &str,
+    grants: &[crate::GrantWire],
+) {
+    for (j, grant) in grants.iter().enumerate() {
+        let crate::GrantWire::Effect(effect_id) = grant else {
+            continue;
+        };
+        let Some(effect) = resolve_effect(tables, docs, effect_id) else {
+            continue;
+        };
+        let pointer = format!("{base}/{j}/value");
+        let site = format!("grant of ruleset {ruleset_id}");
+        match effect.lifetime {
+            Some(crate::EffectLifetimeWire::WhileEquipped) => push(
+                out,
+                path,
+                pointer,
+                DiagnosticCode::MisplacedEffect,
+                format!(
+                    "{site} names effect {effect_id}, whose lifetime while_equipped only an item's equip effects may use"
+                ),
+                Some("name an effect with another lifetime"),
+            ),
+            None => push(
+                out,
+                path,
+                pointer,
+                DiagnosticCode::MisplacedEffect,
+                format!(
+                    "{site} names effect {effect_id}, whose lifetime is rounds; a grant needs permanent or until_rest"
+                ),
+                Some("set the effect's lifetime to permanent or until_rest, or name another effect"),
+            ),
+            Some(crate::EffectLifetimeWire::Permanent | crate::EffectLifetimeWire::UntilRest) => {}
+        }
+    }
+}
+
 /// B-20 `misplaced_effect`: an item's equip effect must be `while_equipped`,
 /// and an ability's `effect` or a rest's `grants` must not be. A rest's
 /// `removes` is never judged; unresolved or wrong-kind ids give no finding.
+/// B-21 adds every `effect` grant of options, progression levels and creation
+/// grant steps: `while_equipped` is M2 and rounds is M3.
 fn walk_misplaced_effects(
     tables: &Tables,
     docs: &BTreeMap<SourcePath, Document>,
     out: &mut Vec<Diagnostic>,
 ) {
-    let effect_of = |id: &Ulid| -> Option<&crate::Effect> {
-        let entry = tables.first.get(id)?;
-        if entry.kind != ObjectKind::Effect {
-            return None;
-        }
-        match docs.get(&entry.path) {
-            Some(Document::Effect(effect)) if effect.id == *id => Some(effect),
-            _ => None,
-        }
-    };
+    let effect_of = |id: &Ulid| -> Option<&crate::Effect> { resolve_effect(tables, docs, id) };
     let site_message = |site: &str, effect_id: Ulid| {
         format!(
             "{site} names effect {effect_id}, whose lifetime while_equipped only an item's equip effects may use"
@@ -1158,28 +1214,70 @@ fn walk_misplaced_effects(
                 }
             }
             Document::Ruleset(ruleset) => {
-                let Some(rests) = &ruleset.rests else {
-                    continue;
-                };
-                for (i, rest) in rests.iter().enumerate() {
-                    let Some(grants) = &rest.grants else {
-                        continue;
-                    };
-                    for (j, effect_id) in grants.iter().enumerate() {
-                        let Some(effect) = effect_of(effect_id) else {
+                if let Some(rests) = &ruleset.rests {
+                    for (i, rest) in rests.iter().enumerate() {
+                        let Some(grants) = &rest.grants else {
                             continue;
                         };
-                        if effect.lifetime == Some(crate::EffectLifetimeWire::WhileEquipped) {
-                            push(
+                        for (j, effect_id) in grants.iter().enumerate() {
+                            let Some(effect) = effect_of(effect_id) else {
+                                continue;
+                            };
+                            if effect.lifetime == Some(crate::EffectLifetimeWire::WhileEquipped) {
+                                push(
+                                    out,
+                                    path,
+                                    format!("/rests/{i}/grants/{j}"),
+                                    DiagnosticCode::MisplacedEffect,
+                                    site_message(
+                                        &format!("rest {} of ruleset {}", rest.id.0, ruleset.id),
+                                        *effect_id,
+                                    ),
+                                    Some("name an effect with another lifetime"),
+                                );
+                            }
+                        }
+                    }
+                }
+                if let Some(options) = &ruleset.options {
+                    for (i, option) in options.iter().enumerate() {
+                        check_grant_effects(
+                            out,
+                            path,
+                            ruleset.id,
+                            tables,
+                            docs,
+                            &format!("/options/{i}/grants"),
+                            &option.grants,
+                        );
+                    }
+                }
+                if let Some(progressions) = &ruleset.progressions {
+                    for (i, progression) in progressions.iter().enumerate() {
+                        for (level, level_wire) in progression.levels.iter().enumerate() {
+                            check_grant_effects(
                                 out,
                                 path,
-                                format!("/rests/{i}/grants/{j}"),
-                                DiagnosticCode::MisplacedEffect,
-                                site_message(
-                                    &format!("rest {} of ruleset {}", rest.id.0, ruleset.id),
-                                    *effect_id,
-                                ),
-                                Some("name an effect with another lifetime"),
+                                ruleset.id,
+                                tables,
+                                docs,
+                                &format!("/progressions/{i}/levels/{level}/grants"),
+                                &level_wire.grants,
+                            );
+                        }
+                    }
+                }
+                if let Some(creation) = &ruleset.creation {
+                    for (i, step) in creation.steps.iter().enumerate() {
+                        if let crate::CreationStepWire::Grant(grants) = step {
+                            check_grant_effects(
+                                out,
+                                path,
+                                ruleset.id,
+                                tables,
+                                docs,
+                                &format!("/creation/steps/{i}/value"),
+                                grants,
                             );
                         }
                     }

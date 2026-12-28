@@ -1095,3 +1095,153 @@ example.
 
 - 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a1e · Documented the condition, equipment and rest shapes, the readings behind them, `misplaced_effect` and the normative F3 run-time meaning.
 - 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a1j · Corrected the `check_condition` re-export, `NOT_EXECUTED` row count and the `duration_rounds` rule without `lifetime`.
+
+## Creation and progression (T171a2)
+
+ADR-0039 F2 adds the data shapes F3 needs for character creation and
+progression. All four new `Ruleset` members are optional-missing at
+`crpg.ruleset/2` (D32c): `options`, `choices`, `progressions` and `creation`,
+in that order after `rests`. Absence means exactly the behaviour before, so no
+tag, migration edge, family or schema count moves (23 families, 25 schemas),
+and every existing document re-encodes byte for byte. A present list is
+nonempty; inside new structs members are required unless marked optional.
+`NOT_EXECUTED` ends with the four F3 rows N10–N13 (`/options`, `/choices`,
+`/progressions`, `/creation`), 47 rows total.
+
+### Shapes
+
+Three public modules are re-exported at the root:
+
+- `grant`: `GrantWire` (`stat`, `tag`, `ability`, `effect`, `items`, `pool`,
+  `choice`, `advance`), `StatGrantWire`/`GrantOpWire` (`add`, `set`),
+  `ItemsGrantWire`, `PoolGrantWire`, `OptionWire`, `ChoiceWire`,
+  `ChoiceKindWire` (`options`, `points`), `PickWire`, `OptionSourceWire`
+  (`list`, `tagged`), `PointsWire`, `PointStatWire`, and the limits
+  `MAX_GRANTS` 256, `MAX_OPTIONS` 1024, `MAX_CHOICES` 1024,
+  `MAX_POINT_STATS` 64, `MAX_POINT_COSTS` 256. `GrantScope` supplies the
+  declared choice ids, progression ids and `xp_stat`s; `check_grants`,
+  `validate_options_local` and `validate_choices_local` enforce the read-time
+  rules. Ability and pool references are checked against the ruleset; effects,
+  items and pre-made creatures are typed references in the one inventory list.
+  `push_grant_refs` emits every grant reference at `<base>/<j>/value` for the
+  three grant sites, so they cannot drift.
+- `progression`: `ProgressionWire` (`id`, `name`, optional `xp_stat`,
+  `levels`), `LevelWire` (optional `threshold`, `grants`) and the limits
+  `MAX_PROGRESSIONS` 64, `MAX_LEVELS` 256; `validate_progressions_local`
+  requires a threshold exactly when `xp_stat` is present, strictly rising
+  thresholds, and refuses an `xp_stat` that is not a base `int` stat or is
+  health.
+- `creation`: `CreationWire` (hand-written `Deserialize`, derived
+  `Serialize`/`JsonSchema`), `CreationStepWire` (`choose`, `grant`),
+  `PremadeWire`, `AnswerWire` (`options`, `points`), the constants
+  `MAX_CREATION_STEPS` 64, `MAX_PREMADES` 64, `CREATION_STEP_KINDS` and
+  `RESERVED_CREATION_STEP_KINDS`, and `validate_creation_local`. The
+  hand-written decoder reads each step's `type` first so an unknown or
+  reserved kind fails with its own message naming the kind and its pointer.
+  Pre-mades reference creatures through `inventory::ALLOWED_CREATURE`, beside
+  `ALLOWED_ITEM`. Names join locale coverage (`/options/<i>/name`,
+  `/choices/<i>/name`, `/progressions/<i>/name`).
+
+### Readings 3–12
+
+3. **One grant vocabulary, eight kinds.** `GrantWire` is shared by options,
+   progression levels, creation `grant` steps and the `level.grant` operation.
+   Grants apply in authored order, one at a time; repetition is legal and means
+   what it says. `Effect.grants` (tags held while an effect is attached) is
+   unrelated and unchanged.
+4. **Options are one flat ruleset list.** An option has an id, locale name,
+   selection tags, optional `requires` and grants; race, class, background,
+   perk, spell and lifepath answer are all options and the shape has no such
+   word. One option can be offered at creation and at a level and named by
+   `level.grant`.
+5. **Choices are named once.** `Ruleset.choices` holds the answer keys a
+   player's command answers; the server re-checks. An `options` choice picks
+   `count` options from a list or from a tag; a `points` choice distributes
+   points over stats under a budget. One choice can be reused at every level.
+6. **Prerequisites are `ConditionWire` unchanged.** `requires` runs the same
+   whole-entity condition (`check_condition(..., false)`). "Option taken" and
+   "level reached" are not new leaves: grants give the record a tag or raise a
+   stat, and the condition reads it.
+7. **Readable rising costs, one spend mechanism.** Each stat of a `points`
+   choice lists `max` and `costs`; the k-th point costs
+   `costs[min(k, len - 1)]` with the last entry repeating. `budget` is an
+   `ExprWire` read over the record before any points land; spent must not
+   exceed it. Derived `int` stats may be read by a budget.
+8. **Progressions.** A progression is a list of levels of grants. With
+   `xp_stat` it is XP-gated: strictly increasing thresholds and `level.up`
+   takes the next level once the stat reaches it. Without one it is advanced:
+   only an `advance` grant takes its next level. Multiclassing is an XP-gated
+   `character` progression whose levels grant a `class` choice; several
+   progressions run at once. No progression data means no progression.
+9. **XP is an ordinary base `int` stat** named by `xp_stat`, changed only by
+   `level.award`. A `stat` grant or a `points` choice naming an `xp_stat` is
+   refused at read time (G13, L9), so no second path moves XP.
+10. **Creation steps: `choose` and `grant` are defined; `roll` is reserved.**
+    An unknown or reserved kind fails in `CreationWire`'s hand-written
+    `Deserialize` naming the kind and pointer. Pre-mades are an authored
+    creature plus authored answers: the record is reseeded from the creature
+    and the steps run with those answers, giving a pre-made the same
+    progression state as a hand-made one.
+11. **The actor exists.** `create.commit` acts on the record already registered
+    for the seat member; there is no sentinel actor and no `ruleset` argument.
+12. **Operation signatures stay built-in.** `create.commit`, `level.up`,
+    `level.award` and `level.grant` live in the built-in table, never in
+    `crpg.actions/1`; `ENGINE_NAMESPACES` is unchanged. Answers fit as one
+    `Map` argument keyed by choice id. `level.award` and `level.grant` are
+    server-only: F3 adds `OperationRegistry::is_server_only` and the host's
+    step 3 refuses a `Peer` call with `Authority`, while `Server` and the page
+    path are unchanged.
+
+### Effect grants (`misplaced_effect`)
+
+B-21 extends the `misplaced_effect` pass to every `effect` grant at the
+options, progression-level and creation-grant-step sites (`<base>/<j>/value`):
+`while_equipped` is M2 with site `grant of ruleset {id}`, and a rounds effect
+(no lifetime) is the new M3; `permanent` and `until_rest` give no finding, and
+unresolved ids get only the generic dangling finding. No new diagnostic code is
+added.
+
+### Run-time meaning (normative for F3; not built here)
+
+1. **Grants** apply in order to the actor's record: `stat` `add` (saturating
+   `i32`) or `set` on the base value, on health changing maximum and current
+   together (current not below 0); `tag` adds it if absent; `ability` joins the
+   record's granted abilities (shared with equip abilities); `effect` attaches
+   with its lifetime; `items` adds the instances in order and equips
+   `equipped`; `pool` raises that pool's maximum and current by `amount`
+   (saturating); `choice` answers it; `advance` takes the next level.
+2. **A choice** reads `answers[choice id]`; a choice reached twice in one call
+   is refused. `options`: offered options are the list in order or the options
+   holding the tag in `options` order whose `requires` holds now and that are
+   `repeatable` or not yet taken; the answer is distinct offered ids, exactly
+   `min(count, offered)`; each answered option in answer order applies its
+   grants and is recorded as taken. `points`: each key is a stat of the choice
+   with points at most its `max`; spent is the sum of the k-th cost entries
+   over stats (saturating `u64`); `budget` is evaluated on the record before
+   any points (an `int`); spent must be at most budget (a negative budget
+   admits only zero); then each stat gains its points in the choice's stat
+   order.
+3. **`create.commit`**: the actor's record, no encounter held, its ruleset has
+   `creation`, and it is not yet created. With `premade`: it names a pre-made
+   and `answers` is absent; the record is reseeded from that creature (stats,
+   tags, inventory, equipped), keeping its entity and placement, then the
+   steps run with the pre-made's answers. Without: the steps run with
+   `answers` (absent is empty). Every answer key must be used. Then the record
+   is marked created and keeps `name` (1..=64 UTF-8 bytes). Any refusal changes
+   nothing.
+4. **`level.up`**: a record, no encounter; `progression` declared and XP-gated;
+   it has a next level; the record's `xp_stat` value reaches that level's
+   threshold. Its grants apply with `answers`; the levels taken rise by one;
+   every answer key must be used. An `advance` grant takes the next level of
+   any progression ignoring thresholds and is refused when the table is
+   exhausted.
+5. **`level.award`**: a record, no encounter; `stat` is an `xp_stat` of a
+   progression of the record's ruleset; `amount` is 1..=`i32::MAX`; the stat
+   rises by it (saturating).
+6. **`level.grant`**: a record, no encounter; `option` declared; its `requires`
+   holds; it is repeatable or not yet taken; its grants apply with `answers`;
+   it is recorded as taken.
+7. With no `creation`, `create.commit` is refused; with no `progressions`,
+   `level.*` are refused; nothing else changes.
+
+- 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a2e · Documented the T171a2 grant, choice, progression and creation shapes, readings 3–12, the effect-grant `misplaced_effect` extension and the F3 run-time meaning.
