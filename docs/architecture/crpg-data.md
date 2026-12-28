@@ -779,7 +779,7 @@ surface: `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
 `MAX_ID_PART_BYTES`, `MAX_OPERATION_ID_BYTES`, `Trigger::kind_word`,
 `NodeBody::kind_word`, `id_namespace`, `is_engine_namespace`, `is_id_part` and
 `is_operation_id`. `runnable` adds `Condition`, `NotExecutedRow`,
-`NOT_EXECUTED` (43 rows) and `not_executed_findings`, and extends
+`NOT_EXECUTED` (47 rows) and `not_executed_findings`, and extends
 `validate_runnable` with the five positioned page and encounter errors, the
 `several_start_encounters` warning and the table warnings, sorted once. Seven
 `DiagnosticCode` variants join after T186's three.
@@ -1245,3 +1245,4 @@ added.
    `level.*` are refused; nothing else changes.
 
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a2e · Documented the T171a2 grant, choice, progression and creation shapes, readings 3–12, the effect-grant `misplaced_effect` extension and the F3 run-time meaning.
+- 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a2h · Corrected the T187 `NOT_EXECUTED` count to 47 rows, the total after T171a2's N10–N13 rows, so the architecture doc agrees with the table and tests.

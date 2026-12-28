@@ -418,3 +418,77 @@ fn row_n12_and_schema() {
     assert!(!required("ProgressionWire").contains(&"xp_stat".to_string()));
     assert!(!required("LevelWire").contains(&"threshold".to_string()));
 }
+
+/// C5 (B-14, L9): the choice xp_stat check runs after every progression's
+/// levels; the first choice in order and its first stat are named.
+#[test]
+fn xp_stat_choice_order() {
+    // (a) A level fault in the second progression wins over the choice.
+    assert_eq!(
+        refused(&ri(|v| {
+            v["progressions"][FIGHTER]["levels"][0]["threshold"] = json!(0);
+            v["choices"][3]["kind"]["value"]["stats"] =
+                json!([{"stat": "xp", "max": 1, "costs": [1]}]);
+        })),
+        progression_message(
+            "fighter",
+            "level 1 must have a threshold exactly when the progression has an xp_stat"
+        )
+    );
+    // A second xp_stat ("age") on a fourth progression, so a choice can list
+    // two of them.
+    let two_xp = |v: &mut Value| {
+        v["stats"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"kind": "int", "name": "age"}));
+        v["progressions"].as_array_mut().unwrap().push(
+            json!({"id": "aging", "name": "fixture.prog.character",
+                         "xp_stat": "age",
+                         "levels": [{"threshold": 0, "grants": []}]}),
+        );
+    };
+    // (b) Two choices naming an xp_stat: the first choice is named.
+    assert_eq!(
+        refused(&ri(|v| {
+            two_xp(v);
+            v["choices"][0]["kind"] = json!({"type": "points", "value": {
+                "budget": {"type": "literal", "value": {"type": "int", "value": 1}},
+                "stats": [{"stat": "xp", "max": 1, "costs": [1]}]}});
+            v["choices"][3]["kind"]["value"]["stats"] =
+                json!([{"stat": "xp", "max": 1, "costs": [1]}]);
+        })),
+        "ruleset choice \"ancestry\" points stat \"xp\" is a progression's xp_stat; only level.award changes it"
+    );
+    // (c) One choice listing two xp_stats: its first stat is named.
+    assert_eq!(
+        refused(&ri(|v| {
+            two_xp(v);
+            v["choices"][3]["kind"]["value"]["stats"] = json!([
+                {"stat": "xp", "max": 1, "costs": [1]},
+                {"stat": "age", "max": 1, "costs": [1]}]);
+        })),
+        "ruleset choice \"abilities\" points stat \"xp\" is a progression's xp_stat; only level.award changes it"
+    );
+}
+
+/// C6 (B-13, L8): a threshold is compared with the level before it.
+#[test]
+fn threshold_compares_previous_level() {
+    let three = |thresholds: [i32; 3]| {
+        ri(|v| {
+            v["progressions"][CHARACTER]["levels"] = json!([
+                {"threshold": thresholds[0], "grants": []},
+                {"threshold": thresholds[1], "grants": []},
+                {"threshold": thresholds[2], "grants": []}]);
+        })
+    };
+    assert_eq!(
+        refused(&three([0, 300, 100])),
+        progression_message(
+            "character",
+            "level 3 threshold must be greater than the level before"
+        )
+    );
+    read_value(&three([0, 100, 300])).expect("rising three-level thresholds read");
+}

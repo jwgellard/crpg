@@ -607,3 +607,22 @@ fn row_n11_and_schema() {
         assert!(schema["$defs"].get(name).is_some(), "{name}");
     }
 }
+
+/// B7 (B-2, G10 and G12): an unknown choice is G10 before any G12, and the
+/// "twice" rule is per grant list, not across options.
+#[test]
+fn grant_choice_list_scope() {
+    let grants = |grants: Value| rb_with(|v| v["options"][0]["grants"] = grants);
+    let choice = |name: &str| json!({"type": "choice", "value": name});
+    // [choice nope, choice nope] gives G10, not G12.
+    assert_eq!(
+        refused(&grants(json!([choice("nope"), choice("nope")]))),
+        "ruleset option \"human\" grant choice \"nope\", which this ruleset does not declare"
+    );
+    // The same declared choice granted once in each of two options reads.
+    read_value(&rb_with(|v| {
+        v["options"][0]["grants"] = json!([choice("class")]);
+        v["options"][1]["grants"] = json!([choice("class")]);
+    }))
+    .expect("the twice rule is per list");
+}

@@ -412,3 +412,94 @@ fn creation_references_and_row() {
         .collect();
     assert_eq!(required, ["steps"]);
 }
+
+/// D5 (B-3, B-7, B-12, B-17): the ruleset arm checks options, then choices,
+/// then progressions, then creation; the first failure wins.
+#[test]
+fn ruleset_check_order_pairs() {
+    // A faulty option and a faulty choice: the option wins.
+    assert_eq!(
+        refused(&rc(|v| {
+            v["options"][0]["name"] = json!("");
+            v["choices"][0]["name"] = json!("");
+        })),
+        "ruleset option \"human\" name must be nonempty"
+    );
+    // A faulty choice and a faulty progression: the choice wins.
+    assert_eq!(
+        refused(&rc(|v| {
+            v["choices"][0]["name"] = json!("");
+            v["progressions"][1]["name"] = json!("");
+        })),
+        "ruleset choice \"ancestry\" name must be nonempty"
+    );
+    // A faulty choice and a faulty creation: the choice wins.
+    assert_eq!(
+        refused(&rc(|v| {
+            v["choices"][0]["name"] = json!("");
+            v["creation"]["steps"] = json!([]);
+        })),
+        "ruleset choice \"ancestry\" name must be nonempty"
+    );
+}
+
+/// D6 (B-16): step kinds are decoded per step in order, before the next step,
+/// and a pre-made entry with an unknown key fails to read.
+#[test]
+fn step_kind_order() {
+    // W4 at step 0 before W3 at step 1.
+    let message = refused(&rc(|v| {
+        v["creation"]["steps"] = json!([
+            {"type": "choose", "value": "ancestry", "x": 1},
+            {"value": "a"}
+        ]);
+    }));
+    assert!(
+        message.starts_with("creation step at /creation/steps/0: "),
+        "{message}"
+    );
+    // W1 at step 0 before W3 at step 1.
+    assert_eq!(
+        refused(&rc(|v| {
+            v["creation"]["steps"] = json!([
+                {"type": "totem", "value": 1},
+                {"value": "a"}
+            ]);
+        })),
+        "unknown creation step kind \"totem\" at /creation/steps/0"
+    );
+    // A premades entry with an unknown key fails to read.
+    let message = refused(&rc(|v| v["creation"]["premades"][0]["z"] = json!(1)));
+    assert!(!message.is_empty(), "{message}");
+}
+
+/// D7 (B-18): a duplicate creature is X2 before its answers are judged; one
+/// pre-made's answers are judged in key order.
+#[test]
+fn premade_check_order() {
+    let premade = |creature: &str| json!({"creature": creature, "answers": {}});
+    // A duplicate creature whose second entry also has a bad answer is X2.
+    assert_eq!(
+        refused(&rc(|v| {
+            v["creation"]["premades"] = json!([
+                premade(&u("14")),
+                {"creature": u("14"),
+                 "answers": {"nope": {"type": "options", "value": ["human"]}}}
+            ]);
+        })),
+        format!("ruleset creation premade {} appears twice", u("14"))
+    );
+    // One pre-made with two bad answers names the key that sorts first.
+    assert_eq!(
+        refused(&answers(|a| {
+            *a = json!({
+                "abilities": {"type": "options", "value": ["human"]},
+                "zz": {"type": "options", "value": ["human"]}
+            });
+        })),
+        format!(
+            "ruleset creation premade {} answers choice \"abilities\" with the wrong answer kind",
+            u("14")
+        )
+    );
+}
