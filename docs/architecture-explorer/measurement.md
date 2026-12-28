@@ -47,5 +47,36 @@ To measure the Atlas itself, the assisted arm has to get its answers. Two ways:
 
 Either rerun should fix the T185 brief's date line first.
 
+## Rerun with pre-answered briefs (T229, 2026-12-28)
+
+The brief itself carried the Atlas facts (where each owned file's symbols are used, and its
+tests), so no worker had to call the Atlas. The same three tasks, two repeats per arm, Go DeepSeek
+V4.1 Flash, OpenCode 2.6.7. **All 12 runs passed the verifier at the first attempt**, so the
+comparison is of effort, not of success.
+
+| Task | Base: steps | Base: seconds | Atlas: steps | Atlas: seconds |
+|---|---|---|---|---|
+| T215 | 78, 41 | 572, 495 | 36, 58 | 466, 436 |
+| T199a | 56, 61 | 542, 773 | 57, 50 | 580, 656 |
+| T185 | 44, 69 | 597, 873 | 45, 63 | 606, 781 |
+| **Total** | **349** | **3852** | **309 (-11%)** | **3525 (-8%)** |
+
+Other totals, base to Atlas: search calls 57 to 41 (-28%), file reads 141 to 143, uncached input
+1,310k to 1,132k tokens (-14%), output 281k to 264k (-6%). First edit after 118 s and 111 s on average.
+
+**What this supports.** The pasted facts replace some searching and cost nothing visible. Each task's
+total is a little lower with them, but two repeats of one arm differ by up to 37 steps, while the
+arms differ by about 7 steps per run, so the size of the saving is not
+established. Nothing here shows better results, because both arms always passed.
+
+**Limits.** Repeat 2 ran with `CARGO_BUILD_JOBS=4` in both arms and repeat 1 without a cap: compare
+arms within a repeat, not seconds across repeats. Two runs were discarded and redone before any
+result was read: the first pair ran partly on OpenCode 2.2.5, and `T185 atlas 2` was killed when the
+machine ran low on memory. OpenCode reported cost 0 for every run, so there is no dollar figure.
+
+**Decision (manager).** The facts section stays in every brief. No further measurement is planned:
+showing a saving of this size would need many more runs than it could pay back.
+
 ## Agent log
 - 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + T223 · Recorded the 12-run baseline-versus-assisted comparison and its main finding (no assisted run called the Atlas), so the next measurement changes how the Atlas reaches the worker rather than repeating this one.
+- 2026-12-28 (UTC) · claude-code/opus-5.6 (manager) + T229 · Added the rerun with pre-answered briefs, its limits and the decision to keep the facts section, so the question T223 left open is closed.
