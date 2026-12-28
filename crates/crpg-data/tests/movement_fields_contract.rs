@@ -795,7 +795,7 @@ fn campaign_with(ruleset: &Value, hero: StatEdits, goblin: StatEdits) -> LoadedC
     let mut campaign = load_srd();
     for doc in campaign.documents.values_mut() {
         match doc {
-            Document::Ruleset(slot) => *slot = Box::new(read_ruleset(ruleset)),
+            Document::Ruleset(slot) => **slot = read_ruleset(ruleset),
             Document::Creature(creature) => {
                 let edits = if creature.id == ulid(HERO) {
                     hero
