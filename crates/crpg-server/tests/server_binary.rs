@@ -1,194 +1,59 @@
-//! T040b acceptance suite (`tasks/T040.md` S1-S11, B-10 to B-19): the
-//! dedicated binary, black box.
+//! T040b acceptance suite (`tasks/T040.md` S1-S11, B-10 to B-19), on T196g's
+//! campaign-directory fixture (`tasks/T196.md` T196g, G1–G8): the dedicated
+//! binary, black box.
 //!
 //! Every case spawns the built `crpg-server` (`CARGO_BIN_EXE_crpg-server`)
-//! over a fresh directory of files made from the shared rig's fixture host,
-//! and asserts on what the process does: its exit code, its standard output
-//! and error, the files it leaves, and the QUIC clients it answers. The rig
-//! is `tests/support/quic_host_rig.rs`. Every wait is a guard that panics
+//! over a fresh directory of files holding a copy of `campaigns/demo/walk`,
+//! a save started from it, and asserts on what the process does: its exit
+//! code, its standard output and error, the files it leaves, and the QUIC
+//! clients it answers. The rig is `tests/support/quic_host_rig.rs` and the
+//! fixture `tests/support/binary_fixture.rs`. Every wait is a guard that panics
 //! `"deadline"` after `rig::DEADLINE` of real time, never an oracle.
+
+#[path = "support/binary_fixture.rs"]
+mod fixture;
 
 #[path = "support/quic_host_rig.rs"]
 mod rig;
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crpg_core::Ulid;
+use crpg_net::facts_v3::EncounterGrants;
+use crpg_net::pool_v3::{GateMode, ReassemblyPoolV3, ReplicaUpdateV3, TransferLimitsV3};
+use crpg_net::protocol_transfer::TransferUp;
+use crpg_net::protocol_v2::DeltaOp;
+use crpg_net::protocol_v3::{EncounterMode as NetMode, PauseRights, SessionEpoch};
+use crpg_net::replica_v3::ReplicaWorldV3;
+use crpg_net::transfer_v3;
 use crpg_net_quic::{ClientLimits, ConnectError, Framing, Hello, QuicClient};
-use crpg_server::host::Host;
-use crpg_server::save::{load_host_file, save_host_file, SaveIdentity};
+use crpg_persist::load_file;
+use crpg_server::host::{
+    Bootstrap, DeliveryKind, FactGrants, Host, HostSettings, TransferDisposition,
+    DEFAULT_HOST_GRANTS,
+};
+use crpg_server::save::{load_host_file, save_host_file, SaveIdentity, HOST_SAVE_KIND};
+use crpg_server::serve::load_definition;
+use crpg_sim::EncounterMode;
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivatePkcs8KeyDer};
 use serde_json::{json, Value};
 
+use fixture::{hex, invitation_entry, start_line, u, x, y, Setup};
+
 const BIN: &str = env!("CARGO_BIN_EXE_crpg-server");
 
 /// The two usage lines of `--help`.
-const USAGE: &str =
-    "Usage: crpg-server --config <path> [--unbound-pages]\n       crpg-server --help | --version\n";
+const USAGE: &str = "Usage: crpg-server --config <path>\n       crpg-server --help | --version\n";
 
-/// `crpg_core::Ulid::from_u128(n)`, the text of the contract's `u(n)`.
-fn u(n: u128) -> Ulid {
-    Ulid::from_u128(n)
-}
-
-/// `ID`: the campaign identity of the set-up's save.
-fn id() -> SaveIdentity {
-    SaveIdentity {
-        campaign_id: u(1),
-        campaign_version: "1.0.0".to_owned(),
-    }
-}
-
-/// The credential `X`: 32 bytes of `0x11`.
-fn x() -> Vec<u8> {
-    vec![0x11; 32]
-}
-
-/// The credential `Y`: 32 bytes of `0x22`.
-fn y() -> Vec<u8> {
-    vec![0x22; 32]
-}
-
-/// `hex(bytes)`: lowercase hex.
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-// ---------------------------------------------------------------------------
-// Set-up: the directory of files every case runs over.
-// ---------------------------------------------------------------------------
-
-/// One case's directory, set up as the contract's `setup(dir)`.
-struct Setup {
-    dir: PathBuf,
-}
-
-/// One invitation entry of the invitations file with full grants for a, b, c.
-fn invitation_entry(credential_hex: &str) -> Value {
-    let flags = |e: Value| {
-        json!({
-            "entity": e, "present": true, "health": true, "spawn": true, "despawn": true,
-            "died": true, "action_actor": true, "action_target": true,
-            "action_outcome": true, "action_damage": true, "turn_start": true
-        })
-    };
-    let entity = |index: u32| json!({"index": index, "generation": 1});
-    json!({
-        "credential": credential_hex,
-        "control": [entity(0), entity(1), entity(2)],
-        "grants": {
-            "entities": [flags(entity(0)), flags(entity(1)), flags(entity(2))],
-            "abilities": [rig::strike(), rig::smite(), rig::whiff()],
-            "encounters": [rig::encounter()],
-            "turn_round": true,
-            "encounter_end": true,
-            "turn_state": true
-        }
-    })
-}
-
-impl Setup {
-    /// A fresh directory named `name` with the certificate, key, save,
-    /// sidecar (`7\n`), invitations (one entry, `hex(X)`) and config.
-    fn new(name: &str) -> Setup {
-        let setup = Setup::skeleton(name);
-        save_host_file(&setup.path("world.save"), &rig::new_host(rig::V2), &id())
-            .expect("saves the fixture host");
-        setup
-    }
-
-    /// A fresh directory named `name` with every file but the save: the
-    /// certificate, key, sidecar (`7\n`), invitations and config.
-    fn skeleton(name: &str) -> Setup {
-        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-            .join("server_binary")
-            .join(name);
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("creates the case directory");
-        let setup = Setup { dir };
-        std::fs::write(setup.path("server.cert.der"), rig::SERVER_A_CERT).expect("cert");
-        std::fs::write(setup.path("server.key.pk8.der"), rig::SERVER_A_KEY).expect("key");
-        std::fs::write(setup.path("world.save.incarnation"), "7\n").expect("sidecar");
-        setup.write_json("invitations.json", &json!([invitation_entry(&hex(&x()))]));
-        setup.write_config(&setup.config());
-        setup
-    }
-
-    /// A fresh directory named `name` whose save holds `quests` as
-    /// `(quest, state)` pairs set on the rig's fixture authority (T176).
-    fn with_quests(name: &str, quests: &[(u128, u128)]) -> Setup {
-        let setup = Setup::skeleton(name);
-        let mut history = rig::fixture();
-        for &(quest, state) in quests {
-            history
-                .set_quest_state(u(quest), u(state))
-                .expect("sets a fresh quest's state");
-        }
-        history
-            .acknowledge(history.last_sequence())
-            .expect("acknowledges its own range");
-        let host = Host::from_history(history, rig::host_config(rig::V2), rig::CLOCK_START)
-            .expect("an acknowledged authority wraps");
-        save_host_file(&setup.path("world.save"), &host, &id()).expect("saves the quest host");
-        setup
-    }
-
-    fn path(&self, name: &str) -> PathBuf {
-        self.dir.join(name)
-    }
-
-    /// The configuration file's path, as the process is given it.
-    fn config_path(&self) -> PathBuf {
-        self.path("config.json")
-    }
-
-    /// The default configuration.
-    fn config(&self) -> Value {
-        json!({
-            "listen": "127.0.0.1:0",
-            "certificate": "server.cert.der",
-            "private_key": "server.key.pk8.der",
-            "invitations": "invitations.json",
-            "save": "world.save",
-            "campaign_id": u(1),
-            "campaign_version": "1.0.0"
-        })
-    }
-
-    fn write_json(&self, name: &str, value: &Value) {
-        std::fs::write(self.path(name), serde_json::to_vec(value).expect("json")).expect("write");
-    }
-
-    fn write_config(&self, config: &Value) {
-        self.write_json("config.json", config);
-    }
-
-    /// The sidecar's text.
-    fn sidecar(&self) -> String {
-        std::fs::read_to_string(self.path("world.save.incarnation")).expect("sidecar reads")
-    }
-
-    /// Runs the binary to its end with no standard input; returns the exit
-    /// code and every standard error line.
-    fn run_to_exit(&self) -> (i32, Vec<String>) {
-        let mut server = Server::spawn(&self.config_path(), false);
-        let status = server.wait();
-        let lines = server.rest();
-        (status.code().expect("exits with a code"), lines)
-    }
-
-    /// Whether the saved world loads at `incarnation` (time 0).
-    fn loads_at(&self, incarnation: u64) -> bool {
-        load_host_file(&self.path("world.save"), &id(), incarnation, 0).is_ok()
-    }
-}
+/// The line a loaded save without a content digest prints once (G-1).
+const LEGACY_LINE: &str = "crpg-server: save has no content digest; the next save stamps it";
 
 // ---------------------------------------------------------------------------
 // The process under test.
@@ -213,25 +78,7 @@ impl Server {
     /// Spawns the binary over `config`. `open_stdin`: standard input is a pipe
     /// the case keeps open; otherwise it is closed at spawn.
     fn spawn(config: &Path, open_stdin: bool) -> Server {
-        Server::spawn_with(config, &[], open_stdin)
-    }
-
-    /// Spawns the binary with `--config <config>` then `extra_args`.
-    fn spawn_with(config: &Path, extra_args: &[&str], open_stdin: bool) -> Server {
         let mut command = Command::new(BIN);
-        command.arg("--config").arg(config);
-        for arg in extra_args {
-            command.arg(arg);
-        }
-        Server::spawn_command(command, open_stdin)
-    }
-
-    /// Spawns the binary with `extra_args` before `--config <config>`.
-    fn spawn_leading(config: &Path, extra_args: &[&str], open_stdin: bool) -> Server {
-        let mut command = Command::new(BIN);
-        for arg in extra_args {
-            command.arg(arg);
-        }
         command.arg("--config").arg(config);
         Server::spawn_command(command, open_stdin)
     }
@@ -346,6 +193,22 @@ impl Drop for Server {
     }
 }
 
+/// Runs the binary over `s` to its end with no standard input; returns the
+/// exit code and every standard error line.
+fn run_to_exit(s: &Setup) -> (i32, Vec<String>) {
+    let mut server = Server::spawn(&s.config_path(), false);
+    let status = server.wait();
+    let lines = server.rest();
+    (status.code().expect("exits with a code"), lines)
+}
+
+/// Spawns the server over `s` (no standard input) and reads its start line.
+fn start_with(s: &Setup) -> (Server, Start) {
+    let mut server = Server::spawn(&s.config_path(), false);
+    let start = server.start();
+    (server, start)
+}
+
 /// A `/2` hello with `credential` to the server on `port`.
 fn hello(port: u16, credential: &[u8]) -> Result<QuicClient, ConnectError> {
     let server = SocketAddr::from(([127, 0, 0, 1], port));
@@ -358,14 +221,6 @@ fn hello(port: u16, credential: &[u8]) -> Result<QuicClient, ConnectError> {
         server,
         &hello,
         Framing::V2,
-    )
-}
-
-/// The expected start line for a default set-up.
-fn start_line(port: u16, incarnation: u64, nav: &str, ai: &str) -> String {
-    format!(
-        "crpg-server: start listen=127.0.0.1:{port} incarnation={incarnation} pin={} nav={nav} ai={ai} pages=unbound invitations=1",
-        rig::SERVER_A_PIN_HEX
     )
 }
 
@@ -422,7 +277,8 @@ fn help_and_version() {
     );
 }
 
-/// S2 (B-10): usage errors are one line on standard error and exit 2.
+/// S2 (B-10): usage errors are one line on standard error and exit 2. T196g:
+/// `--unbound-pages` is an unknown argument.
 #[test]
 fn usage_errors() {
     let cases: &[(&[&str], &str)] = &[
@@ -442,19 +298,23 @@ fn usage_errors() {
         ),
         (
             &["--unbound-pages"],
-            "crpg-server: usage: missing --config\n",
+            "crpg-server: usage: unknown argument --unbound-pages\n",
         ),
         (
             &["--unbound-pages", "--config"],
-            "crpg-server: usage: --config needs a value\n",
+            "crpg-server: usage: unknown argument --unbound-pages\n",
         ),
         (
             &["--unbound-pages", "x"],
-            "crpg-server: usage: unknown argument x\n",
+            "crpg-server: usage: unknown argument --unbound-pages\n",
         ),
         (
-            &["--config", "c.json", "--unbound-pages", "--unbound-pages"],
+            &["--config", "c.json", "--unbound-pages"],
             "crpg-server: usage: unknown argument --unbound-pages\n",
+        ),
+        (
+            &["--config", "c.json", "--config", "d.json"],
+            "crpg-server: usage: unknown argument --config\n",
         ),
     ];
     for (args, expected) in cases {
@@ -481,148 +341,12 @@ fn assert_one_error(result: &(i32, Vec<String>)) -> &str {
     &result.1[0]
 }
 
-/// T176 B-3: quest progress refuses the start at stage `pages`, exit 1, with
-/// the incarnation spent and the save untouched; stage order is pinned around
-/// `load`, `area` and `bind`.
-#[test]
-fn quest_progress_refuses_the_start() {
-    let refusal = |n: usize| {
-        format!(
-            "crpg-server: error pages: quest states in the save: {n}; this server runs no event pages; pass --unbound-pages to start anyway"
-        )
-    };
-
-    let s = Setup::with_quests("pages_one", &[(900, 901)]);
-    let before = std::fs::read(s.path("world.save")).expect("the save reads");
-    let result = s.run_to_exit();
-    assert_eq!(assert_one_error(&result), refusal(1));
-    assert_eq!(s.sidecar(), "8\n");
-    assert_eq!(
-        std::fs::read(s.path("world.save")).expect("the save reads"),
-        before,
-        "a refusal leaves the save file byte-identical"
-    );
-
-    let s = Setup::with_quests("pages_two", &[(900, 901), (902, 903)]);
-    let result = s.run_to_exit();
-    assert_eq!(assert_one_error(&result), refusal(2));
-
-    // (a) before `area` (stage 8): the control fails at `area`; the quest save
-    // prints the `pages` line.
-    let area = json!({"min": [16, 0, 16], "max": [0, 0, 0]});
-    let control = Setup::new("pages_before_area_control");
-    let mut config = control.config();
-    config["area"] = area.clone();
-    control.write_config(&config);
-    let result = control.run_to_exit();
-    let line = assert_one_error(&result);
-    assert!(line.starts_with("crpg-server: error area: "), "{line}");
-
-    let s = Setup::with_quests("pages_before_area", &[(900, 901)]);
-    let mut config = s.config();
-    config["area"] = area;
-    s.write_config(&config);
-    let result = s.run_to_exit();
-    assert_eq!(assert_one_error(&result), refusal(1));
-
-    // (b) before `bind` (stage 10): a held UDP socket makes the control fail
-    // at `bind`; the quest save prints the `pages` line.
-    let held = std::net::UdpSocket::bind("127.0.0.1:0").expect("binds a loopback port");
-    let listen = held.local_addr().expect("the held address");
-    let control = Setup::new("pages_before_bind_control");
-    let mut config = control.config();
-    config["listen"] = json!(listen.to_string());
-    control.write_config(&config);
-    let result = control.run_to_exit();
-    let line = assert_one_error(&result);
-    assert!(line.starts_with("crpg-server: error bind: "), "{line}");
-
-    let s = Setup::with_quests("pages_before_bind", &[(900, 901)]);
-    let mut config = s.config();
-    config["listen"] = json!(listen.to_string());
-    s.write_config(&config);
-    let result = s.run_to_exit();
-    assert_eq!(assert_one_error(&result), refusal(1));
-    drop(held);
-
-    // (c) after `load` (stage 7): a wrong campaign id prints the `load` line,
-    // not `pages`, with the incarnation spent.
-    let s = Setup::with_quests("pages_after_load", &[(900, 901)]);
-    let mut config = s.config();
-    config["campaign_id"] = json!(u(2));
-    s.write_config(&config);
-    let wrong = SaveIdentity {
-        campaign_id: u(2),
-        campaign_version: "1.0.0".to_owned(),
-    };
-    let expected = load_host_file(&s.path("world.save"), &wrong, 8, 0)
-        .expect_err("a different campaign is refused")
-        .to_string();
-    let result = s.run_to_exit();
-    assert_eq!(
-        assert_one_error(&result),
-        format!("crpg-server: error load: {expected}")
-    );
-    assert_eq!(s.sidecar(), "8\n");
-}
-
-/// T176 B-4, control: a save with no quest progress starts and its start line
-/// carries `pages=unbound` after `ai=...`; `--unbound-pages` changes nothing.
-#[test]
-fn no_quest_progress_starts_with_pages_unbound() {
-    let s = Setup::new("pages_unbound_default");
-    let (mut server, start) = start_with(&s);
-    assert_eq!(start.line, start_line(start.port, 8, "none", "off"));
-    assert!(
-        start
-            .line
-            .ends_with(" nav=none ai=off pages=unbound invitations=1"),
-        "{}",
-        start.line
-    );
-    server.kill();
-
-    let s = Setup::new("pages_unbound_flag");
-    let mut server = Server::spawn_with(&s.config_path(), &["--unbound-pages"], false);
-    let start = server.start();
-    assert_eq!(start.line, start_line(start.port, 8, "none", "off"));
-    server.kill();
-}
-
-/// T176 B-5: `--unbound-pages` on either side of `--config` starts a save with
-/// quest progress, and `quit` saves every quest.
-#[test]
-fn unbound_pages_flag_starts_and_keeps_the_quests() {
-    let quests = [(900u128, 901u128), (902, 903)];
-    for (name, leading) in [("pages_flag_after", false), ("pages_flag_before", true)] {
-        let s = Setup::with_quests(name, &quests);
-        let mut server = if leading {
-            Server::spawn_leading(&s.config_path(), &["--unbound-pages"], true)
-        } else {
-            Server::spawn_with(&s.config_path(), &["--unbound-pages"], true)
-        };
-        let start = server.start();
-        assert_eq!(
-            start.line,
-            start_line(start.port, 8, "none", "off"),
-            "{name}"
-        );
-        server.send("quit\n");
-        let status = server.wait();
-        assert_eq!(status.code(), Some(0), "{name}");
-        let loaded =
-            load_host_file(&s.path("world.save"), &id(), 9, 0).expect("the saved world loads at 9");
-        assert_eq!(loaded.host.quest_count(), 2, "{name}");
-        assert_eq!(loaded.host.quest_state(u(900)), Some(u(901)), "{name}");
-    }
-}
-
-/// S3 (B-11 stages 1-5): a configuration, invitation or area refusal exits 1
-/// with one line and spends no incarnation.
+/// S3 (G-1 stages 1-5): a configuration or invitation refusal exits 1 with
+/// one line and spends no incarnation.
 #[test]
 fn config_errors_spend_nothing() {
     // A missing config path.
-    let s = Setup::new("s3_missing");
+    let s = Setup::new("server_binary", "s3_missing");
     let mut server = Server::spawn(&s.path("nope.json"), false);
     assert_eq!(server.wait().code(), Some(1));
     let lines = server.rest();
@@ -634,43 +358,39 @@ fn config_errors_spend_nothing() {
     assert_eq!(s.sidecar(), "7\n");
 
     // An unknown key.
-    let s = Setup::new("s3_unknown_key");
+    let s = Setup::new("server_binary", "s3_unknown_key");
     let mut config = s.config();
     config["port"] = json!(1);
     s.write_config(&config);
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     let line = assert_one_error(&result);
     assert!(line.starts_with("crpg-server: error config: "), "{line}");
     assert_eq!(s.sidecar(), "7\n");
 
-    // An area value out of range.
-    let s = Setup::new("s3_area");
+    // The removed `area` key.
+    let s = Setup::new("server_binary", "s3_area");
     let mut config = s.config();
-    config["area"] = json!({"min": [40000, 0, 0], "max": [64, 0, 64]});
+    config["area"] = json!({"min": [0, 0, 0], "max": [64, 0, 64]});
     s.write_config(&config);
-    let result = s.run_to_exit();
-    assert_eq!(
-        assert_one_error(&result),
-        "crpg-server: error config: area value out of range"
-    );
+    let result = run_to_exit(&s);
+    let line = assert_one_error(&result);
+    assert!(line.starts_with("crpg-server: error config: "), "{line}");
     assert_eq!(s.sidecar(), "7\n");
 
-    // Likewise a `max` value out of range.
-    let s = Setup::new("s3_area_max");
+    // Likewise the removed `campaign_version` key.
+    let s = Setup::new("server_binary", "s3_area_max");
     let mut config = s.config();
-    config["area"] = json!({"min": [0, 0, 0], "max": [64, 0, -32769]});
+    config["campaign_version"] = json!("1.0.0");
     s.write_config(&config);
-    let result = s.run_to_exit();
-    assert_eq!(
-        assert_one_error(&result),
-        "crpg-server: error config: area value out of range"
-    );
+    let result = run_to_exit(&s);
+    let line = assert_one_error(&result);
+    assert!(line.starts_with("crpg-server: error config: "), "{line}");
     assert_eq!(s.sidecar(), "7\n");
 
     // No invitations.
-    let s = Setup::new("s3_no_invitations");
+    let s = Setup::new("server_binary", "s3_no_invitations");
     s.write_json("invitations.json", &json!([]));
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     assert_eq!(
         assert_one_error(&result),
         "crpg-server: error invitations: no invitations"
@@ -678,12 +398,12 @@ fn config_errors_spend_nothing() {
     assert_eq!(s.sidecar(), "7\n");
 
     // Too many invitations.
-    let s = Setup::new("s3_too_many");
+    let s = Setup::new("server_binary", "s3_too_many");
     let entries: Vec<Value> = (0..65u8)
-        .map(|i| invitation_entry(&hex(&[i; 32])))
+        .map(|i| invitation_entry(&hex(&[i; 32]), "player"))
         .collect();
     s.write_json("invitations.json", &Value::Array(entries));
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     assert_eq!(
         assert_one_error(&result),
         "crpg-server: error invitations: too many invitations"
@@ -696,9 +416,12 @@ fn config_errors_spend_nothing() {
         ("s3_upper", "AB".repeat(32)),
         ("s3_not_hex", "g".repeat(64)),
     ] {
-        let s = Setup::new(name);
-        s.write_json("invitations.json", &json!([invitation_entry(&bad)]));
-        let result = s.run_to_exit();
+        let s = Setup::new("server_binary", name);
+        s.write_json(
+            "invitations.json",
+            &json!([invitation_entry(&bad, "player")]),
+        );
+        let result = run_to_exit(&s);
         assert_eq!(
             assert_one_error(&result),
             "crpg-server: error invitations: entry 0: credential is not 64 lowercase hex",
@@ -708,22 +431,22 @@ fn config_errors_spend_nothing() {
     }
 
     // Entry numbering: the second entry is the bad one.
-    let s = Setup::new("s3_entry_1");
+    let s = Setup::new("server_binary", "s3_entry_1");
     s.write_json(
         "invitations.json",
         &json!([
-            invitation_entry(&hex(&x())),
-            invitation_entry(&"1".repeat(63))
+            invitation_entry(&hex(&x()), "player"),
+            invitation_entry(&"1".repeat(63), "player")
         ]),
     );
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     assert_eq!(
         assert_one_error(&result),
         "crpg-server: error invitations: entry 1: credential is not 64 lowercase hex"
     );
 
     // Control: the unmodified set-up reaches the start line.
-    let s = Setup::new("s3_control");
+    let s = Setup::new("server_binary", "s3_control");
     let mut server = Server::spawn(&s.config_path(), false);
     let start = server.start();
     assert!(start.line.contains("incarnation=8"), "{}", start.line);
@@ -731,21 +454,25 @@ fn config_errors_spend_nothing() {
     assert_eq!(s.sidecar(), "8\n");
 }
 
-/// S4 (B-11 stages 6-7, B-12): a refused load has spent one incarnation.
+/// S4 (G-1 stages 7-8, B-12): a refused load has spent one incarnation.
 #[test]
 fn load_refusal_spends_one_incarnation() {
-    let s = Setup::new("s4");
-    let mut config = s.config();
-    config["campaign_id"] = json!(u(2));
-    s.write_config(&config);
+    let s = Setup::new("server_binary", "s4");
+    let definition = fixture::definition(&s.path("campaign"));
     let wrong = SaveIdentity {
         campaign_id: u(2),
         campaign_version: "1.0.0".to_owned(),
     };
-    let expected_8 = load_host_file(&s.path("world.save"), &wrong, 8, 0)
+    save_host_file(
+        &s.path("world.save"),
+        &fixture::start_host(&definition, fixture::SEED, fixture::INCARNATION),
+        &wrong,
+    )
+    .expect("saves the fixture host under a foreign campaign");
+    let expected_8 = load_host_file(&s.path("world.save"), &s.identity(), 8, 0)
         .expect_err("a different campaign is refused")
         .to_string();
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     assert_eq!(
         assert_one_error(&result),
         format!("crpg-server: error load: {expected_8}")
@@ -753,10 +480,10 @@ fn load_refusal_spends_one_incarnation() {
     assert_eq!(s.sidecar(), "8\n");
 
     // A second run spends 9.
-    let expected_9 = load_host_file(&s.path("world.save"), &wrong, 9, 0)
+    let expected_9 = load_host_file(&s.path("world.save"), &s.identity(), 9, 0)
         .expect_err("still refused")
         .to_string();
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     assert_eq!(
         assert_one_error(&result),
         format!("crpg-server: error load: {expected_9}")
@@ -765,12 +492,12 @@ fn load_refusal_spends_one_incarnation() {
 
     // The sidecar deleted: the first incarnation is 1, which is not above the
     // saved 7, so the right identity is refused by the loader.
-    let s = Setup::new("s4_deleted");
+    let s = Setup::new("server_binary", "s4_deleted");
     std::fs::remove_file(s.path("world.save.incarnation")).expect("deletes the sidecar");
-    let expected_1 = load_host_file(&s.path("world.save"), &id(), 1, 0)
+    let expected_1 = load_host_file(&s.path("world.save"), &s.identity(), 1, 0)
         .expect_err("an incarnation not above the saved one")
         .to_string();
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     assert_eq!(
         assert_one_error(&result),
         format!("crpg-server: error load: {expected_1}")
@@ -779,9 +506,9 @@ fn load_refusal_spends_one_incarnation() {
 
     // A sidecar that is not a decimal number is refused before anything is
     // spent.
-    let s = Setup::new("s4_unreadable");
+    let s = Setup::new("server_binary", "s4_unreadable");
     std::fs::write(s.path("world.save.incarnation"), "seven\n").expect("writes");
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     assert_eq!(
         assert_one_error(&result),
         "crpg-server: error incarnation: unreadable sidecar"
@@ -789,7 +516,7 @@ fn load_refusal_spends_one_incarnation() {
     assert_eq!(s.sidecar(), "seven\n");
 
     // A sidecar without its trailing newline is still read.
-    let s = Setup::new("s4_no_newline");
+    let s = Setup::new("server_binary", "s4_no_newline");
     std::fs::write(s.path("world.save.incarnation"), "7").expect("writes");
     let mut server = Server::spawn(&s.config_path(), false);
     let start = server.start();
@@ -802,9 +529,9 @@ fn load_refusal_spends_one_incarnation() {
     );
 
     // The last value cannot be spent.
-    let s = Setup::new("s4_exhausted");
+    let s = Setup::new("server_binary", "s4_exhausted");
     std::fs::write(s.path("world.save.incarnation"), format!("{}\n", u64::MAX)).expect("writes");
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     assert_eq!(
         assert_one_error(&result),
         "crpg-server: error incarnation: exhausted"
@@ -812,7 +539,7 @@ fn load_refusal_spends_one_incarnation() {
     assert_eq!(s.sidecar(), format!("{}\n", u64::MAX));
 
     // Control: the right identity with the sidecar reaches the start line.
-    let s = Setup::new("s4_control");
+    let s = Setup::new("server_binary", "s4_control");
     let mut server = Server::spawn(&s.config_path(), false);
     let start = server.start();
     assert!(start.line.contains("incarnation=8"), "{}", start.line);
@@ -823,12 +550,12 @@ fn load_refusal_spends_one_incarnation() {
 // S5, S6.
 // ---------------------------------------------------------------------------
 
-/// S5 (B-11, B-13, B-15, B-16): the server serves, logs one line per
+/// S5 (G-1, B-13, B-15, B-16): the server serves, logs one line per
 /// rejection to standard error and the appended log file, answers the
 /// console, and on `quit` saves the world at its incarnation.
 #[test]
 fn serves_logs_and_saves_on_quit() {
-    let s = Setup::new("s5");
+    let s = Setup::new("server_binary", "s5");
     let mut config = s.config();
     config["log_file"] = json!("server.log");
     s.write_config(&config);
@@ -836,7 +563,7 @@ fn serves_logs_and_saves_on_quit() {
 
     let mut server = Server::spawn(&s.config_path(), true);
     let start = server.start();
-    assert_eq!(start.line, start_line(start.port, 8, "none", "off"));
+    assert_eq!(start.line, start_line(start.port, 8, "off"));
 
     // A hello with Y is refused and logged.
     match hello(start.port, &y()) {
@@ -928,7 +655,7 @@ fn serves_logs_and_saves_on_quit() {
 /// S6 (B-15, B-17): end of input does not stop the server.
 #[test]
 fn end_of_input_keeps_serving() {
-    let s = Setup::new("s6");
+    let s = Setup::new("server_binary", "s6");
     // A log file that does not exist yet is created (B-11 stage 2).
     let mut config = s.config();
     config["log_file"] = json!("new.log");
@@ -950,86 +677,22 @@ fn end_of_input_keeps_serving() {
 }
 
 // ---------------------------------------------------------------------------
-// S7, S8, S9.
+// S9: registration.
 // ---------------------------------------------------------------------------
 
-/// S7 (B-11 stage 8): bounds that bake bind before serving; bounds that do not
-/// refuse with the sidecar spent.
-#[test]
-fn area_binds_before_serving() {
-    let s = Setup::new("s7");
-    let mut config = s.config();
-    config["area"] = json!({"min": [0, 0, 0], "max": [16, 0, 16]});
-    s.write_config(&config);
-    let mut server = Server::spawn(&s.config_path(), false);
-    let start = server.start();
-    assert_eq!(start.line, start_line(start.port, 8, "bound", "off"));
-    server.kill();
-
-    let s = Setup::new("s7_bad");
-    let mut config = s.config();
-    config["area"] = json!({"min": [16, 0, 16], "max": [0, 0, 0]});
-    s.write_config(&config);
-    let result = s.run_to_exit();
-    let line = assert_one_error(&result);
-    assert!(
-        line.starts_with("crpg-server: error area: NavBake"),
-        "{line}"
-    );
-    assert_eq!(s.sidecar(), "8\n");
-}
-
-/// The AI file of a, b, c with `controlled` b.
-fn ai_doc(sides: Value) -> Value {
-    json!({
-        "sides": sides,
-        "controlled": [{"index": 1, "generation": 1}]
-    })
-}
-
-/// S8 (B-11 stage 5, B-14): a sides list serves with `ai=on`; a duplicate is
-/// refused before any incarnation is spent.
-#[test]
-fn ai_file() {
-    let entry =
-        |index: u32, side: u32| json!({"entity": {"index": index, "generation": 1}, "side": side});
-
-    let s = Setup::new("s8");
-    s.write_json(
-        "sides.json",
-        &ai_doc(json!([entry(0, 1), entry(1, 2), entry(2, 1)])),
-    );
-    let mut config = s.config();
-    config["ai"] = json!("sides.json");
-    s.write_config(&config);
-    let mut server = Server::spawn(&s.config_path(), false);
-    let start = server.start();
-    assert_eq!(start.line, start_line(start.port, 8, "none", "on"));
-    server.kill();
-
-    let s = Setup::new("s8_duplicate");
-    s.write_json(
-        "sides.json",
-        &ai_doc(json!([entry(0, 1), entry(0, 2), entry(2, 1)])),
-    );
-    let mut config = s.config();
-    config["ai"] = json!("sides.json");
-    s.write_config(&config);
-    let result = s.run_to_exit();
-    let line = assert_one_error(&result);
-    assert!(line.starts_with("crpg-server: error ai: "), "{line}");
-    assert_eq!(s.sidecar(), "7\n");
-}
-
-/// S9 (B-11 stage 12): a duplicate credential is refused at registration.
+/// S9 (G-1 stage 12): a duplicate credential is refused at registration.
 #[test]
 fn register_refusal() {
-    let s = Setup::new("s9");
+    let s = Setup::two_slots("server_binary", "s9");
+    let credential = hex(&x());
     s.write_json(
         "invitations.json",
-        &json!([invitation_entry(&hex(&x())), invitation_entry(&hex(&x()))]),
+        &json!([
+            invitation_entry(&credential, "one"),
+            invitation_entry(&credential, "two")
+        ]),
     );
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     assert_eq!(
         assert_one_error(&result),
         "crpg-server: error register: entry 1: DuplicateCredential at host/quic"
@@ -1044,7 +707,7 @@ fn register_refusal() {
 /// One signal case: serve, accept `X`, send `signal`, expect the saving stop.
 #[cfg(unix)]
 fn signal_case(name: &str, signal: &str, open_stdin: bool) {
-    let s = Setup::new(name);
+    let s = Setup::new("server_binary", name);
     let mut server = Server::spawn(&s.config_path(), open_stdin);
     let start = server.start();
     let _client = hello(start.port, &x()).expect("X is accepted");
@@ -1125,16 +788,12 @@ fn pem(label: &str, der: &[u8]) -> Vec<u8> {
 /// Runs a set-up whose certificate and key files are `cert` and `key`; the
 /// start line must carry the fixture's pin and `X` must be accepted.
 fn accepts_files(name: &str, cert: &[u8], key: &[u8]) {
-    let s = Setup::new(name);
+    let s = Setup::new("server_binary", name);
     std::fs::write(s.path("server.cert.der"), cert).expect("cert");
     std::fs::write(s.path("server.key.pk8.der"), key).expect("key");
     let mut server = Server::spawn(&s.config_path(), false);
     let start = server.start();
-    assert_eq!(
-        start.line,
-        start_line(start.port, 8, "none", "off"),
-        "{name}"
-    );
+    assert_eq!(start.line, start_line(start.port, 8, "off"), "{name}");
     let _client = hello(start.port, &x()).unwrap_or_else(|e| panic!("{name}: {e:?}"));
     server.kill();
 }
@@ -1142,10 +801,10 @@ fn accepts_files(name: &str, cert: &[u8], key: &[u8]) {
 /// Runs a set-up whose files are `cert` and `key`; returns the one error line
 /// and asserts the sidecar is as `sidecar` says.
 fn refuses_files(name: &str, cert: &[u8], key: &[u8], sidecar: &str) -> String {
-    let s = Setup::new(name);
+    let s = Setup::new("server_binary", name);
     std::fs::write(s.path("server.cert.der"), cert).expect("cert");
     std::fs::write(s.path("server.key.pk8.der"), key).expect("key");
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     let line = assert_one_error(&result).to_owned();
     assert_eq!(s.sidecar(), sidecar, "{name}");
     line
@@ -1214,78 +873,52 @@ fn pem_and_der() {
     let line = refuses_files("s11_der_zero", &[0x00], rig::SERVER_A_KEY, "8\n");
     assert!(line.starts_with("crpg-server: error bind: "), "{line}");
 }
+
 // ---------------------------------------------------------------------------
-// Fix round A: boundaries, stage words and log sinks the first suite left
-// to the mutant run (B-11 stages 1-4, B-13, B-16.3).
+// Fix round A: boundaries, stage words and log sinks (B-11 stages 1-4,
+// B-13, B-16.3), on the campaign-directory fixture.
 // ---------------------------------------------------------------------------
 
-/// Spawns the server over `s` (no standard input) and reads its start line.
-fn start_with(s: &Setup) -> (Server, Start) {
-    let mut server = Server::spawn(&s.config_path(), false);
-    let start = server.start();
-    (server, start)
+/// Builds `count` authored slots (`s1`, `s2`, ...) controlling nothing.
+fn empty_slots(count: u8) -> Value {
+    Value::Array(
+        (1..=count)
+            .map(|i| json!({"slot": format!("s{i}"), "controls": []}))
+            .collect(),
+    )
 }
 
-/// B-11.1: `-32768` and `32767` are inside the area range, so the range check
-/// of stage 1 passes them and the failure is the later `area` stage's (the
-/// fixture's movers sit at the origin, off a far-away mesh: `NavBake`, with
-/// the incarnation spent); `32768` and `-32769` are outside, a stage-1 failure
-/// that spends nothing. Control: the S3 cases (`40000`, `-32769`).
-#[test]
-fn area_range_boundaries() {
-    for (name, min, max) in [
-        ("area_hi", [32751, 0, 32751], [32767, 0, 32767]),
-        ("area_lo", [-32768, 0, -32768], [-32752, 0, -32752]),
-    ] {
-        let s = Setup::new(name);
-        let mut config = s.config();
-        config["area"] = json!({"min": min, "max": max});
-        s.write_config(&config);
-        let result = s.run_to_exit();
-        let line = assert_one_error(&result);
-        assert!(
-            line.starts_with("crpg-server: error area: NavBake"),
-            "{name}: {line}"
-        );
-        assert_eq!(
-            s.sidecar(),
-            "8
-",
-            "{name}"
-        );
-    }
-    for (name, min, max) in [
-        ("area_over_max", [0, 0, 0], [32768, 0, 0]),
-        ("area_under_min", [-32769, 0, 0], [0, 0, 0]),
-    ] {
-        let s = Setup::new(name);
-        let mut config = s.config();
-        config["area"] = json!({"min": min, "max": max});
-        s.write_config(&config);
-        let result = s.run_to_exit();
-        assert_eq!(
-            assert_one_error(&result),
-            "crpg-server: error config: area value out of range",
-            "{name}"
-        );
-        assert_eq!(s.sidecar(), "7\n", "{name}");
-    }
-}
-
-/// B-11.4: exactly `MAX_INVITATIONS` (64) invitations start and the start
-/// line counts them; two read `invitations=2`. Control: S3 refuses 65.
+/// G-1 stage 5: exactly `MAX_INVITATIONS` (64) invitations start and the
+/// start line counts them; two read `invitations=2`. Control: S3 refuses 65.
 #[test]
 fn invitation_counts_in_the_start_line() {
     for count in [2u8, 64] {
-        let s = Setup::new(&format!("count_{count}"));
+        let s = Setup::skeleton("server_binary", &format!("count_{count}"));
+        let campaign_path = s.path("campaign/campaign.json");
+        let mut document: Value =
+            serde_json::from_slice(&std::fs::read(&campaign_path).expect("campaign reads"))
+                .expect("campaign is JSON");
+        document["players"] = empty_slots(count);
+        std::fs::write(
+            &campaign_path,
+            serde_json::to_vec_pretty(&document).expect("json"),
+        )
+        .expect("writes the seat plan");
+        let definition = fixture::definition(&s.path("campaign"));
+        fixture::save_started(
+            &s.path("world.save"),
+            &definition,
+            fixture::SEED,
+            fixture::INCARNATION,
+        );
         let entries: Vec<Value> = (1..=count)
-            .map(|i| invitation_entry(&hex(&[i; 32])))
+            .map(|i| invitation_entry(&hex(&[i; 32]), &format!("s{i}")))
             .collect();
         s.write_json("invitations.json", &Value::Array(entries));
         let (mut server, start) = start_with(&s);
         assert_eq!(
             start.line,
-            start_line(start.port, 8, "none", "off")
+            start_line(start.port, 8, "off")
                 .replace("invitations=1", &format!("invitations={count}")),
             "{count}"
         );
@@ -1297,12 +930,12 @@ fn invitation_counts_in_the_start_line() {
 /// sidecar unspent. Control: S6's new log file opens.
 #[test]
 fn unopenable_log_file_is_a_log_error() {
-    let s = Setup::new("log_dir");
+    let s = Setup::new("server_binary", "log_dir");
     std::fs::create_dir(s.path("logdir")).expect("a directory where the log file goes");
     let mut config = s.config();
     config["log_file"] = json!("logdir");
     s.write_config(&config);
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     let line = assert_one_error(&result);
     assert!(line.starts_with("crpg-server: error log: "), "{line}");
     assert_eq!(s.sidecar(), "7\n");
@@ -1317,9 +950,9 @@ fn missing_certificate_and_key_files() {
         ("cert_missing", "server.cert.der", "certificate"),
         ("key_missing", "server.key.pk8.der", "private_key"),
     ] {
-        let s = Setup::new(name);
+        let s = Setup::new("server_binary", name);
         std::fs::remove_file(s.path(file)).expect("removes the file");
-        let result = s.run_to_exit();
+        let result = run_to_exit(&s);
         let line = assert_one_error(&result);
         let detail = line
             .strip_prefix(&format!("crpg-server: error certificate: {what} file: "))
@@ -1330,11 +963,11 @@ fn missing_certificate_and_key_files() {
 }
 
 /// Every log line of a start-up failure reaches the log file once it is open
-/// (B-11 stage 2 on). Control: a failure at stage 1, before the file is
+/// (G-1 stage 2 on). Control: a failure at stage 1, before the file is
 /// opened, creates no log file.
 #[test]
 fn startup_failure_line_is_in_the_log_file() {
-    let s = Setup::new("log_failure");
+    let s = Setup::new("server_binary", "log_failure");
     std::fs::write(
         s.path("server.cert.der"),
         pem("PRIVATE KEY", rig::SERVER_A_KEY),
@@ -1343,7 +976,7 @@ fn startup_failure_line_is_in_the_log_file() {
     let mut config = s.config();
     config["log_file"] = json!("fail.log");
     s.write_config(&config);
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     let line = assert_one_error(&result).to_owned();
     assert_eq!(
         line,
@@ -1354,12 +987,12 @@ fn startup_failure_line_is_in_the_log_file() {
         format!("{line}\n")
     );
 
-    let s = Setup::new("log_failure_early");
+    let s = Setup::new("server_binary", "log_failure_early");
     let mut config = s.config();
     config["log_file"] = json!("early.log");
-    config["area"] = json!({"min": [40000, 0, 0], "max": [64, 0, 64]});
+    config["campaign_id"] = json!(u(1));
     s.write_config(&config);
-    let result = s.run_to_exit();
+    let result = run_to_exit(&s);
     assert_one_error(&result);
     assert!(
         !s.path("early.log").exists(),
@@ -1385,7 +1018,7 @@ fn reject_parts(line: &str) -> (u64, &str) {
 #[test]
 fn every_rejection_is_a_line_with_the_loop_time() {
     const BURST: usize = 12;
-    let s = Setup::new("reject_lines");
+    let s = Setup::new("server_binary", "reject_lines");
     let (mut server, start) = start_with(&s);
 
     let mut times = Vec::new();
@@ -1407,7 +1040,7 @@ fn every_rejection_is_a_line_with_the_loop_time() {
     server.kill();
 
     // The burst, over a fresh server whose standard input is open.
-    let s = Setup::new("reject_burst");
+    let s = Setup::new("server_binary", "reject_burst");
     let mut server = Server::spawn(&s.config_path(), true);
     let start = server.start();
     let mut client = hello(start.port, &x()).expect("X is accepted");
@@ -1435,12 +1068,16 @@ fn every_rejection_is_a_line_with_the_loop_time() {
 /// fixture's tick.
 #[test]
 fn served_world_ticks() {
-    let s = Setup::new("ticks");
-    let before = load_host_file(&s.path("world.save"), &id(), 8, 0)
+    let s = Setup::new("server_binary", "ticks");
+    let definition = fixture::definition(&s.path("campaign"));
+    let before = load_host_file(&s.path("world.save"), &s.identity(), 8, 0)
         .expect("the set-up save loads")
         .host
         .server_tick();
-    assert_eq!(before, rig::new_host(rig::V2).server_tick());
+    assert_eq!(
+        before,
+        fixture::start_host(&definition, fixture::SEED, fixture::INCARNATION).server_tick()
+    );
 
     let mut server = Server::spawn(&s.config_path(), true);
     let start = server.start();
@@ -1448,7 +1085,7 @@ fn served_world_ticks() {
     let _client = hello(start.port, &x()).expect("X is accepted");
     server.send("quit\n");
     assert_eq!(server.wait().code(), Some(0));
-    let after = load_host_file(&s.path("world.save"), &id(), 9, 0)
+    let after = load_host_file(&s.path("world.save"), &s.identity(), 9, 0)
         .expect("the served save loads")
         .host
         .server_tick();
@@ -1465,7 +1102,7 @@ fn served_world_ticks() {
 /// would not stop a rename on Linux). Control: S5's quit saves.
 #[test]
 fn failed_save_exits_one() {
-    let s = Setup::new("save_fails");
+    let s = Setup::new("server_binary", "save_fails");
     let mut server = Server::spawn(&s.config_path(), true);
     let _start = server.start();
     std::fs::remove_file(s.path("world.save")).expect("removes the save");
@@ -1479,5 +1116,665 @@ fn failed_save_exits_one() {
     assert!(
         lines.iter().all(|l| !l.starts_with("crpg-server: stop ")),
         "{lines:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// T196g: the binary on a campaign directory (G1–G8).
+// ---------------------------------------------------------------------------
+
+/// One F2 defect (an unknown trigger on a `crpg.triggers/1` page) as the
+/// `crpg-server` compile finding's JSON document.
+fn unsupported_trigger_page() -> Value {
+    json!({
+        "area": "0000000000000000000000000D",
+        "graphs": [{
+            "edges": [],
+            "entry": {"kind": "area_enter"},
+            "id": "0000000000000000000000P000",
+            "locals": [],
+            "name": "fixture.start",
+            "nodes": [{
+                "body": {"kind": "wait", "ticks": 1},
+                "id": "0000000000000000000000P001"
+            }],
+            "slug": "page",
+            "start": "0000000000000000000000P001"
+        }],
+        "schema": "crpg.triggers/1"
+    })
+}
+
+/// G1 (AT12c): one F2 defect through the binary is exit 1 and the campaign
+/// stage's line with the pinned literal text naming the unsupported trigger page.
+#[test]
+fn campaign_stage_reports_compile_codes() {
+    let s = Setup::new("server_binary", "g1");
+    fixture::write_json(
+        &s.path("campaign"),
+        "areas/start/triggers.json",
+        &unsupported_trigger_page(),
+    );
+    let detail = load_definition(&s.path("campaign"))
+        .expect_err("the page is refused")
+        .to_string();
+    assert!(
+        detail.starts_with("campaign refused: 1 error(s); first: "),
+        "{detail}"
+    );
+    let result = run_to_exit(&s);
+    let line = assert_one_error(&result);
+    assert_eq!(
+        line,
+        "crpg-server: error campaign: campaign refused: 1 error(s); first: \
+         areas/start/triggers.json/graphs/0/entry/kind: error[unsupported_trigger]: \
+         page 0000000000000000000000P000 has a area_enter trigger; this engine runs \
+         only death and quest_state_change pages; suggested fix: set the trigger to \
+         death or quest_state_change, or remove the page"
+    );
+    assert_eq!(s.sidecar(), "7\n");
+}
+
+/// G2 (G-1): `start` with a save present refuses; `start` without a save
+/// serves and writes a v2 save; `load` of it serves; `load` with no save
+/// refuses; `seed` with `load` is a configuration error.
+#[test]
+fn modes() {
+    // `start` with a save present: `error mode`, the sidecar unchanged.
+    let s = Setup::new("server_binary", "g2_start_with_save");
+    let mut config = s.start_config(3);
+    s.write_config(&config);
+    let result = run_to_exit(&s);
+    assert_eq!(
+        assert_one_error(&result),
+        format!(
+            "crpg-server: error mode: a save already exists at {}",
+            s.path("world.save").display()
+        )
+    );
+    assert_eq!(s.sidecar(), "7\n");
+
+    // `start` without a save serves, quits and writes a v2 save.
+    let s = Setup::skeleton("server_binary", "g2_start_fresh");
+    config = s.start_config(3);
+    s.write_config(&config);
+    let mut server = Server::spawn(&s.config_path(), true);
+    let start = server.start();
+    assert_eq!(start.line, start_line(start.port, 8, "off"));
+    server.send("quit\n");
+    assert_eq!(server.wait().code(), Some(0));
+    assert_eq!(s.sidecar(), "8\n");
+    let payload = load_file(&s.path("world.save"), HOST_SAVE_KIND).expect("the envelope loads");
+    assert_eq!(&payload[..4], &[2, 0, 0, 0], "the fresh save is v2");
+    let loaded = load_host_file(&s.path("world.save"), &s.identity(), 9, 0)
+        .expect("the fresh save loads at 9");
+    assert!(loaded.host.definition_digest().is_some());
+
+    // `load` of it serves.
+    let mut load_config = s.config();
+    load_config["mode"] = json!("load");
+    s.write_config(&load_config);
+    let (mut server, start) = start_with(&s);
+    assert_eq!(start.line, start_line(start.port, 9, "off"));
+    server.kill();
+    assert_eq!(s.sidecar(), "9\n");
+
+    // `load` with no save: `error mode: no save at ...`, sidecar absent.
+    let s = Setup::skeleton("server_binary", "g2_load_none");
+    std::fs::remove_file(s.path("world.save.incarnation")).expect("removes the sidecar");
+    let result = run_to_exit(&s);
+    assert_eq!(
+        assert_one_error(&result),
+        format!(
+            "crpg-server: error mode: no save at {}",
+            s.path("world.save").display()
+        )
+    );
+    assert!(
+        !s.path("world.save.incarnation").exists(),
+        "no sidecar is spent"
+    );
+
+    // `seed` with `load`: `error config: seed needs mode start`.
+    let s = Setup::new("server_binary", "g2_seed_load");
+    let mut config = s.config();
+    config["seed"] = json!(5);
+    s.write_config(&config);
+    let result = run_to_exit(&s);
+    assert_eq!(
+        assert_one_error(&result),
+        "crpg-server: error config: seed needs mode start"
+    );
+    assert_eq!(s.sidecar(), "7\n");
+}
+
+/// G3 (G-2): a save whose world holds two quest entries loads, attaches and
+/// serves; the quit save keeps both quest states.
+#[test]
+fn quest_progress_is_kept_and_served() {
+    let s = Setup::with_quests("server_binary", "g3", &[(900, 901), (902, 903)]);
+    let mut server = Server::spawn(&s.config_path(), true);
+    assert_eq!(server.next_line(), LEGACY_LINE);
+    let start = server.start();
+    assert_eq!(start.line, start_line(start.port, 8, "off"));
+    server.send("quit\n");
+    assert_eq!(server.wait().code(), Some(0));
+    let lines = server.rest();
+    assert_eq!(
+        lines.last().expect("a last line"),
+        &format!(
+            "crpg-server: stop reason=quit saved={}",
+            s.path("world.save").display()
+        )
+    );
+    let loaded = load_host_file(&s.path("world.save"), &s.identity(), 9, 0)
+        .expect("the saved world loads at 9");
+    assert_eq!(loaded.host.quest_count(), 2);
+    assert_eq!(loaded.host.quest_state(u(900)), Some(u(901)));
+    assert_eq!(loaded.host.quest_state(u(902)), Some(u(903)));
+}
+
+/// G4 (G-1): bounds come from the definition, so the start line carries
+/// `nav=bound`; a definition whose bounds do not bake refuses at `open`.
+#[test]
+fn definition_bounds_bind() {
+    let s = Setup::new("server_binary", "g4");
+    let (mut server, start) = start_with(&s);
+    assert_eq!(start.line, start_line(start.port, 8, "off"));
+    assert!(
+        start.line.contains(" nav=bound "),
+        "the definition's bounds bind: {}",
+        start.line
+    );
+    server.kill();
+
+    let s = Setup::skeleton("server_binary", "g4_bad");
+    let area_path = s.path("campaign/areas/start/area.json");
+    let mut area: Value = serde_json::from_slice(&std::fs::read(&area_path).expect("area reads"))
+        .expect("area is JSON");
+    area["bounds"]["min"][0] = json!(65536);
+    area["bounds"]["max"][0] = json!(0);
+    std::fs::write(&area_path, serde_json::to_vec_pretty(&area).expect("json"))
+        .expect("writes the inverted bounds");
+    let config = s.start_config(7);
+    s.write_config(&config);
+    let result = run_to_exit(&s);
+    let line = assert_one_error(&result);
+    assert!(
+        line.starts_with("crpg-server: error open: NavBake"),
+        "{line}"
+    );
+    assert_eq!(s.sidecar(), "8\n");
+}
+
+/// G5 (G-3, AT23): the removed configuration keys and AI path, an invitation
+/// with `control`, and the source fence that neither `serve.rs` nor `main.rs`
+/// names `EntityId`.
+#[test]
+fn removed_keys_and_files_are_refused() {
+    for (name, key, value) in [
+        ("g5_campaign_id", "campaign_id", json!(u(1))),
+        ("g5_campaign_version", "campaign_version", json!("1.0.0")),
+        (
+            "g5_area",
+            "area",
+            json!({"min": [0, 0, 0], "max": [16, 0, 16]}),
+        ),
+        ("g5_ai_file", "ai", json!("sides.json")),
+    ] {
+        let s = Setup::new("server_binary", name);
+        let mut config = s.config();
+        config[key] = value;
+        s.write_config(&config);
+        let result = run_to_exit(&s);
+        let line = assert_one_error(&result);
+        assert!(
+            line.starts_with("crpg-server: error config: "),
+            "{name}: {line}"
+        );
+        assert_eq!(s.sidecar(), "7\n", "{name}");
+    }
+
+    // An invitation with `control` is an unknown field.
+    let s = Setup::new("server_binary", "g5_control");
+    s.write_json(
+        "invitations.json",
+        &json!([{
+            "credential": hex(&x()),
+            "slot": "player",
+            "control": [{"index": 0, "generation": 1}]
+        }]),
+    );
+    let result = run_to_exit(&s);
+    let line = assert_one_error(&result);
+    assert!(
+        line.starts_with("crpg-server: error invitations: "),
+        "{line}"
+    );
+    assert_eq!(s.sidecar(), "7\n");
+
+    // G-3's source fence: neither binary adapter names `EntityId`.
+    for source in ["src/serve.rs", "src/main.rs"] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(source);
+        let text = std::fs::read_to_string(&path).expect("the source reads");
+        assert!(
+            !text.contains("EntityId"),
+            "{source} must not name EntityId"
+        );
+    }
+}
+
+/// The `(health, max_health)` per replica id from the initial full state of
+/// `s`'s quit save at `incarnation`: loaded, attached with the dedicated
+/// bootstrap, and bound to a fresh `/2` player holding the `"player"` seat.
+fn saved_initial_health(s: &Setup, incarnation: u64) -> BTreeMap<u64, (u32, u32)> {
+    let definition = fixture::definition(&s.path("campaign"));
+    let mut host = load_host_file(&s.path("world.save"), &s.identity(), incarnation, 0)
+        .expect("the quit save loads")
+        .host;
+    host.attach(&definition, 0, fixture::bootstrap())
+        .expect("the quit save attaches");
+    let grant = host.seat_grants()[0].clone();
+    let peer = host
+        .bind_peer(grant.control.clone(), grant.disclosure.clone(), 0)
+        .expect("the player binds");
+    let mut health = BTreeMap::new();
+    for bytes in host.take_delivery(peer).expect("delivery") {
+        for op in rig::decode_frame(rig::V2, &bytes).ops {
+            if let DeltaOp::Legacy(crpg_net::protocol::DeltaOp::Health {
+                entity,
+                health: current,
+                max_health,
+                ..
+            }) = op
+            {
+                health.insert(entity.get(), (current, max_health));
+            }
+        }
+    }
+    health
+}
+
+/// Loads `s`'s save at `incarnation` and attaches it to `s`'s campaign.
+fn loaded_attached_host(s: &Setup, incarnation: u64) -> Host {
+    let definition = fixture::definition(&s.path("campaign"));
+    let mut host = load_host_file(&s.path("world.save"), &s.identity(), incarnation, 0)
+        .expect("the save loads")
+        .host;
+    host.attach(&definition, 0, fixture::bootstrap())
+        .expect("the save attaches");
+    host
+}
+
+/// The encounter mode disclosed to a fresh v3 observer peer of attached `host`.
+fn disclosed_encounter_mode(host: &mut Host) -> Option<NetMode> {
+    let now = host.server_tick();
+    let grant = host.seat_grants()[0].clone();
+    let facts = FactGrants {
+        entities: Vec::new(),
+        encounter: EncounterGrants {
+            mode: true,
+            pending_mode: true,
+            clock: false,
+            timeline: false,
+        },
+        host: DEFAULT_HOST_GRANTS,
+    };
+    let peer = host
+        .bind_v3_peer(
+            grant.control.clone(),
+            grant.disclosure.clone(),
+            facts,
+            PauseRights::default(),
+            now,
+        )
+        .expect("binds v3 observer");
+    let epoch = host.epoch(peer).expect("bound");
+    let mut pool = ReassemblyPoolV3::new(TransferLimitsV3::v3()).expect("v3 limits");
+    let rid = pool
+        .add_receiver(epoch, GateMode::AwaitSnapshot)
+        .expect("receiver");
+    let mut replica = ReplicaWorldV3::new(SessionEpoch(epoch));
+    let entries = host.take_delivery_entries(peer).expect("delivery entries");
+    for entry in &entries {
+        match entry.kind {
+            DeliveryKind::Transfer => {
+                pool.offer_transfer(rid, &entry.bytes, now)
+                    .expect("transfer");
+            }
+            DeliveryKind::Delta => {
+                pool.offer_delta(rid, &entry.bytes, now).expect("delta");
+            }
+        }
+    }
+    if let Some(last) = entries.last() {
+        host.acknowledge_delivery(peer, last.ordinal).expect("acks");
+    }
+    let mut snapshot_transfer = None;
+    while let Some(update) = pool.pop_update(rid) {
+        if let ReplicaUpdateV3::Snapshot(publication) = update {
+            snapshot_transfer = Some(publication.transfer);
+            replica
+                .apply_snapshot(&publication)
+                .expect("applies snapshot");
+        }
+    }
+    let transfer = snapshot_transfer.expect("snapshot was published");
+    let published =
+        transfer_v3::encode_up(&TransferUp::Published { epoch, transfer }).expect("encodes");
+    assert_eq!(
+        host.ingest_transfer(peer, &published, now)
+            .expect("publishes"),
+        TransferDisposition::Published
+    );
+    let entries = host.take_delivery_entries(peer).expect("delivery entries");
+    for entry in &entries {
+        match entry.kind {
+            DeliveryKind::Transfer => {
+                pool.offer_transfer(rid, &entry.bytes, now)
+                    .expect("transfer");
+            }
+            DeliveryKind::Delta => {
+                pool.offer_delta(rid, &entry.bytes, now).expect("delta");
+            }
+        }
+    }
+    if let Some(last) = entries.last() {
+        host.acknowledge_delivery(peer, last.ordinal).expect("acks");
+    }
+    while let Some(update) = pool.pop_update(rid) {
+        match update {
+            ReplicaUpdateV3::Snapshot(publication) => {
+                replica
+                    .apply_snapshot(&publication)
+                    .expect("applies snapshot");
+            }
+            ReplicaUpdateV3::Delta(frame) => {
+                replica.apply_delta(&frame).expect("applies delta");
+            }
+        }
+    }
+    replica.encounter().mode
+}
+
+/// A set-up whose save starts from `campaigns/demo/walk` (empty `engage`) in
+/// [`EncounterMode::RealTime`], asserted to be in real time both on the
+/// started host and on the loaded save before serving.
+fn real_time_setup(name: &str) -> Setup {
+    let s = Setup::skeleton("server_binary", name);
+    let def = fixture::definition(&s.path("campaign"));
+    let rt_bootstrap = Bootstrap {
+        settings: HostSettings {
+            initial_mode: EncounterMode::RealTime,
+            ..HostSettings::multiplayer()
+        },
+        handlers: Vec::new(),
+    };
+    let mut started = Host::start(
+        &def,
+        fixture::SEED,
+        fixture::host_config(fixture::INCARNATION),
+        0,
+        rt_bootstrap,
+    )
+    .expect("the real-time fixture host starts");
+    assert_eq!(
+        disclosed_encounter_mode(&mut started),
+        Some(NetMode::RealTime),
+        "{name}: started host is in real time"
+    );
+    assert_eq!(
+        started.awaiting_orders().len(),
+        3,
+        "{name}: all three combatants are due in real time"
+    );
+    save_host_file(&s.path("world.save"), &started, &fixture::identity(&def))
+        .expect("the real-time save writes");
+
+    let mut loaded = loaded_attached_host(&s, 8);
+    assert_eq!(
+        disclosed_encounter_mode(&mut loaded),
+        Some(NetMode::RealTime),
+        "{name}: loaded save is in real time before serving"
+    );
+    assert_eq!(
+        loaded.awaiting_orders().len(),
+        3,
+        "{name}: loaded save has three due real-time combatants"
+    );
+    s
+}
+
+/// G6 (G-1): `ai: true` reads `ai=on` and the served real-time world's AI
+/// genuinely acts in real time (goblin F strikes hero E after
+/// `AI_STEP_DELAY_MS` while the encounter stays in `RealTime`); absent or
+/// `false` read `ai=off` and the world stays untouched in both real-time and
+/// turn-based modes.
+#[test]
+fn ai_flag() {
+    // `fixture::add_engage_trigger` (moved from `dedicated_smoke.rs`) opens a
+    // `Host::start` world in real time (Decision 2 B). Note: with a non-empty
+    // `engage` list, `serve.rs` always passes `HostSettings::multiplayer()`
+    // (`fight_mode: TurnBased`), so `Host::engaged()` stays `false` during
+    // real time and `ai_due`/`drive_ai` (`!engage.is_empty() && !self.engaged`)
+    // block real-time AI until a mode switch to turn-based; serving a real-time
+    // save with empty `engage` keeps `EncounterMode::RealTime` throughout and
+    // exercises the real-time `AiDriver` directly.
+    let engage_setup = Setup::skeleton("server_binary", "g6_engage_opens_rt");
+    fixture::add_engage_trigger(&engage_setup.path("campaign"));
+    let engage_def = fixture::definition(&engage_setup.path("campaign"));
+    let mut engage_host = fixture::start_host(&engage_def, fixture::SEED, 8);
+    assert_eq!(
+        disclosed_encounter_mode(&mut engage_host),
+        Some(NetMode::RealTime),
+        "add_engage_trigger opens Host::start in real time"
+    );
+    assert_eq!(engage_host.awaiting_orders().len(), 3);
+
+    // Real-time `ai: true`: world is in `RealTime` before serving, stays in
+    // `RealTime` throughout, and its AI strikes E for 2 damage (10 -> 8).
+    let rt_on = real_time_setup("g6_rt_on");
+    let mut rt_config = rt_on.config();
+    rt_config["ai"] = json!(true);
+    rt_on.write_config(&rt_config);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut next_incarnation = 8u64;
+    loop {
+        let mut server = Server::spawn(&rt_on.config_path(), true);
+        let start = server.start();
+        assert_eq!(start.line, start_line(start.port, next_incarnation, "on"));
+        std::thread::sleep(Duration::from_millis(2000));
+        server.send("quit\n");
+        assert_eq!(server.wait().code(), Some(0));
+        let mut quit_host = loaded_attached_host(&rt_on, next_incarnation + 1);
+        next_incarnation += 1;
+        if quit_host.server_tick() >= 15 || Instant::now() >= deadline {
+            assert_eq!(
+                disclosed_encounter_mode(&mut quit_host),
+                Some(NetMode::RealTime),
+                "the served world stayed in real time through quit"
+            );
+            assert_eq!(
+                quit_host.awaiting_orders().len(),
+                2,
+                "in real time, goblin F acted and was re-keyed ahead of the clock"
+            );
+            assert_eq!(
+                saved_initial_health(&rt_on, next_incarnation),
+                BTreeMap::from([(1, (8, 10)), (2, (10, 10)), (3, (6, 6))]),
+                "the real-time AI struck E"
+            );
+            break;
+        }
+        // Starved host (loop ticked < 15 times in 2 s): retry up to the 10 s bound.
+    }
+
+    // Real-time control with `ai` absent: same real-time save, stays in
+    // `RealTime`, ticks past `AI_STEP_DELAY_MS`, and nobody is struck.
+    let rt_absent = real_time_setup("g6_rt_absent");
+    let mut rt_absent_config = rt_absent.config();
+    rt_absent_config
+        .as_object_mut()
+        .expect("object")
+        .remove("ai");
+    rt_absent.write_config(&rt_absent_config);
+    let mut server = Server::spawn(&rt_absent.config_path(), true);
+    let start = server.start();
+    assert_eq!(start.line, start_line(start.port, 8, "off"));
+    std::thread::sleep(Duration::from_millis(1200));
+    server.send("quit\n");
+    assert_eq!(server.wait().code(), Some(0));
+    let mut quit_control = loaded_attached_host(&rt_absent, 9);
+    assert!(
+        quit_control.server_tick() >= 15,
+        "the real-time control loop ticked past AI_STEP_DELAY_MS: {}",
+        quit_control.server_tick()
+    );
+    assert_eq!(
+        disclosed_encounter_mode(&mut quit_control),
+        Some(NetMode::RealTime),
+        "the control world stayed in real time through quit"
+    );
+    assert_eq!(
+        quit_control.awaiting_orders().len(),
+        3,
+        "in real time without AI, all three combatants remain due"
+    );
+    assert_eq!(
+        saved_initial_health(&rt_absent, 9),
+        BTreeMap::from([(1, (10, 10)), (2, (10, 10)), (3, (6, 6))]),
+        "real-time control with ai absent: no AI act"
+    );
+
+    // Turn-based `ai: true`: world opens turn-based and the unseated head
+    // strikes E after `AI_STEP_DELAY_MS`.
+    let s = Setup::new("server_binary", "g6_on");
+    let mut tb_before = loaded_attached_host(&s, 8);
+    assert_eq!(
+        disclosed_encounter_mode(&mut tb_before),
+        Some(NetMode::TurnBased),
+        "the default fixture opens turn-based"
+    );
+    let mut config = s.config();
+    config["ai"] = json!(true);
+    s.write_config(&config);
+    let mut server = Server::spawn(&s.config_path(), true);
+    let start = server.start();
+    assert_eq!(start.line, start_line(start.port, 8, "on"));
+    std::thread::sleep(Duration::from_millis(1500));
+    server.send("quit\n");
+    assert_eq!(server.wait().code(), Some(0));
+    assert_eq!(
+        saved_initial_health(&s, 9),
+        BTreeMap::from([(1, (8, 10)), (2, (10, 10)), (3, (6, 6))]),
+        "the turn-based AI struck E"
+    );
+
+    // Turn-based control: with `ai` absent or false, `ai=off` and E keeps
+    // full health.
+    for (name, value) in [("g6_off", Some(json!(false))), ("g6_absent", None)] {
+        let s = Setup::new("server_binary", name);
+        let mut config = s.config();
+        match value {
+            Some(value) => config["ai"] = value,
+            None => {
+                config.as_object_mut().expect("object").remove("ai");
+            }
+        }
+        s.write_config(&config);
+        let mut server = Server::spawn(&s.config_path(), true);
+        let start = server.start();
+        assert_eq!(start.line, start_line(start.port, 8, "off"), "{name}");
+        std::thread::sleep(Duration::from_millis(900));
+        server.send("quit\n");
+        assert_eq!(server.wait().code(), Some(0), "{name}");
+        assert_eq!(
+            saved_initial_health(&s, 9),
+            BTreeMap::from([(1, (10, 10)), (2, (10, 10)), (3, (6, 6))]),
+            "{name}: no AI act"
+        );
+    }
+}
+
+/// G7 (G-1): an unknown slot and a duplicate slot are the two exact lines,
+/// exit 1, and the sidecar is not spent (stage 5 precedes 7).
+#[test]
+fn slots() {
+    let s = Setup::new("server_binary", "g7_unknown");
+    s.write_json(
+        "invitations.json",
+        &json!([invitation_entry(&hex(&x()), "nobody")]),
+    );
+    let result = run_to_exit(&s);
+    assert_eq!(
+        assert_one_error(&result),
+        "crpg-server: error invitations: entry 0: unknown slot nobody"
+    );
+    assert_eq!(s.sidecar(), "7\n");
+
+    let s = Setup::new("server_binary", "g7_duplicate");
+    s.write_json(
+        "invitations.json",
+        &json!([
+            invitation_entry(&hex(&x()), "player"),
+            invitation_entry(&hex(&y()), "player")
+        ]),
+    );
+    let result = run_to_exit(&s);
+    assert_eq!(
+        assert_one_error(&result),
+        "crpg-server: error invitations: entry 1: slot player already has an invitation"
+    );
+    assert_eq!(s.sidecar(), "7\n");
+}
+
+/// G8 (G-1, AT15): loading a save of `walk` after editing its ruleset is
+/// `error attach: DigestMismatch at host/bootstrap` with the save untouched;
+/// a v1 save prints the legacy line once and the quit save is v2.
+#[test]
+fn digest_mismatch_and_legacy_line() {
+    let s = Setup::new("server_binary", "g8_mismatch");
+    let ruleset_path = s.path("campaign/rulesets/minimal-d6.json");
+    let mut ruleset: Value =
+        serde_json::from_slice(&std::fs::read(&ruleset_path).expect("ruleset reads"))
+            .expect("ruleset is JSON");
+    ruleset["round_ticks"] = json!(101);
+    std::fs::write(
+        &ruleset_path,
+        serde_json::to_vec_pretty(&ruleset).expect("json"),
+    )
+    .expect("writes the edited ruleset");
+    let before = std::fs::read(s.path("world.save")).expect("the save reads");
+    let result = run_to_exit(&s);
+    assert_eq!(
+        assert_one_error(&result),
+        "crpg-server: error attach: DigestMismatch at host/bootstrap"
+    );
+    assert_eq!(s.sidecar(), "8\n");
+    assert_eq!(
+        std::fs::read(s.path("world.save")).expect("the save reads"),
+        before,
+        "the refused attach leaves the save untouched"
+    );
+
+    // A v1 save prints the legacy line once and the quit save is v2.
+    let s = Setup::with_quests("server_binary", "g8_legacy", &[]);
+    let definition = fixture::definition(&s.path("campaign"));
+    let mut server = Server::spawn(&s.config_path(), true);
+    assert_eq!(server.next_line(), LEGACY_LINE);
+    let start = server.start();
+    assert_eq!(start.line, start_line(start.port, 8, "off"));
+    server.send("quit\n");
+    assert_eq!(server.wait().code(), Some(0));
+    let lines = server.rest();
+    let legacy = lines.iter().filter(|line| *line == LEGACY_LINE).count();
+    assert_eq!(legacy, 1, "{lines:?}");
+    let payload = load_file(&s.path("world.save"), HOST_SAVE_KIND).expect("the envelope loads");
+    assert_eq!(&payload[..4], &[2, 0, 0, 0], "the quit save is v2");
+    let loaded = load_host_file(&s.path("world.save"), &s.identity(), 9, 0)
+        .expect("the quit save loads at 9");
+    assert_eq!(
+        loaded.host.definition_digest(),
+        Some(definition.identity().digest)
     );
 }
