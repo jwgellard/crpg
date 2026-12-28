@@ -764,7 +764,8 @@ fn assert_pause(viewer: &Viewer, expected: PauseState) {
 
 /// Runs the binary over `rights` and checks, as the client of the invitation,
 /// the first image, then a `Pause` by actor `n(actor)` and an `Unpause`.
-fn run_flagged(name: &str, rights: [bool; 2], actor: u64) {
+/// Returns the observed `(pause_receipt, unpause_receipt)` pair.
+fn run_flagged(name: &str, rights: [bool; 2], actor: u64) -> (ReceiptStatus, ReceiptStatus) {
     let s = setup(name);
     s.write_json("invitations.json", &json!([rights_entry(rights)]));
     s.write_config(&movement_config(&s));
@@ -779,13 +780,14 @@ fn run_flagged(name: &str, rights: [bool; 2], actor: u64) {
     let [pause, unpause] = rights;
     let paused = PauseState::Paused { reason: None };
     viewer.send(1, actor, IntentBody::Pause);
+    let pause_receipt = viewer.receipt(1);
     if pause {
-        assert_eq!(viewer.receipt(1), ReceiptStatus::Applied);
+        assert_eq!(pause_receipt, ReceiptStatus::Applied);
         viewer.until("the pause", |v| v.replica.v3().pause() == Some(paused));
         assert_pause(&viewer, paused);
     } else {
         assert_eq!(
-            viewer.receipt(1),
+            pause_receipt,
             ReceiptStatus::Rejected(RejectionCode::NoPauseRight)
         );
         assert_pause(&viewer, PauseState::Running);
@@ -794,15 +796,16 @@ fn run_flagged(name: &str, rights: [bool; 2], actor: u64) {
     // `Unpause` needs the `unpause` right (an unpause of a running host is
     // applied and changes nothing).
     viewer.send(2, actor, IntentBody::Unpause);
+    let unpause_receipt = viewer.receipt(2);
     if unpause {
-        assert_eq!(viewer.receipt(2), ReceiptStatus::Applied);
+        assert_eq!(unpause_receipt, ReceiptStatus::Applied);
         viewer.until("the unpause", |v| {
             v.replica.v3().pause() == Some(PauseState::Running)
         });
         assert_pause(&viewer, PauseState::Running);
     } else {
         assert_eq!(
-            viewer.receipt(2),
+            unpause_receipt,
             ReceiptStatus::Rejected(RejectionCode::NoPauseRight)
         );
         // Still as the pause left it.
@@ -812,6 +815,7 @@ fn run_flagged(name: &str, rights: [bool; 2], actor: u64) {
     server.send("quit\n");
     assert_eq!(server.wait().code(), Some(0));
     assert_no_credential(&server.rest());
+    (pause_receipt, unpause_receipt)
 }
 
 /// B-M4: a movement invitation's `rights` reach the host field for field and
@@ -819,12 +823,24 @@ fn run_flagged(name: &str, rights: [bool; 2], actor: u64) {
 /// unpause; actor 1 (`E`) is one of the seat's controlled actors.
 #[test]
 fn invitation_mapping_pause_allowed_unpause_denied() {
-    run_flagged("sm8_pause_only", [true, false], 1);
+    assert_eq!(
+        run_flagged("sm8_pause_only", [true, false], 1),
+        (
+            ReceiptStatus::Applied,
+            ReceiptStatus::Rejected(RejectionCode::NoPauseRight),
+        )
+    );
 }
 
 /// B-M4, the other polarity: this run may not pause, may unpause; actor 2
 /// (`Q`) is the other controlled actor.
 #[test]
 fn invitation_mapping_pause_denied_unpause_allowed() {
-    run_flagged("sm8_unpause_only", [false, true], 2);
+    assert_eq!(
+        run_flagged("sm8_unpause_only", [false, true], 2),
+        (
+            ReceiptStatus::Rejected(RejectionCode::NoPauseRight),
+            ReceiptStatus::Applied,
+        )
+    );
 }
