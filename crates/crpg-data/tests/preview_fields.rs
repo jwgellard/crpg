@@ -40,7 +40,7 @@ fn message(result: Result<Document, DataError>) -> String {
 
 fn ruleset_of(doc: Document) -> crpg_data::Ruleset {
     match doc {
-        Document::Ruleset(ruleset) => ruleset,
+        Document::Ruleset(ruleset) => *ruleset,
         other => panic!("expected ruleset, got {other:?}"),
     }
 }
@@ -163,7 +163,7 @@ fn each_policy_round_trips() {
                 Some(PreviewWire { when, max_cost }),
                 "{name} {max_cost:?}"
             );
-            let doc = Document::Ruleset(ruleset);
+            let doc = Document::Ruleset(Box::new(ruleset));
             let text = written(&doc);
             assert!(
                 top_key(&text, "pools") < top_key(&text, "preview"),
@@ -199,7 +199,7 @@ fn each_policy_round_trips() {
     // `null` reads as absent and is not written back.
     let ruleset = ruleset_of(read_ok(&with(&base, "preview", Value::Null)));
     assert_eq!(ruleset.preview, None);
-    assert!(!written(&Document::Ruleset(ruleset)).contains("preview"));
+    assert!(!written(&Document::Ruleset(Box::new(ruleset))).contains("preview"));
 }
 
 // A3: the declared limit is 1..=16777216, off by one either way.

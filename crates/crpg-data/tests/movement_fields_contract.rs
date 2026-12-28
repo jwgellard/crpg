@@ -110,7 +110,7 @@ fn read(value: &Value) -> Result<Document, DataError> {
 
 fn ruleset_of(doc: Document) -> Ruleset {
     match doc {
-        Document::Ruleset(ruleset) => ruleset,
+        Document::Ruleset(ruleset) => *ruleset,
         other => panic!("expected ruleset, got {other:?}"),
     }
 }
@@ -131,7 +131,7 @@ fn written(doc: &Document) -> String {
 }
 
 fn written_of(value: &Value) -> String {
-    written(&Document::Ruleset(read_ruleset(value)))
+    written(&Document::Ruleset(Box::new(read_ruleset(value))))
 }
 
 fn constant(raw: i32) -> LengthWire {
@@ -325,7 +325,7 @@ fn b2_stat_lengths_round_trip() {
         },
     };
     assert_eq!(ruleset.movement.as_deref(), Some(&want));
-    let doc = Document::Ruleset(ruleset);
+    let doc = Document::Ruleset(Box::new(ruleset));
     let text = written(&doc);
     let back: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(back["movement"], movement);
@@ -795,7 +795,7 @@ fn campaign_with(ruleset: &Value, hero: StatEdits, goblin: StatEdits) -> LoadedC
     let mut campaign = load_srd();
     for doc in campaign.documents.values_mut() {
         match doc {
-            Document::Ruleset(slot) => *slot = read_ruleset(ruleset),
+            Document::Ruleset(slot) => *slot = Box::new(read_ruleset(ruleset)),
             Document::Creature(creature) => {
                 let edits = if creature.id == ulid(HERO) {
                     hero
