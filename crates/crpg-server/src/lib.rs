@@ -5,7 +5,7 @@
 //! `crpg-server` owns world state. This library is the one platform-neutral
 //! host that the Windows embedded single-player adapter and the
 //! Windows/Linux dedicated adapters reuse; the `crpg-server` binary stays a
-//! thin wiring shell over it. Seven modules, no glob re-export:
+//! thin wiring shell over it. Eight modules, no glob re-export:
 //!
 //! - [`host`]: the serial [`host::Host`] privately owning one
 //!   `crpg_sim::HistoryWorld` — peer bindings with per-session epochs,
@@ -33,6 +33,9 @@
 //! - [`runner`]: the background runner (T154) — [`runner::SystemClock`],
 //!   [`runner::spawn`] and [`runner::RunnerHandle`], the one thread and clock
 //!   that drive a [`run::HostLoop`] at its cadence (Reading 9).
+//! - [`serve`]: the dedicated server's start-up stages and [`serve::Log`],
+//!   plus [`serve::load_definition`] walking and compiling a campaign
+//!   directory.
 //!
 //! No client receives `&Host`, `&mut World`, or capture access: the
 //! client-facing capability is a copyable [`host::PeerHandle`] plus the
@@ -50,3 +53,4 @@ pub mod quic;
 pub mod run;
 pub mod runner;
 pub mod save;
+pub mod serve;

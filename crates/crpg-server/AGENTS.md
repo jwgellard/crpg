@@ -14,8 +14,8 @@ as amended by A§0–A§7, with the reasoning in
 
 ## Public surface
 
-The library exposes seven modules, `host`, `capture`, `checkpoint`, `save`,
-`quic`, `run`, `runner`, with no glob re-export; changing any public type, field,
+The library exposes eight modules, `host`, `capture`, `checkpoint`, `save`,
+`quic`, `run`, `runner`, `serve`, with no glob re-export; changing any public type, field,
 variant, signature, cap or `Display` text needs an ADR. Inventory: T022 §1,
 T039 §2, T023b B§3, T024h S§5 and T154a's `run.rs` block. `quic` re-exports
 nothing from `crpg_net_quic` or `crpg_net`; callers name
@@ -224,6 +224,16 @@ attached digest, else the saved one. Private: `Host::saved_digest`, its
 `pub(crate)` setter (called only by `decode_host_save`) and
 `Host::require_attached`.
 
+T196f's additive `serve` items: `load_definition`, `LoadDefinitionError`, `Log`
+(`new`, `attach`, `line`), `Failure` (`stage`, `detail`), `Started` (`handle`,
+`save`, `identity`, `start_line`) and `serve`. `LoadDefinitionError::{Walk,
+Compile}` carry the walk or compile failure unchanged and delegate `Display`.
+`serve` is `main.rs`'s stages 1 to 14 and the start-line text moved verbatim,
+returning `Started` before the signal stage; `main.rs` keeps argument parsing,
+`STOP`, `Reason`, `Running`/`Shared`, `finish`, `die`, the console, installs
+the signal handler and writes `Started::start_line`, so the process behaves
+byte-identically.
+
 ## Invariants
 
 1. **The host is the only mutator.** `HistoryWorld` stays private: no
@@ -266,12 +276,13 @@ attached digest, else the saved one. Private: `Host::saved_digest`, its
    I/O exists **only** in `quic.rs`, only through `crpg-net-quic`'s API,
    which owns the socket, runtime and thread. `host`, `capture` and
    `checkpoint` stay I/O-free apart from T022's generic checkpoint reader.
-   No `HashMap`/`HashSet`. The binary (`src/main.rs`) is the OS adapter
-   (T040b, ADR-0012): it alone may use `std::fs`, `std::io`, `std::sync`,
-   `std::process::exit` and the `ctrlc` handler, but it still names none of
-   the tokens `run_source_rules.rs` fences (`Instant`, `SystemTime`,
-   `thread::`, `sleep`, `recv_timeout`, `UdpSocket`, `TcpListener`), so it
-   reads no clock and spawns no thread.
+   No `HashMap`/`HashSet`. The binary (`src/main.rs`) and the library module
+   `src/serve.rs` (T196f) are the OS adapters (T040b, ADR-0012): they may use
+   `std::fs`, `std::io`, `std::sync`, and `src/main.rs` alone uses
+   `std::process::exit` and the `ctrlc` handler; neither names any of the
+   tokens `run_source_rules.rs` fences (`Instant`, `SystemTime`, `thread::`,
+   `sleep`, `recv_timeout`, `UdpSocket`, `TcpListener`), so neither reads a
+   clock or spawns a thread.
 8. `#![forbid(unsafe_code)]` and `#![warn(missing_docs)]` on both crate
    roots (`src/lib.rs`, `src/main.rs`).
 
@@ -933,3 +944,4 @@ production child file imports by name from the defining module (no glob).
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196c · Added `SeatGrant` and `Host::{start, seat_grants, placements, area}` to the surface and the `start`-bootstrap trap (opening rule, seat members and grants derived by the shared install), so the crate contract matches the `start` half of F0l part c.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196d · Added `Host::{ai_actors, ai_sides}` and `AI_STEP_DELAY_MS`/`AiDriver` to the surface and the AI-driver trap (no session, never-saved pacer, closed-first, both hostings' hooks), so the crate contract matches the one driver F0l part d lands.
 - 2026-12-27 (UTC) · claude-code/sonnet-5.5 (implementer) + T196e · Added the digest save header items to the surface, the v2 header and `NotAttached` gate traps, and widened the header-narrows-ceiling and attach-once traps, so the crate contract matches the digest header F0l part e lands.
+- 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196f · Added the eighth module `serve` and its items to the surface and named `src/serve.rs` beside `src/main.rs` in invariant 7 with the same fence, so the crate contract matches the lifted start-up stages and `load_definition`.

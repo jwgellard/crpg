@@ -1399,6 +1399,14 @@ the clock origin equals the loop start. It creates no thread: the main thread
 reads the console, the runner thread is T154's, and the signal handler runs
 on the one thread `ctrlc` creates.
 
+**Where the stages live (T196f).** Start-up stages 1 to 14, `Log`, `Failure`,
+`Started` and the start line's text live in the library module `src/serve.rs`;
+`serve::serve` returns before the signal stage. `src/main.rs` keeps argument
+parsing, the stop routines (`finish`, `die`), the console, the signal handler
+and then writes `Started::start_line`, so the process's lines, their order, exit
+codes, sidecar and save are byte-identical. Both files are OS adapters under
+invariant 7 with the same token fence.
+
 **Command line.** `crpg-server --config <path> [--unbound-pages]`, `--help`,
 `--version`; no other flag. `--help` wins over `--version`, which wins over a
 run. Otherwise arguments are read left to right: `--config` takes its value
@@ -1833,7 +1841,7 @@ T196b adds the one binding of a compiled `crpg_game::GameDefinition` to a
 adds `Host::ai_actors` and `Host::ai_sides` in `src/host/ai.rs`, the
 attachment's `seated` set in `src/host/bootstrap.rs`, and the one AI driver
 `AiDriver` with `AI_STEP_DELAY_MS` in `src/run.rs`; T196e adds the digest save
-header and the `NotAttached` gate (`serve` arrives in a later T196 part).
+header and the `NotAttached` gate; T196f adds `serve` in the library.
 
 - **`Bootstrap`.** What a hosting brings: its `HostSettings` (its preset plus
   the hosting's own overrides) and its trusted `HandlerBinding`s (empty until
@@ -1946,6 +1954,19 @@ header and the `NotAttached` gate (`serve` arrives in a later T196 part).
   run it at the existing AI stage of the unchanged cycle order. A seat with no
   client is never AI-driven (Decision 4); `drive_ai` and its budget, report and
   hooks are unchanged; `run.rs` still names no `crpg_ai` type.
+- **The `serve` module (T196f, F-1–F-3).** `serve::load_definition(campaign)`
+  walks the directory with `RealFs`, the four `CAMPAIGN_LIMITS` numbers as
+  `WalkLimits` and `campaign_document_path`, then compiles the files at
+  `crpg_game::ENGINE_VERSION`; `LoadDefinitionError::{Walk, Compile}` carry the
+  failure unchanged and delegate `Display`. `serve(config_path, unbound_pages,
+  log)` is `main.rs`'s stages 1 to 14 and the start-line text moved verbatim
+  into `src/serve.rs`, returning `Started { handle, save, identity, start_line }`
+  before the signal stage. `Log` (`new`, `attach`, `line`), `Failure` (`stage`,
+  `detail`) and `Started` are public; `main.rs` keeps argument parsing, the stop
+  routines and console, installs the signal handler, writes the start line and
+  runs the console, so the process behaves byte-identically. `src/serve.rs` is a
+  library OS adapter under invariant 7 with the same token fence as `main.rs`.
+  Tests: `tests/serve_library.rs` (F1–F4).
 - **Tests.** `tests/host_start.rs` (C1–C12), `tests/host_attach.rs` (B1–B5,
   B7), `tests/host_ai_driver.rs` (D1–D7; its D6 loopback helper copies
   `run_dedicated.rs`'s private `bind_dual`) and the unit test `g25` (B6);
@@ -2004,3 +2025,4 @@ header and the `NotAttached` gate (`serve` arrives in a later T196 part).
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196c · Extended "Host bootstrap (T196)" and the `bootstrap.rs` file-map row with `Host::start`, the opening rule, seat members, seat grants, `placements` and `area`, so the doc describes the `start` half of F0l part c.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196d · Extended "Host bootstrap (T196)" with `Host::{ai_actors, ai_sides}`, `Attachment`'s `seated` set and `run::AiDriver`/`AI_STEP_DELAY_MS` (pacer, hooks, tests D1–D7), and updated the `ai.rs` and `bootstrap.rs` file-map rows, so the doc describes the one AI driver F0l part d lands.
 - 2026-12-27 (UTC) · claude-code/sonnet-5.5 (implementer) + T196e · Added the version 2 save header, the attach digest check and the `NotAttached` gate to the `save` bullet and "Host bootstrap (T196)", and the new `bootstrap.rs` items to the file-map row, so the doc describes the digest header F0l part e lands.
+- 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196f · Added the `serve` module bullet to "Host bootstrap (T196)" and a "Where the stages live (T196f)" paragraph to "The dedicated binary (T040b)" naming `src/serve.rs` as the library OS adapter, so the doc describes the lifted start-up stages and `load_definition`.
