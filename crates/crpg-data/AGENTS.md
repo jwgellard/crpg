@@ -11,8 +11,9 @@ T010, [T011a](../../tasks/T011a.md) and [T012](../../tasks/T012.md).
 Public modules `types`, `ir`, `document`, `canonical`, `package`, `loader`,
 `schema`, `error`, `validation`, `migrations`, `introspection`,
 `action_signatures` (T029a), `pointer_edit` (T058a), `runnable` (T186),
-`condition` (T171a1a), `equipment` (T171a1b/c) and `rest` (T171a1d) re-export
-their public items at the root. T010 lists every required model, field and variant.
+`condition` (T171a1a), `equipment` (T171a1b/c), `rest` (T171a1d), `grant`
+(T171a2a/b), `progression` (T171a2c) and `creation` (T171a2d) re-export their
+public items at the root. T010 lists every required model, field and variant.
 Operations are `read_document`, `write_document`, `canonical_json`,
 `generated_schemas`, `resolve_packages`, `asset_digest`, `assets_lock_digest`,
 `make_campaign_lock`, both lock read/write pairs, `load_campaign`,
@@ -51,9 +52,10 @@ extend the surface casually.
   creature, item and prop, a placement's `tags`, a `death` trigger's `subject`
   a `quest_state_change` trigger's `quest` and `state`, the campaign's `players`
   and a variable declaration's `replicated`, the effect `lifetime` and modifier
-  `condition`, item `equip`, creature `equipped`, ruleset `slots`, `item_totals`
-  and `rests`, ability `item_costs`, and the optional members of the `condition`,
-  `equipment` and `rest` shapes) may
+  `condition`, item `equip`, creature `equipped`, ruleset `slots`, `item_totals`,
+  `rests`, `options`, `choices`, `progressions` and `creation`, ability
+  `item_costs`, and the optional members of the `condition`, `equipment`, `rest`,
+  `grant`, `progression` and `creation` shapes) may
   be missing; other nullable fields
   need a required-nullable serde helper and matching schema required annotation.
 - A field may join a family at its current version, with no tag change and no
@@ -693,8 +695,9 @@ carry the F2 data shapes: `ConditionWire`/`CompareWire` and the 256-node,
 `validate`'s `misplaced_effect` (`DiagnosticCode::MisplacedEffect`, Error)
 reports an item equip effect whose lifetime is not `while_equipped` and an
 ability or rest grant whose lifetime is `while_equipped`; `removes` is never
-judged. `NOT_EXECUTED` ends with N1–N9 (owner `F3`), and the two example
-rulesets (T171a1e) live in `tests/misplaced_effect.rs`.
+judged. `NOT_EXECUTED` ends with N1–N13 (owner `F3`; N10–N13 join in T171a2,
+47 rows total), and the two example rulesets (T171a1e) live in
+`tests/misplaced_effect.rs`.
 
 - **Trap: a modifier's condition is tags only; a stat leaf belongs to
   whole-entity sites.** `check_condition(..., tags_only = true)` on modifier
@@ -711,3 +714,37 @@ rulesets (T171a1e) live in `tests/misplaced_effect.rs`.
 
 - 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a1e · Recorded the three equipment/rest modules and `misplaced_effect`, the optional-missing members, the N1–N9 count and the two traps (tags-only modifier conditions, `PREFAB_ONLY`) so later parts extend the one rule and closed list.
 - 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a1j · Corrected the `duration_rounds` rule to hold only while `lifetime` is absent.
+
+## Creation and progression (T171a2)
+
+Public modules `grant`, `progression` and `creation` (re-exported at the root)
+carry the F2 creation and progression shapes: `GrantWire` (eight kinds),
+`StatGrantWire`/`GrantOpWire`, `ItemsGrantWire`, `PoolGrantWire`, `OptionWire`,
+`ChoiceWire`/`ChoiceKindWire`/`PickWire`/`OptionSourceWire`/`PointsWire`/
+`PointStatWire`; `ProgressionWire`/`LevelWire`; `CreationWire` (hand-written
+`Deserialize`), `CreationStepWire`, `PremadeWire`, `AnswerWire`,
+`CREATION_STEP_KINDS` and `RESERVED_CREATION_STEP_KINDS`. `Ruleset.options`,
+`Ruleset.choices`, `Ruleset.progressions` and `Ruleset.creation` are
+optional-missing at the current tag after `rests` (D32c), with no tag,
+migration edge or family/schema count move (23 families, 25 schemas).
+`inventory` gains `ALLOWED_CREATURE` beside `ALLOWED_ITEM` for pre-made
+creatures, and `push_grant_refs` is the one reference emitter for all three
+grant sites. `NOT_EXECUTED` has 47 rows, ending N10–N13 (`/options`, `/choices`,
+`/progressions`, `/creation`). Read-time rules live in `grant.rs`,
+`progression.rs` and `creation.rs` as `Malformed`; cross-document effect, item
+and pre-made references use the generic inventory check. `misplaced_effect`
+also judges every `effect` grant at the option, progression-level and creation
+grant-step sites: `while_equipped` is M2 (site `grant of ruleset {id}`) and a
+rounds effect is M3; `permanent` and `until_rest` give no finding.
+
+- **Trap: a new creation step kind joins `CREATION_STEP_KINDS` and
+  `CreationStepWire` together.** The hand-written `CreationWire::Deserialize`
+  reads `type` first and uses those lists plus the `CreationStepWire` variant,
+  so adding only one side desynchronizes the decode.
+- **Trap: `choice` and `advance` grants name ruleset ids resolved through
+  `GrantScope`; an unknown one is read-time.** `GrantScope` also carries the
+  progressions' `xp_stat`s, so a `stat` grant or `points` choice targeting an
+  `xp_stat` is refused read-time (G13/L9), keeping `level.award` the only XP
+  path.
+
+- 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a2e · Recorded the three creation/progression modules, `ALLOWED_CREATURE`, the four optional-missing ruleset members, the 47-row `NOT_EXECUTED` count, the grant-site `misplaced_effect` cases and the step-kind and `GrantScope` traps.

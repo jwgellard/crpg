@@ -283,6 +283,10 @@ fn documents(
             item_totals: None,
             slots: None,
             rests: None,
+            options: None,
+            choices: None,
+            progressions: None,
+            creation: None,
         }));
     }
     result.push(Document::Ability(Ability {

@@ -435,6 +435,10 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             item_totals: None,
             slots: None,
             rests: None,
+            options: None,
+            choices: None,
+            progressions: None,
+            creation: None,
         }),
         Document::Ability(Ability {
             id: id(21),
