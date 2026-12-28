@@ -1279,7 +1279,7 @@ const PROP: Condition = Condition::RefersTo(&[crpg_data::ObjectKind::Prop]);
 const ITEM_PREFAB: Condition = Condition::PlacementPrefabIn(&[crpg_data::ObjectKind::Item]);
 
 #[rustfmt::skip]
-const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 48] = [
+const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 50] = [
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1stats~1*", condition: ITEM_PREFAB, status: "no run time applies a placement's stat override", owner: "F0j-1" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1inventory", condition: P, status: "no run time reads a placement's inventory override", owner: "F3" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1model", condition: P, status: "no client loads a placement's model override", owner: "none" },
@@ -1328,12 +1328,14 @@ const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 48] = [
     NotExecutedRow { family: "crpg.ruleset", pattern: "/progressions", condition: P, status: "no run time advances a progression", owner: "F3" },
     NotExecutedRow { family: "crpg.ruleset", pattern: "/creation", condition: P, status: "no run time runs character creation", owner: "F3" },
     NotExecutedRow { family: "crpg.ability", pattern: "/target_bonus_stats", condition: P, status: "no rule adds a target's stat to a roll", owner: "F3" },
+    NotExecutedRow { family: "crpg.ruleset", pattern: "/damage_routes", condition: P, status: "no run time routes damage through a declared route", owner: "F3" },
+    NotExecutedRow { family: "crpg.ability", pattern: "/damage/*/route", condition: P, status: "no run time reads a damage entry's route", owner: "F3" },
 ];
 
 /// S8 (B-8).
 #[test]
 fn table_is_the_contract() {
-    assert_eq!(NOT_EXECUTED.len(), 48);
+    assert_eq!(NOT_EXECUTED.len(), 50);
     assert_eq!(NOT_EXECUTED, EXPECTED_NOT_EXECUTED.as_slice());
 }
 /// S9 (Reading 9).
@@ -1360,7 +1362,7 @@ fn deleting_a_row_removes_only_its_warning() {
         .filter(|(i, _)| *i != 2)
         .map(|(_, row)| row)
         .collect();
-    assert_eq!(without_row4.len(), 47);
+    assert_eq!(without_row4.len(), 49);
     let remaining = not_executed_findings(&b, &without_row4);
     assert_eq!(remaining.len(), 1, "{remaining:?}");
     assert_eq!(

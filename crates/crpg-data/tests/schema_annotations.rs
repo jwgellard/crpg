@@ -41,6 +41,7 @@ const ALL_WORDS: [&str; 19] = [
 const EXPECTED: &[(&str, &str, &str)] = &[
     ("ability.schema.json", "/$defs/AbilityCost/properties/pool", "ref:pool"),
     ("ability.schema.json", "/$defs/DamageEntry/properties/dice", ""),
+    ("ability.schema.json", "/$defs/DamageEntry/properties/route", ""),
     ("ability.schema.json", "/$defs/DefenseWire/oneOf/1/properties/value/properties/stat", ""),
     ("ability.schema.json", "/$defs/DefenseWire/oneOf/2/properties/value", ""),
     ("ability.schema.json", "/$defs/DefenseWire/oneOf/3/properties/value/properties/stat", ""),
@@ -179,6 +180,9 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("ruleset.schema.json", "/$defs/AnswerWire/oneOf/0/properties/value", ""),
     ("ruleset.schema.json", "/$defs/ChoiceWire/properties/name", "locale"),
     ("ruleset.schema.json", "/$defs/CreationStepWire/oneOf/0/properties/value", ""),
+    ("ruleset.schema.json", "/$defs/DamageRouteWire/properties/route", ""),
+    ("ruleset.schema.json", "/$defs/DamageTargetWire/oneOf/0/properties/value", "ref:pool"),
+    ("ruleset.schema.json", "/$defs/DamageTargetWire/oneOf/1/properties/value", ""),
     ("ruleset.schema.json", "/$defs/PremadeWire/properties/creature", "ref:creature"),
     ("ruleset.schema.json", "/$defs/ConditionWire/oneOf/0/properties/value", ""),
     ("ruleset.schema.json", "/$defs/ConditionWire/oneOf/1/properties/value/properties/stat", ""),

@@ -287,6 +287,7 @@ fn documents(
             choices: None,
             progressions: None,
             creation: None,
+            damage_routes: None,
         }));
     }
     result.push(Document::Ability(Ability {
@@ -302,26 +303,31 @@ fn documents(
                 outcome: OutcomeWire::CriticalSuccess,
                 amount: ticks as u32,
                 dice: None,
+                route: None,
             },
             DamageEntry {
                 outcome: OutcomeWire::Success,
                 amount: ticks as u32,
                 dice: None,
+                route: None,
             },
             DamageEntry {
                 outcome: OutcomeWire::Failure,
                 amount: ticks as u32,
                 dice: None,
+                route: None,
             },
             DamageEntry {
                 outcome: OutcomeWire::CriticalFailure,
                 amount: ticks as u32,
                 dice: None,
+                route: None,
             },
             DamageEntry {
                 outcome: OutcomeWire::Custom(7),
                 amount: ticks as u32,
                 dice: None,
+                route: None,
             },
         ],
         cost: 1 + (ticks % 1000) as u32,

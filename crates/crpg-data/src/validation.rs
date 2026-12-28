@@ -157,6 +157,8 @@ pub enum DiagnosticCode {
     UnsupportedVariableScope,
     /// An effect's lifetime does not suit the site that names it.
     MisplacedEffect,
+    /// A damage entry names a route its ruleset does not declare.
+    UnknownDamageRoute,
 }
 
 impl DiagnosticCode {
@@ -223,6 +225,7 @@ impl DiagnosticCode {
             Self::DuplicateRelation => "duplicate_relation",
             Self::UnsupportedVariableScope => "unsupported_variable_scope",
             Self::MisplacedEffect => "misplaced_effect",
+            Self::UnknownDamageRoute => "unknown_damage_route",
         }
     }
 }
@@ -843,6 +846,29 @@ fn walk_combat(tables: &Tables, docs: &BTreeMap<SourcePath, Document>, out: &mut
                             name, ruleset.id
                         ),
                         Some("use a declared non-health int stat of the ruleset"),
+                    );
+                }
+            }
+            for (i, entry) in ability.damage.iter().enumerate() {
+                let Some(route) = &entry.route else {
+                    continue;
+                };
+                let declared = ruleset
+                    .damage_routes
+                    .iter()
+                    .flatten()
+                    .any(|declared| declared.route == *route);
+                if !declared {
+                    push(
+                        out,
+                        file,
+                        format!("/damage/{i}/route"),
+                        DiagnosticCode::UnknownDamageRoute,
+                        format!(
+                            "unknown damage route {:?} for ability: not a damage route of ruleset {}",
+                            route, ruleset.id
+                        ),
+                        Some("use a damage route the ruleset declares, or remove route to land on health"),
                     );
                 }
             }

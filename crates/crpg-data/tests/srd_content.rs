@@ -1175,6 +1175,7 @@ fn orphan_effects_keep_only_generic_checks_and_no_orphans_shipped() {
                     outcome: crpg_data::OutcomeWire::Success,
                     amount: 0,
                     dice: None,
+                    route: None,
                 }],
                 cost: 99,
                 extra_costs: Vec::new(),

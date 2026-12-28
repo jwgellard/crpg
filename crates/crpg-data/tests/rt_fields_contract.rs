@@ -395,6 +395,7 @@ fn t10_generated_schemas_carry_optional_rt_properties() {
             "choices",
             "creation",
             "creature_persistence",
+            "damage_routes",
             "effects_on_exit",
             "health_stat",
             "id",

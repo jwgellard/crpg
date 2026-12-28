@@ -467,6 +467,9 @@ pub struct Ruleset {
     /// Character creation steps and pre-mades; absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub creation: Option<crate::CreationWire>,
+    /// Named damage routes; absent means all damage lands on health.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damage_routes: Option<Vec<crate::DamageRouteWire>>,
 }
 
 /// Which placed creatures keep their state after an encounter.
@@ -691,6 +694,9 @@ pub struct DamageEntry {
     /// Optional damage dice notation added to `amount`; absent means flat damage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dice: Option<String>,
+    /// The ruleset damage route this outcome's damage walks; absent means health.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<String>,
 }
 
 /// Authored attack ability.
@@ -1747,6 +1753,7 @@ pub(crate) fn validate_combat_local(document: &crate::Document) -> Result<(), Da
             crate::grant::validate_choices_local(ruleset)?;
             crate::progression::validate_progressions_local(ruleset)?;
             crate::creation::validate_creation_local(ruleset)?;
+            crate::damage::validate_damage_routes_local(ruleset)?;
             Ok(())
         }
         crate::Document::Ability(ability) => {
@@ -1838,6 +1845,15 @@ pub(crate) fn validate_combat_local(document: &crate::Document) -> Result<(), Da
                     return Err(malformed(
                         "ability target_bonus_stats must be a nonempty list of distinct nonempty names",
                     ));
+                }
+            }
+            for (i, entry) in ability.damage.iter().enumerate() {
+                if let Some(route) = &entry.route {
+                    if !crate::ir::is_id_part(route) {
+                        return Err(malformed(format!(
+                            "ability damage entry {i} route {route:?} must be 1-32 bytes of a-z, 0-9 and _ starting with a-z"
+                        )));
+                    }
                 }
             }
             Ok(())

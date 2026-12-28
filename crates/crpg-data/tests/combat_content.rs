@@ -785,6 +785,7 @@ fn duplicate_slugs_and_missing_locale_cover_new_kinds() {
                     outcome: crpg_data::OutcomeWire::Success,
                     amount: 1,
                     dice: None,
+                    route: None,
                 }],
                 cost: 1,
                 extra_costs: Vec::new(),

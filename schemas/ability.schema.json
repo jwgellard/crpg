@@ -46,6 +46,13 @@
         "outcome": {
           "$ref": "#/$defs/OutcomeWire",
           "description": "Outcome label this amount applies to."
+        },
+        "route": {
+          "description": "The ruleset damage route this outcome's damage walks; absent means health.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

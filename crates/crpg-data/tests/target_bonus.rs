@@ -235,10 +235,10 @@ fn row_n14_and_schema() {
         new[0].message,
         "no rule adds a target's stat to a roll; owner: F3"
     );
-    assert_eq!(NOT_EXECUTED.len(), 48);
-    let last = NOT_EXECUTED.last().unwrap();
+    assert_eq!(NOT_EXECUTED.len(), 50);
+    let n14 = &NOT_EXECUTED[47];
     assert_eq!(
-        (last.family, last.pattern, last.status, last.owner),
+        (n14.family, n14.pattern, n14.status, n14.owner),
         (
             "crpg.ability",
             "/target_bonus_stats",

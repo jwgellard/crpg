@@ -408,6 +408,20 @@ pub const NOT_EXECUTED: &[NotExecutedRow] = &[
         status: "no rule adds a target's stat to a roll",
         owner: "F3",
     },
+    NotExecutedRow {
+        family: "crpg.ruleset",
+        pattern: "/damage_routes",
+        condition: Condition::Present,
+        status: "no run time routes damage through a declared route",
+        owner: "F3",
+    },
+    NotExecutedRow {
+        family: "crpg.ability",
+        pattern: "/damage/*/route",
+        condition: Condition::Present,
+        status: "no run time reads a damage entry's route",
+        owner: "F3",
+    },
 ];
 
 /// The manifest: the first `Document::Campaign` in key order, with its path.
