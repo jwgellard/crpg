@@ -477,29 +477,53 @@ fn mirror_after(definition: &GameDefinition, pairs: &[(u64, u64)]) -> HistoryWor
     oracle
 }
 
-/// B-31: the oracle's permitted state, both replicas equal to it and to each
-/// other, and the control that the mirror one strike short differs.
+/// B-31: the pinned end state, the equality of both replicas and the mirror,
+/// and the control that the mirror one strike short differs.
 fn assert_end_state(p1: &Player, p2: &Player, definition: &GameDefinition) {
+    // From `campaigns/demo/walk` at seed 7: heroes `E` (id 1) and `Q` (id 2)
+    // start at 10 health (`hero.json`, might 8, init 10), goblin `F` (id 3)
+    // starts at 6 health (`goblin.json`, might 6, init 9); `minimal-d6` has no
+    // initiative rule, so lower key acts first and ties break by entity id
+    // (each round: 3, 1, 2). `strike.json` rolls 2d6 under `might` on
+    // `roll-under.json` (success = 2 damage, failure = 0), yielding the 11
+    // strikes below until `Q` (id 2) falls from 10 to 0 (taking 4 from 3 and
+    // 6 from 1), `E` (id 1) takes 2+2+0 from 2 to end at 6, and `F` (id 3) is
+    // untargeted at 6.
+    let pinned = BTreeMap::from([(1, (6, 10, false)), (2, (0, 10, true)), (3, (6, 6, false))]);
+    let order = vec![
+        (3, 2),
+        (1, 2),
+        (2, 1),
+        (3, 2),
+        (1, 2),
+        (2, 1),
+        (3, 2),
+        (1, 2),
+        (2, 1),
+        (3, 2),
+        (1, 2),
+    ];
     let grants = rig::full_grants();
     let ids = rig::standard_ids();
-    let (r1, r2) = (p1.replica(), p2.replica());
-    let order = resolved_pairs(&r1);
-    assert_eq!(resolved_pairs(&r2), order, "player 2's strikes");
-    assert_eq!(r1.state, r2.state, "the two replicas agree");
     let expected = rig::expected_state(&mirror_after(definition, &order), &grants, &ids);
+    assert_eq!(
+        expected.health, pinned,
+        "the mirror's healths are the pinned ones"
+    );
+    let (r1, r2) = (p1.replica(), p2.replica());
     for (name, state) in [("player 1", &r1.state), ("player 2", &r2.state)] {
+        assert_eq!(state.health, pinned, "{name}'s healths");
+        assert_eq!(state.entered, BTreeSet::from([1, 2, 3]), "{name}'s entered");
         assert_eq!(*state, expected, "{name} against the mirror");
     }
+    assert_eq!(r1.state, r2.state, "the two replicas agree");
     assert_eq!(
         r1.state.health.get(&2),
         Some(&(0, 10, true)),
         "the target is dead"
     );
-    assert_eq!(
-        r1.state.entered,
-        BTreeSet::from([1, 2, 3]),
-        "the entered ids"
-    );
+    assert_eq!(resolved_pairs(&r1), order, "player 1's strikes");
+    assert_eq!(resolved_pairs(&r2), order, "player 2's strikes");
     // Control: one strike short, the mirror's state is not the replicas'.
     let short_pairs = &order[..order.len() - 1];
     let short: State = rig::expected_state(&mirror_after(definition, short_pairs), &grants, &ids);
