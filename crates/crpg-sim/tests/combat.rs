@@ -1648,7 +1648,7 @@ fn compat_migrated_v1_starts_with_primary_pool() {
     // The migrated pair starts through the existing adapter with primary
     // pool semantics and unchanged behavior.
     let mut fixture = Fixture::standard();
-    fixture.ruleset = ruleset;
+    fixture.ruleset = *ruleset;
     fixture.abilities.clear();
     fixture
         .abilities
