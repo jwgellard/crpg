@@ -2200,6 +2200,10 @@ fn run_new_family(args: &FamilyArgs) -> Outcome {
                 slots: None,
                 item_totals: None,
                 rests: None,
+                options: None,
+                choices: None,
+                progressions: None,
+                creation: None,
             })
         }
         NewFamily::Encounter => {
