@@ -755,6 +755,9 @@ pub struct Ability {
     /// Items spent on use, besides the pool cost; absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item_costs: Option<Vec<crate::ItemCostWire>>,
+    /// Distinct non-health int stat names read from the target and added to this roll; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_bonus_stats: Option<Vec<String>>,
 }
 
 /// One margin band: the inclusive lower bound selecting an outcome.
@@ -1828,6 +1831,13 @@ pub(crate) fn validate_combat_local(document: &crate::Document) -> Result<(), Da
                 }
                 for cost in costs {
                     crate::equipment::check_item_cost(cost, "ability")?;
+                }
+            }
+            if let Some(stats) = &ability.target_bonus_stats {
+                if stats.is_empty() || !distinct_nonempty(stats) {
+                    return Err(malformed(
+                        "ability target_bonus_stats must be a nonempty list of distinct nonempty names",
+                    ));
                 }
             }
             Ok(())

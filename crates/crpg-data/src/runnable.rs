@@ -401,6 +401,13 @@ pub const NOT_EXECUTED: &[NotExecutedRow] = &[
         status: "no run time runs character creation",
         owner: "F3",
     },
+    NotExecutedRow {
+        family: "crpg.ability",
+        pattern: "/target_bonus_stats",
+        condition: Condition::Present,
+        status: "no rule adds a target's stat to a roll",
+        owner: "F3",
+    },
 ];
 
 /// The manifest: the first `Document::Campaign` in key order, with its path.

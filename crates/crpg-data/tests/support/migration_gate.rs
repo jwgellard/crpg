@@ -466,6 +466,7 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             bonus_stats: None,
             range: None,
             item_costs: None,
+            target_bonus_stats: None,
         }),
         Document::OutcomeTable(OutcomeTable {
             id: id(22),

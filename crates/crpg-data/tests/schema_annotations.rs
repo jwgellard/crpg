@@ -56,6 +56,7 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("ability.schema.json", "/oneOf/0/properties/name", "locale"),
     ("ability.schema.json", "/oneOf/0/properties/outcome_table", "ref:outcome_table"),
     ("ability.schema.json", "/oneOf/0/properties/range", "fixed"),
+    ("ability.schema.json", "/oneOf/0/properties/target_bonus_stats", ""),
     ("action-signature.schema.json", "/$defs/ActionParameter/properties/name", ""),
     ("action-signature.schema.json", "/properties/action_id", ""),
     ("actions.schema.json", "/$defs/ActionParameter/properties/name", ""),

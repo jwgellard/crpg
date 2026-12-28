@@ -831,6 +831,21 @@ fn walk_combat(tables: &Tables, docs: &BTreeMap<SourcePath, Document>, out: &mut
                     );
                 }
             }
+            for (i, name) in ability.target_bonus_stats.iter().flatten().enumerate() {
+                if !valid_stat(name) {
+                    push(
+                        out,
+                        file,
+                        format!("/target_bonus_stats/{i}"),
+                        DiagnosticCode::UnknownStat,
+                        format!(
+                            "unknown target bonus stat {:?} for ability: not a non-health int stat of ruleset {}",
+                            name, ruleset.id
+                        ),
+                        Some("use a declared non-health int stat of the ruleset"),
+                    );
+                }
+            }
             if let crate::DefenseWire::Opposed { bonus_stats, .. } = &ability.defense {
                 for (i, name) in bonus_stats.iter().enumerate() {
                     if !valid_stat(name) {

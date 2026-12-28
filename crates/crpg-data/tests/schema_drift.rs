@@ -211,6 +211,7 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
                 "bonus_stats",
                 "range",
                 "item_costs",
+                "target_bonus_stats",
             ],
             "ruleset" => &[
                 "_note",

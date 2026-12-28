@@ -1364,6 +1364,7 @@ fn item9_semantic_unknown_stat() {
                 bonus_stats: Some(vec!["bogus".into()]),
                 range: None,
                 item_costs: None,
+                target_bonus_stats: None,
             }),
         );
     });
@@ -1613,6 +1614,7 @@ fn item11_rt_warning() {
                 bonus_stats: None,
                 range: None,
                 item_costs: None,
+                target_bonus_stats: None,
             }),
         );
     });

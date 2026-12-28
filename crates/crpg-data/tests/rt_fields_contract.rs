@@ -451,6 +451,7 @@ fn t10_generated_schemas_carry_optional_rt_properties() {
             "requires_target",
             "schema",
             "slug",
+            "target_bonus_stats",
         ]
     );
     let required = ability["required"].as_array().unwrap();

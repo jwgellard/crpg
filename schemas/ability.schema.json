@@ -487,6 +487,16 @@
         "slug": {
           "description": "Renameable human-facing slug.",
           "type": "string"
+        },
+        "target_bonus_stats": {
+          "description": "Distinct non-health int stat names read from the target and added to this roll; absent means none.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "required": [

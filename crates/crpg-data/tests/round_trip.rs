@@ -337,6 +337,7 @@ fn documents(
         bonus_stats: None,
         range: None,
         item_costs: None,
+        target_bonus_stats: None,
     }));
     result.push(Document::Effect(Effect {
         id,
