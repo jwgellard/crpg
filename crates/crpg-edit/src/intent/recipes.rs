@@ -1889,6 +1889,10 @@ fn minimal_ruleset(
         slots: None,
         item_totals: None,
         rests: None,
+        options: None,
+        choices: None,
+        progressions: None,
+        creation: None,
     }
 }
 
