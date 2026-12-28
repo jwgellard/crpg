@@ -28,8 +28,15 @@ pub const D: Ulid = Ulid::from_u128(13);
 pub const E: Ulid = Ulid::from_u128(14);
 /// The fixture campaign's goblin placement `F`.
 pub const F: Ulid = Ulid::from_u128(15);
+/// The fixture campaign's encounter `N`.
+pub const N: Ulid = Ulid::from_u128(21);
 /// The fixture campaign's second hero placement `Q`.
 pub const Q: Ulid = Ulid::from_u128(23);
+
+/// The fixture campaign's only ability, the strike (`u(19)`).
+pub fn strike() -> Ulid {
+    Ulid::from_u128(19)
+}
 
 /// The seed the fixture's save is started at.
 pub const SEED: u64 = 7;

@@ -1,19 +1,21 @@
 //! T041d acceptance suite (`tasks/T041.md` B-26 to B-32): the gate-13
-//! dedicated smoke.
+//! dedicated smoke, on T196g's two-slot campaign-directory fixture.
 //!
 //! One test starts the real `crpg-server` binary (`CARGO_BIN_EXE_crpg-server`,
-//! T040b) over a directory of files made from the shared rig's fixture host,
-//! connects two real QUIC clients, lets them fight over the combat wire, checks
-//! that a rejected message appears as the binary's log line and is not applied,
-//! compares both replicas with each other and with an independent mirror
-//! authority, then quits the server and checks its exit, its save and its log.
+//! T040b) over a directory of files holding a copy of `campaigns/demo/walk`
+//! with the two-slot seat plan `one: [E, F]`, `two: [Q]`, a save started from
+//! it and the configuration, connects two real QUIC clients, lets them fight
+//! over the combat wire, checks that a rejected message appears as the
+//! binary's log line and is not applied, compares both replicas with each
+//! other and with an independent mirror authority, then quits the server and
+//! checks its exit, its save and its log.
 //!
 //! The binary paces itself by the wall clock, so every wait here is a guard
 //! that panics `"deadline"` after `rig::DEADLINE` of real time, never an oracle
 //! (`tasks/T041.md`, Reading 16). No credential byte appears in any message.
 
-mod support;
-use support::{history_of, mv3rt_value};
+#[path = "support/binary_fixture.rs"]
+mod fixture;
 
 #[path = "support/quic_host_rig.rs"]
 mod rig;
@@ -21,29 +23,24 @@ mod rig;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Write};
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+use crpg_game::GameDefinition;
 use crpg_net::protocol::{ReceiptStatus, RejectionCode};
 use crpg_net::protocol_v2::DeltaOp;
 use crpg_net_quic::{ClientLimits, Hello, QuicClient};
-use crpg_server::save::{load_host_file, save_host_file, SaveIdentity};
-use crpg_sim::{CombatAction, HistoryWorld};
+use crpg_server::save::load_host_file;
+use crpg_sim::{CombatAction, EncounterMode, HistoryWorld};
 use rig::{Frame, Replica, State};
 use serde_json::{json, Value};
 
 const BIN: &str = env!("CARGO_BIN_EXE_crpg-server");
-const CAMPAIGN: &str = "00000000000000000000000001";
 
-/// `ID`: the campaign identity of the set-up's save.
-fn id() -> SaveIdentity {
-    SaveIdentity {
-        campaign_id: CAMPAIGN.parse().expect("a campaign id"),
-        campaign_version: "1.0.0".to_owned(),
-    }
-}
+/// The suite's case directories.
+const SUITE: &str = "dedicated_smoke";
 
 /// The 64 hex digits of the credential made of 32 bytes `byte`.
 fn credential_hex(byte: u8) -> String {
@@ -54,78 +51,29 @@ fn credential_hex(byte: u8) -> String {
 // B-26: the directory of files.
 // ---------------------------------------------------------------------------
 
-/// `rig::full_grants()` as the invitations file spells it, field for field.
-fn grants_json() -> Value {
-    let grants = rig::full_grants();
-    let entities: Vec<Value> = grants
-        .entities
-        .iter()
-        .map(|d| {
-            json!({
-                "entity": serde_json::to_value(d.entity).expect("entity json"),
-                "present": d.present, "health": d.health, "spawn": d.spawn,
-                "despawn": d.despawn, "died": d.died, "action_actor": d.action_actor,
-                "action_target": d.action_target, "action_outcome": d.action_outcome,
-                "action_damage": d.action_damage, "turn_start": d.turn_start
-            })
-        })
-        .collect();
-    json!({
-        "entities": entities,
-        "abilities": grants.abilities,
-        "encounters": grants.encounters,
-        "turn_round": grants.turn_round,
-        "encounter_end": grants.encounter_end,
-        "turn_state": grants.turn_state
-    })
+/// B-26, T196g: the two-slot fixture (`one: [E, F]`, `two: [Q]`), its save
+/// started from `walk` at `SEED`, `X` on `one` and `Y` on `two`, and the
+/// default configuration.
+fn setup() -> fixture::Setup {
+    fixture::Setup::two_slots(SUITE, "t041d-g1")
 }
 
-/// One entry of the invitations file.
-fn invitation_json(byte: u8, control: &[crpg_core::EntityId]) -> Value {
-    let control: Vec<Value> = control
-        .iter()
-        .map(|e| serde_json::to_value(e).expect("entity json"))
-        .collect();
-    json!({
-        "credential": credential_hex(byte),
-        "control": control,
-        "grants": grants_json()
-    })
-}
-
-/// B-26: a fresh `dir` holding the certificate, key, save, sidecar (`7\n`),
-/// invitations (two entries) and configuration.
-fn setup(dir: &Path) {
-    let _ = std::fs::remove_dir_all(dir);
-    std::fs::create_dir_all(dir).expect("creates the directory");
-    std::fs::write(dir.join("server.cert.der"), rig::SERVER_A_CERT).expect("cert");
-    std::fs::write(dir.join("server.key.pk8.der"), rig::SERVER_A_KEY).expect("key");
-    save_host_file(&dir.join("world.save"), &rig::new_host(rig::V2), &id())
-        .expect("saves the fixture host");
-    std::fs::write(dir.join("world.save.incarnation"), "7\n").expect("sidecar");
-    let invitations = json!([
-        invitation_json(0x11, &[rig::a(), rig::c()]),
-        invitation_json(0x22, &[rig::b()])
-    ]);
-    std::fs::write(
-        dir.join("invitations.json"),
-        serde_json::to_vec(&invitations).expect("json"),
-    )
-    .expect("invitations");
-    let config = json!({
-        "listen": "127.0.0.1:0",
-        "certificate": "server.cert.der",
-        "private_key": "server.key.pk8.der",
-        "invitations": "invitations.json",
-        "save": "world.save",
-        "campaign_id": CAMPAIGN,
-        "campaign_version": "1.0.0"
-    });
-    std::fs::write(
-        dir.join("server.json"),
-        serde_json::to_vec(&config).expect("json"),
-    )
-    .expect("config");
+/// The independent authority of the same fight: an area-`D` world with the
+/// walk campaign's opening encounter started in the turn-based mode, its
+/// start envelopes acknowledged.
+fn walk_world(definition: &GameDefinition) -> HistoryWorld {
+    let mut history = HistoryWorld::new_in_area(fixture::SEED, fixture::D);
+    let tables = definition.spec_tables();
+    let spec = tables
+        .encounter(fixture::N)
+        .expect("the opening encounter has a spec");
+    history
+        .start_encounter_in_mode(&spec, EncounterMode::TurnBased)
+        .expect("the opening starts");
+    history
+        .acknowledge(history.last_sequence())
+        .expect("acknowledges its own range");
+    history
 }
 
 // ---------------------------------------------------------------------------
@@ -145,11 +93,11 @@ struct Server {
 }
 
 impl Server {
-    /// B-27: spawns the binary over `dir/server.json` and reads its start line.
-    fn spawn(dir: &Path) -> Server {
+    /// B-27: spawns the binary over `config` and reads its start line.
+    fn spawn(config: &Path) -> Server {
         let mut child = Command::new(BIN)
             .arg("--config")
-            .arg(dir.join("server.json"))
+            .arg(config)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -182,7 +130,7 @@ impl Server {
         assert_eq!(
             first,
             format!(
-                "crpg-server: start listen=127.0.0.1:{port} incarnation=8 pin={} nav=none ai=off pages=unbound invitations=2",
+                "crpg-server: start listen=127.0.0.1:{port} incarnation=8 pin={} nav=bound ai=off invitations=2",
                 rig::SERVER_A_PIN_HEX
             )
         );
@@ -356,7 +304,7 @@ impl Player {
         let seq = self.next_seq;
         self.next_seq += 1;
         self.declared.insert(seq, (actor, target));
-        let bytes = rig::declare(2, self.epoch, seq, observed, actor, rig::strike(), target);
+        let bytes = rig::declare(2, self.epoch, seq, observed, actor, fixture::strike(), target);
         self.quic.try_send(&bytes).expect("client send");
     }
 
@@ -484,39 +432,6 @@ fn fight(p1: &mut Player, p2: &mut Player) {
     }
 }
 
-/// The six strikes in order: a to b, b to a, c to b, a to b, b to a, c to b.
-fn strikes() -> Vec<CombatAction> {
-    let strike = |actor, target| CombatAction::UseAbility {
-        actor,
-        ability: rig::strike(),
-        target,
-    };
-    let (a, b, c) = (rig::a(), rig::b(), rig::c());
-    vec![
-        strike(a, b),
-        strike(b, a),
-        strike(c, b),
-        strike(a, b),
-        strike(b, a),
-        strike(c, b),
-    ]
-}
-
-/// B-31: `rig::fixture()` driven by the first `count` strikes, acknowledging
-/// after each (`host_quic.rs`'s `mirror`).
-fn mirror_after(count: usize) -> HistoryWorld {
-    let mut oracle = rig::fixture();
-    for action in strikes().into_iter().take(count) {
-        oracle
-            .perform_action(&action)
-            .expect("the mirror accepts the same action");
-        oracle
-            .acknowledge(oracle.last_sequence())
-            .expect("mirror acks");
-    }
-    oracle
-}
-
 /// The `(actor, target)` replica ids of every `ActionResolved`, in order.
 fn resolved_pairs(replica: &Replica) -> Vec<(u64, u64)> {
     replica
@@ -529,29 +444,57 @@ fn resolved_pairs(replica: &Replica) -> Vec<(u64, u64)> {
         .collect()
 }
 
-/// B-31: the pinned end state, the equality of both replicas and the mirror,
-/// and the control that the mirror one strike short differs.
-fn assert_end_state(p1: &Player, p2: &Player) {
-    let pinned = BTreeMap::from([(1, (4, 10, false)), (2, (0, 10, true)), (3, (3, 3, false))]);
+/// B-31: the oracle authority after every resolved strike of `pairs`, in
+/// order, computed from the definition's own opening world. The cast is the
+/// fixture's `a`/`b`/`c` (replica ids 1..=3) with the campaign's strike.
+fn mirror_after(definition: &GameDefinition, pairs: &[(u64, u64)]) -> HistoryWorld {
+    let by_id: BTreeMap<u64, crpg_core::EntityId> = rig::standard_ids()
+        .iter()
+        .map(|(entity, id)| (*id, *entity))
+        .collect();
+    let mut oracle = walk_world(definition);
+    for &(actor, target) in pairs {
+        let action = CombatAction::UseAbility {
+            actor: by_id[&actor],
+            ability: fixture::strike(),
+            target: by_id[&target],
+        };
+        oracle
+            .perform_action(&action)
+            .expect("the mirror accepts the same action");
+        oracle
+            .acknowledge(oracle.last_sequence())
+            .expect("mirror acks");
+    }
+    oracle
+}
+
+/// B-31: the oracle's permitted state, both replicas equal to it and to each
+/// other, and the control that the mirror one strike short differs.
+fn assert_end_state(p1: &Player, p2: &Player, definition: &GameDefinition) {
     let grants = rig::full_grants();
     let ids = rig::standard_ids();
-    let expected = rig::expected_state(&mirror_after(6), &grants, &ids);
-    assert_eq!(
-        expected.health, pinned,
-        "the mirror's healths are the pinned ones"
-    );
     let (r1, r2) = (p1.replica(), p2.replica());
+    let order = resolved_pairs(&r1);
+    assert_eq!(resolved_pairs(&r2), order, "player 2's strikes");
+    assert_eq!(r1.state, r2.state, "the two replicas agree");
+    let expected = rig::expected_state(&mirror_after(definition, &order), &grants, &ids);
     for (name, state) in [("player 1", &r1.state), ("player 2", &r2.state)] {
-        assert_eq!(state.health, pinned, "{name}'s healths");
-        assert_eq!(state.entered, BTreeSet::from([1, 2, 3]), "{name}'s entered");
         assert_eq!(*state, expected, "{name} against the mirror");
     }
-    assert_eq!(r1.state, r2.state, "the two replicas agree");
-    let order = vec![(1, 2), (2, 1), (3, 2), (1, 2), (2, 1), (3, 2)];
-    assert_eq!(resolved_pairs(&r1), order, "player 1's strikes");
-    assert_eq!(resolved_pairs(&r2), order, "player 2's strikes");
+    assert_eq!(
+        r1.state.health.get(&2),
+        Some(&(0, 10, true)),
+        "the target is dead"
+    );
+    assert_eq!(
+        r1.state.entered,
+        BTreeSet::from([1, 2, 3]),
+        "the entered ids"
+    );
     // Control: one strike short, the mirror's state is not the replicas'.
-    let short: State = rig::expected_state(&mirror_after(5), &grants, &ids);
+    let short_pairs = &order[..order.len() - 1];
+    let short: State = rig::expected_state(&mirror_after(definition, short_pairs), &grants, &ids);
     assert_ne!(short, r1.state, "the comparison bites");
     assert_ne!(short, r2.state, "the comparison bites");
 }
@@ -599,11 +542,11 @@ fn assert_lines(lines: &[String], stale: u32, saved: &Path) {
 /// that saves. Control: the mirror one strike short differs from the replicas.
 #[test]
 fn dedicated_server_two_clients_fight_to_identical_state() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("t041d-g1");
-    setup(&dir);
+    let s = setup();
     // T041-E2: the quit must write the save, not leave setup's file in place.
-    let setup_save = std::fs::read(dir.join("world.save")).expect("setup save");
-    let mut server = Server::spawn(&dir);
+    let setup_save = std::fs::read(s.path("world.save")).expect("setup save");
+    let definition = fixture::definition(&s.path("campaign"));
+    let mut server = Server::spawn(&s.config_path());
 
     // B-28: player 1 first, player 2 after player 1's connect returned.
     let mut p1 = Player::connect(server.port, 0x11, 1, &[1, 3], 2);
@@ -615,15 +558,15 @@ fn dedicated_server_two_clients_fight_to_identical_state() {
 
     // B-30, B-31: the fight and the comparison.
     fight(&mut p1, &mut p2);
-    assert_end_state(&p1, &p2);
+    assert_end_state(&p1, &p2, &definition);
 
     // B-32: quit, exit 0, the save and the log.
     let stale = intrusion_stale + p1.stale_total + p2.stale_total;
     let (status, lines) = server.quit();
     assert_eq!(status.code(), Some(0), "a clean exit");
-    let saved = dir.join("world.save");
+    let saved = s.path("world.save");
     assert_lines(&lines, stale, &saved);
-    let loaded = load_host_file(&saved, &id(), 9, 0);
+    let loaded = load_host_file(&saved, &s.identity(), 9, 0);
     assert!(
         loaded.is_ok(),
         "the quit save loads: {:?}",
@@ -650,86 +593,61 @@ use crpg_net::protocol_v4::{Point, SessionEpoch};
 use crpg_net::replica_v4::ReplicaWorldV4;
 use crpg_net::transfer_v3;
 use crpg_net_quic::{Channel, MOVEMENT_WIRE_VERSION};
-use crpg_server::host::{
-    DeliveryKind, EntityFactGrant, FactGrants, Host, PeerHandle, TransferDisposition,
-    DEFAULT_HOST_GRANTS,
-};
+use crpg_server::host::{DeliveryKind, Host, PeerHandle, TransferDisposition};
 
 /// A raw wire point `[x, y, z]`.
 fn pt(x: i32, y: i32, z: i32) -> Point {
     Point::new([x, y, z]).expect("within the wire bound")
 }
 
-/// One invitation's `facts`: every flag of all three entities, the encounter
-/// and the host.
-fn facts_json() -> Value {
-    let flags = |entity: &crpg_core::EntityId| {
-        json!({
-            "entity": serde_json::to_value(entity).expect("entity json"),
-            "pools": true, "effects": true, "stats": true, "tags": true
-        })
-    };
-    json!({
-        "entities": [flags(&rig::a()), flags(&rig::b()), flags(&rig::c())],
-        "encounter": {"mode": true, "pending_mode": true, "clock": true, "timeline": true},
-        "host": {"pause_reason": true, "auto_pause": true, "turn_timer": true}
-    })
-}
-
-/// One movement entry of the invitations file: full grants, full facts and no
-/// pause right.
-fn movement_invitation_json(byte: u8, control: &[crpg_core::EntityId]) -> Value {
-    let mut entry = invitation_json(byte, control);
-    entry["facts"] = facts_json();
+/// One movement entry of the invitations file: `credential_hex` on `slot`, no
+/// pause right (T196g; its control, grants and facts are the seat grant's).
+fn movement_invitation_json(byte: u8, slot: &str) -> Value {
+    let mut entry = fixture::invitation_entry(&credential_hex(byte), slot);
     entry["rights"] = json!({"pause": false, "unpause": false});
     entry
 }
 
-/// T155e's `setup`: the save is the `MV3rt` authority, the invitations are
-/// `0x11` controlling `a` and `0x22` controlling `b`, and the configuration
-/// adds `movement` and a 10 m square `area`.
-fn setup_movement(dir: &Path) {
-    let _ = std::fs::remove_dir_all(dir);
-    std::fs::create_dir_all(dir).expect("creates the directory");
-    std::fs::write(dir.join("server.cert.der"), rig::SERVER_A_CERT).expect("cert");
-    std::fs::write(dir.join("server.key.pk8.der"), rig::SERVER_A_KEY).expect("key");
-    let host = Host::from_history(history_of(&mv3rt_value()), rig::host_config(rig::V2), 0)
-        .expect("wraps the movement authority");
-    save_host_file(&dir.join("world.save"), &host, &id()).expect("saves the movement host");
-    std::fs::write(dir.join("world.save.incarnation"), "7\n").expect("sidecar");
+/// T196g's movement set-up on the two-slot fixture: the encounter carries an
+/// engagement trigger so `Host::start` opens it in real time (Decision 2 B),
+/// the save is started from that campaign at `SEED`, `X` is on `one` and `Y`
+/// on `two` with no pause right, and the configuration adds `movement`.
+fn movement_setup() -> fixture::Setup {
+    let s = fixture::Setup::two_slots(SUITE, "t155e-g2");
+    let encounter_path = s.path("campaign/encounters/first-blood.json");
+    let mut encounter: Value =
+        serde_json::from_slice(&std::fs::read(&encounter_path).expect("encounter reads"))
+            .expect("encounter is JSON");
+    encounter["engage"] = json!([{"type": "proximity", "value": {"distance": 262144}}]);
+    std::fs::write(
+        &encounter_path,
+        serde_json::to_vec_pretty(&encounter).expect("json"),
+    )
+    .expect("writes the engagement trigger");
+    let definition = fixture::definition(&s.path("campaign"));
+    fixture::save_started(
+        &s.path("world.save"),
+        &definition,
+        fixture::SEED,
+        fixture::INCARNATION,
+    );
     let invitations = json!([
-        movement_invitation_json(0x11, &[rig::a()]),
-        movement_invitation_json(0x22, &[rig::b()])
+        movement_invitation_json(0x11, "one"),
+        movement_invitation_json(0x22, "two")
     ]);
-    std::fs::write(
-        dir.join("invitations.json"),
-        serde_json::to_vec(&invitations).expect("json"),
-    )
-    .expect("invitations");
-    let config = json!({
-        "listen": "127.0.0.1:0",
-        "certificate": "server.cert.der",
-        "private_key": "server.key.pk8.der",
-        "invitations": "invitations.json",
-        "save": "world.save",
-        "campaign_id": CAMPAIGN,
-        "campaign_version": "1.0.0",
-        "movement": true,
-        "area": {"min": [0, 0, 0], "max": [10, 0, 10]}
-    });
-    std::fs::write(
-        dir.join("server.json"),
-        serde_json::to_vec(&config).expect("json"),
-    )
-    .expect("config");
+    s.write_json("invitations.json", &invitations);
+    let mut config = s.config();
+    config["movement"] = json!(true);
+    s.write_config(&config);
+    s
 }
 
-/// Spawns the binary over `dir/server.json` as [`Server::spawn`] does, and
-/// checks the movement world's start line. Returns the server and that line.
-fn spawn_movement(dir: &Path) -> (Server, String) {
+/// Spawns the binary over `s` as [`Server::spawn`] does, and checks the
+/// movement world's start line. Returns the server and that line.
+fn spawn_movement(s: &fixture::Setup) -> (Server, String) {
     let mut child = Command::new(BIN)
         .arg("--config")
-        .arg(dir.join("server.json"))
+        .arg(s.config_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -762,7 +680,7 @@ fn spawn_movement(dir: &Path) -> (Server, String) {
     assert_eq!(
         first,
         format!(
-            "crpg-server: start listen=127.0.0.1:{port} incarnation=8 pin={} nav=bound ai=off pages=unbound invitations=2 movement=on",
+            "crpg-server: start listen=127.0.0.1:{port} incarnation=8 pin={} nav=bound ai=off invitations=2 movement=on",
             rig::SERVER_A_PIN_HEX
         )
     );
@@ -943,12 +861,13 @@ impl Mover {
     }
 }
 
-/// The three movers at their start points, none moving.
+/// The three movers at their start points, none moving: E (1), Q (2) and the
+/// goblin F (3).
 fn start_positions() -> BTreeMap<NetId, (Point, bool)> {
     BTreeMap::from([
-        (rig::n(1), (pt(65536, 0, 65536), false)),
-        (rig::n(2), (pt(196608, 0, 65536), false)),
-        (rig::n(3), (pt(65536, 0, 327680), false)),
+        (rig::n(1), (pt(196608, 0, 327680), false)),
+        (rig::n(2), (pt(196608, 0, 458752), false)),
+        (rig::n(3), (pt(786432, 0, 393216), false)),
     ])
 }
 
@@ -957,7 +876,7 @@ fn end_positions() -> BTreeMap<NetId, (Point, bool)> {
     BTreeMap::from([
         (rig::n(1), (pt(262144, 0, 65536), false)),
         (rig::n(2), (pt(196608, 0, 262144), false)),
-        (rig::n(3), (pt(65536, 0, 327680), false)),
+        (rig::n(3), (pt(786432, 0, 393216), false)),
     ])
 }
 
@@ -1109,39 +1028,26 @@ impl Observer {
     }
 }
 
-/// Step (7): the save at `path`, loaded at incarnation 9 and observed through
-/// a fresh `bind_v4_peer` session, anchors `end` with nothing moving.
-fn assert_saved_positions(path: &Path, end: &BTreeMap<NetId, (Point, bool)>) {
-    let loaded = load_host_file(path, &id(), 9, 0).expect("the quit save loads");
+/// Step (7): the save at `s`'s path, loaded at incarnation 9, attached to the
+/// campaign, and observed through a fresh `bind_v4_peer` session holding the
+/// `one` seat grant, anchors `end` with nothing moving.
+fn assert_saved_positions(s: &fixture::Setup, end: &BTreeMap<NetId, (Point, bool)>) {
+    let definition = fixture::definition(&s.path("campaign"));
+    let loaded = load_host_file(&s.path("world.save"), &s.identity(), 9, 0)
+        .expect("the quit save loads");
     let mut host = loaded.host;
-    let facts = FactGrants {
-        entities: [rig::a(), rig::b(), rig::c()]
-            .into_iter()
-            .map(|entity| EntityFactGrant {
-                entity,
-                pools: true,
-                effects: true,
-                stats: true,
-                tags: true,
-            })
-            .collect(),
-        encounter: crpg_net::facts_v3::EncounterGrants {
-            mode: true,
-            pending_mode: true,
-            clock: true,
-            timeline: true,
-        },
-        host: DEFAULT_HOST_GRANTS,
-    };
+    host.attach(&definition, 0, fixture::bootstrap())
+        .expect("the quit save attaches");
+    let grant = host.seat_grants()[0].clone();
     let rights = PauseRights {
         pause: false,
         unpause: false,
     };
     let peer = host
         .bind_v4_peer(
-            rig::control(&[rig::a()]),
-            rig::full_grants(),
-            facts,
+            grant.control.clone(),
+            grant.disclosure.clone(),
+            grant.facts.clone(),
             rights,
             0,
         )
@@ -1177,13 +1083,12 @@ fn assert_saved_positions(path: &Path, end: &BTreeMap<NetId, (Point, bool)>) {
 /// positions. Control: the start positions differ from the end positions.
 #[test]
 fn dedicated_server_two_clients_move_to_identical_positions() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("t155e-g2");
-    setup_movement(&dir);
+    let s = movement_setup();
     // T041-E2: the quit must write the save, not leave setup's file in place.
-    let setup_save = std::fs::read(dir.join("world.save")).expect("setup save");
+    let setup_save = std::fs::read(s.path("world.save")).expect("setup save");
 
     // (1) The start line (checked by the spawn).
-    let (mut server, start_line) = spawn_movement(&dir);
+    let (mut server, start_line) = spawn_movement(&s);
 
     // (2) Both players connect, get a ticket and anchor the start positions.
     let mut p1 = Mover::connect(server.port, 0x11, 1);
@@ -1223,12 +1128,12 @@ fn dedicated_server_two_clients_move_to_identical_positions() {
     // (6) Quit: exit 0, and a log of exactly the start, the reject and the stop.
     let (status, lines) = server.quit();
     assert_eq!(status.code(), Some(0), "a clean exit");
-    let saved = dir.join("world.save");
+    let saved = s.path("world.save");
     assert_movement_lines(&lines, &start_line, &reject, &saved);
 
     // (7) The save, read only after the quit has exited, anchors the same
     // end positions.
     let quit_save = std::fs::read(&saved).expect("quit save");
     assert_ne!(quit_save, setup_save, "the quit wrote the save (T041-E2)");
-    assert_saved_positions(&saved, &end);
+    assert_saved_positions(&s, &end);
 }
