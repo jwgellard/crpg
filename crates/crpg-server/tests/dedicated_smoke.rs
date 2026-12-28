@@ -304,7 +304,15 @@ impl Player {
         let seq = self.next_seq;
         self.next_seq += 1;
         self.declared.insert(seq, (actor, target));
-        let bytes = rig::declare(2, self.epoch, seq, observed, actor, fixture::strike(), target);
+        let bytes = rig::declare(
+            2,
+            self.epoch,
+            seq,
+            observed,
+            actor,
+            fixture::strike(),
+            target,
+        );
         self.quic.try_send(&bytes).expect("client send");
     }
 
@@ -1033,8 +1041,8 @@ impl Observer {
 /// `one` seat grant, anchors `end` with nothing moving.
 fn assert_saved_positions(s: &fixture::Setup, end: &BTreeMap<NetId, (Point, bool)>) {
     let definition = fixture::definition(&s.path("campaign"));
-    let loaded = load_host_file(&s.path("world.save"), &s.identity(), 9, 0)
-        .expect("the quit save loads");
+    let loaded =
+        load_host_file(&s.path("world.save"), &s.identity(), 9, 0).expect("the quit save loads");
     let mut host = loaded.host;
     host.attach(&definition, 0, fixture::bootstrap())
         .expect("the quit save attaches");

@@ -429,8 +429,7 @@ pub fn serve(config_path: &Path, log: &Log) -> Result<Started, Failure> {
     let identity_key = ServerIdentity::new(cert, key);
 
     // 4. campaign.
-    let definition =
-        load_definition(&resolve(base, &config.campaign)).map_err(fail("campaign"))?;
+    let definition = load_definition(&resolve(base, &config.campaign)).map_err(fail("campaign"))?;
 
     // 5. invitations.
     let entries: Vec<InvitationEntry> =
@@ -455,7 +454,7 @@ pub fn serve(config_path: &Path, log: &Log) -> Result<Started, Failure> {
             .ok_or_else(|| {
                 fail("invitations")(format!("entry {i}: credential is not 64 lowercase hex"))
             })?;
-        if !slots.iter().any(|slot| *slot == entry.slot) {
+        if !slots.contains(&entry.slot) {
             return Err(fail("invitations")(format!(
                 "entry {i}: unknown slot {}",
                 entry.slot

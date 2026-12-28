@@ -32,9 +32,7 @@ use crpg_net::pool_v4::{
 };
 use crpg_net::protocol::{NetId, LANE_COMBAT};
 use crpg_net::protocol_transfer::{TransferId, TransferUp};
-use crpg_net::protocol_v3::{
-    DeltaOp as OpV3, PauseRights, ReceiptStatus, RejectionCode,
-};
+use crpg_net::protocol_v3::{DeltaOp as OpV3, PauseRights, ReceiptStatus, RejectionCode};
 use crpg_net::protocol_v4::{DeltaOp, IntentBody, IntentFrame, SessionEpoch};
 use crpg_net::replica_v3::PauseState;
 use crpg_net::replica_v4::ReplicaWorldV4;
@@ -293,7 +291,7 @@ fn assert_one_error(result: &(i32, Vec<String>)) -> &str {
 
 /// One refused run: exit 1, exactly the one line `expected`, sidecar `7\n`.
 fn assert_refused(setup: &Setup, expected: &str) {
-    let result = run_to_exit(&setup);
+    let result = run_to_exit(setup);
     assert_eq!(assert_one_error(&result), expected);
     assert_eq!(setup.sidecar(), "7\n");
 }
@@ -349,8 +347,11 @@ fn movement_config_errors_spend_nothing() {
     let result = run_to_exit(&s);
     let line = assert_one_error(&result);
     assert!(line.starts_with("crpg-server: error config: "), "{line}");
-    assert_eq!(s.sidecar(), "7
-");
+    assert_eq!(
+        s.sidecar(),
+        "7
+"
+    );
 }
 
 // ---------------------------------------------------------------------------

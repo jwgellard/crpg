@@ -342,7 +342,7 @@ fn start_fixture(slug: &str) -> (PathBuf, PathBuf) {
     fixture::campaign(&dir.join("campaign"), None);
     fs::write(dir.join("server.cert.der"), rig::SERVER_A_CERT).expect("cert");
     fs::write(dir.join("server.key.pk8.der"), rig::SERVER_A_KEY).expect("key");
-    let invitation = fixture::invitation_entry(&fixture::hex(&vec![0x11; 32]), "player");
+    let invitation = fixture::invitation_entry(&fixture::hex(&[0x11; 32]), "player");
     fixture::write_json(&dir, "invitations.json", &json!([invitation]));
     let config = json!({
         "listen": "127.0.0.1:0",
@@ -371,10 +371,7 @@ fn serve_is_callable_from_the_library() {
     };
     assert_eq!(started.save, dir.join("world.save"));
     let definition = fixture::definition(&dir.join("campaign"));
-    assert_eq!(
-        started.identity.campaign_id,
-        definition.identity().campaign
-    );
+    assert_eq!(started.identity.campaign_id, definition.identity().campaign);
     assert_eq!(
         started.identity.campaign_version,
         definition.identity().version
@@ -396,5 +393,3 @@ fn serve_is_callable_from_the_library() {
     let exit = started.handle.join().expect("the handle joins");
     assert!(exit.error.is_none(), "the loop ended cleanly");
 }
-
-

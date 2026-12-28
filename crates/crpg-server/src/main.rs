@@ -28,8 +28,7 @@ use crpg_server::save::{save_host_file, SaveIdentity};
 use crpg_server::serve::{serve, Log, Started};
 
 /// The two usage lines `--help` prints (each ends with a newline).
-const USAGE: &str =
-    "Usage: crpg-server --config <path>\n       crpg-server --help | --version\n";
+const USAGE: &str = "Usage: crpg-server --config <path>\n       crpg-server --help | --version\n";
 
 /// What the command line asks for.
 enum Command {

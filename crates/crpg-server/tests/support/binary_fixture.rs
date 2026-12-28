@@ -109,9 +109,8 @@ pub fn campaign(dir: &Path, players: Option<Value>) {
     copy_dir(&shipped(WALK), dir);
     if let Some(players) = players {
         let path = dir.join("campaign.json");
-        let mut document: Value =
-            serde_json::from_slice(&fs::read(&path).expect("campaign reads"))
-                .expect("campaign is JSON");
+        let mut document: Value = serde_json::from_slice(&fs::read(&path).expect("campaign reads"))
+            .expect("campaign is JSON");
         document["players"] = players;
         write_json(dir, "campaign.json", &document);
     }
@@ -251,12 +250,7 @@ impl Setup {
 
     /// Every file of a set-up: the campaign copy, the certificate, the key,
     /// the sidecar (`7\n`), the invitations and the default configuration.
-    fn fresh(
-        suite: &'static str,
-        name: &str,
-        players: Option<Value>,
-        invitations: Value,
-    ) -> Setup {
+    fn fresh(suite: &'static str, name: &str, players: Option<Value>, invitations: Value) -> Setup {
         let dir = case_dir(suite, name);
         campaign(&dir.join("campaign"), players);
         let setup = Setup { dir, suite };

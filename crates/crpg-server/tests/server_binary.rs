@@ -907,7 +907,8 @@ fn invitation_counts_in_the_start_line() {
         let (mut server, start) = start_with(&s);
         assert_eq!(
             start.line,
-            start_line(start.port, 8, "off").replace("invitations=1", &format!("invitations={count}")),
+            start_line(start.port, 8, "off")
+                .replace("invitations=1", &format!("invitations={count}")),
             "{count}"
         );
         server.kill();
@@ -1211,7 +1212,10 @@ fn modes() {
             s.path("world.save").display()
         )
     );
-    assert!(!s.path("world.save.incarnation").exists(), "no sidecar is spent");
+    assert!(
+        !s.path("world.save.incarnation").exists(),
+        "no sidecar is spent"
+    );
 
     // `seed` with `load`: `error config: seed needs mode start`.
     let s = Setup::new("server_binary", "g2_seed_load");
@@ -1268,16 +1272,12 @@ fn definition_bounds_bind() {
 
     let s = Setup::skeleton("server_binary", "g4_bad");
     let area_path = s.path("campaign/areas/start/area.json");
-    let mut area: Value =
-        serde_json::from_slice(&std::fs::read(&area_path).expect("area reads"))
-            .expect("area is JSON");
+    let mut area: Value = serde_json::from_slice(&std::fs::read(&area_path).expect("area reads"))
+        .expect("area is JSON");
     area["bounds"]["min"][0] = json!(65536);
     area["bounds"]["max"][0] = json!(0);
-    std::fs::write(
-        &area_path,
-        serde_json::to_vec_pretty(&area).expect("json"),
-    )
-    .expect("writes the inverted bounds");
+    std::fs::write(&area_path, serde_json::to_vec_pretty(&area).expect("json"))
+        .expect("writes the inverted bounds");
     let config = s.start_config(7);
     s.write_config(&config);
     let result = run_to_exit(&s);
@@ -1390,8 +1390,10 @@ fn ai_flag() {
     let start = server.start();
     assert_eq!(start.line, start_line(start.port, 8, "on"));
     std::thread::sleep(Duration::from_millis(1500));
-    server.send("quit
-");
+    server.send(
+        "quit
+",
+    );
     assert_eq!(server.wait().code(), Some(0));
     assert_eq!(
         saved_initial_health(&s, 9),
@@ -1414,8 +1416,10 @@ fn ai_flag() {
         let start = server.start();
         assert_eq!(start.line, start_line(start.port, 8, "off"), "{name}");
         std::thread::sleep(Duration::from_millis(900));
-        server.send("quit
-");
+        server.send(
+            "quit
+",
+        );
         assert_eq!(server.wait().code(), Some(0), "{name}");
         assert_eq!(
             saved_initial_health(&s, 9),
