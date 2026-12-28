@@ -1146,7 +1146,7 @@ fn unsupported_trigger_page() -> Value {
 }
 
 /// G1 (AT12c): one F2 defect through the binary is exit 1 and the campaign
-/// stage's line with the compile finding's text.
+/// stage's line with the pinned literal text naming the unsupported trigger page.
 #[test]
 fn campaign_stage_reports_compile_codes() {
     let s = Setup::new("server_binary", "g1");
@@ -1164,7 +1164,14 @@ fn campaign_stage_reports_compile_codes() {
     );
     let result = run_to_exit(&s);
     let line = assert_one_error(&result);
-    assert_eq!(line, format!("crpg-server: error campaign: {detail}"));
+    assert_eq!(
+        line,
+        "crpg-server: error campaign: campaign refused: 1 error(s); first: \
+         areas/start/triggers.json/graphs/0/entry/kind: error[unsupported_trigger]: \
+         page 0000000000000000000000P000 has a area_enter trigger; this engine runs \
+         only death and quest_state_change pages; suggested fix: set the trigger to \
+         death or quest_state_change, or remove the page"
+    );
     assert_eq!(s.sidecar(), "7\n");
 }
 
