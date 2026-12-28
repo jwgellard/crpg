@@ -1,0 +1,114 @@
+# Settings for the shared agent-workflow plugin (C:\dev\agent-workflow; format: its PLAN.md).
+# Every project fact its scripts use is here. Changed only with the user: it decides what a worker may do.
+[project]
+name = "crpg"
+main_branch = "master"
+
+[slots]
+dir = "../crpg-slots"
+build = [1, 2]
+docs = [3, 4, 5, 6]
+max_builds = 1
+generated = [".atlas/", "target/"]
+
+[paths]
+state = "docs/PROJECT_STATE.md"
+backlog = "tasks/BACKLOG.md"
+tasks = "tasks"
+lessons = "docs/agents/LESSONS.md"
+runs = ".agents"
+adr = "docs/adr"
+
+[units]
+pattern = "crates/{unit}"
+
+[protected]
+files = ["Cargo.toml", "**/rust-toolchain.toml", "**/Cargo.lock", "**/deny.toml"]
+dirs = ["crates/crpg-contracts", ".github/workflows"]
+goldens = ["**/goldens/**", "**/*.golden", "**/*.replay"]
+
+[tests]                   # Rust and Python; a count that falls (or a skip that rises) is a weakened test
+files = ["**/*.rs", "**/test_*.py"]
+case = '#\s*\[\s*(?:\w+\s*::\s*)*test\b|\bproptest!|#\[case|#\[test_case|^\s*def test_'
+assert = '\b(?:prop_)?assert\w*\s*[!(]'
+skip = '#\s*\[\s*ignore\b|@unittest\.skip|\bskipTest\('
+
+[checks]
+docsig = true             # new docs need a signed agent-log entry (AGENTS.md)
+min_free_gb = 10          # a full disk reads as a compile failure (L17); below this, verify_task.py refuses to run the gates
+
+[[brief_section]]
+heading = "What the Atlas knows (pre-answered)"
+run = "{python} {scripts}/extras/atlas_brief.py {task_file}"
+
+# Added lines only. These replace the old built-in unsafe and todo checks.
+[[forbid]]
+name = "unsafe"
+pattern = '\bunsafe\b'
+files = ["**/*.rs"]
+except = ["crates/crpg-godot/**"]
+
+[[forbid]]
+name = "todo"
+pattern = 'todo!\(|unimplemented!\('
+files = ["crates/*/src/**/*.rs"]
+except = ["**/tests.rs", "**/tests/**"]
+
+[[format]]
+files = ["**/*.rs"]
+run = "rustfmt --edition 2021 {file}"
+
+[[gate]]
+name = "fmt"
+run = "cargo fmt --all -- --check"
+when = ["**/*.rs"]
+timeout = 300
+
+[[gate]]
+name = "clippy"
+run = "cargo clippy -p {unit} --all-targets --locked -- -D warnings"
+when = ["**/*.rs", "**/Cargo.toml"]
+timeout = 1800
+
+[[gate]]
+name = "test"
+run = "cargo test -p {unit} --locked"
+when = ["**/*.rs", "**/Cargo.toml"]
+timeout = 1800
+
+[[gate]]
+name = "asserts"          # every new or changed Rust test must assert
+run = "{python} {scripts}/extras/rust_asserts.py {files}"
+when = ["**/*.rs"]
+timeout = 120
+
+[[gate]]
+name = "deps"
+run = "{python} tools/lint/deps.py"
+timeout = 300
+docs = true
+
+[[gate]]
+name = "determinism"
+run = "{python} tools/lint/determinism.py"
+timeout = 300
+
+[[gate]]
+name = "lint-tests"       # the lints enforce AGENTS.md, so their own tests always run with code
+run = "{python} -m unittest discover -s tools/lint -p \"test_*.py\""
+when = ["**/*.rs", "**/Cargo.toml", "tools/**"]
+timeout = 300
+docs = true
+
+[[gate]]
+name = "deny"
+run = "cargo deny check"
+when = ["**/*.rs", "**/Cargo.toml", "Cargo.lock", "deny.toml"]
+timeout = 600
+
+[[gate]]
+name = "tool-tests"       # what a docs slot runs when it changes the agent tooling
+run = "{python} -m unittest discover -s tools/tests -p \"test_*.py\""
+when = ["tools/**", ".opencode/**", "opencode.json"]
+timeout = 1200
+docs = true
