@@ -1,6 +1,6 @@
 //! The dedicated server's start-up stages and `load_definition` (T196f).
 
-use std::fmt::Display;
+use std::fmt::{self, Display};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::net::SocketAddr;
@@ -9,9 +9,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crpg_ai::{SideId, Sides};
 use crpg_core::{EntityId, Fx16_16, Ulid};
+use crpg_game::{campaign_document_path, compile, DataError, GameDefinition, CAMPAIGN_LIMITS};
 use crpg_net::facts_v3::{EncounterGrants, HostGrants};
 use crpg_net::protocol_v3::PauseRights;
 use crpg_net_quic::{Credential, QuicServer, ServerConfig, ServerIdentity, ServerLimits};
+use crpg_persist::{RealFs, WalkLimits};
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivatePkcs8KeyDer};
 use serde::Deserialize;
@@ -28,6 +30,40 @@ use crate::save::{load_host_file, SaveIdentity};
 /// The time the host is loaded, started and looped at, and the origin of the
 /// runner's clock (Reading 2): the binary never reads a clock.
 const START_MS: u64 = 0;
+
+/// Why a campaign directory did not produce a definition.
+#[derive(Debug)]
+pub enum LoadDefinitionError {
+    /// The bounded walk over the campaign directory failed.
+    Walk(crpg_persist::WalkError<DataError>),
+    /// The campaign did not compile.
+    Compile(crpg_game::CompileError),
+}
+
+impl fmt::Display for LoadDefinitionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Walk(error) => fmt::Display::fmt(error, f),
+            Self::Compile(error) => fmt::Display::fmt(error, f),
+        }
+    }
+}
+
+/// Walks `campaign` with the four campaign limits and compiles it at the
+/// engine's version.
+pub fn load_definition(campaign: &Path) -> Result<GameDefinition, LoadDefinitionError> {
+    let limits = WalkLimits {
+        file_bytes: CAMPAIGN_LIMITS.file_bytes,
+        entries: CAMPAIGN_LIMITS.entries,
+        depth: CAMPAIGN_LIMITS.depth,
+        total_bytes: CAMPAIGN_LIMITS.total_bytes,
+    };
+    let files = crpg_persist::walk_campaign(&RealFs, campaign, &limits, campaign_document_path)
+        .map_err(LoadDefinitionError::Walk)?;
+    let compiled =
+        compile(&files, crpg_game::ENGINE_VERSION).map_err(LoadDefinitionError::Compile)?;
+    Ok(compiled.definition)
+}
 
 /// One start-up or run failure: `stage` is a B-11 word, `detail` its text.
 pub struct Failure {

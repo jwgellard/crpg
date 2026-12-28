@@ -33,7 +33,9 @@
 //! - [`runner`]: the background runner (T154) — [`runner::SystemClock`],
 //!   [`runner::spawn`] and [`runner::RunnerHandle`], the one thread and clock
 //!   that drive a [`run::HostLoop`] at its cadence (Reading 9).
-//! - [`serve`]: the dedicated server's start-up stages and [`serve::Log`].
+//! - [`serve`]: the dedicated server's start-up stages and [`serve::Log`],
+//!   plus [`serve::load_definition`] walking and compiling a campaign
+//!   directory.
 //!
 //! No client receives `&Host`, `&mut World`, or capture access: the
 //! client-facing capability is a copyable [`host::PeerHandle`] plus the
