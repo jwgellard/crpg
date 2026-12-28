@@ -1236,6 +1236,17 @@ pub(crate) fn reference_occurrences(
                         &option.grants,
                     );
                 }
+                for (i, progression) in v.progressions.iter().flatten().enumerate() {
+                    for (k, level) in progression.levels.iter().enumerate() {
+                        push_grant_refs(
+                            &mut out,
+                            path,
+                            &format!("/progressions/{i}/levels/{k}/grants"),
+                            v.id,
+                            &level.grants,
+                        );
+                    }
+                }
             }
             Document::Ability(v) => {
                 push_generic(

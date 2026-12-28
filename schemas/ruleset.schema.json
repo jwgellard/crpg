@@ -928,6 +928,33 @@
         }
       ]
     },
+    "LevelWire": {
+      "additionalProperties": false,
+      "description": "One level of a progression.",
+      "properties": {
+        "grants": {
+          "description": "Grants applied in authored order.",
+          "items": {
+            "$ref": "#/$defs/GrantWire"
+          },
+          "type": "array"
+        },
+        "threshold": {
+          "description": "The `xp_stat` value that unlocks the level; present exactly when the\nprogression has an `xp_stat`.",
+          "format": "int32",
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "grants"
+      ],
+      "type": "object"
+    },
     "MeasureWire": {
       "description": "How rule-visible distance is measured (ADR-0036 S2).",
       "oneOf": [
@@ -1213,6 +1240,41 @@
       },
       "required": [
         "when"
+      ],
+      "type": "object"
+    },
+    "ProgressionWire": {
+      "additionalProperties": false,
+      "description": "One progression table; several run at once.",
+      "properties": {
+        "id": {
+          "description": "The progression's id, unique in the ruleset; a lowercase id part.",
+          "type": "string"
+        },
+        "levels": {
+          "description": "The levels in order; level k is `levels[k - 1]`.",
+          "items": {
+            "$ref": "#/$defs/LevelWire"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "Locale key for the display name.",
+          "type": "string",
+          "x-locale-key": true
+        },
+        "xp_stat": {
+          "description": "The base `int` stat that gates the levels; absent means advanced.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "levels"
       ],
       "type": "object"
     },
@@ -1991,6 +2053,16 @@
             }
           ],
           "description": "Odds-preview policy (T143); absent means no preview is answered."
+        },
+        "progressions": {
+          "description": "Progression tables over XP stats; absent means no progression.",
+          "items": {
+            "$ref": "#/$defs/ProgressionWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "rests": {
           "description": "Declared rest kinds; absent means rest ids stay unvalidated.",

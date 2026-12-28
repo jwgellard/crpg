@@ -387,6 +387,13 @@ pub const NOT_EXECUTED: &[NotExecutedRow] = &[
         status: "no run time asks a ruleset choice",
         owner: "F3",
     },
+    NotExecutedRow {
+        family: "crpg.ruleset",
+        pattern: "/progressions",
+        condition: Condition::Present,
+        status: "no run time advances a progression",
+        owner: "F3",
+    },
 ];
 
 /// The manifest: the first `Document::Campaign` in key order, with its path.

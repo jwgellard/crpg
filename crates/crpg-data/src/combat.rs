@@ -461,6 +461,9 @@ pub struct Ruleset {
     /// Named choices options and progressions ask; absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choices: Option<Vec<crate::ChoiceWire>>,
+    /// Progression tables over XP stats; absent means no progression.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progressions: Option<Vec<crate::ProgressionWire>>,
 }
 
 /// Which placed creatures keep their state after an encounter.
@@ -1736,6 +1739,7 @@ pub(crate) fn validate_combat_local(document: &crate::Document) -> Result<(), Da
             crate::rest::validate_rests_local(ruleset)?;
             crate::grant::validate_options_local(ruleset)?;
             crate::grant::validate_choices_local(ruleset)?;
+            crate::progression::validate_progressions_local(ruleset)?;
             Ok(())
         }
         crate::Document::Ability(ability) => {

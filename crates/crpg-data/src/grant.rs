@@ -204,8 +204,8 @@ pub struct PointStatWire {
     pub costs: Vec<u32>,
 }
 
-/// The names `check_grants` resolves against; part b fills `choices`, part c
-/// the other two.
+/// The names `check_grants` resolves against: the ids authored in `choices`
+/// and `progressions`, and the progressions' `xp_stat`s.
 pub(crate) struct GrantScope<'a> {
     /// The ruleset the grants belong to.
     pub ruleset: &'a Ruleset,
@@ -228,8 +228,18 @@ impl<'a> GrantScope<'a> {
                 .flatten()
                 .map(|choice| choice.id.as_str())
                 .collect(),
-            progressions: BTreeSet::new(),
-            xp_stats: BTreeSet::new(),
+            progressions: ruleset
+                .progressions
+                .iter()
+                .flatten()
+                .map(|progression| progression.id.as_str())
+                .collect(),
+            xp_stats: ruleset
+                .progressions
+                .iter()
+                .flatten()
+                .filter_map(|progression| progression.xp_stat.as_deref())
+                .collect(),
         }
     }
 }

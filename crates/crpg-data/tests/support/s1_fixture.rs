@@ -202,3 +202,120 @@ pub fn s1_with(ruleset: Value) -> LoadedCampaign {
 pub fn s1(change: impl FnOnce(&mut Value)) -> LoadedCampaign {
     s1_with(changed(change))
 }
+
+/// Example (i)'s `options` of T171a2 (the full list, `advance` grants and all).
+pub fn full_options() -> Value {
+    json!([
+     {"id": "human", "name": "fixture.opt.human", "tags": ["ancestry"],
+      "grants": [{"type": "stat", "value": {"stat": "might", "op": "add", "value": 1}}, {"type": "tag", "value": "human"}]},
+     {"id": "dwarf", "name": "fixture.opt.dwarf", "tags": ["ancestry"],
+      "grants": [{"type": "stat", "value": {"stat": "health", "op": "add", "value": 2}}, {"type": "tag", "value": "dwarf"}]},
+     {"id": "fighter", "name": "fixture.opt.fighter", "tags": ["class"], "repeatable": true,
+      "grants": [{"type": "advance", "value": "fighter"}]},
+     {"id": "wizard", "name": "fixture.opt.wizard", "tags": ["class"], "repeatable": true,
+      "requires": {"type": "stat", "value": {"stat": "guile", "op": "at_least", "value": 3}},
+      "grants": [{"type": "advance", "value": "wizard"}]},
+     {"id": "second_wind", "name": "fixture.opt.second_wind", "tags": [], "grants": [{"type": "ability", "value": u("18")}]},
+     {"id": "tough", "name": "fixture.opt.tough", "tags": [], "requires": {"type": "has_tag", "value": "dwarf"},
+      "grants": [{"type": "effect", "value": u("60")}]}])
+}
+
+/// Example (i)'s `choices`.
+pub fn full_choices() -> Value {
+    json!([
+     {"id": "ancestry", "name": "fixture.choice.ancestry",
+      "kind": {"type": "options", "value": {"count": 1, "from": {"type": "tagged", "value": "ancestry"}}}},
+     {"id": "class", "name": "fixture.choice.class",
+      "kind": {"type": "options", "value": {"count": 1, "from": {"type": "tagged", "value": "class"}}}},
+     {"id": "fighter_feat", "name": "fixture.choice.fighter_feat",
+      "kind": {"type": "options", "value": {"count": 1, "from": {"type": "list", "value": ["second_wind", "tough"]}}}},
+     {"id": "abilities", "name": "fixture.choice.abilities",
+      "kind": {"type": "points", "value": {"budget": {"type": "literal", "value": {"type": "int", "value": 27}},
+       "stats": [{"stat": "might", "max": 7, "costs": [1, 1, 1, 1, 1, 2, 2]},
+                 {"stat": "guile", "max": 7, "costs": [1, 1, 1, 1, 1, 2, 2]},
+                 {"stat": "resolve", "max": 7, "costs": [1, 1, 1, 1, 1, 2, 2]}]}}}])
+}
+
+/// Example (i)'s `progressions`.
+pub fn full_progressions() -> Value {
+    json!([
+     {"id": "character", "name": "fixture.prog.character", "xp_stat": "xp",
+      "levels": [{"threshold": 0, "grants": [{"type": "stat", "value": {"stat": "char_level", "op": "add", "value": 1}}, {"type": "choice", "value": "class"}]},
+                 {"threshold": 300, "grants": [{"type": "stat", "value": {"stat": "char_level", "op": "add", "value": 1}}, {"type": "choice", "value": "class"}]}]},
+     {"id": "fighter", "name": "fixture.prog.fighter",
+      "levels": [{"grants": [{"type": "stat", "value": {"stat": "health", "op": "add", "value": 10}},
+                             {"type": "items", "value": {"inventory": [u("41")], "equipped": [u("41")]}}]},
+                 {"grants": [{"type": "choice", "value": "fighter_feat"}]}]},
+     {"id": "wizard", "name": "fixture.prog.wizard",
+      "levels": [{"grants": [{"type": "stat", "value": {"stat": "health", "op": "add", "value": 6}}, {"type": "pool", "value": {"pool": u("20"), "amount": 1}}]},
+                 {"grants": [{"type": "pool", "value": {"pool": u("20"), "amount": 1}}]}]}])
+}
+
+/// Example (i)'s `creation`.
+pub fn full_creation() -> Value {
+    json!({
+     "steps": [{"type": "choose", "value": "ancestry"}, {"type": "choose", "value": "abilities"},
+               {"type": "grant", "value": [{"type": "advance", "value": "character"},
+                                           {"type": "items", "value": {"inventory": [u("43"), u("43")]}}]}],
+     "premades": [{"creature": u("14"), "answers": {
+       "abilities": {"type": "points", "value": {"guile": 2, "might": 7}},
+       "ancestry": {"type": "options", "value": ["human"]},
+       "class": {"type": "options", "value": ["fighter"]}}}]})
+}
+
+/// R+ with Example (i)'s two stats, `options`, `choices` and `progressions`
+/// (no `creation`), then `change`.
+pub fn ruleset_i(change: impl FnOnce(&mut Value)) -> Value {
+    let mut value = ruleset_plus();
+    let stats = value["stats"].as_array_mut().unwrap();
+    stats.push(json!({"kind": "int", "name": "xp"}));
+    stats.push(json!({"kind": "int", "name": "char_level"}));
+    value["options"] = full_options();
+    value["choices"] = full_choices();
+    value["progressions"] = full_progressions();
+    change(&mut value);
+    value
+}
+
+/// The campaign S1 with `ruleset`, effect `U60`, the two stats on the creatures
+/// and every Example (i) locale key, in memory.
+pub fn campaign_i(ruleset: Value) -> LoadedCampaign {
+    let mut campaign = s1_with(ruleset);
+    add(
+        &mut campaign,
+        "effects/tough.json",
+        json!({"schema": "crpg.effect/1", "id": u("60"), "slug": "tough", "name": "fixture.tough",
+         "aim": {"type": "slf"}, "mod_type": "perk", "policy": {"type": "stack_all"},
+         "modifiers": [{"id": u("61"), "target": {"type": "stat", "value": {"stat": "ward"}}, "op": {"type": "add"}, "value": 1, "priority": 0, "name": null}],
+         "duration_rounds": 0, "lifetime": "permanent"}),
+    );
+    for document in campaign.documents.values_mut() {
+        if let Document::Creature(creature) = document {
+            for stat in ["xp", "char_level"] {
+                creature
+                    .stats
+                    .insert(stat.into(), crpg_core::Fx16_16::from_raw(0));
+            }
+        }
+    }
+    add_keys(
+        &mut campaign,
+        &[
+            "fixture.opt.human",
+            "fixture.opt.dwarf",
+            "fixture.opt.fighter",
+            "fixture.opt.wizard",
+            "fixture.opt.second_wind",
+            "fixture.opt.tough",
+            "fixture.choice.ancestry",
+            "fixture.choice.class",
+            "fixture.choice.fighter_feat",
+            "fixture.choice.abilities",
+            "fixture.prog.character",
+            "fixture.prog.fighter",
+            "fixture.prog.wizard",
+            "fixture.tough",
+        ],
+    );
+    campaign
+}

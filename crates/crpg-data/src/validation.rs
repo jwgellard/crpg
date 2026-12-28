@@ -2226,6 +2226,13 @@ pub fn validate(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                         choice.name.clone(),
                     ));
                 }
+                for (i, progression) in v.progressions.iter().flatten().enumerate() {
+                    locale_refs.push((
+                        path.clone(),
+                        format!("/progressions/{i}/name"),
+                        progression.name.clone(),
+                    ));
+                }
             }
             Document::Ability(v) => {
                 slugs.push((
