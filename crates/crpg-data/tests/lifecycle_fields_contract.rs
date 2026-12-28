@@ -42,7 +42,7 @@ fn json_value(text: &str) -> Value {
 
 fn ruleset_of(doc: &Document) -> crpg_data::Ruleset {
     match doc {
-        Document::Ruleset(r) => r.clone(),
+        Document::Ruleset(r) => r.as_ref().clone(),
         other => panic!("expected ruleset, got {other:?}"),
     }
 }

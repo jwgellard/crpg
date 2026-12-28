@@ -1399,85 +1399,85 @@ the clock origin equals the loop start. It creates no thread: the main thread
 reads the console, the runner thread is T154's, and the signal handler runs
 on the one thread `ctrlc` creates.
 
-**Where the stages live (T196f).** Start-up stages 1 to 14, `Log`, `Failure`,
-`Started` and the start line's text live in the library module `src/serve.rs`;
-`serve::serve` returns before the signal stage. `src/main.rs` keeps argument
-parsing, the stop routines (`finish`, `die`), the console, the signal handler
-and then writes `Started::start_line`, so the process's lines, their order, exit
-codes, sidecar and save are byte-identical. Both files are OS adapters under
-invariant 7 with the same token fence.
+**Where the stages live (T196f, T196g).** Start-up stages 1 to 14, `Log`,
+`Failure`, `Started` and the start line's text live in the library module
+`src/serve.rs`; `serve::serve(config_path, log)` compiles the campaign directory
+and returns before the signal stage. `src/main.rs` keeps argument parsing, the
+stop routines (`finish`, `die`), the console, the signal handler and then
+writes `Started::start_line`. Both files are OS adapters under invariant 7 with
+the same token fence, and neither names `EntityId` (T196g G-3).
 
-**Command line.** `crpg-server --config <path> [--unbound-pages]`, `--help`,
-`--version`; no other flag. `--help` wins over `--version`, which wins over a
-run. Otherwise arguments are read left to right: `--config` takes its value
-(none: `--config needs a value`), `--unbound-pages` sets T176's override; a
-second `--config` or `--unbound-pages`, or anything else, is
-`unknown argument {a}`, and no `--config` is `missing --config`. A usage
-failure is one line `crpg-server: usage: ...` on standard error and exit 2.
-Standard output carries only help and version.
+**Command line.** `crpg-server --config <path>`, `--help`, `--version`; no
+other flag (`--unbound-pages` is an unknown argument, exit 2). `--help` wins
+over `--version`, which wins over a run. Otherwise arguments are read left to
+right: `--config` takes its value (none: `--config needs a value`), a second
+`--config` or anything else is `unknown argument {a}`, and no `--config` is
+`missing --config`. A usage failure is one line `crpg-server: usage: ...` on
+standard error and exit 2. Standard output carries only help and version.
 
 **Configuration** is one JSON file (`deny_unknown_fields` on every object).
 Required: `listen` (socket address), `certificate`, `private_key`,
-`invitations`, `save`, `campaign_id`, `campaign_version`. Optional: `area`
-(`{ "min": [x, y, z], "max": [x, y, z] }` in whole world units,
-`-32768..=32767`, bound with `Host::bind_area_bounds` before the world is
-unpaused), `movement` (T155d: `true` serves the movement wire, below; absent,
-`null` or `false` is T040b's combat wire; `true` without `area` is
-`crpg-server: error config: movement needs area`), `ai` (a file of `sides` and `controlled`, driven once per loop
-cycle through `QuicHost::drive_ai`), `log_file` (appended, created if absent,
-its parent directory is not created). A relative path resolves against the
-configuration file's own directory. The certificate and key files are PEM
-(a `CERTIFICATE` and a `PRIVATE KEY` section, PKCS#8 only) or DER, told apart
-by a leading `-----BEGIN` after any ASCII whitespace; PKCS#1 and SEC1 PEM keys
-are refused ("no items found"). The invitations file is a JSON array of 1 to
-`MAX_INVITATIONS` entries, each with `credential` (64 lowercase hex digits),
-`control` and `grants`, every key required, mapping field for field onto
-`Invitation`. Credentials are parsed and registered, never printed. In a
-movement world (T155d) an entry also carries `facts` (`entities`, each with
-`entity`, `pools`, `effects`, `stats`, `tags`; `encounter` with `mode`,
-`pending_mode`, `clock`, `timeline`; `host` with `pause_reason`, `auto_pause`,
-`turn_timer`) and `rights` (`pause`, `unpause`), every key required, mapping
-onto `V4Invitation`'s `FactGrants` and `PauseRights`; the entry is registered
-with `register_v4_invitation`. Outside a movement world `facts` and `rights`
-are refused (`entry {i}: facts and rights need movement`), and inside one
-they are required (`entry {i}: movement needs facts and rights`); both are
-stage-`invitations` errors, so nothing is spent.
+`invitations`, `save`, `campaign` (the campaign directory, compiled with
+`serve::load_definition`), `mode` (`"start"` from a fresh world or `"load"`
+from the save). Optional: `seed` (`u64`, `mode: "start"` only; with `load` it
+is `crpg-server: error config: seed needs mode start`), `ai` (`true` installs
+T196d's `AiDriver` through `into_quic_hook`; absent or `false` is off),
+`movement` (T155d: `true` serves the movement wire, below; absent, `null` or
+`false` is the combat wire), `log_file` (appended, created if absent, its
+parent directory is not created). The removed keys `campaign_id`,
+`campaign_version`, `area` and a string `ai` are unknown keys and refused. A
+relative path resolves against the configuration file's own directory. The
+certificate and key files are PEM (a `CERTIFICATE` and a `PRIVATE KEY` section,
+PKCS#8 only) or DER, told apart by a leading `-----BEGIN` after any ASCII
+whitespace; PKCS#1 and SEC1 PEM keys are refused ("no items found"). The
+invitations file is a JSON array of 1 to `MAX_INVITATIONS` entries, each with
+`credential` (64 lowercase hex digits), `slot` (a name from
+`definition.seats().slots()`) and, in a movement world only, `rights`
+(`pause`, `unpause`). `control`, `grants`, `facts` and the old AI file are
+gone and are unknown fields. An entry with an unknown slot is
+`entry {i}: unknown slot {slot}`, a second entry for one slot is
+`entry {i}: slot {slot} already has an invitation`, and rights are required
+with movement (`entry {i}: movement needs rights`) and refused without it
+(`entry {i}: rights need movement`); all are stage-`invitations` errors, so
+nothing is spent. Credentials are parsed and registered, never printed.
+Registration takes the slot's seat grant: `control` from the grant, `grants`
+from its disclosure, and in a movement world `facts` from its facts, through
+`register_v4_invitation` (T196g).
 
 **The incarnation** is automatic. The loader needs one above every one ever
 used for the authority, so the binary keeps `<save>.incarnation` (decimal and a
 newline), uses `last + 1` (absent: `1`) and writes it **before** loading. A
 crash after clients bound can therefore never reuse it, and a refused load
 still spends one. A sidecar deleted while the save holds a higher incarnation
-is refused by the loader; restore the sidecar rather than deleting it.
+is refused by the loader; restore the sidecar rather than deleting it. Stage 6
+checks the save's presence before the sidecar is spent.
 
 **Start-up order** (a failure is one line `crpg-server: error {stage}: {detail}`
 and exit 1; nothing after it runs): `config`, `log`, `certificate`,
-`invitations`, `ai`, `incarnation`, `load`, `pages` (T176), `area`, `unpause`,
-`bind`, `start`, `register`, `spawn`, `signals`. Every file is read and
-validated before the
-incarnation is spent; the mesh is bound before the unpause (a restored host
-is unbound and `Restore`-paused); the endpoint is `bind_resumable` with
-`start_resumable`, or, with `movement` on (T155d), `bind_movement_resumable`
-(`/3` only, so a `/2` hello is a handshake failure and a movement hello to a
-combat server is too; one `QuicHost` serves one wire per world, ADR-0026). The
-last line of start-up is
-`crpg-server: start listen=... incarnation=N pin=<64 hex> nav=bound|none ai=on|off pages=unbound invitations=K`,
+`campaign`, `invitations`, `mode`, `incarnation`, `load` and `attach` (or
+`open`), `unpause`, `bind`, `start`, `register`, `spawn`, `signals`. Every
+file is read and validated before the incarnation is spent; the definition's
+bounds and nav mesh are bound by `attach` (or `start`) before the unpause. In
+`load` mode `load_host_file` refuses a missing or mismatched save and a version
+2 save carrying another content digest is refused at `attach` with
+`DigestMismatch`; a save with no digest prints
+`crpg-server: save has no content digest; the next save stamps it` once and
+`attach` stamps it. In `start` mode `Host::start` opens the definition's entry
+world at `seed` (default 0) and an existing save file is refused at stage
+`mode`. The endpoint is `bind_resumable` with `start_resumable`, or, with
+`movement` on (T155d), `bind_movement_resumable` (`/3` only, so a `/2` hello is
+a handshake failure and a movement hello to a combat server is too; one
+`QuicHost` serves one wire per world, ADR-0026). The last line of start-up is
+`crpg-server: start listen=... incarnation=N pin=<64 hex> nav=bound ai=on|off invitations=K`,
 followed by ` movement=on` in a movement world and by nothing otherwise,
 written after the signal handler is set. `pin` is the certificate pin clients
 hold.
 
-**Interim pages guard (F0x).** Until F0l (T196) binds pages in the one
-bootstrap, the binary runs no page interpreter. Stage `pages`, right after
-`load` and before `area`, refuses a save whose world holds any quest entry
-(`Host::quest_count() > 0`) unless `--unbound-pages` is given:
-`crpg-server: error pages: quest states in the save: {n}; this server runs no
-event pages; pass --unbound-pages to start anyway`, exit 1, nothing after it
-runs and the save is not written (the incarnation is already spent). With the
-flag the server starts and the start line still reports `pages=unbound`: the
-line states the condition, not the reason. The guard sees only quest
-progress (`World::quests()`); waiting continuations and open dialogues are not
-counted and are still dropped, the gap Reading 1 accepts, and this task does
-not widen it. F0l removes the stage, the flag and the token.
+**Pages (T196g, G-2).** T176's interim pages guard (F0x) is removed: no
+`pages` stage, no `--unbound-pages` flag and no `pages=unbound` token. Every
+served host is attached and has the definition's page interpreter bound by
+`attach`/`start`, so a save whose world holds quest progress loads, attaches
+and runs its pages, and the quit save keeps that progress.
 
 **Logs** go to standard error and, when configured, the log file, one
 unbuffered line per write. One line per rejected client message is
@@ -1517,17 +1517,25 @@ nothing, since the handler's thread is busy in the first. A forced kill
 `rustls-pki-types` (PEM decoding through `pem::PemObject`; already locked
 through the QUIC stack). No workspace edge is added.
 
-**Tests.** `tests/server_binary_movement.rs` (T155d) drives the movement
-switch over the same black-box rig: the configuration and invitation refusals,
+**Tests.** T196g's shared fixture (`tests/support/binary_fixture.rs`) builds a
+case directory from a copy of `campaigns/demo/walk` (implicit slot `"player"`,
+or the two-slot plan `one: [E, F]`, `two: [Q]`), the certificate and key, the
+incarnation sidecar, an invitations file, a save started from the campaign and
+the configuration. `tests/server_binary_movement.rs` (T155d) drives the
+movement switch over that fixture: the configuration and invitation refusals,
 the start-line suffix, a `/3` hello that gets its resume ticket while a `/2`
 hello is refused, the combat endpoint unchanged, and a refused lane-1 intent
-that is one `reject` line. `tests/server_binary.rs` drives the built binary black box
-(`CARGO_BIN_EXE_crpg-server`): help and version, usage errors, configuration
-and invitation refusals that spend nothing, the sidecar, the served, logged and
-saved-on-`quit` run, end of input, the area and AI files, a registration
-refusal, PEM and DER, and (Unix only, compile-time gate) the signals.
-Windows has no automated Ctrl-C case; sending a console control event to a
-child needs an FFI call the test crate may not make, so the manual Windows
+that is one `reject` line. `tests/server_binary.rs` drives the built binary
+black box (`CARGO_BIN_EXE_crpg-server`): help and version, usage errors
+including the removed `--unbound-pages`, configuration and invitation refusals
+that spend nothing (unknown slot and duplicate slot included), the campaign
+compile-stage line, `start`/`load`/`seed` modes, a digest mismatch at `attach`,
+the legacy save line and the stamped v2 save, the `ai` flag, removed keys and
+files, quest progress kept and served, definition bounds (`nav=bound`), the
+sidecar, the served, logged and saved-on-`quit` run, end of input, a
+registration refusal, PEM and DER, and (Unix only, compile-time gate) the
+signals. Windows has no automated Ctrl-C case; sending a console control event
+to a child needs an FFI call the test crate may not make, so the manual Windows
 check is recorded in the pull request.
 
 ## Gate-13 dedicated smoke (T041d)
@@ -1541,31 +1549,30 @@ job is added. It includes the shared QUIC rig (`tests/support/quic_host_rig.rs`)
 for the fixture host, grants, wire encoders, the v2 `Replica` and its
 `expected_state` oracle.
 
-**What it does.** `setup` writes a fresh directory under `CARGO_TARGET_TMPDIR`:
-the rig's certificate and key as DER, a save of the three-combatant fixture
-host, the sidecar `7`, an invitations file of two entries (credential `0x11`
-controlling `a` and `c`, credential `0x22` controlling `b`, both with the
-rig's full grants) and a configuration with no optional key. `Server::spawn`
-starts the binary with standard output discarded and standard error read by
-one thread into a channel, and checks the start line exactly (incarnation 8,
-the rig's pin, `nav=none ai=off pages=unbound invitations=2`). Two `QuicClient`s connect on
-`/1` with wire version 2, so they speak v2 deltas with no transfers and no
-movement lane; a combat-world binary serves no `/3` endpoint, so movement over the
-dedicated server is smoked by G2, below (D71a, T041e). The epoch's first half is
-8 and its second half is the peer handle (1, 2).
+**What it does.** `setup` builds T196g's two-slot fixture under
+`CARGO_TARGET_TMPDIR`: a copy of `campaigns/demo/walk` with `players: [{one:
+[E, F]}, {two: [Q]}]`, the rig's certificate and key as DER, a save started
+from that campaign at seed 7, the sidecar `7`, an invitations file of two
+entries (credential `0x11` on slot `one`, credential `0x22` on slot `two`) and
+a configuration with no optional key (`mode: "load"`). `Server::spawn` starts
+the binary with standard output discarded and standard error read by one
+thread into a channel, and checks the start line exactly (incarnation 8, the
+rig's pin, `nav=bound ai=off invitations=2`). Two `QuicClient`s connect on `/1`
+with wire version 2, so they speak v2 deltas with no transfers and no movement
+lane; a combat-world binary serves no `/3` endpoint, so movement over the
+dedicated server is smoked by G2, below (D71a, T041e). The epoch's first half
+is 8 and its second half is the peer handle (1, 2).
 
-**What it proves.** (1) Player 2 ends the turn of `a`, which it does not
+**What it proves.** (1) Player 2 ends the turn of an actor it does not
 control: the binary logs `reject t=... admission peer=2 seq=1 code=17
 cached=false` and player 2 gets receipt `Rejected(NotAuthorized)`. (2) The
 players fight: each acts once per new turn of one of its own actors with the
-strike that always succeeds for 3 and ends the turn, so the six strikes are
-a to b, b to a, c to b, a to b, b to a, c to b, read back from both replicas'
-`ActionResolved` events. (3) Both replicas end with health `{1: (4, 10,
-false), 2: (0, 10, true), 3: (3, 3, false)}`, equal to each other and to
-`expected_state` of an independent mirror (`HistoryWorld` given the same six
-actions); the control is that the mirror after five strikes differs. (4)
-`quit` ends with exit 0 and the last line `stop reason=quit saved=<path>`, the
-save loads at incarnation 9, every line is the start line, a reject line or
+campaign's strike, and both replicas' `ActionResolved` events agree. (3) Both
+replicas end identical and equal to `expected_state` of an independent mirror
+(`HistoryWorld` over the walk campaign given the same actions); the control is
+that the mirror one strike short differs. (4) `quit` ends with exit 0 and the
+last line `stop reason=quit saved=<path>`, the save differs from the setup
+save, loads at incarnation 9, every line is the start line, a reject line or
 the stop line, and no line holds either credential's hex.
 
 **Readings.** The reject line's `t` is the loop's time in milliseconds
@@ -1580,29 +1587,31 @@ a guard that panics `deadline: ...` after 30 s and never an oracle. A guard
 
 **G2: movement over the dedicated binary (T155e = T041e).** A second test in
 the same file, `dedicated_server_two_clients_move_to_identical_positions`, runs
-the binary in movement mode (T155d). Its `setup_movement` saves the `MV3rt`
-three-mover authority (`mv3rt_value()` and `history_of()` copied from
-`host_quic_move.rs`), writes two movement invitations (`0x11` controlling `a`,
-`0x22` controlling `b`, full grants and facts, no pause right) and adds
-`"movement": true` and a 10 m square `area` to the configuration. Two `Mover`
-players connect on `/3` (`connect_movement`), each with a `ReassemblyPoolV4`,
-a `ReplicaWorldV4` and a `MoveOutbox`, and publish after the first snapshot as
-`host_lane1.rs`'s `Client` does. The test proves, in order: (1) the start line
-ends `nav=bound ai=off pages=unbound invitations=2 movement=on`; (2) each player's first
-lane-stream frame is its 52-byte resume ticket and its replica anchors the
-three start points; (3) each player walks its own mover and player 2 also
-sends a `MoveTo` for `a`'s mover; (4) the receipts are `[Accepted]` and
-`[Accepted, Rejected(NotAuthorized)]`, and the log holds exactly one reject
-line, `move conn=.. peer=2 frame=2 len=.. seq=2 code=17`; (5) samples bring
-both replicas to the same end positions, none moving; (6) `quit` exits 0 and
-the log is the start, the reject and the stop line; (7) the save, read only
-after that exit and loaded at incarnation 9, anchors the same end positions
-through a fresh `bind_v4_peer` observer. Control: the start points differ from
-the end points for the two walkers. Readings: the replicas' positions are
-compared without their sample ticks (two players need not see the same refresh
-tick), and no `start_tick` is pinned (the server's tick is wall-clock paced);
-the test never resumes through the binary (a silent loss needs the 60 s idle
-timeout, `tasks/T155.md` "Out of scope").
+the binary in movement mode (T155d) on T196g's two-slot fixture.
+`movement_setup` copies `campaigns/demo/walk` with `one: [E, F]`, `two: [Q]`,
+adds an engagement trigger to the encounter so `Host::start` opens it in real
+time (Decision 2 B), starts the save from that campaign at seed 7, writes two
+movement invitations (`0x11` on `one`, `0x22` on `two`, no pause right; their
+control, grants and facts come from the seat grants) and adds `"movement":
+true` to the configuration. Two `Mover` players connect on `/3`
+(`connect_movement`), each with a `ReassemblyPoolV4`, a `ReplicaWorldV4` and a
+`MoveOutbox`, and publish after the first snapshot as `host_lane1.rs`'s
+`Client` does. The test proves, in order: (1) the start line ends `nav=bound
+ai=off invitations=2 movement=on`; (2) each player's first lane-stream frame is
+its 52-byte resume ticket and its replica anchors the three start points; (3)
+each player walks its own mover and player 2 also sends a `MoveTo` for
+player 1's mover; (4) the receipts are `[Accepted]` and `[Accepted,
+Rejected(NotAuthorized)]`, and the log holds exactly one reject line, `move
+conn=.. peer=2 frame=2 len=.. seq=2 code=17`; (5) samples bring both replicas
+to the same end positions, none moving; (6) `quit` exits 0 and the log is the
+start, the reject and the stop line; (7) the save, read only after that exit
+and loaded at incarnation 9, anchors the same end positions through a fresh
+`bind_v4_peer` observer. Control: the start points differ from the end points
+for the two walkers. Readings: the replicas' positions are compared without
+their sample ticks (two players need not see the same refresh tick), and no
+`start_tick` is pinned (the server's tick is wall-clock paced); the test never
+resumes through the binary (a silent loss needs the 60 s idle timeout,
+`tasks/T155.md` "Out of scope").
 
 ## Authorities and consumers
 
@@ -1841,7 +1850,9 @@ T196b adds the one binding of a compiled `crpg_game::GameDefinition` to a
 adds `Host::ai_actors` and `Host::ai_sides` in `src/host/ai.rs`, the
 attachment's `seated` set in `src/host/bootstrap.rs`, and the one AI driver
 `AiDriver` with `AI_STEP_DELAY_MS` in `src/run.rs`; T196e adds the digest save
-header and the `NotAttached` gate; T196f adds `serve` in the library.
+header and the `NotAttached` gate; T196f adds `serve` in the library; T196g
+runs the binary on a campaign directory with `mode`, `seed`, slot invitations
+and the `ai` flag, and removes T176's pages guard.
 
 - **`Bootstrap`.** What a hosting brings: its `HostSettings` (its preset plus
   the hosting's own overrides) and its trusted `HandlerBinding`s (empty until
@@ -1954,19 +1965,21 @@ header and the `NotAttached` gate; T196f adds `serve` in the library.
   run it at the existing AI stage of the unchanged cycle order. A seat with no
   client is never AI-driven (Decision 4); `drive_ai` and its budget, report and
   hooks are unchanged; `run.rs` still names no `crpg_ai` type.
-- **The `serve` module (T196f, F-1–F-3).** `serve::load_definition(campaign)`
-  walks the directory with `RealFs`, the four `CAMPAIGN_LIMITS` numbers as
-  `WalkLimits` and `campaign_document_path`, then compiles the files at
-  `crpg_game::ENGINE_VERSION`; `LoadDefinitionError::{Walk, Compile}` carry the
-  failure unchanged and delegate `Display`. `serve(config_path, unbound_pages,
-  log)` is `main.rs`'s stages 1 to 14 and the start-line text moved verbatim
-  into `src/serve.rs`, returning `Started { handle, save, identity, start_line }`
-  before the signal stage. `Log` (`new`, `attach`, `line`), `Failure` (`stage`,
-  `detail`) and `Started` are public; `main.rs` keeps argument parsing, the stop
-  routines and console, installs the signal handler, writes the start line and
-  runs the console, so the process behaves byte-identically. `src/serve.rs` is a
-  library OS adapter under invariant 7 with the same token fence as `main.rs`.
-  Tests: `tests/serve_library.rs` (F1–F4).
+- **The `serve` module (T196f, T196g, F-1–F-3, G-1–G-3).**
+  `serve::load_definition(campaign)` walks the directory with `RealFs`, the
+  four `CAMPAIGN_LIMITS` numbers as `WalkLimits` and `campaign_document_path`,
+  then compiles the files at `crpg_game::ENGINE_VERSION`;
+  `LoadDefinitionError::{Walk, Compile}` carry the failure unchanged and
+  delegate `Display`. `serve(config_path, log)` runs T196g's stages 1 to 14
+  (configuration, campaign directory, slot invitations, `mode`, start or
+  load-and-attach, then the unchanged bind/register/spawn stages) and returns
+  `Started { handle, save, identity, start_line }` before the signal stage.
+  `Log` (`new`, `attach`, `line`), `Failure` (`stage`, `detail`) and `Started`
+  are public; `main.rs` keeps argument parsing, the stop routines and console,
+  installs the signal handler, writes the start line and runs the console.
+  `src/serve.rs` is a library OS adapter under invariant 7 with the same token
+  fence as `main.rs`, and neither names `EntityId`. Tests:
+  `tests/serve_library.rs` (F1–F4).
 - **Tests.** `tests/host_start.rs` (C1–C12), `tests/host_attach.rs` (B1–B5,
   B7), `tests/host_ai_driver.rs` (D1–D7; its D6 loopback helper copies
   `run_dedicated.rs`'s private `bind_dual`) and the unit test `g25` (B6);
@@ -2026,3 +2039,4 @@ header and the `NotAttached` gate; T196f adds `serve` in the library.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196d · Extended "Host bootstrap (T196)" with `Host::{ai_actors, ai_sides}`, `Attachment`'s `seated` set and `run::AiDriver`/`AI_STEP_DELAY_MS` (pacer, hooks, tests D1–D7), and updated the `ai.rs` and `bootstrap.rs` file-map rows, so the doc describes the one AI driver F0l part d lands.
 - 2026-12-27 (UTC) · claude-code/sonnet-5.5 (implementer) + T196e · Added the version 2 save header, the attach digest check and the `NotAttached` gate to the `save` bullet and "Host bootstrap (T196)", and the new `bootstrap.rs` items to the file-map row, so the doc describes the digest header F0l part e lands.
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196f · Added the `serve` module bullet to "Host bootstrap (T196)" and a "Where the stages live (T196f)" paragraph to "The dedicated binary (T040b)" naming `src/serve.rs` as the library OS adapter, so the doc describes the lifted start-up stages and `load_definition`.
+- 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196g · Rewrote "The dedicated binary (T040b)" for the campaign-directory configuration, `mode`/`seed`, slot invitations, the `ai` flag and the removed keys and F0x guard, updated the gate-13 smokes, `serve`'s signature and the tests, so the doc matches the binary on a campaign directory.

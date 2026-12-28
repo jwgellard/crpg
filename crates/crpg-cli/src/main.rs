@@ -2161,7 +2161,7 @@ fn run_new_family(args: &FamilyArgs) -> Outcome {
                 .expect("parser requires --slug for ruleset");
             let pool_id = args.pool_id.expect("parser requires --pool-id for ruleset");
             let ability = args.ability.expect("parser requires --ability for ruleset");
-            crpg_data::Document::Ruleset(crpg_data::Ruleset {
+            crpg_data::Document::Ruleset(Box::new(crpg_data::Ruleset {
                 id,
                 slug: slug.to_owned(),
                 name: format!("ruleset.{slug}.name"),
@@ -2204,7 +2204,7 @@ fn run_new_family(args: &FamilyArgs) -> Outcome {
                 choices: None,
                 progressions: None,
                 creation: None,
-            })
+            }))
         }
         NewFamily::Encounter => {
             let id = args.id.expect("parser requires --id for encounter");

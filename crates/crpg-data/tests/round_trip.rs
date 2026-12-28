@@ -246,7 +246,7 @@ fn documents(
         RefreshWire::OnTick(TickPeriod(if ticks == 0 { 1 } else { ticks })),
         RefreshWire::Never,
     ] {
-        result.push(Document::Ruleset(Ruleset {
+        result.push(Document::Ruleset(Box::new(Ruleset {
             id,
             slug: label.clone(),
             name: label.clone(),
@@ -288,7 +288,7 @@ fn documents(
             progressions: None,
             creation: None,
             damage_routes: None,
-        }));
+        })));
     }
     result.push(Document::Ability(Ability {
         id,

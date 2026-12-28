@@ -45,7 +45,7 @@ fn malformed_message(result: Result<Document, DataError>) -> String {
 
 fn ruleset_of(doc: Document) -> crpg_data::Ruleset {
     match doc {
-        Document::Ruleset(ruleset) => ruleset,
+        Document::Ruleset(ruleset) => *ruleset,
         other => panic!("expected ruleset, got {other:?}"),
     }
 }
@@ -76,7 +76,7 @@ fn text(bytes: &[u8]) -> &str {
 fn present_fields_round_trip_through_the_canonical_writer() {
     let ruleset = ruleset_of(read_ok(&with(&srd_ruleset(), "round_ticks", json!(120))));
     assert_eq!(ruleset.round_ticks, Some(120));
-    let doc = Document::Ruleset(ruleset);
+    let doc = Document::Ruleset(Box::new(ruleset));
     let bytes = written(&doc);
     assert!(text(&bytes).contains("\"round_ticks\": 120"));
     assert_eq!(crpg_data::read_document(&bytes).unwrap(), doc);
@@ -216,7 +216,7 @@ fn counts_accept_one_and_u32_max_and_reject_other_forms() {
 fn null_reads_as_absent_and_is_omitted_on_write() {
     let ruleset = ruleset_of(read_ok(&with(&srd_ruleset(), "round_ticks", Value::Null)));
     assert_eq!(ruleset.round_ticks, None);
-    let bytes = written(&Document::Ruleset(ruleset));
+    let bytes = written(&Document::Ruleset(Box::new(ruleset)));
     assert!(!text(&bytes).contains("round_ticks"));
 
     let mut value = with(&heavy(), "recovery_ticks", Value::Null);

@@ -136,7 +136,7 @@ impl<'a> SpecTables<'a> {
         for document in loaded.documents.values() {
             match document {
                 Document::Ruleset(value) => {
-                    rulesets.entry(value.id).or_insert(value);
+                    rulesets.entry(value.id).or_insert(value.as_ref());
                 }
                 Document::Encounter(value) => {
                     encounters.entry(value.id).or_insert(value);

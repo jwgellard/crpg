@@ -850,14 +850,14 @@ fn creature_stats(
         Some(rules) => {
             let id = resolve_kind(ctx, rules, &member(ctx, "rules"), &[ObjectKind::Ruleset])?;
             match doc_at(ctx.stage, id) {
-                Some((Document::Ruleset(ruleset), _)) => vec![ruleset],
+                Some((Document::Ruleset(ruleset), _)) => vec![ruleset.as_ref()],
                 _ => Vec::new(),
             }
         }
         None => documents
             .values()
             .filter_map(|document| match document {
-                Document::Ruleset(ruleset) => Some(ruleset),
+                Document::Ruleset(ruleset) => Some(ruleset.as_ref()),
                 _ => None,
             })
             .collect(),
@@ -1790,14 +1790,14 @@ fn compile_blank_ruleset(
     stager.create_document(
         ctx,
         &format!("rulesets/{slug}.json"),
-        Document::Ruleset(minimal_ruleset(
+        Document::Ruleset(Box::new(minimal_ruleset(
             id,
             pool_id,
             ability_id,
             slug,
             &ruleset_key,
             package,
-        )),
+        ))),
     )?;
     stager.create_document(
         ctx,

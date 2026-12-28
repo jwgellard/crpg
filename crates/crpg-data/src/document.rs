@@ -567,7 +567,7 @@ pub enum Document {
     Graph(EventGraph),
     /// Authored ruleset: stat declarations, health, pools, abilities.
     #[serde(rename = "crpg.ruleset/2")]
-    Ruleset(crate::Ruleset),
+    Ruleset(Box<crate::Ruleset>),
     /// Authored attack ability.
     #[serde(rename = "crpg.ability/2")]
     Ability(crate::Ability),
