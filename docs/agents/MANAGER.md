@@ -1,5 +1,8 @@
 # Manager start-up brief
 
+> Replaced on 2026-12-28 by the shared `agent-workflow` plugin's brief and `docs/agents/CRPG.md`.
+> Kept until one batch has run on the plugin; do not read it at start-up.
+
 Condensation of `docs/AGENT_TEAM_PLAN.md` §§1–9 and §12, `docs/agents/MODELS.md` §4 and §4.1, `docs/agents/TEMPLATES.md` §3, and `tools/agents/README.md`. Wording follows the sources. This file replaces the §12 read list for session start.
 
 ## 1. Role
@@ -247,3 +250,4 @@ VERDICT: ready-for-pr | fix | reject
 - 2026-12-03 (UTC) · claude-code/opus-5.5 + user: cut benchmarking, no Claude via Go · Took Go Haiku out of routing and limited benchmarks to the two cheap Go models with the user's OK on a dollar estimate first, because the November authorbench baseline used half the month's Go quota.
 - 2026-12-23 (UTC) · claude-code/opus-5.5 (manager) + user: memory rule · Added the one-Rust-build-at-a-time rule and the recovery steps after a memory kill, because L14 recurred in S134 with `CARGO_BUILD_JOBS=6` already set and the rule lived only in the handover.
 - 2026-12-27 (UTC) · claude-code/opus-5.5 (manager) + user: stop using Muse Spark · Took Go Muse Spark out of the routing table (MiMo-V2.6-Pro takes its implement, tests and scouting places, GPT-6 Luna bookkeeping first), because it refused all 12 starts since 2026-12-17.
+- 2026-12-28 (UTC) · claude-code/opus-5.6 (manager) + move to agent-workflow · Marked this brief as replaced by the shared plugin's and `CRPG.md`, to be deleted after one batch.
