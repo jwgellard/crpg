@@ -322,7 +322,7 @@ fn advance_resolves() {
 /// C4 (B-15): row N12, the schema and the round trip.
 #[test]
 fn row_n12_and_schema() {
-    assert_eq!(NOT_EXECUTED.len(), 47);
+    assert_eq!(NOT_EXECUTED.len(), 48);
     let last = &NOT_EXECUTED[45];
     assert_eq!(
         (last.family, last.pattern, last.status, last.owner),
