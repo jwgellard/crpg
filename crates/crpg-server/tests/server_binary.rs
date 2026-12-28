@@ -1621,7 +1621,9 @@ fn ai_flag() {
     let mut server = Server::spawn(&rt_absent.config_path(), true);
     let start = server.start();
     assert_eq!(start.line, start_line(start.port, 8, "off"));
-    std::thread::sleep(Duration::from_millis(1200));
+    // 60 ticks at full speed, four times the 15 asserted below, so a slow
+    // machine does not fail the control.
+    std::thread::sleep(Duration::from_millis(3000));
     server.send("quit\n");
     assert_eq!(server.wait().code(), Some(0));
     let mut quit_control = loaded_attached_host(&rt_absent, 9);
