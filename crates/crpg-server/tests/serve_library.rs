@@ -1,5 +1,8 @@
 //! T196f: `serve` in the library and `load_definition` (F1–F4).
 
+#[path = "support/binary_fixture.rs"]
+mod fixture;
+
 #[path = "support/definition.rs"]
 mod definition;
 
@@ -11,7 +14,6 @@ use std::path::{Path, PathBuf};
 
 use crpg_game::{CompileError, DiagnosticCode, Severity};
 use crpg_persist::{WalkError, WalkLimit};
-use crpg_server::save::{save_host_file, SaveIdentity};
 use crpg_server::serve::{load_definition, serve, LoadDefinitionError, Log};
 use serde_json::{json, Value};
 
@@ -33,28 +35,10 @@ fn shipped(relative: &str) -> PathBuf {
         .join(relative)
 }
 
-/// Copies every file under `src` to `dst` (`std` only).
-fn copy_dir(src: &Path, dst: &Path) {
-    fs::create_dir_all(dst).expect("copy destination creates");
-    let mut entries: Vec<PathBuf> = fs::read_dir(src)
-        .expect("copy source lists")
-        .map(|entry| entry.expect("copy entry").path())
-        .collect();
-    entries.sort();
-    for entry in entries {
-        let target = dst.join(entry.file_name().expect("file name"));
-        if entry.is_dir() {
-            copy_dir(&entry, &target);
-        } else {
-            fs::copy(&entry, &target).expect("copy file");
-        }
-    }
-}
-
 /// A temp copy of `campaigns/fixtures/combat_basic` at `slug`.
 fn basic_copy(slug: &str) -> PathBuf {
     let dir = case_dir(slug);
-    copy_dir(&shipped("campaigns/fixtures/combat_basic"), &dir);
+    fixture::copy_dir(&shipped("campaigns/fixtures/combat_basic"), &dir);
     dir
 }
 
@@ -350,67 +334,51 @@ fn load_definition_walk_limits() {
     }
 }
 
-/// Writes the T040b fixture config's files under `dir` and returns the
-/// config path.
-fn t040b_fixture(slug: &str) -> (PathBuf, PathBuf) {
+/// Writes the T196g fixture's files under `dir` (a copy of `walk`, the
+/// certificate and key, one invitation and a `mode: "start"` configuration)
+/// and returns the config path.
+fn start_fixture(slug: &str) -> (PathBuf, PathBuf) {
     let dir = case_dir(slug);
+    fixture::campaign(&dir.join("campaign"), None);
     fs::write(dir.join("server.cert.der"), rig::SERVER_A_CERT).expect("cert");
     fs::write(dir.join("server.key.pk8.der"), rig::SERVER_A_KEY).expect("key");
-    fs::write(dir.join("world.save.incarnation"), "7\n").expect("sidecar");
-    let identity = SaveIdentity {
-        campaign_id: definition::u(1),
-        campaign_version: "1.0.0".to_owned(),
-    };
-    save_host_file(&dir.join("world.save"), &rig::new_host(rig::V2), &identity)
-        .expect("saves the fixture host");
-    let entity = |index: u32| json!({"index": index, "generation": 1});
-    let flags = |e: Value| {
-        json!({
-            "entity": e, "present": true, "health": true, "spawn": true, "despawn": true,
-            "died": true, "action_actor": true, "action_target": true,
-            "action_outcome": true, "action_damage": true, "turn_start": true
-        })
-    };
-    let invitation = json!({
-        "credential": "11".repeat(32),
-        "control": [entity(0), entity(1), entity(2)],
-        "grants": {
-            "entities": [flags(entity(0)), flags(entity(1)), flags(entity(2))],
-            "abilities": [rig::strike(), rig::smite(), rig::whiff()],
-            "encounters": [rig::encounter()],
-            "turn_round": true,
-            "encounter_end": true,
-            "turn_state": true
-        }
-    });
-    write_json(&dir, "invitations.json", &json!([invitation]));
+    let invitation = fixture::invitation_entry(&fixture::hex(&vec![0x11; 32]), "player");
+    fixture::write_json(&dir, "invitations.json", &json!([invitation]));
     let config = json!({
         "listen": "127.0.0.1:0",
         "certificate": "server.cert.der",
         "private_key": "server.key.pk8.der",
         "invitations": "invitations.json",
         "save": "world.save",
-        "campaign_id": definition::u(1),
-        "campaign_version": "1.0.0"
+        "campaign": "campaign",
+        "mode": "start"
     });
-    write_json(&dir, "config.json", &config);
+    fixture::write_json(&dir, "config.json", &config);
     let config_path = dir.join("config.json");
     (dir, config_path)
 }
 
-/// F4 (F-2): `serve` is callable from the library; its start line matches
-/// today's template and its handle stops and joins.
+/// F4 (F-2, T196g): `serve` is callable from the library on a `mode: "start"`
+/// fixture; its start line matches the T196g template and its handle stops
+/// and joins.
 #[test]
 fn serve_is_callable_from_the_library() {
-    let (dir, config) = t040b_fixture("f4-serve");
+    let (dir, config) = start_fixture("f4-serve");
     let log = Log::new();
-    let started = match serve(&config, false, &log) {
+    let started = match serve(&config, &log) {
         Ok(started) => started,
         Err(failure) => panic!("serve failed: {}: {}", failure.stage, failure.detail),
     };
     assert_eq!(started.save, dir.join("world.save"));
-    assert_eq!(started.identity.campaign_id, definition::u(1));
-    assert_eq!(started.identity.campaign_version, "1.0.0");
+    let definition = fixture::definition(&dir.join("campaign"));
+    assert_eq!(
+        started.identity.campaign_id,
+        definition.identity().campaign
+    );
+    assert_eq!(
+        started.identity.campaign_version,
+        definition.identity().version
+    );
     let rest = started
         .start_line
         .strip_prefix("crpg-server: start listen=127.0.0.1:")
@@ -421,10 +389,12 @@ fn serve_is_callable_from_the_library() {
         .and_then(|text| text.parse().ok())
         .unwrap_or_else(|| panic!("no port in {:?}", started.start_line));
     let expected = format!(
-        "crpg-server: start listen=127.0.0.1:{port} incarnation=8 pin={} nav=none ai=off pages=unbound invitations=1",
+        "crpg-server: start listen=127.0.0.1:{port} incarnation=1 pin={} nav=bound ai=off invitations=1",
         rig::SERVER_A_PIN_HEX
     );
     assert_eq!(started.start_line, expected);
     let exit = started.handle.join().expect("the handle joins");
     assert!(exit.error.is_none(), "the loop ended cleanly");
 }
+
+
