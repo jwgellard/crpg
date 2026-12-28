@@ -398,7 +398,7 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             edges: Vec::new(),
             locals: Vec::new(),
         }),
-        Document::Ruleset(Ruleset {
+        Document::Ruleset(Box::new(Ruleset {
             id: id(20),
             slug: "r".into(),
             name: "r".into(),
@@ -439,7 +439,7 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             choices: None,
             progressions: None,
             creation: None,
-        }),
+        })),
         Document::Ability(Ability {
             id: id(21),
             slug: "a".into(),

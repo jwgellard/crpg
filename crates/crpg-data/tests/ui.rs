@@ -3138,7 +3138,10 @@ fn from_documents_resolution() {
     let mut early_ruleset = ruleset_in(&mut docs).clone();
     early_ruleset.name = "first.ruleset".into();
     early_ruleset.slug = "aaa".into();
-    docs.insert(sp("rulesets/aaa.json"), Document::Ruleset(early_ruleset));
+    docs.insert(
+        sp("rulesets/aaa.json"),
+        Document::Ruleset(Box::new(early_ruleset)),
+    );
     let mut early_effect = effect_clone(&docs, "effects/focusing.json");
     early_effect.name = "first.effect".into();
     early_effect.slug = "aaa".into();

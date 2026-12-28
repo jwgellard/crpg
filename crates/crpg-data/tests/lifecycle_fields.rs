@@ -55,7 +55,7 @@ fn message(result: Result<Document, DataError>) -> String {
 
 fn ruleset_of(doc: Document) -> crpg_data::Ruleset {
     match doc {
-        Document::Ruleset(ruleset) => ruleset,
+        Document::Ruleset(ruleset) => *ruleset,
         other => panic!("expected ruleset, got {other:?}"),
     }
 }
@@ -95,7 +95,7 @@ fn every_value_round_trips_through_the_canonical_writer() {
     ] {
         for value in values {
             let ruleset = ruleset_of(read_ok(&with(&base, key, json!(value))));
-            let doc = Document::Ruleset(ruleset.clone());
+            let doc = Document::Ruleset(Box::new(ruleset.clone()));
             match key {
                 "creature_persistence" => assert_eq!(
                     ruleset
@@ -285,7 +285,7 @@ fn null_reads_as_absent_and_is_omitted_on_write() {
     assert_eq!(ruleset.creature_persistence, None);
     assert_eq!(ruleset.late_join, None);
     assert_eq!(ruleset.effects_on_exit, None);
-    let text = written(&Document::Ruleset(ruleset));
+    let text = written(&Document::Ruleset(Box::new(ruleset)));
     for key in RULESET_KEYS {
         assert!(!text.contains(key), "{key} written");
     }

@@ -77,7 +77,7 @@ fn message(result: Result<Document, DataError>) -> String {
 
 fn ruleset_of(doc: Document) -> crpg_data::Ruleset {
     match doc {
-        Document::Ruleset(ruleset) => ruleset,
+        Document::Ruleset(ruleset) => *ruleset,
         other => panic!("expected ruleset, got {other:?}"),
     }
 }
