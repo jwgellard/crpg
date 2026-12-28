@@ -458,6 +458,9 @@ pub struct Ruleset {
     /// Authored options (race, class, perk, spell...); absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<crate::OptionWire>>,
+    /// Named choices options and progressions ask; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choices: Option<Vec<crate::ChoiceWire>>,
 }
 
 /// Which placed creatures keep their state after an encounter.
@@ -1273,7 +1276,7 @@ fn decl_kind(kind: &StatKindWire) -> ExprKind<'_> {
 }
 
 /// Splits a node into its binary children, if it is a binary operator.
-fn binary_children(expr: &ExprWire) -> Option<(&ExprWire, &ExprWire)> {
+pub(crate) fn binary_children(expr: &ExprWire) -> Option<(&ExprWire, &ExprWire)> {
     match expr {
         ExprWire::Literal(_) | ExprWire::Stat(_) => None,
         ExprWire::Add { left, right }
@@ -1287,7 +1290,7 @@ fn binary_children(expr: &ExprWire) -> Option<(&ExprWire, &ExprWire)> {
 
 /// Counts nodes iteratively; `None` when the tree exceeds the node or depth
 /// bound. Iterative so that a hostile in-memory tree cannot overflow the stack.
-fn expr_node_count(root: &ExprWire) -> Option<usize> {
+pub(crate) fn expr_node_count(root: &ExprWire) -> Option<usize> {
     let mut nodes = 0usize;
     let mut stack: Vec<(&ExprWire, usize)> = vec![(root, 1)];
     while let Some((node, depth)) = stack.pop() {
@@ -1385,7 +1388,7 @@ fn check_expr_nodes(
 }
 
 /// Collects the stat names one bounded expression references.
-fn collect_expr_refs<'a>(expr: &'a ExprWire, out: &mut Vec<&'a str>) {
+pub(crate) fn collect_expr_refs<'a>(expr: &'a ExprWire, out: &mut Vec<&'a str>) {
     match expr {
         ExprWire::Literal(_) => {}
         ExprWire::Stat(name) => out.push(name.as_str()),
@@ -1732,6 +1735,7 @@ pub(crate) fn validate_combat_local(document: &crate::Document) -> Result<(), Da
             crate::equipment::validate_ruleset_equipment(ruleset)?;
             crate::rest::validate_rests_local(ruleset)?;
             crate::grant::validate_options_local(ruleset)?;
+            crate::grant::validate_choices_local(ruleset)?;
             Ok(())
         }
         crate::Document::Ability(ability) => {

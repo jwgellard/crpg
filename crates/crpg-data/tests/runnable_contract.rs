@@ -1004,7 +1004,7 @@ const PROP: Condition = Condition::RefersTo(&[crpg_data::ObjectKind::Prop]);
 const ITEM_PREFAB: Condition = Condition::PlacementPrefabIn(&[crpg_data::ObjectKind::Item]);
 
 #[rustfmt::skip]
-const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 44] = [
+const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 45] = [
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1stats~1*", condition: ITEM_PREFAB, status: "no run time applies a placement's stat override", owner: "F0j-1" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1inventory", condition: P, status: "no run time reads a placement's inventory override", owner: "F3" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1model", condition: P, status: "no client loads a placement's model override", owner: "none" },
@@ -1049,12 +1049,13 @@ const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 44] = [
     NotExecutedRow { family: "crpg.ability", pattern: "/item_costs", condition: P, status: "no run time pays an ability's item cost", owner: "F3" },
     NotExecutedRow { family: "crpg.ruleset", pattern: "/rests", condition: P, status: "no run time reads a declared rest kind", owner: "F3" },
     NotExecutedRow { family: "crpg.ruleset", pattern: "/options", condition: P, status: "no run time applies a ruleset option's grants", owner: "F3" },
+    NotExecutedRow { family: "crpg.ruleset", pattern: "/choices", condition: P, status: "no run time asks a ruleset choice", owner: "F3" },
 ];
 
 /// S8 (B-8).
 #[test]
 fn table_is_the_contract() {
-    assert_eq!(NOT_EXECUTED.len(), 44);
+    assert_eq!(NOT_EXECUTED.len(), 45);
     assert_eq!(NOT_EXECUTED, EXPECTED_NOT_EXECUTED.as_slice());
 }
 /// S9, S10, S11.

@@ -284,6 +284,7 @@ fn documents(
             slots: None,
             rests: None,
             options: None,
+            choices: None,
         }));
     }
     result.push(Document::Ability(Ability {

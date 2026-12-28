@@ -52,6 +52,72 @@
       ],
       "type": "object"
     },
+    "ChoiceKindWire": {
+      "description": "What a choice asks.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Pick options.",
+          "properties": {
+            "type": {
+              "const": "options",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/PickWire"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Distribute points over stats.",
+          "properties": {
+            "type": {
+              "const": "points",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/PointsWire"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ChoiceWire": {
+      "additionalProperties": false,
+      "description": "One named choice: the answer key of a player's command (ADR-0039 L4).",
+      "properties": {
+        "id": {
+          "description": "The choice's id, unique in the ruleset; a lowercase id part.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ChoiceKindWire",
+          "description": "What is chosen."
+        },
+        "name": {
+          "description": "Locale key for the display name.",
+          "type": "string",
+          "x-locale-key": true
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind"
+      ],
+      "type": "object"
+    },
     "CompareWire": {
       "description": "How a stat leaf compares with its constant.",
       "oneOf": [
@@ -902,6 +968,50 @@
       ],
       "type": "object"
     },
+    "OptionSourceWire": {
+      "description": "The options a pick offers.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "These option ids, in this order.",
+          "properties": {
+            "type": {
+              "const": "list",
+              "type": "string"
+            },
+            "value": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Every option holding this tag, in `options` order.",
+          "properties": {
+            "type": {
+              "const": "tagged",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "OptionWire": {
       "additionalProperties": false,
       "description": "One authored option: a package, class, perk, spell or lifepath answer.",
@@ -960,6 +1070,83 @@
       "description": "Immutable publication coordinate, distinct from an object ULID or slug.",
       "pattern": "^[a-z0-9]+(?:[.-][a-z0-9]+)*$",
       "type": "string"
+    },
+    "PickWire": {
+      "additionalProperties": false,
+      "description": "Pick `count` options from a source.",
+      "properties": {
+        "count": {
+          "description": "How many options are picked; at least one.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "from": {
+          "$ref": "#/$defs/OptionSourceWire",
+          "description": "Where the offered options come from."
+        }
+      },
+      "required": [
+        "count",
+        "from"
+      ],
+      "type": "object"
+    },
+    "PointStatWire": {
+      "additionalProperties": false,
+      "description": "One stat of a points choice.",
+      "properties": {
+        "costs": {
+          "description": "The k-th point costs `costs[min(k, len - 1)]`; the last entry repeats.",
+          "items": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "max": {
+          "description": "The most points it takes; at least one.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stat": {
+          "description": "A declared base `int` stat.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stat",
+        "max",
+        "costs"
+      ],
+      "type": "object"
+    },
+    "PointsWire": {
+      "additionalProperties": false,
+      "description": "Distribute points over stats under a budget.",
+      "properties": {
+        "budget": {
+          "$ref": "#/$defs/ExprWire",
+          "description": "How many points there are, read over the record before the points land."
+        },
+        "stats": {
+          "description": "The stats points may go to, in order.",
+          "items": {
+            "$ref": "#/$defs/PointStatWire"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "budget",
+        "stats"
+      ],
+      "type": "object"
     },
     "PoolGrantWire": {
       "additionalProperties": false,
@@ -1684,6 +1871,16 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "choices": {
+          "description": "Named choices options and progressions ask; absent means none.",
+          "items": {
+            "$ref": "#/$defs/ChoiceWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "creature_persistence": {
           "anyOf": [

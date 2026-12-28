@@ -7,7 +7,7 @@
 //! background, perk and spell are all options and the shape has no such word.
 //! No run time lives here: F3 applies grants in authored order.
 
-use crate::{ConditionWire, DataError, Ruleset, StatKindWire};
+use crate::{ConditionWire, DataError, ExprWire, Ruleset, StatKindWire, StatValueWire};
 use crpg_core::Ulid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -17,6 +17,12 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const MAX_GRANTS: usize = 256;
 /// Options in one ruleset.
 pub const MAX_OPTIONS: usize = 1024;
+/// Choices in one ruleset.
+pub const MAX_CHOICES: usize = 1024;
+/// Stats in one points choice.
+pub const MAX_POINT_STATS: usize = 64;
+/// Entries in one cost table.
+pub const MAX_POINT_COSTS: usize = 256;
 
 /// One grant (ADR-0039 GD3); grants apply in authored order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -123,6 +129,81 @@ pub struct OptionWire {
     pub repeatable: Option<bool>,
 }
 
+/// One named choice: the answer key of a player's command (ADR-0039 L4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChoiceWire {
+    /// The choice's id, unique in the ruleset; a lowercase id part.
+    pub id: String,
+    /// Locale key for the display name.
+    #[schemars(extend("x-locale-key" = true))]
+    pub name: String,
+    /// What is chosen.
+    pub kind: ChoiceKindWire,
+}
+
+/// What a choice asks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(
+    tag = "type",
+    content = "value",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+pub enum ChoiceKindWire {
+    /// Pick options.
+    Options(PickWire),
+    /// Distribute points over stats.
+    Points(PointsWire),
+}
+
+/// Pick `count` options from a source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PickWire {
+    /// How many options are picked; at least one.
+    pub count: u32,
+    /// Where the offered options come from.
+    pub from: OptionSourceWire,
+}
+
+/// The options a pick offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(
+    tag = "type",
+    content = "value",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+pub enum OptionSourceWire {
+    /// These option ids, in this order.
+    List(Vec<String>),
+    /// Every option holding this tag, in `options` order.
+    Tagged(String),
+}
+
+/// Distribute points over stats under a budget.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PointsWire {
+    /// How many points there are, read over the record before the points land.
+    pub budget: ExprWire,
+    /// The stats points may go to, in order.
+    pub stats: Vec<PointStatWire>,
+}
+
+/// One stat of a points choice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PointStatWire {
+    /// A declared base `int` stat.
+    pub stat: String,
+    /// The most points it takes; at least one.
+    pub max: u32,
+    /// The k-th point costs `costs[min(k, len - 1)]`; the last entry repeats.
+    pub costs: Vec<u32>,
+}
+
 /// The names `check_grants` resolves against; part b fills `choices`, part c
 /// the other two.
 pub(crate) struct GrantScope<'a> {
@@ -141,7 +222,12 @@ impl<'a> GrantScope<'a> {
     pub(crate) fn new(ruleset: &'a Ruleset) -> Self {
         GrantScope {
             ruleset,
-            choices: BTreeSet::new(),
+            choices: ruleset
+                .choices
+                .iter()
+                .flatten()
+                .map(|choice| choice.id.as_str())
+                .collect(),
             progressions: BTreeSet::new(),
             xp_stats: BTreeSet::new(),
         }
@@ -331,6 +417,151 @@ pub(crate) fn validate_options_local(ruleset: &Ruleset) -> Result<(), DataError>
             }
         }
         check_grants(&option.grants, &what, &scope)?;
+    }
+    Ok(())
+}
+
+/// Read-time rules of a ruleset's choices (B-7 to B-9); first failure wins.
+pub(crate) fn validate_choices_local(ruleset: &Ruleset) -> Result<(), DataError> {
+    let Some(choices) = &ruleset.choices else {
+        return Ok(());
+    };
+    if choices.is_empty() || choices.len() > MAX_CHOICES {
+        return Err(malformed(format!(
+            "ruleset choices must list 1..={MAX_CHOICES} choices"
+        )));
+    }
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for choice in choices {
+        let id = &choice.id;
+        if !crate::ir::is_id_part(id) {
+            return Err(malformed(format!(
+                "ruleset choice {id:?} id must be 1-32 bytes of a-z, 0-9 and _ starting with a-z"
+            )));
+        }
+        if !seen.insert(id.as_str()) {
+            return Err(malformed(format!("ruleset choice {id:?} appears twice")));
+        }
+        if choice.name.is_empty() {
+            return Err(malformed(format!(
+                "ruleset choice {id:?} name must be nonempty"
+            )));
+        }
+        match &choice.kind {
+            ChoiceKindWire::Options(pick) => check_pick(ruleset, id, pick)?,
+            ChoiceKindWire::Points(points) => check_points(ruleset, id, points)?,
+        }
+    }
+    Ok(())
+}
+
+/// B-8: an options choice.
+fn check_pick(ruleset: &Ruleset, id: &str, pick: &PickWire) -> Result<(), DataError> {
+    if pick.count == 0 {
+        return Err(malformed(format!(
+            "ruleset choice {id:?} count must be at least one"
+        )));
+    }
+    let options = ruleset.options.as_deref().unwrap_or_default();
+    let offered = match &pick.from {
+        OptionSourceWire::List(list) => {
+            let mut seen: BTreeSet<&str> = BTreeSet::new();
+            let valid = !list.is_empty()
+                && list.len() <= MAX_OPTIONS
+                && list.iter().all(|name| {
+                    seen.insert(name.as_str()) && options.iter().any(|option| option.id == *name)
+                });
+            if !valid {
+                return Err(malformed(format!(
+                    "ruleset choice {id:?} list must name 1..={MAX_OPTIONS} distinct declared options"
+                )));
+            }
+            list.len()
+        }
+        OptionSourceWire::Tagged(tag) => {
+            let held = options
+                .iter()
+                .filter(|option| option.tags.iter().any(|held| held == tag))
+                .count();
+            if tag.is_empty() || held == 0 {
+                return Err(malformed(format!(
+                    "ruleset choice {id:?} tag must be nonempty and held by a declared option"
+                )));
+            }
+            held
+        }
+    };
+    if pick.count as usize > offered {
+        return Err(malformed(format!(
+            "ruleset choice {id:?} count {} is more than the {offered} options it offers",
+            pick.count
+        )));
+    }
+    Ok(())
+}
+
+/// B-9: a points choice.
+fn check_points(ruleset: &Ruleset, id: &str, points: &PointsWire) -> Result<(), DataError> {
+    if points.stats.is_empty() || points.stats.len() > MAX_POINT_STATS {
+        return Err(malformed(format!(
+            "ruleset choice {id:?} points must list 1..={MAX_POINT_STATS} stats"
+        )));
+    }
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for point in &points.stats {
+        let stat = &point.stat;
+        if !is_base_int_stat(ruleset, stat) {
+            return Err(malformed(format!(
+                "ruleset choice {id:?} points stat {stat:?} must name a declared int stat that is not derived"
+            )));
+        }
+        if !seen.insert(stat.as_str()) {
+            return Err(malformed(format!(
+                "ruleset choice {id:?} points stat {stat:?} appears twice"
+            )));
+        }
+        if point.max == 0 {
+            return Err(malformed(format!(
+                "ruleset choice {id:?} points stat {stat:?} max must be at least one"
+            )));
+        }
+        if point.costs.is_empty() || point.costs.len() > MAX_POINT_COSTS {
+            return Err(malformed(format!(
+                "ruleset choice {id:?} points stat {stat:?} costs must list 1..={MAX_POINT_COSTS} entries"
+            )));
+        }
+    }
+    if crate::combat::expr_node_count(&points.budget).is_none() {
+        return Err(malformed(format!(
+            "ruleset choice {id:?} budget must be at most {} nodes and {} deep",
+            crate::MAX_EXPR_NODES,
+            crate::MAX_EXPR_DEPTH
+        )));
+    }
+    let mut stack: Vec<&ExprWire> = vec![&points.budget];
+    while let Some(node) = stack.pop() {
+        match node {
+            ExprWire::Literal(value) => {
+                if !matches!(value, StatValueWire::Int(_)) {
+                    return Err(malformed(format!(
+                        "ruleset choice {id:?} budget literals must be int"
+                    )));
+                }
+            }
+            ExprWire::Stat(name) => {
+                if !is_int_stat(ruleset, name) {
+                    return Err(malformed(format!(
+                        "ruleset choice {id:?} budget reads {name:?}, which is not a declared int stat"
+                    )));
+                }
+            }
+            other => {
+                if let Some((left, right)) = crate::combat::binary_children(other) {
+                    stack.push(right);
+                    stack.push(left);
+                }
+            }
+        }
     }
     Ok(())
 }
