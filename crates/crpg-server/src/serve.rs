@@ -1,5 +1,7 @@
-//! The dedicated server's start-up stages and `load_definition` (T196f).
+//! The dedicated server's start-up stages and `load_definition` (T196f);
+//! T196g runs the binary on a campaign directory.
 
+use std::collections::BTreeSet;
 use std::fmt::{self, Display};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -7,10 +9,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crpg_ai::{SideId, Sides};
-use crpg_core::{EntityId, Fx16_16, Ulid};
 use crpg_game::{campaign_document_path, compile, DataError, GameDefinition, CAMPAIGN_LIMITS};
-use crpg_net::facts_v3::{EncounterGrants, HostGrants};
 use crpg_net::protocol_v3::PauseRights;
 use crpg_net_quic::{Credential, QuicServer, ServerConfig, ServerIdentity, ServerLimits};
 use crpg_persist::{RealFs, WalkLimits};
@@ -18,18 +17,18 @@ use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivatePkcs8KeyDer};
 use serde::Deserialize;
 
-use crate::host::{
-    ControlGrant, DisclosureGrants, EntityDisclosure, EntityFactGrant, FactGrants, HostError,
-    MVP_AI_BUDGET,
-};
+use crate::host::{Bootstrap, Host, HostConfig, HostSettings, ProtocolSelection, SeatGrant};
 use crate::quic::{Invitation, QuicHost, V4Invitation, MAX_INVITATIONS};
-use crate::run::{HostLoop, QuicAiHook, QuicHosting};
+use crate::run::{AiDriver, HostLoop, QuicHosting};
 use crate::runner::{self, RunnerHandle, SystemClock};
 use crate::save::{load_host_file, SaveIdentity};
 
 /// The time the host is loaded, started and looped at, and the origin of the
 /// runner's clock (Reading 2): the binary never reads a clock.
 const START_MS: u64 = 0;
+
+/// The line printed when a loaded save carries no content digest (G-1).
+const LEGACY_SAVE_LINE: &str = "crpg-server: save has no content digest; the next save stamps it";
 
 /// Why a campaign directory did not produce a definition.
 #[derive(Debug)]
@@ -124,8 +123,18 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 // ---------------------------------------------------------------------------
-// The configuration, invitations and AI files (JSON, `deny_unknown_fields`).
+// The configuration and invitations files (JSON, `deny_unknown_fields`).
 // ---------------------------------------------------------------------------
+
+/// How the host starts: a fresh world from the campaign or its save file.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    /// Start a fresh world from the definition; no save may exist yet.
+    Start,
+    /// Load the existing save and attach it to the definition.
+    Load,
+}
 
 /// The configuration file.
 #[derive(Deserialize)]
@@ -141,29 +150,20 @@ struct Config {
     invitations: PathBuf,
     /// The save file; its `.incarnation` sidecar sits beside it.
     save: PathBuf,
-    /// The campaign's stable id.
-    campaign_id: Ulid,
-    /// The campaign's published version text.
-    campaign_version: String,
-    /// The area's bounds, if the mesh is to be bound.
-    area: Option<AreaConfig>,
-    /// The AI sides file, if the server runs the AI.
-    ai: Option<PathBuf>,
+    /// The campaign directory to compile.
+    campaign: PathBuf,
+    /// Start a fresh world or load the save.
+    mode: Mode,
+    /// The world seed, `mode: start` only.
+    seed: Option<u64>,
+    /// Run the server AI (T196d's driver).
+    #[serde(default)]
+    ai: bool,
     /// The log file, if lines are to be kept.
     log_file: Option<PathBuf>,
     /// Serve the movement wire (protocol v4) instead of the combat wire
     /// (T155d); absent or `null` is `false`.
     movement: Option<bool>,
-}
-
-/// The area's bounds in whole world units.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AreaConfig {
-    /// The least corner.
-    min: [i32; 3],
-    /// The greatest corner.
-    max: [i32; 3],
 }
 
 /// One invitation of the invitations file.
@@ -172,68 +172,10 @@ struct AreaConfig {
 struct InvitationEntry {
     /// 64 lowercase hex digits.
     credential: String,
-    /// The actors the principal may act as.
-    control: Vec<EntityId>,
-    /// What the principal may learn.
-    grants: GrantsEntry,
-    /// The v4 fact grants (a movement world only, T155d).
-    facts: Option<FactsEntry>,
+    /// The seat-plan slot the principal holds.
+    slot: String,
     /// The principal's own pause rights (a movement world only, T155d).
     rights: Option<RightsEntry>,
-}
-
-/// `FactGrants`, key for key (T155d).
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FactsEntry {
-    /// Per-entity fact disclosure.
-    entities: Vec<EntityFactEntry>,
-    /// What may be learned of the encounter.
-    encounter: EncounterEntry,
-    /// What may be learned of the host's pause and timer.
-    host: HostGrantsEntry,
-}
-
-/// `EntityFactGrant`, key for key (T155d).
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct EntityFactEntry {
-    /// The whole entity id.
-    entity: EntityId,
-    /// Pools may be disclosed.
-    pools: bool,
-    /// Attached effects may be disclosed.
-    effects: bool,
-    /// Stat values may be disclosed.
-    stats: bool,
-    /// Record tags may be disclosed.
-    tags: bool,
-}
-
-/// `EncounterGrants`, key for key (T155d).
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct EncounterEntry {
-    /// The time mode may be disclosed.
-    mode: bool,
-    /// The pending mode may be disclosed.
-    pending_mode: bool,
-    /// The round clock may be disclosed.
-    clock: bool,
-    /// The timeline may be disclosed.
-    timeline: bool,
-}
-
-/// `HostGrants`, key for key (T155d).
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct HostGrantsEntry {
-    /// The pause reason may be disclosed.
-    pause_reason: bool,
-    /// The auto-pause toggles may be disclosed.
-    auto_pause: bool,
-    /// The turn timer may be disclosed.
-    turn_timer: bool,
 }
 
 /// `PauseRights`, key for key (T155d).
@@ -246,132 +188,6 @@ struct RightsEntry {
     unpause: bool,
 }
 
-/// `DisclosureGrants`, key for key.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct GrantsEntry {
-    /// Per-entity disclosure.
-    entities: Vec<EntityGrantEntry>,
-    /// Disclosable abilities.
-    abilities: Vec<Ulid>,
-    /// Disclosable encounters.
-    encounters: Vec<Ulid>,
-    /// Turn-start rounds may be disclosed.
-    turn_round: bool,
-    /// Natural encounter ends may be disclosed.
-    encounter_end: bool,
-    /// The turn state may be delivered.
-    turn_state: bool,
-}
-
-/// `EntityDisclosure`, key for key.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct EntityGrantEntry {
-    /// The whole entity id.
-    entity: EntityId,
-    /// Visible and given a replica id.
-    present: bool,
-    /// Health may be delivered.
-    health: bool,
-    /// Spawn notices may be delivered.
-    spawn: bool,
-    /// Despawn notices may be delivered.
-    despawn: bool,
-    /// Death notices may be delivered.
-    died: bool,
-    /// May appear as an action's actor.
-    action_actor: bool,
-    /// May appear as an action's target.
-    action_target: bool,
-    /// Action outcomes may be disclosed.
-    action_outcome: bool,
-    /// Action damage may be disclosed.
-    action_damage: bool,
-    /// Turn starts may be disclosed.
-    turn_start: bool,
-}
-
-/// The AI file.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AiFile {
-    /// Who is on which side.
-    sides: Vec<SideEntry>,
-    /// The AI-controlled actors, passed to `drive_ai` as given.
-    controlled: Vec<EntityId>,
-}
-
-/// One entry of the AI file's sides.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SideEntry {
-    /// The entity.
-    entity: EntityId,
-    /// Its side.
-    side: u32,
-}
-
-impl From<EntityGrantEntry> for EntityDisclosure {
-    fn from(e: EntityGrantEntry) -> Self {
-        EntityDisclosure {
-            entity: e.entity,
-            present: e.present,
-            health: e.health,
-            spawn: e.spawn,
-            despawn: e.despawn,
-            died: e.died,
-            action_actor: e.action_actor,
-            action_target: e.action_target,
-            action_outcome: e.action_outcome,
-            action_damage: e.action_damage,
-            turn_start: e.turn_start,
-        }
-    }
-}
-
-impl From<GrantsEntry> for DisclosureGrants {
-    fn from(g: GrantsEntry) -> Self {
-        DisclosureGrants {
-            entities: g.entities.into_iter().map(Into::into).collect(),
-            abilities: g.abilities,
-            encounters: g.encounters,
-            turn_round: g.turn_round,
-            encounter_end: g.encounter_end,
-            turn_state: g.turn_state,
-        }
-    }
-}
-
-impl From<FactsEntry> for FactGrants {
-    fn from(f: FactsEntry) -> Self {
-        FactGrants {
-            entities: f
-                .entities
-                .into_iter()
-                .map(|e| EntityFactGrant {
-                    entity: e.entity,
-                    pools: e.pools,
-                    effects: e.effects,
-                    stats: e.stats,
-                    tags: e.tags,
-                })
-                .collect(),
-            encounter: EncounterGrants {
-                mode: f.encounter.mode,
-                pending_mode: f.encounter.pending_mode,
-                clock: f.encounter.clock,
-                timeline: f.encounter.timeline,
-            },
-            host: HostGrants {
-                pause_reason: f.host.pause_reason,
-                auto_pause: f.host.auto_pause,
-                turn_timer: f.host.turn_timer,
-            },
-        }
-    }
-}
-
 impl From<RightsEntry> for PauseRights {
     fn from(r: RightsEntry) -> Self {
         PauseRights {
@@ -381,12 +197,25 @@ impl From<RightsEntry> for PauseRights {
     }
 }
 
-/// One validated invitation, of the kind the world's wire takes (T155d).
-enum Entry {
+/// One validated invitation entry, before its slot's seat grant is read
+/// (T196g).
+enum Spec {
     /// A combat-wire (`/1`, `/2`) invitation.
-    Combat(Invitation),
+    Combat {
+        /// The principal's credential.
+        credential: Credential,
+        /// The seat-plan slot whose grant it takes.
+        slot: String,
+    },
     /// A movement-wire (`/3`, v4) invitation.
-    Movement(V4Invitation),
+    Movement {
+        /// The principal's credential.
+        credential: Credential,
+        /// The seat-plan slot whose grant it takes.
+        slot: String,
+        /// The principal's own pause rights.
+        rights: PauseRights,
+    },
 }
 
 /// `path` joined to `base` when relative (an absolute `path` stays as it is).
@@ -451,7 +280,7 @@ fn private_key_der(bytes: Vec<u8>) -> Result<Vec<u8>, rustls_pki_types::pem::Err
 }
 
 // ---------------------------------------------------------------------------
-// Start-up (B-11).
+// Start-up (B-11, T196g G-1).
 // ---------------------------------------------------------------------------
 
 /// The incarnation sidecar's path: `<save>.incarnation`.
@@ -462,7 +291,7 @@ fn sidecar_path(save: &Path) -> PathBuf {
 }
 
 /// Spends the next incarnation: reads the sidecar, writes `last + 1` and
-/// returns it (stage 6).
+/// returns it (stage 7).
 fn spend_incarnation(save: &Path) -> Result<u64, Failure> {
     let path = sidecar_path(save);
     let last = match fs::read(&path) {
@@ -497,6 +326,53 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, String> {
     serde_json::from_slice(&bytes).map_err(|e| e.to_string())
 }
 
+/// The dedicated hosting's bootstrap: multiplayer settings and no handlers.
+fn bootstrap() -> Bootstrap {
+    Bootstrap {
+        settings: HostSettings::multiplayer(),
+        handlers: Vec::new(),
+    }
+}
+
+/// One invitation ready to register, of the kind the world's wire takes
+/// (T155d, T196g).
+enum Built {
+    /// A combat-wire (`/1`, `/2`) invitation.
+    Combat(Invitation),
+    /// A movement-wire (`/3`, v4) invitation.
+    Movement(V4Invitation),
+}
+
+/// Builds one invitation from its slot's seat grant and its pause rights.
+fn invitation(spec: Spec, grants: &[SeatGrant]) -> Result<Built, String> {
+    let (credential, slot, rights) = match spec {
+        Spec::Combat { credential, slot } => (credential, slot, None),
+        Spec::Movement {
+            credential,
+            slot,
+            rights,
+        } => (credential, slot, Some(rights)),
+    };
+    let grant = grants
+        .iter()
+        .find(|grant| grant.slot == slot)
+        .ok_or_else(|| format!("slot {slot} has no seat grant"))?;
+    Ok(match rights {
+        Some(rights) => Built::Movement(V4Invitation {
+            credential,
+            control: grant.control.clone(),
+            grants: grant.disclosure.clone(),
+            facts: grant.facts.clone(),
+            rights,
+        }),
+        None => Built::Combat(Invitation {
+            credential,
+            control: grant.control.clone(),
+            grants: grant.disclosure.clone(),
+        }),
+    })
+}
+
 /// The served process after `serve`'s stages, before the signal handler and
 /// the start line.
 pub struct Started {
@@ -510,22 +386,15 @@ pub struct Started {
     pub start_line: String,
 }
 
-/// Starts the server: B-11 stages 1 to 14, plus T176's `pages` stage after
-/// `load`. On success the loop is running and the start line is ready to be
-/// written.
-pub fn serve(config_path: &Path, unbound_pages: bool, log: &Log) -> Result<Started, Failure> {
+/// Starts the server: T196g's stages 1 to 14 on a campaign directory. On
+/// success the loop is running and the start line is ready to be written.
+pub fn serve(config_path: &Path, log: &Log) -> Result<Started, Failure> {
     // 1. config.
     let config: Config = read_json(config_path).map_err(fail("config"))?;
-    if let Some(area) = &config.area {
-        let range = -32768..=32767;
-        if area.min.iter().chain(&area.max).any(|v| !range.contains(v)) {
-            return Err(fail("config")("area value out of range"));
-        }
+    if config.mode == Mode::Load && config.seed.is_some() {
+        return Err(fail("config")("seed needs mode start"));
     }
     let movement = config.movement == Some(true);
-    if movement && config.area.is_none() {
-        return Err(fail("config")("movement needs area"));
-    }
     let base = config_path.parent().unwrap_or_else(|| Path::new(""));
     let save = resolve(base, &config.save);
 
@@ -559,7 +428,11 @@ pub fn serve(config_path: &Path, unbound_pages: bool, log: &Log) -> Result<Start
         private_key_der(read(&config.private_key, "private_key")?).map_err(wrap("private_key"))?;
     let identity_key = ServerIdentity::new(cert, key);
 
-    // 4. invitations.
+    // 4. campaign.
+    let definition =
+        load_definition(&resolve(base, &config.campaign)).map_err(fail("campaign"))?;
+
+    // 5. invitations.
     let entries: Vec<InvitationEntry> =
         read_json(&resolve(base, &config.invitations)).map_err(fail("invitations"))?;
     if entries.is_empty() {
@@ -568,6 +441,13 @@ pub fn serve(config_path: &Path, unbound_pages: bool, log: &Log) -> Result<Start
     if entries.len() > MAX_INVITATIONS {
         return Err(fail("invitations")("too many invitations"));
     }
+    let slots: Vec<String> = definition
+        .seats()
+        .slots()
+        .iter()
+        .map(|seat| seat.slot.clone())
+        .collect();
+    let mut taken: BTreeSet<String> = BTreeSet::new();
     let mut invitations = Vec::with_capacity(entries.len());
     for (i, entry) in entries.into_iter().enumerate() {
         let credential = parse_credential(&entry.credential)
@@ -575,81 +455,91 @@ pub fn serve(config_path: &Path, unbound_pages: bool, log: &Log) -> Result<Start
             .ok_or_else(|| {
                 fail("invitations")(format!("entry {i}: credential is not 64 lowercase hex"))
             })?;
-        let control = ControlGrant {
-            actors: entry.control,
-        };
-        let grants = entry.grants.into();
-        invitations.push(match (movement, entry.facts, entry.rights) {
-            (true, Some(facts), Some(rights)) => Entry::Movement(V4Invitation {
+        if !slots.iter().any(|slot| *slot == entry.slot) {
+            return Err(fail("invitations")(format!(
+                "entry {i}: unknown slot {}",
+                entry.slot
+            )));
+        }
+        if !taken.insert(entry.slot.clone()) {
+            return Err(fail("invitations")(format!(
+                "entry {i}: slot {} already has an invitation",
+                entry.slot
+            )));
+        }
+        let spec = match (movement, entry.rights) {
+            (true, Some(rights)) => Spec::Movement {
                 credential,
-                control,
-                grants,
-                facts: facts.into(),
+                slot: entry.slot,
                 rights: rights.into(),
-            }),
-            (true, _, _) => {
+            },
+            (true, None) => {
                 return Err(fail("invitations")(format!(
-                    "entry {i}: movement needs facts and rights"
+                    "entry {i}: movement needs rights"
                 )));
             }
-            (false, None, None) => Entry::Combat(Invitation {
+            (false, None) => Spec::Combat {
                 credential,
-                control,
-                grants,
-            }),
-            (false, _, _) => {
+                slot: entry.slot,
+            },
+            (false, Some(_)) => {
                 return Err(fail("invitations")(format!(
-                    "entry {i}: facts and rights need movement"
+                    "entry {i}: rights need movement"
                 )));
             }
-        });
+        };
+        invitations.push(spec);
     }
 
-    // 5. ai.
-    let ai = match &config.ai {
-        Some(name) => {
-            let file: AiFile = read_json(&resolve(base, name)).map_err(fail("ai"))?;
-            let sides = Sides::new(
-                file.sides
-                    .into_iter()
-                    .map(|s| (s.entity, SideId(s.side)))
-                    .collect(),
-            )
-            .map_err(fail("ai"))?;
-            Some((sides, file.controlled))
+    // 6. mode.
+    match config.mode {
+        Mode::Start => {
+            if save.exists() {
+                return Err(fail("mode")(format!(
+                    "a save already exists at {}",
+                    save.display()
+                )));
+            }
         }
-        None => None,
-    };
+        Mode::Load => {
+            if !save.exists() {
+                return Err(fail("mode")(format!("no save at {}", save.display())));
+            }
+        }
+    }
 
-    // 6. incarnation.
+    // 7. incarnation.
     let incarnation = spend_incarnation(&save)?;
 
-    // 7. load.
+    // 8. host.
     let identity = SaveIdentity {
-        campaign_id: config.campaign_id,
-        campaign_version: config.campaign_version,
+        campaign_id: definition.identity().campaign,
+        campaign_version: definition.identity().version.clone(),
     };
-    let mut host = load_host_file(&save, &identity, incarnation, START_MS)
-        .map_err(fail("load"))?
-        .host;
-
-    // 7b. pages (T176): the interim guard against silently dropped pages.
-    let quests = host.quest_count();
-    if quests > 0 && !unbound_pages {
-        return Err(Failure {
-            stage: "pages",
-            detail: format!(
-                "quest states in the save: {quests}; this server runs no event pages; pass --unbound-pages to start anyway"
-            ),
-        });
-    }
-
-    // 8. area.
-    if let Some(area) = &config.area {
-        let corner = |v: [i32; 3]| v.map(Fx16_16::from_int);
-        host.bind_area_bounds(corner(area.min), corner(area.max))
-            .map_err(|e: HostError| fail("area")(e))?;
-    }
+    let mut host = match config.mode {
+        Mode::Load => {
+            let mut host = load_host_file(&save, &identity, incarnation, START_MS)
+                .map_err(fail("load"))?
+                .host;
+            if host.definition_digest().is_none() {
+                log.line(LEGACY_SAVE_LINE);
+            }
+            host.attach(&definition, START_MS, bootstrap())
+                .map_err(fail("attach"))?;
+            host
+        }
+        Mode::Start => Host::start(
+            &definition,
+            config.seed.unwrap_or(0),
+            HostConfig {
+                protocol: ProtocolSelection::V2,
+                incarnation,
+            },
+            START_MS,
+            bootstrap(),
+        )
+        .map_err(fail("open"))?,
+    };
 
     // 9. unpause.
     host.unpause(START_MS).map_err(fail("unpause"))?;
@@ -674,25 +564,21 @@ pub fn serve(config_path: &Path, unbound_pages: bool, log: &Log) -> Result<Start
 
     // 12. register.
     let count = invitations.len();
-    for (i, invitation) in invitations.into_iter().enumerate() {
-        match invitation {
-            Entry::Combat(invitation) => quic.register_invitation(invitation).map(|_| ()),
-            Entry::Movement(invitation) => quic.register_v4_invitation(invitation).map(|_| ()),
+    let grants: Vec<SeatGrant> = quic.host().seat_grants().to_vec();
+    for (i, spec) in invitations.into_iter().enumerate() {
+        match invitation(spec, &grants).map_err(|detail| fail("register")(detail))? {
+            Built::Combat(invitation) => quic.register_invitation(invitation).map(|_| ()),
+            Built::Movement(invitation) => quic.register_v4_invitation(invitation).map(|_| ()),
         }
         .map_err(|e| fail("register")(format!("entry {i}: {e}")))?;
     }
 
     // 13. hosting, hook and observer.
     let addr = quic.local_addr();
-    let nav = quic.host().nav_revision().is_some();
     let mut hosting = QuicHosting::new(quic);
-    let ai_on = ai.is_some();
-    if let Some((sides, controlled)) = ai {
-        let hook: QuicAiHook = Box::new(move |quic, _now| {
-            quic.drive_ai(&sides, &controlled, MVP_AI_BUDGET)
-                .map(|_report| ())
-        });
-        hosting.set_ai(Some(hook));
+    let ai_on = config.ai;
+    if ai_on {
+        hosting.set_ai(Some(AiDriver::new().into_quic_hook()));
     }
     let observer_log = log.clone();
     hosting.set_intake_observer(Some(Box::new(move |now_ms, report| {
@@ -710,8 +596,7 @@ pub fn serve(config_path: &Path, unbound_pages: bool, log: &Log) -> Result<Start
 
     // The start line's text.
     let start_line = format!(
-        "crpg-server: start listen={addr} incarnation={incarnation} pin={pin} nav={} ai={} pages=unbound invitations={count}{}",
-        if nav { "bound" } else { "none" },
+        "crpg-server: start listen={addr} incarnation={incarnation} pin={pin} nav=bound ai={} invitations={count}{}",
         if ai_on { "on" } else { "off" },
         if movement { " movement=on" } else { "" },
     );

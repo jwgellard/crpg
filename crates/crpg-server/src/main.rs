@@ -1,14 +1,15 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
-//! The dedicated server binary (T040b): the OS adapter over the
+//! The dedicated server binary (T040b, T196g): the OS adapter over the
 //! `crpg_server` library, which owns the authoritative host and T154's run
-//! loop. It reads one JSON configuration file, loads a host save, binds the
-//! area's navigation mesh, starts the resumable QUIC adapter, and hosts the
-//! loop on the runner thread. It writes one log line for every rejected client
-//! message (through the library's intake observer, T040a) to standard error
-//! and to an optional log file, and on the console command `quit`, Ctrl-C or a
-//! stop signal it stops the loop, closes the adapter and saves the world back
-//! to its save file.
+//! loop. It reads one JSON configuration file, compiles a campaign directory,
+//! starts a fresh host or loads the host save and attaches it, binds the
+//! definition's navigation mesh, starts the resumable QUIC adapter, and hosts
+//! the loop on the runner thread. It writes one log line for every rejected
+//! client message (through the library's intake observer, T040a) to standard
+//! error and to an optional log file, and on the console command `quit`,
+//! Ctrl-C or a stop signal it stops the loop, closes the adapter and saves the
+//! world back to its save file.
 //!
 //! The binary reads no clock: the loop starts at `START_MS` (Reading 2). It
 //! creates no thread: the main thread reads the console, the runner thread is
@@ -28,7 +29,7 @@ use crpg_server::serve::{serve, Log, Started};
 
 /// The two usage lines `--help` prints (each ends with a newline).
 const USAGE: &str =
-    "Usage: crpg-server --config <path> [--unbound-pages]\n       crpg-server --help | --version\n";
+    "Usage: crpg-server --config <path>\n       crpg-server --help | --version\n";
 
 /// What the command line asks for.
 enum Command {
@@ -40,16 +41,14 @@ enum Command {
     Run {
         /// The configuration file's path.
         config: PathBuf,
-        /// Start from a save with quest progress, though no pages run (T176).
-        unbound_pages: bool,
     },
 }
 
 /// Reads the arguments after the program name. `--help` wins over
 /// `--version`, which wins over a run. Otherwise arguments are read left to
-/// right: `--config` takes its value, `--unbound-pages` sets the flag, and a
-/// second `--config` or `--unbound-pages`, or anything else, is unknown; the
-/// `Err` is the text after `crpg-server: usage: ` (B-10, T176 B-2).
+/// right: `--config` takes its value, and a second `--config` or anything
+/// else is unknown; the `Err` is the text after `crpg-server: usage: `
+/// (B-10).
 fn parse_args(args: Vec<OsString>) -> Result<Command, String> {
     if args.iter().any(|a| a == "--help") {
         return Ok(Command::Help);
@@ -59,7 +58,6 @@ fn parse_args(args: Vec<OsString>) -> Result<Command, String> {
     }
     let unknown = |a: &OsString| format!("unknown argument {}", a.to_string_lossy());
     let mut config: Option<PathBuf> = None;
-    let mut unbound_pages = false;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.to_str() {
@@ -72,20 +70,11 @@ fn parse_args(args: Vec<OsString>) -> Result<Command, String> {
                     None => return Err("--config needs a value".to_owned()),
                 }
             }
-            Some("--unbound-pages") => {
-                if unbound_pages {
-                    return Err(unknown(&arg));
-                }
-                unbound_pages = true;
-            }
             _ => return Err(unknown(&arg)),
         }
     }
     match config {
-        Some(config) => Ok(Command::Run {
-            config,
-            unbound_pages,
-        }),
+        Some(config) => Ok(Command::Run { config }),
         None => Err("missing --config".to_owned()),
     }
 }
@@ -261,12 +250,9 @@ fn main() {
             );
             let _ = io::stdout().write_all(line.as_bytes());
         }
-        Command::Run {
-            config,
-            unbound_pages,
-        } => {
+        Command::Run { config } => {
             let log = Log::new();
-            match serve(&config, unbound_pages, &log) {
+            match serve(&config, &log) {
                 Ok(started) => {
                     let Started {
                         handle,
