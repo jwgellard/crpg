@@ -157,6 +157,8 @@ pub enum DiagnosticCode {
     UnsupportedVariableScope,
     /// An effect's lifetime does not suit the site that names it.
     MisplacedEffect,
+    /// A damage entry names a route its ruleset does not declare.
+    UnknownDamageRoute,
 }
 
 impl DiagnosticCode {
@@ -223,6 +225,7 @@ impl DiagnosticCode {
             Self::DuplicateRelation => "duplicate_relation",
             Self::UnsupportedVariableScope => "unsupported_variable_scope",
             Self::MisplacedEffect => "misplaced_effect",
+            Self::UnknownDamageRoute => "unknown_damage_route",
         }
     }
 }
@@ -828,6 +831,69 @@ fn walk_combat(tables: &Tables, docs: &BTreeMap<SourcePath, Document>, out: &mut
                             name, ruleset.id
                         ),
                         Some("use a declared non-health int stat of the ruleset"),
+                    );
+                }
+            }
+            for (i, name) in ability.target_bonus_stats.iter().flatten().enumerate() {
+                if !valid_stat(name) {
+                    push(
+                        out,
+                        file,
+                        format!("/target_bonus_stats/{i}"),
+                        DiagnosticCode::UnknownStat,
+                        format!(
+                            "unknown target bonus stat {:?} for ability: not a non-health int stat of ruleset {}",
+                            name, ruleset.id
+                        ),
+                        Some("use a declared non-health int stat of the ruleset"),
+                    );
+                }
+            }
+            for (i, entry) in ability.damage.iter().enumerate() {
+                let Some(route) = &entry.route else {
+                    continue;
+                };
+                let declared = ruleset
+                    .damage_routes
+                    .iter()
+                    .flatten()
+                    .any(|declared| declared.route == *route);
+                if !declared {
+                    push(
+                        out,
+                        file,
+                        format!("/damage/{i}/route"),
+                        DiagnosticCode::UnknownDamageRoute,
+                        format!(
+                            "unknown damage route {:?} for ability: not a damage route of ruleset {}",
+                            route, ruleset.id
+                        ),
+                        Some("use a damage route the ruleset declares, or remove route to land on health"),
+                    );
+                }
+            }
+            if let Some(requires) = ability
+                .reaction
+                .as_ref()
+                .and_then(|reaction| reaction.requires.as_ref())
+            {
+                let unknown = requires.stats().into_iter().find(|name| {
+                    !ruleset
+                        .stats
+                        .iter()
+                        .any(|decl| decl.name == *name && decl.kind == crate::StatKindWire::Int)
+                });
+                if let Some(name) = unknown {
+                    push(
+                        out,
+                        file,
+                        "/reaction/requires".into(),
+                        DiagnosticCode::UnknownStat,
+                        format!(
+                            "unknown reaction condition stat {:?} for ability: not a declared int stat of ruleset {}",
+                            name, ruleset.id
+                        ),
+                        Some("use a declared int stat of the ruleset"),
                     );
                 }
             }

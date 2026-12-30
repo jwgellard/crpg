@@ -518,7 +518,7 @@ fn choice_grants_resolve() {
 /// B6 (B-11), and the round trip of a present list.
 #[test]
 fn row_n11_and_schema() {
-    assert_eq!(NOT_EXECUTED.len(), 47);
+    assert_eq!(NOT_EXECUTED.len(), 51);
     let last = &NOT_EXECUTED[44];
     assert_eq!(
         (last.family, last.pattern, last.status, last.owner),

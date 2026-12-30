@@ -1166,6 +1166,20 @@ pub(crate) fn reference_occurrences(
                         "ruleset movement pool",
                     );
                 }
+                for (i, route) in v.damage_routes.iter().flatten().enumerate() {
+                    for (j, step) in route.steps.iter().enumerate() {
+                        if let crate::DamageTargetWire::Pool(pool) = &step.target {
+                            push_pool(
+                                &mut out,
+                                path,
+                                format!("/damage_routes/{i}/steps/{j}/target/value"),
+                                Some(v.id),
+                                *pool,
+                                "ruleset damage route pool",
+                            );
+                        }
+                    }
+                }
                 for (i, rest) in v.rests.iter().flatten().enumerate() {
                     for (j, cost) in rest.costs.iter().flatten().enumerate() {
                         push_pool(

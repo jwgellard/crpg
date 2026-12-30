@@ -1350,6 +1350,7 @@ fn item9_semantic_unknown_stat() {
                     outcome: crpg_data::OutcomeWire::Success,
                     amount: 0,
                     dice: None,
+                    route: None,
                 }],
                 cost: 1,
                 extra_costs: Vec::new(),
@@ -1364,6 +1365,8 @@ fn item9_semantic_unknown_stat() {
                 bonus_stats: Some(vec!["bogus".into()]),
                 range: None,
                 item_costs: None,
+                target_bonus_stats: None,
+                reaction: None,
             }),
         );
     });
@@ -1599,6 +1602,7 @@ fn item11_rt_warning() {
                     outcome: crpg_data::OutcomeWire::Success,
                     amount: 0,
                     dice: None,
+                    route: None,
                 }],
                 cost: 1,
                 extra_costs: Vec::new(),
@@ -1613,6 +1617,8 @@ fn item11_rt_warning() {
                 bonus_stats: None,
                 range: None,
                 item_costs: None,
+                target_bonus_stats: None,
+                reaction: None,
             }),
         );
     });

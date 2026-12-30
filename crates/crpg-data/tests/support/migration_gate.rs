@@ -439,6 +439,7 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             choices: None,
             progressions: None,
             creation: None,
+            damage_routes: None,
         })),
         Document::Ability(Ability {
             id: id(21),
@@ -452,6 +453,7 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
                 outcome: OutcomeWire::Success,
                 amount: 1,
                 dice: None,
+                route: None,
             }],
             cost: 1,
             extra_costs: Vec::new(),
@@ -466,6 +468,8 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             bonus_stats: None,
             range: None,
             item_costs: None,
+            target_bonus_stats: None,
+            reaction: None,
         }),
         Document::OutcomeTable(OutcomeTable {
             id: id(22),

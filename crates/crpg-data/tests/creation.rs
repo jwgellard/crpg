@@ -311,7 +311,7 @@ fn creation_references_and_row() {
     );
 
     // Row N13.
-    assert_eq!(NOT_EXECUTED.len(), 47);
+    assert_eq!(NOT_EXECUTED.len(), 51);
     let last = &NOT_EXECUTED[46];
     assert_eq!(
         (last.family, last.pattern, last.status, last.owner),

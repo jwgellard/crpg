@@ -1830,6 +1830,7 @@ fn damage(outcome: OutcomeWire) -> DamageEntry {
         outcome,
         amount: 0,
         dice: None,
+        route: None,
     }
 }
 
