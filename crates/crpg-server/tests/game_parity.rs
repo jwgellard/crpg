@@ -486,8 +486,7 @@ impl ParityPair {
                 "D hello must finish below AI delay 600 (clock={clock})"
             );
             clock += 1;
-            client_e.link.recv(); // drained above
-            std::thread::yield_now();
+            std::thread::sleep(Duration::from_millis(1));
         };
         let epoch_d = loop_d
             .hosting()
