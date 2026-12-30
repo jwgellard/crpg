@@ -328,8 +328,8 @@ fn item_cost_rules() {
 /// Q10 (B-11 to B-13): the three new rows fire once each.
 #[test]
 fn rows_n6_to_n8() {
-    assert!(NOT_EXECUTED.len() >= 42);
-    let new_rows = &NOT_EXECUTED[39..42];
+    assert!(NOT_EXECUTED.len() >= 41);
+    let new_rows = &NOT_EXECUTED[38..41];
     let rows: Vec<(&str, &str, &str, &str)> = new_rows
         .iter()
         .map(|r| (r.family, r.pattern, r.status, r.owner))

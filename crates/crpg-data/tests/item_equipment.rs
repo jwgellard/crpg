@@ -437,9 +437,9 @@ fn equipped_override() {
 /// Q5 (B-10): the three new rows fire once each, and only on their field.
 #[test]
 fn rows_n3_to_n5() {
-    // Later parts append rows; N3 to N5 stay at 36..39.
-    assert!(NOT_EXECUTED.len() >= 39);
-    let new_rows = &NOT_EXECUTED[36..39];
+    // Later parts append rows; N3 to N5 stay at 35..38.
+    assert!(NOT_EXECUTED.len() >= 38);
+    let new_rows = &NOT_EXECUTED[35..38];
     let rows: Vec<(&str, &str, &str, &str)> = new_rows
         .iter()
         .map(|r| (r.family, r.pattern, r.status, r.owner))

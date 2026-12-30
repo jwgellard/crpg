@@ -601,7 +601,7 @@ Surface: `ir.rs` adds `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
 `MAX_ID_PART_BYTES`, `MAX_OPERATION_ID_BYTES`, `Trigger::kind_word`,
 `NodeBody::kind_word`, `id_namespace`, `is_engine_namespace`, `is_id_part` and
 `is_operation_id`. `runnable` adds `Condition`, `NotExecutedRow`,
-`NOT_EXECUTED` (43 rows after T171a1d) and `not_executed_findings`; `validate_runnable`
+`NOT_EXECUTED` (50 rows after T196i) and `not_executed_findings`; `validate_runnable`
 emits T186's seat findings plus B-3–B-7 page and encounter findings plus the
 table, sorted once. Seven codes join `DiagnosticCode` after T186's three.
 
@@ -669,7 +669,7 @@ matched pointer is under `/placements/<i>` and placement `i`'s serialized
 `crpg.placements` `/placements/*/overrides/~1faction` row is deleted (T193c
 applies creature `/faction` overrides), the `/stats/*` row is narrowed to
 `Condition::PlacementPrefabIn(&[ObjectKind::Item])` so item placements keep
-the warning, and the `crpg.faction` `/relations` row owner is `F0l`.
+the warning, and the `crpg.faction` `/relations` row owner is `F0l` (deleted by T196i).
 
 - 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211b · Recorded the prefab-kind condition, the deleted placement faction row, the item-only stats row and the faction relations owner `F0l`.
 
@@ -768,7 +768,7 @@ tag, migration edge, family or schema count move (23 families, 25 schemas).
 Cross-document findings are `unknown_stat` at `/target_bonus_stats/<i>`,
 `/reaction/requires` and `unknown_damage_route` at `/damage/<i>/route`;
 `NOT_EXECUTED` ends with N14–N17 (`/target_bonus_stats`, `/damage_routes`,
-`/damage/*/route`, `/reaction`), 51 rows total.
+`/damage/*/route`, `/reaction`), 50 rows total.
 
 - **Trap: a new reaction trigger kind joins `REACTION_TRIGGER_KINDS` and
   `ReactionTriggerWire` together.** The hand-written `Deserialize` reads
@@ -782,3 +782,4 @@ Cross-document findings are `unknown_stat` at `/target_bonus_stats/<i>`,
   health step sits. A route with no health step never kills.
 
 - 2026-12-30 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a3d · Recorded the combat-extras modules, the four optional-missing members, the 51-row `NOT_EXECUTED` count and the trigger-kind and damage-floor traps so later changes extend both sides of each list and rule together.
+- 2026-12-30 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T196i · Deleted the `crpg.faction` `/relations` row and corrected the table count to 50, because the host reads relations since T196g.

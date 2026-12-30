@@ -322,8 +322,8 @@ fn advance_resolves() {
 /// C4 (B-15): row N12, the schema and the round trip.
 #[test]
 fn row_n12_and_schema() {
-    assert_eq!(NOT_EXECUTED.len(), 51);
-    let last = &NOT_EXECUTED[45];
+    assert_eq!(NOT_EXECUTED.len(), 50);
+    let last = &NOT_EXECUTED[44];
     assert_eq!(
         (last.family, last.pattern, last.status, last.owner),
         (
@@ -340,7 +340,7 @@ fn row_n12_and_schema() {
             v.as_object_mut().unwrap().remove(key);
         }
     }));
-    let findings = not_executed_findings(&with, &NOT_EXECUTED[45..46]);
+    let findings = not_executed_findings(&with, &NOT_EXECUTED[44..45]);
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(findings[0].code, DiagnosticCode::NotExecuted);
     assert_eq!(findings[0].file, Some(path("rulesets/srd-lite.json")));
@@ -350,7 +350,7 @@ fn row_n12_and_schema() {
         "no run time advances a progression; owner: F3"
     );
     assert_eq!(
-        not_executed_findings(&alone, &NOT_EXECUTED[45..46]),
+        not_executed_findings(&alone, &NOT_EXECUTED[44..45]),
         Vec::new()
     );
     // Options, choices and progressions: three more warnings than without them.

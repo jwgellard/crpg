@@ -235,8 +235,8 @@ fn row_n14_and_schema() {
         new[0].message,
         "no rule adds a target's stat to a roll; owner: F3"
     );
-    assert_eq!(NOT_EXECUTED.len(), 51);
-    let n14 = &NOT_EXECUTED[47];
+    assert_eq!(NOT_EXECUTED.len(), 50);
+    let n14 = &NOT_EXECUTED[46];
     assert_eq!(
         (n14.family, n14.pattern, n14.status, n14.owner),
         (

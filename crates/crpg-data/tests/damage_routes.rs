@@ -504,16 +504,16 @@ fn rows_n15_n16_and_schemas() {
         "no run time reads a damage entry's route; owner: F3"
     );
     assert!(new.iter().all(|d| d.code == DiagnosticCode::NotExecuted));
-    assert_eq!(NOT_EXECUTED.len(), 51);
+    assert_eq!(NOT_EXECUTED.len(), 50);
     for (index, family, pattern, status) in [
         (
-            48,
+            47,
             "crpg.ruleset",
             "/damage_routes",
             "no run time routes damage through a declared route",
         ),
         (
-            49,
+            48,
             "crpg.ability",
             "/damage/*/route",
             "no run time reads a damage entry's route",
