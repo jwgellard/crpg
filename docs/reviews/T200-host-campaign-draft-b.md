@@ -677,4 +677,3 @@ Each line names the seam the later row uses, so T200 leaves it open.
 ## Agent log
 
 - 2026-12-30 (UTC) · opencode-go/mimo-v2.6-pro + T200-draft-b · Filled the second half of the blind draft (errors and limits, tests with AT5, AT5b, AT9b and AT10, existing tests that change, ownership, invariants, inputs from earlier contracts, out of scope and twenty open questions) from the committed first half and direct reads of `crpg-server`, `crpg-sim`, `crpg-script` and `crpg-testkit` at `8172bdbe`, so the architect can merge this draft with the other one against cited file:line evidence. This is a blind draft for review, not an approved contract.
-
