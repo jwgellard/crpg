@@ -1,0 +1,7 @@
+{
+  "id": "0000000000000000000000000T",
+  "name": "fixture.goblins",
+  "relations": [],
+  "schema": "crpg.faction/1",
+  "slug": "goblins"
+}

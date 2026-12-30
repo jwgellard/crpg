@@ -1,0 +1,12 @@
+{
+  "id": "0000000000000000000000000S",
+  "name": "fixture.heroes",
+  "relations": [
+    {
+      "faction": "0000000000000000000000000T",
+      "disposition": -50
+    }
+  ],
+  "schema": "crpg.faction/1",
+  "slug": "heroes"
+}
