@@ -1893,6 +1893,7 @@ fn minimal_ruleset(
         choices: None,
         progressions: None,
         creation: None,
+        damage_routes: None,
     }
 }
 
@@ -1910,6 +1911,7 @@ fn minimal_ability(id: Ulid, table: Ulid, slug: &str, name: &str) -> Ability {
             outcome: OutcomeWire::Success,
             amount: 0,
             dice: None,
+            route: None,
         }],
         cost: 1,
         extra_costs: Vec::new(),
@@ -1924,6 +1926,8 @@ fn minimal_ability(id: Ulid, table: Ulid, slug: &str, name: &str) -> Ability {
         bonus_stats: None,
         range: None,
         item_costs: None,
+        target_bonus_stats: None,
+        reaction: None,
     }
 }
 

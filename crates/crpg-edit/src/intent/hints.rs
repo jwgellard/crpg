@@ -182,5 +182,8 @@ pub(crate) fn diagnostic_hint(code: DiagnosticCode) -> Option<&'static str> {
         DiagnosticCode::MisplacedEffect => {
             Some("set the effect's lifetime to suit where it is used, or name another effect")
         }
+        DiagnosticCode::UnknownDamageRoute => {
+            Some("set the entry's route to a damage route the ruleset declares, or remove it so damage lands on health")
+        }
     }
 }
