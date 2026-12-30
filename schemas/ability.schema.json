@@ -25,6 +25,145 @@
       ],
       "type": "object"
     },
+    "CompareWire": {
+      "description": "How a stat leaf compares with its constant.",
+      "oneOf": [
+        {
+          "const": "at_least",
+          "description": "The stat is greater than or equal to the constant.",
+          "type": "string"
+        },
+        {
+          "const": "at_most",
+          "description": "The stat is less than or equal to the constant.",
+          "type": "string"
+        }
+      ]
+    },
+    "ConditionWire": {
+      "description": "A closed tag and stat condition.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The subject holds the tag.",
+          "properties": {
+            "type": {
+              "const": "has_tag",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The subject's `int` stat compares true against a constant.",
+          "properties": {
+            "type": {
+              "const": "stat",
+              "type": "string"
+            },
+            "value": {
+              "additionalProperties": false,
+              "properties": {
+                "op": {
+                  "$ref": "#/$defs/CompareWire",
+                  "description": "The comparison."
+                },
+                "stat": {
+                  "description": "Declared `int` stat name.",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "The constant compared against.",
+                  "format": "int32",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "stat",
+                "op",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "True when the inner condition is false.",
+          "properties": {
+            "type": {
+              "const": "not",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/ConditionWire"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "True when every inner condition is true; empty is true.",
+          "properties": {
+            "type": {
+              "const": "all",
+              "type": "string"
+            },
+            "value": {
+              "items": {
+                "$ref": "#/$defs/ConditionWire"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "True when any inner condition is true; empty is false.",
+          "properties": {
+            "type": {
+              "const": "any",
+              "type": "string"
+            },
+            "value": {
+              "items": {
+                "$ref": "#/$defs/ConditionWire"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "DamageEntry": {
       "additionalProperties": false,
       "description": "Damage for one outcome label: a flat amount plus optional dice.",
@@ -335,6 +474,125 @@
         }
       ]
     },
+    "ReactionChoiceWire": {
+      "description": "Whether a reaction is offered to its controller or taken at once.",
+      "oneOf": [
+        {
+          "const": "ask",
+          "description": "Offered to whoever controls the reactor.",
+          "type": "string"
+        },
+        {
+          "const": "auto",
+          "description": "Taken whenever it can be.",
+          "type": "string"
+        }
+      ]
+    },
+    "ReactionTriggerWire": {
+      "description": "When a reaction may fire. Adjacent `type`/`value`, snake case; the\n`Deserialize` is hand-written so a reserved kind gets its own message.",
+      "oneOf": [
+        {
+          "description": "An opposed creature leaves `reach` of the reactor.",
+          "properties": {
+            "type": {
+              "const": "leaves_reach",
+              "type": "string"
+            },
+            "value": {
+              "properties": {
+                "reach": {
+                  "description": "Raw fixed-point metres, positive.",
+                  "format": "int32",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer",
+                  "x-fixed-point": true
+                }
+              },
+              "required": [
+                "reach"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "An opposed creature's ability use names the reactor as its target.",
+          "properties": {
+            "type": {
+              "const": "targeted",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ReactionUnansweredWire": {
+      "description": "What silence means for an `ask` reaction.",
+      "oneOf": [
+        {
+          "const": "pass",
+          "description": "The reaction is skipped.",
+          "type": "string"
+        },
+        {
+          "const": "use",
+          "description": "The reaction is taken.",
+          "type": "string"
+        }
+      ]
+    },
+    "ReactionWire": {
+      "additionalProperties": false,
+      "description": "When the holder of this ability may use it out of turn, and how it is chosen.",
+      "properties": {
+        "choice": {
+          "$ref": "#/$defs/ReactionChoiceWire",
+          "description": "Whether the reaction is asked or automatic."
+        },
+        "requires": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConditionWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A condition on the reactor, tags and stats; absent means none."
+        },
+        "trigger": {
+          "$ref": "#/$defs/ReactionTriggerWire",
+          "description": "What opens the window."
+        },
+        "unanswered": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReactionUnansweredWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`ask` only; absent means pass."
+        }
+      },
+      "required": [
+        "trigger",
+        "choice"
+      ],
+      "type": "object"
+    },
     "UlidText": {
       "description": "Core ULID: case-insensitive Crockford base32, I/L aliases for 1 and O for 0; first decoded digit at most 7.",
       "pattern": "^[0-7IiLlOo][0-9A-Ta-tV-Zv-z]{25}$",
@@ -465,6 +723,17 @@
             "null"
           ],
           "x-fixed-point": true
+        },
+        "reaction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReactionWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the holder may use this ability out of turn, and how it is chosen; absent means never."
         },
         "recovery_ticks": {
           "description": "Real-time recovery ticks after use, nonzero; absent means round_ticks.",

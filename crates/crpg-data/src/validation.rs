@@ -872,6 +872,31 @@ fn walk_combat(tables: &Tables, docs: &BTreeMap<SourcePath, Document>, out: &mut
                     );
                 }
             }
+            if let Some(requires) = ability
+                .reaction
+                .as_ref()
+                .and_then(|reaction| reaction.requires.as_ref())
+            {
+                let unknown = requires.stats().into_iter().find(|name| {
+                    !ruleset
+                        .stats
+                        .iter()
+                        .any(|decl| decl.name == *name && decl.kind == crate::StatKindWire::Int)
+                });
+                if let Some(name) = unknown {
+                    push(
+                        out,
+                        file,
+                        "/reaction/requires".into(),
+                        DiagnosticCode::UnknownStat,
+                        format!(
+                            "unknown reaction condition stat {:?} for ability: not a declared int stat of ruleset {}",
+                            name, ruleset.id
+                        ),
+                        Some("use a declared int stat of the ruleset"),
+                    );
+                }
+            }
             if let crate::DefenseWire::Opposed { bonus_stats, .. } = &ability.defense {
                 for (i, name) in bonus_stats.iter().enumerate() {
                     if !valid_stat(name) {

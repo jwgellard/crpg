@@ -479,7 +479,7 @@ fn rows_n15_n16_and_schemas() {
         "no run time reads a damage entry's route; owner: F3"
     );
     assert!(new.iter().all(|d| d.code == DiagnosticCode::NotExecuted));
-    assert_eq!(NOT_EXECUTED.len(), 50);
+    assert_eq!(NOT_EXECUTED.len(), 51);
     for (index, family, pattern, status) in [
         (
             48,

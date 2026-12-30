@@ -422,6 +422,13 @@ pub const NOT_EXECUTED: &[NotExecutedRow] = &[
         status: "no run time reads a damage entry's route",
         owner: "F3",
     },
+    NotExecutedRow {
+        family: "crpg.ability",
+        pattern: "/reaction",
+        condition: Condition::Present,
+        status: "no run time offers or takes a reaction",
+        owner: "F3",
+    },
 ];
 
 /// The manifest: the first `Document::Campaign` in key order, with its path.

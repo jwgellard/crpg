@@ -634,7 +634,7 @@ fn rest_references_and_row() {
         "{report}"
     );
 
-    assert_eq!(NOT_EXECUTED.len(), 50);
+    assert_eq!(NOT_EXECUTED.len(), 51);
     let last = &NOT_EXECUTED[42];
     assert_eq!(
         (last.family, last.pattern, last.status, last.owner),

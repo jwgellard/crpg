@@ -764,6 +764,9 @@ pub struct Ability {
     /// Distinct non-health int stat names read from the target and added to this roll; absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_bonus_stats: Option<Vec<String>>,
+    /// When the holder may use this ability out of turn, and how it is chosen; absent means never.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaction: Option<crate::ReactionWire>,
 }
 
 /// One margin band: the inclusive lower bound selecting an outcome.
@@ -1856,6 +1859,7 @@ pub(crate) fn validate_combat_local(document: &crate::Document) -> Result<(), Da
                     }
                 }
             }
+            crate::reaction::validate_reaction_local(ability)?;
             Ok(())
         }
         crate::Document::OutcomeTable(table) => {

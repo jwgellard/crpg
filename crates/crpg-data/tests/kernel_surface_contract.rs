@@ -1366,6 +1366,7 @@ fn item9_semantic_unknown_stat() {
                 range: None,
                 item_costs: None,
                 target_bonus_stats: None,
+                reaction: None,
             }),
         );
     });
@@ -1617,6 +1618,7 @@ fn item11_rt_warning() {
                 range: None,
                 item_costs: None,
                 target_bonus_stats: None,
+                reaction: None,
             }),
         );
     });

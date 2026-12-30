@@ -40,6 +40,9 @@ const ALL_WORDS: [&str; 19] = [
 #[rustfmt::skip]
 const EXPECTED: &[(&str, &str, &str)] = &[
     ("ability.schema.json", "/$defs/AbilityCost/properties/pool", "ref:pool"),
+    ("ability.schema.json", "/$defs/ConditionWire/oneOf/0/properties/value", ""),
+    ("ability.schema.json", "/$defs/ConditionWire/oneOf/1/properties/value/properties/stat", ""),
+    ("ability.schema.json", "/$defs/ConditionWire/oneOf/1/properties/value/properties/value", ""),
     ("ability.schema.json", "/$defs/DamageEntry/properties/dice", ""),
     ("ability.schema.json", "/$defs/DamageEntry/properties/route", ""),
     ("ability.schema.json", "/$defs/DefenseWire/oneOf/1/properties/value/properties/stat", ""),
@@ -50,6 +53,7 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("ability.schema.json", "/$defs/ItemCostWire/properties/charge", ""),
     ("ability.schema.json", "/$defs/ItemSelectWire/oneOf/0/properties/value", "ref:item"),
     ("ability.schema.json", "/$defs/ItemSelectWire/oneOf/1/properties/value", ""),
+    ("ability.schema.json", "/$defs/ReactionTriggerWire/oneOf/0/properties/value/properties/reach", "fixed"),
     ("ability.schema.json", "/oneOf/0/properties/attribute", ""),
     ("ability.schema.json", "/oneOf/0/properties/bonus_stats", ""),
     ("ability.schema.json", "/oneOf/0/properties/dice", ""),

@@ -1191,6 +1191,7 @@ fn orphan_effects_keep_only_generic_checks_and_no_orphans_shipped() {
                 range: None,
                 item_costs: None,
                 target_bonus_stats: None,
+                reaction: None,
             }),
         );
     });

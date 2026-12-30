@@ -344,6 +344,7 @@ fn documents(
         range: None,
         item_costs: None,
         target_bonus_stats: None,
+        reaction: None,
     }));
     result.push(Document::Effect(Effect {
         id,

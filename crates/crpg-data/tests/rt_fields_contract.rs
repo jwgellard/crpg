@@ -447,6 +447,7 @@ fn t10_generated_schemas_carry_optional_rt_properties() {
             "natural_die",
             "outcome_table",
             "range",
+            "reaction",
             "recovery_ticks",
             "repeats_in_real_time",
             "requires_target",
