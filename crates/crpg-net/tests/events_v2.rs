@@ -1572,11 +1572,13 @@ impl HistoryFixture {
                 outcome: OutcomeWire::Success,
                 amount: 99,
                 dice: None,
+                route: None,
             },
             DamageEntry {
                 outcome: OutcomeWire::Failure,
                 amount: 0,
                 dice: None,
+                route: None,
             },
         ];
         self.tables

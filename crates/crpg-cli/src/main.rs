@@ -2137,6 +2137,7 @@ fn run_new_family(args: &FamilyArgs) -> Outcome {
                     outcome: crpg_data::OutcomeWire::Success,
                     amount: 0,
                     dice: None,
+                    route: None,
                 }],
                 cost: 1,
                 extra_costs: Vec::new(),
@@ -2151,6 +2152,8 @@ fn run_new_family(args: &FamilyArgs) -> Outcome {
                 bonus_stats: None,
                 range: None,
                 item_costs: None,
+                target_bonus_stats: None,
+                reaction: None,
             })
         }
         NewFamily::Ruleset => {
@@ -2204,6 +2207,7 @@ fn run_new_family(args: &FamilyArgs) -> Outcome {
                 choices: None,
                 progressions: None,
                 creation: None,
+                damage_routes: None,
             }))
         }
         NewFamily::Encounter => {

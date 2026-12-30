@@ -1129,6 +1129,10 @@ fn diagnostic_hints() {
             DiagnosticCode::MisplacedEffect,
             "set the effect's lifetime to suit where it is used, or name another effect",
         ),
+        (
+            DiagnosticCode::UnknownDamageRoute,
+            "set the entry's route to a damage route the ruleset declares, or remove it so damage lands on health",
+        ),
     ];
     for (code, expected) in some {
         let hint = diagnostic_hint(code).expect("has a hint");

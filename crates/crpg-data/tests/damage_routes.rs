@@ -267,6 +267,31 @@ fn damage_route_rules() {
             {"target": {"type": "stat", "value": "ward"}}]);
     }))
     .expect("health reads");
+    // The index is the step's own, not always 0.
+    let second = |target: Value| {
+        refused(&rd_changed(|v| {
+            v["damage_routes"][0]["steps"] = json!([
+                {"target": {"type": "stat", "value": "health"}},
+                {"target": target}]);
+        }))
+    };
+    assert_eq!(
+        second(json!({"type": "stat", "value": "nope"})),
+        route_message(
+            "body",
+            "step 1 names stat \"nope\", which is neither the health stat nor a declared int stat without derived"
+        )
+    );
+    assert_eq!(
+        second(json!({"type": "pool", "value": u("99")})),
+        route_message(
+            "body",
+            &format!(
+                "step 1 names pool {}, which this ruleset does not declare",
+                u("99")
+            )
+        )
+    );
     // (6) pools.
     assert_eq!(
         refused(&body_step_0(json!({"type": "pool", "value": u("99")}))),

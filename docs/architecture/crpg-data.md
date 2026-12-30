@@ -1246,3 +1246,121 @@ added.
 
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a2e · Documented the T171a2 grant, choice, progression and creation shapes, readings 3–12, the effect-grant `misplaced_effect` extension and the F3 run-time meaning.
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a2h · Corrected the T187 `NOT_EXECUTED` count to 47 rows, the total after T171a2's N10–N13 rows, so the architecture doc agrees with the table and tests.
+
+## Combat extras (T171a3)
+
+ADR-0039 F2 adds the data shapes F3 needs for three combat extras, all
+optional-missing at the current tags (D32c): a target's stats added to a roll,
+named damage routes, and a reaction block on an ability. No tag, migration
+edge, family or schema count moves (23 families, 25 schemas), and every
+existing document re-encodes byte for byte. `NOT_EXECUTED` ends with the four
+F3 rows N14–N17 (`/target_bonus_stats`, `/damage_routes`, `/damage/*/route`,
+`/reaction`), 51 rows total. Two new public modules are re-exported at the
+root: `damage` (T171a3b) and `reaction` (T171a3c).
+
+### Shapes
+
+- **Target stats on a roll (T171a3a).** `Ability.target_bonus_stats:
+  Option<Vec<String>>` appends after `item_costs`: distinct nonempty names of
+  non-health `int` stats read from the target and added to this roll. Its
+  read-time rule is B1 (`Malformed`); each unresolved name is one
+  `unknown_stat` at `/target_bonus_stats/<i>` for a listed (non-orphan)
+  ability. A present list must be nonempty and distinct; absent means none.
+- **Damage routes (T171a3b).** `Ruleset.damage_routes:
+  Option<Vec<DamageRouteWire>>` appends after `creation`.
+  `DamageRouteWire { route, steps }` has a route name (`is_id_part`, unique
+  per ruleset) and 1..=8 `DamageStepWire { target }`, where
+  `DamageTargetWire` is `pool` (a pool template of the ruleset) or `stat`
+  (the health stat or a declared non-derived `int` stat), adjacent
+  `type`/`value` with derived decoding. Limits `MAX_DAMAGE_ROUTES` 64 and
+  `MAX_DAMAGE_STEPS` 8. `DamageEntry.route: Option<String>` names the route
+  an outcome's damage walks, `is_id_part` at read time; absent means health.
+  Read-time rules live in `validate_damage_routes_local` (D1–D7; D8 on the
+  ability arm); each unresolved route is one `unknown_damage_route`
+  (`DiagnosticCode::UnknownDamageRoute`, after `MisplacedEffect`) at
+  `/damage/<i>/route`. Each `Pool` step also emits a `push_pool` reference
+  at `/damage_routes/<i>/steps/<j>/target/value`.
+- **Reactions (T171a3c).** `Ability.reaction: Option<ReactionWire>` appends
+  after `target_bonus_stats`. `ReactionWire { trigger, choice, unanswered?,
+  requires? }` carries `ReactionTriggerWire` (`leaves_reach` with a positive
+  raw fixed-point `reach`, or `targeted`), `ReactionChoiceWire` (`ask`,
+  `auto`), `ReactionUnansweredWire` (`pass`, `use`; `ask` only) and an
+  optional whole-entity `ConditionWire` on the reactor.
+  `REACTION_TRIGGER_KINDS` is `leaves_reach`, `targeted`;
+  `RESERVED_REACTION_TRIGGER_KINDS` is `attacked`; the trigger's
+  hand-written `Deserialize` reads `type` first so the reserved kind and
+  unknown kinds get their own messages, then enforces exact keys. Read-time
+  rules live in `validate_reaction_local` (R3–R5 plus `check_condition` with
+  `what` `"ability reaction"` and `tags_only` false); the first unknown
+  condition stat is one `unknown_stat` at `/reaction/requires`.
+
+### Readings
+
+1. **A target stat already runs as a defence; what is missing is a target
+   stat on the roll.** `DefenseWire` is unchanged: `target_stat` and
+   `actor_stat` already give roll-over and `target_stat` checks. Roll-under
+   "skill minus target defence" is said by `ActorStat` plus
+   `target_bonus_stats` and a roll-under outcome table (one stat on each
+   side, the target's on the roll side). No new `DefenseWire` variant, so
+   `crpg-sim`'s exhaustive matches keep compiling.
+3. **Damage routes are named on the ruleset; an outcome's entry names one.**
+   Per-zone armour and hit locations choose the route per hit, so one route
+   can serve many abilities. Absent `route` is today's landing on health.
+4. **A step takes all it can; nothing else yet.** A step's capacity is its
+   target's current value above 0; it absorbs `min(remaining, capacity)` and
+   the rest overflows to the next step; what remains after the last step is
+   lost. No `flat` or `share` take; a later optional member on
+   `DamageStepWire` appends with no break.
+5. **Death is health's transition alone; the walk always completes.** After
+   the walk the target dies exactly when health was above 0 before and is 0
+   after, with one `SimEvent::Died`; a route with no health step never kills.
+6. **Two zones need no location system.** `body` and `head` are two routes
+   named by an ability's entries. A later optional ruleset member may map a
+   rolled location to a route name; with that member absent, absent `route`
+   stays health.
+7. **A route to a pool and a route to a stat.** A pool step lowers the
+   combatant's balance, persistent between fights until the pool's `refresh`
+   or a rest's `recovers` refills it (never above `max`). A stat step lowers
+   the base value (health or a base `int` stat), with no maximum or refresh;
+   it returns only through a rest, grant or effect. F3 adds no stored field
+   for either.
+9. **A reaction is an optional block on an ordinary ability.** The answer is
+   the ability with its own roll, damage, effect and costs; costs are plain
+   data on ordinary pools (one reaction per round is a pool with max 1,
+   `on_round_start`, spent by `extra_costs`). Nothing named reaction, armour,
+   shield or action point enters the engine beyond the trigger vocabulary.
+10. **Triggers: closed and additive.** `leaves_reach` and `targeted` are
+    defined; `attacked` is reserved, with its own message saying it is
+    planned. The hand-written decoder is the trigger wire form.
+11. **Who, what, when — fixed rules, not data.** The reactor is the holder;
+    the counterpart is the mover or user and must be opposed; the answer
+    always targets the counterpart. `requires` gates the reactor; `ask`
+    offers the choice and `unanswered` says what silence means (absent is
+    pass); `auto` takes it whenever it can. Ordering, nested windows and how
+    a window waits are F3's.
+
+The two example rulesets are exercised in `tests/combat_extras.rs`: S3
+(`srd-lite` with `opportunity`, `brace` and `braced`) validates clean and
+adds two N17 warnings, and the classless percentile ruleset
+(`percentile`, `U75`/`U76`/`U78` and `U77`) reads alone with routes, a pool
+step, a stat step and target stats.
+
+### Seam for F3
+
+F3 executes the shapes above; no run time lives here. Target stats append
+roll modifiers from the target view after `bonus_stats` and are preflighted
+like `bonus_stats`. The damage walk computes the total as today, spends the
+costs, walks the entry's route (absent: health) saturating each target at 0,
+then applies the death rule. `leaves_reach` opens on an opposed move beyond
+a live reactor's reach (resolving with the mover at its last position
+within reach); `targeted` opens before the roll of an admitted use naming an
+opposed reactor. Candidates hold a matching ability whose `requires` holds
+and whose costs are payable; per reactor the first `auto` in ruleset
+`abilities` order is taken, else its `ask` candidates are offered together,
+with `unanswered` resolving silence. The choice operation `combat.react`
+takes actor, `None` target and optional `ability` `ObjectRef`; one window is
+open at a time in the first version, stored as an ordered list so nested
+reactions can follow without shape changes. A ruleset with no reaction
+blocks opens no window and plays exactly as today.
+
+- 2026-12-30 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a3d · Documented the T171a3 combat-extras shapes, readings 1 and 3–7, 9–11, and the F3 seam so later work reads one account of target stats, damage routes and reactions.

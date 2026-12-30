@@ -27,11 +27,13 @@ fn lethal_fixture(ends_turn: bool, trio: bool) -> (Fixture, Ulid) {
             outcome: OutcomeWire::Success,
             amount: 100,
             dice: None,
+            route: None,
         },
         DamageEntry {
             outcome: OutcomeWire::Failure,
             amount: 100,
             dice: None,
+            route: None,
         },
     ];
     (fixture, ability)
@@ -213,6 +215,7 @@ fn nonlethal_self_target_behaves_as_before() {
             outcome: OutcomeWire::Success,
             amount: 0,
             dice: None,
+            route: None,
         }];
     }
     let (mut world, ids) = fixture.start(5);
