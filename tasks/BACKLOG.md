@@ -549,15 +549,15 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T196e | done on the S159 batch (S-set approved, D107) | — | ADR-0039 F0l part e: save header v2 and the attach gate (`crpg-server`; kind C, S; depends on T196d) |
 | T196f | done on the S164 batch (`0703b903`): Go DeepSeek Flash attempt 1, review clean | — | ADR-0039 F0l part f: `serve` in the library, and `load_definition` (`crpg-server`; kind C; depends on T196e) |
 | T196g | done on the S164 batch: Go DeepSeek Flash twice, then a Go MiMo fix run; review clean after one manager edit | — | ADR-0039 F0l part g: the binary on a campaign directory (`crpg-server`; kind C; depends on T196f) |
-| T196h | open; brief written | — | ADR-0039 F0l part h: `game_parity`, server half (tests) (`crpg-server`; kind C; depends on T196g) |
-| T196i | open; brief written | — | ADR-0039 F0l part i: delete the `/relations` `not_executed` row (`crpg-data`; kind C; depends on T196g) |
+| T196h | done, on `mgr/session-172-batch` (Go MiMo twice out of steps, finished by Go DeepSeek Flash) | — | ADR-0039 F0l part h: `game_parity`, server half (tests) (`crpg-server`; kind C; depends on T196g) |
+| T196i | done, on `mgr/session-172-batch` (Go DeepSeek Flash, 2 runs) | — | ADR-0039 F0l part i: delete the `/relations` `not_executed` row (`crpg-data`; kind C; depends on T196g) |
 | T197 | open | — | ADR-0039 F0m-1: Godot embedding on the definition (`crpg-godot`; kind C; depends on F0l, F0k) |
 | T198 | open | — | ADR-0039 F0m-2: Godot single-player save and load through `attach` (`crpg-godot`; kind C; depends on F0m-1) |
 | T199a | done (batch, `57f8dc1b`) | — | ADR-0039 F0n part a: the shared walker in the CLI (`crpg-cli`; kind C; H-dep approved D98; depends on —) |
 | T199b | open | — | ADR-0039 F0n part b: the compile manifest and snapshots (`crpg-data`, test files only; kind C; depends on T199a) |
 | T199c | done on the S156 batch: Go DeepSeek Flash attempt 1 PASS 11.5 min; keys Go MiMo PASS 10.6 min (8 tests agree; Muse Spark refused `model`); Go MiMo review `fix`, 5 low (plain-mode halves of V3/V5/V6/V8/V9) accepted: the keys file asserts both renderings | — | ADR-0039 F0n part c: `validate` is the compile, two keys (`crpg-cli`; kind C; H-dep approved D98; depends on T199a, T199b) |
 | T199d | open | — | ADR-0039 F0n part d: the combat commands on the definition (`crpg-cli`; kind C; depends on T199c) |
-| T200 | contract next: two drafts in `docs/reviews/T200-host-campaign-draft-{a,b}.md` | — | ADR-0039 F0f: Host holds the `Campaign` (`crpg-server`; kind C, S; depends on F0l, F0c-2b, F0i-2) |
+| T200 | contract written and reviewed (`tasks/T200.md`), waits on the user (`tasks/DECISIONS-2026-12-30.md`); built after T171b1 and T191b | — | ADR-0039 F0f: Host holds the `Campaign` (`crpg-server`; kind C, S; depends on F0l, F0c-2b, F0i-2) |
 | T201 | open | — | ADR-0039 F0c-2c: Quest move, step 4 (`crpg-godot` (tests); kind C; depends on F0f) |
 | T202 | open | — | ADR-0039 F0c-2d: Quest move, step 5 (`crpg-sim`; kind C, S; depends on F0c-2c, F0c-2b2) |
 | T203a | done on the S159 batch: protocol v5 wire core, two keys, H-filter review gaps closed (S-set approved, D107) | — | ADR-0039 F0g part a: v5 wire core: version 5, intent frame, `Call`, `WireValue`, `OperationResult`, refusal codes (`crpg-net`; kind C, S, H-filter; depends on —) |
@@ -1041,3 +1041,4 @@ Record it here, one line per week.
 - 2026-12-29 (UTC) · claude-code/opus-5.6 (manager) + T230 merged · Marked T230 done and updated the T171 row.
 - 2026-12-29 (UTC) · claude-code/opus-5.6 (manager) + D112 · Marked T171b3 approved and added T171b8 to the T171 row.
 - 2026-12-30 (UTC) · claude-code/opus-5.6 (manager) + S170 bookkeeping · Updated the T171 row with T171a3 built and the T196h, T196i and T200 rows with their briefs and drafts.
+- 2026-12-30 (UTC) · claude-code/opus-5.6 (manager) + S171 bookkeeping · Marked T196h and T196i done and T200 as waiting for the user's approval.
