@@ -556,7 +556,7 @@ fn absent_options_are_today() {
 /// A6 (B-6).
 #[test]
 fn row_n10_and_schema() {
-    let last = &NOT_EXECUTED[43];
+    let last = &NOT_EXECUTED[42];
     assert_eq!(
         (last.family, last.pattern, last.status, last.owner),
         (
@@ -580,9 +580,9 @@ fn row_n10_and_schema() {
         new[0].message,
         "no run time applies a ruleset option's grants; owner: F3"
     );
-    assert_eq!(not_executed_findings(&with, &NOT_EXECUTED[43..44]).len(), 1);
+    assert_eq!(not_executed_findings(&with, &NOT_EXECUTED[42..43]).len(), 1);
     assert_eq!(
-        not_executed_findings(&alone, &NOT_EXECUTED[43..44]),
+        not_executed_findings(&alone, &NOT_EXECUTED[42..43]),
         Vec::new()
     );
 

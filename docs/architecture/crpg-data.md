@@ -779,7 +779,7 @@ surface: `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
 `MAX_ID_PART_BYTES`, `MAX_OPERATION_ID_BYTES`, `Trigger::kind_word`,
 `NodeBody::kind_word`, `id_namespace`, `is_engine_namespace`, `is_id_part` and
 `is_operation_id`. `runnable` adds `Condition`, `NotExecutedRow`,
-`NOT_EXECUTED` (47 rows) and `not_executed_findings`, and extends
+`NOT_EXECUTED` (50 rows) and `not_executed_findings`, and extends
 `validate_runnable` with the five positioned page and encounter errors, the
 `several_start_encounters` warning and the table warnings, sorted once. Seven
 `DiagnosticCode` variants join after T186's three.
@@ -823,7 +823,7 @@ surface: `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
   override on item placements (owner F0j-1; `PlacementPrefabIn` narrows the
   row, as T193c applies creature `/stats/<k>` and `/faction` overrides),
   `Campaign`/`Area` variable declarations (owner F4),
-  `Faction.relations` (F0l) and the whole `crpg.ui/1` document (F9) have no
+  `Faction.relations` (F0l, deleted by T196i) and the whole `crpg.ui/1` document (F9) have no
   reader at this merge. Tags and `Campaign.entry` are deliberately absent.
 - **The `on`-written page (Reading 11).** T103 B-E3 writes a standalone graph
   with no `area`; row 30 warns on it. Whether `on` should stop writing
@@ -863,6 +863,7 @@ has code of its own, so the one-line deletion leaves no dead code behind.
 - 2026-12-22 (UTC) · opencode/deepseek-v4.1-flash-free (implementer) + T187a · Documented the executable set, id grammar, page and encounter runnable findings, the `not_executed` table, the matcher grammar and the rule that a wiring task never deletes its own row.
 - 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211b · Recorded `PlacementPrefabIn`, the deleted placement `/faction` row, the item-only `/stats/*` row and the `F0l` owner on `Faction.relations`, reducing the table to 34 rows.
 - 2026-12-25 (UTC) · opencode-go/deepseek-v4.1-flash + T212 · Corrected the campaign variable rows' owner to `F4` (owner line above) now that campaign variables have a store.
+- 2026-12-30 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T196i · Deleted the `Faction.relations` `/relations` row and corrected the table count to 50, because the host reads relations since T196g.
 
 ## Content limits (T188)
 
@@ -1255,7 +1256,7 @@ named damage routes, and a reaction block on an ability. No tag, migration
 edge, family or schema count moves (23 families, 25 schemas), and every
 existing document re-encodes byte for byte. `NOT_EXECUTED` ends with the four
 F3 rows N14–N17 (`/target_bonus_stats`, `/damage_routes`, `/damage/*/route`,
-`/reaction`), 51 rows total. Two new public modules are re-exported at the
+`/reaction`), 50 rows total. Two new public modules are re-exported at the
 root: `damage` (T171a3b) and `reaction` (T171a3c).
 
 ### Shapes

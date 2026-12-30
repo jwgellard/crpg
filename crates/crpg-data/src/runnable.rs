@@ -297,13 +297,6 @@ pub const NOT_EXECUTED: &[NotExecutedRow] = &[
         owner: "none",
     },
     NotExecutedRow {
-        family: "crpg.faction",
-        pattern: "/relations",
-        condition: Condition::NonEmpty,
-        status: "no run time reads faction relations yet",
-        owner: "F0l",
-    },
-    NotExecutedRow {
         family: "crpg.ui",
         pattern: "",
         condition: Condition::Present,

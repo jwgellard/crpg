@@ -311,8 +311,8 @@ fn creation_references_and_row() {
     );
 
     // Row N13.
-    assert_eq!(NOT_EXECUTED.len(), 51);
-    let last = &NOT_EXECUTED[46];
+    assert_eq!(NOT_EXECUTED.len(), 50);
+    let last = &NOT_EXECUTED[45];
     assert_eq!(
         (last.family, last.pattern, last.status, last.owner),
         (
@@ -322,7 +322,7 @@ fn creation_references_and_row() {
             "F3"
         )
     );
-    let findings = not_executed_findings(&clean, &NOT_EXECUTED[46..47]);
+    let findings = not_executed_findings(&clean, &NOT_EXECUTED[45..46]);
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(findings[0].code, DiagnosticCode::NotExecuted);
     assert_eq!(findings[0].file, Some(path("rulesets/srd-lite.json")));
@@ -333,7 +333,7 @@ fn creation_references_and_row() {
     );
     let no_creation = campaign_i(ruleset_i(|_| {}));
     assert_eq!(
-        not_executed_findings(&no_creation, &NOT_EXECUTED[46..47]),
+        not_executed_findings(&no_creation, &NOT_EXECUTED[45..46]),
         Vec::new()
     );
     assert_eq!(

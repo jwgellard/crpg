@@ -463,7 +463,7 @@ fn reaction_absence_row_schema() {
         );
         assert_eq!(found.code, DiagnosticCode::NotExecuted);
     }
-    assert_eq!(NOT_EXECUTED.len(), 51);
+    assert_eq!(NOT_EXECUTED.len(), 50);
     let last = NOT_EXECUTED.last().unwrap();
     assert_eq!(
         (last.family, last.pattern, last.status, last.owner),

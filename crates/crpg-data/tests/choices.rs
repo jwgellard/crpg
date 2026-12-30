@@ -518,8 +518,8 @@ fn choice_grants_resolve() {
 /// B6 (B-11), and the round trip of a present list.
 #[test]
 fn row_n11_and_schema() {
-    assert_eq!(NOT_EXECUTED.len(), 51);
-    let last = &NOT_EXECUTED[44];
+    assert_eq!(NOT_EXECUTED.len(), 50);
+    let last = &NOT_EXECUTED[43];
     assert_eq!(
         (last.family, last.pattern, last.status, last.owner),
         (
@@ -531,7 +531,7 @@ fn row_n11_and_schema() {
     );
     let alone = s1(|_| {});
     let with = s1_with(rb());
-    let findings = not_executed_findings(&with, &NOT_EXECUTED[44..45]);
+    let findings = not_executed_findings(&with, &NOT_EXECUTED[43..44]);
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(findings[0].code, DiagnosticCode::NotExecuted);
     assert_eq!(findings[0].file, Some(path("rulesets/srd-lite.json")));
@@ -541,7 +541,7 @@ fn row_n11_and_schema() {
         "no run time asks a ruleset choice; owner: F3"
     );
     assert_eq!(
-        not_executed_findings(&alone, &NOT_EXECUTED[44..45]),
+        not_executed_findings(&alone, &NOT_EXECUTED[43..44]),
         Vec::new()
     );
     // The ruleset with options and choices is one more warning each than S1 alone.

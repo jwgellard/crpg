@@ -961,12 +961,7 @@ fn faction_relations_row_owner() {
             }],
         }),
     );
-    assert_single_warning(
-        &b,
-        "factions/red.json",
-        "/relations",
-        "no run time reads faction relations yet; owner: F0l",
-    );
+    assert!(not_executed(validate_runnable(&b)).is_empty());
 
     let mut b = fixture_b();
     b.documents.insert(
@@ -1279,7 +1274,7 @@ const PROP: Condition = Condition::RefersTo(&[crpg_data::ObjectKind::Prop]);
 const ITEM_PREFAB: Condition = Condition::PlacementPrefabIn(&[crpg_data::ObjectKind::Item]);
 
 #[rustfmt::skip]
-const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 51] = [
+const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 50] = [
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1stats~1*", condition: ITEM_PREFAB, status: "no run time applies a placement's stat override", owner: "F0j-1" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1inventory", condition: P, status: "no run time reads a placement's inventory override", owner: "F3" },
     NotExecutedRow { family: "crpg.placements", pattern: "/placements/*/overrides/~1model", condition: P, status: "no client loads a placement's model override", owner: "none" },
@@ -1312,7 +1307,6 @@ const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 51] = [
     NotExecutedRow { family: "crpg.quest", pattern: "/states/*/on_enter", condition: NE, status: "no run time runs a quest state's on_enter calls", owner: "F8" },
     NotExecutedRow { family: "crpg.quest", pattern: "/states/*/terminal", condition: Condition::In(&["true"]), status: "no run time reads terminal; only validation does", owner: "T057" },
     NotExecutedRow { family: "crpg.locale", pattern: "", condition: Condition::AfterFirst, status: "only one locale is read", owner: "none" },
-    NotExecutedRow { family: "crpg.faction", pattern: "/relations", condition: NE, status: "no run time reads faction relations yet", owner: "F0l" },
     NotExecutedRow { family: "crpg.ui", pattern: "", condition: P, status: "no client draws the ruleset UI document yet", owner: "F9" },
     NotExecutedRow { family: "crpg.effect", pattern: "/lifetime", condition: P, status: "no run time applies a permanent, while-equipped or until-rest lifetime", owner: "F3" },
     NotExecutedRow { family: "crpg.effect", pattern: "/modifiers/*/condition", condition: P, status: "no rule reads a modifier's condition", owner: "F3" },
@@ -1336,7 +1330,7 @@ const EXPECTED_NOT_EXECUTED: [NotExecutedRow; 51] = [
 /// S8 (B-8).
 #[test]
 fn table_is_the_contract() {
-    assert_eq!(NOT_EXECUTED.len(), 51);
+    assert_eq!(NOT_EXECUTED.len(), 50);
     assert_eq!(NOT_EXECUTED, EXPECTED_NOT_EXECUTED.as_slice());
 }
 /// S9 (Reading 9).
@@ -1363,7 +1357,7 @@ fn deleting_a_row_removes_only_its_warning() {
         .filter(|(i, _)| *i != 2)
         .map(|(_, row)| row)
         .collect();
-    assert_eq!(without_row4.len(), 50);
+    assert_eq!(without_row4.len(), 49);
     let remaining = not_executed_findings(&b, &without_row4);
     assert_eq!(remaining.len(), 1, "{remaining:?}");
     assert_eq!(
