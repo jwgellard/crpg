@@ -12,8 +12,8 @@ Public modules `types`, `ir`, `document`, `canonical`, `package`, `loader`,
 `schema`, `error`, `validation`, `migrations`, `introspection`,
 `action_signatures` (T029a), `pointer_edit` (T058a), `runnable` (T186),
 `condition` (T171a1a), `equipment` (T171a1b/c), `rest` (T171a1d), `grant`
-(T171a2a/b), `progression` (T171a2c) and `creation` (T171a2d) re-export their
-public items at the root. T010 lists every required model, field and variant.
+(T171a2a/b), `progression` (T171a2c), `creation` (T171a2d), `damage` (T171a3b)
+and `reaction` (T171a3c) re-export their public items at the root. T010 lists every required model, field and variant.
 Operations are `read_document`, `write_document`, `canonical_json`,
 `generated_schemas`, `resolve_packages`, `asset_digest`, `assets_lock_digest`,
 `make_campaign_lock`, both lock read/write pairs, `load_campaign`,
@@ -46,15 +46,15 @@ extend the surface casually.
   both dispatch and `schema_versions`, with no caller registration.
 - Reject unknown fields. Only `_note` (and the optional-missing `effect`,
   `natural_die`, `round_ticks`, `recovery_ticks`, `repeats_in_real_time`,
-  `derived`, `initiative`, `bonus_stats`, `range`, damage `dice`, `grants`,
+  `derived`, `initiative`, `bonus_stats`, `range`, damage `dice` and `route`, `grants`,
   `creature_persistence`, `late_join`, `effects_on_exit`, `movement` and its
   `measure`, encounter `respawns` and `engage`, the prefab `model` of
   creature, item and prop, a placement's `tags`, a `death` trigger's `subject`
   a `quest_state_change` trigger's `quest` and `state`, the campaign's `players`
   and a variable declaration's `replicated`, the effect `lifetime` and modifier
   `condition`, item `equip`, creature `equipped`, ruleset `slots`, `item_totals`,
-  `rests`, `options`, `choices`, `progressions` and `creation`, ability
-  `item_costs`, and the optional members of the `condition`, `equipment`, `rest`,
+  `rests`, `options`, `choices`, `progressions`, `creation` and `damage_routes`, ability
+  `item_costs`, `target_bonus_stats` and `reaction`, and the optional members of the `condition`, `equipment`, `rest`,
   `grant`, `progression` and `creation` shapes) may
   be missing; other nullable fields
   need a required-nullable serde helper and matching schema required annotation.
@@ -748,3 +748,37 @@ rounds effect is M3; `permanent` and `until_rest` give no finding.
   path.
 
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a2e · Recorded the three creation/progression modules, `ALLOWED_CREATURE`, the four optional-missing ruleset members, the 47-row `NOT_EXECUTED` count, the grant-site `misplaced_effect` cases and the step-kind and `GrantScope` traps.
+
+## Combat extras (T171a3)
+
+Public modules `damage` (T171a3b) and `reaction` (T171a3c) are re-exported at
+the root. `damage` holds `DamageRouteWire` (`route`, `steps`),
+`DamageStepWire` (`target`), `DamageTargetWire` (`pool`, `stat`),
+`MAX_DAMAGE_ROUTES` (64) and `MAX_DAMAGE_STEPS` (8), with
+`validate_damage_routes_local` for the ruleset's read-time rules; `reaction`
+holds `ReactionWire` (`trigger`, `choice`, optional `unanswered` and
+`requires`), `ReactionTriggerWire` (`leaves_reach`, `targeted`),
+`ReactionChoiceWire` (`ask`, `auto`), `ReactionUnansweredWire` (`pass`,
+`use`), `REACTION_TRIGGER_KINDS` and `RESERVED_REACTION_TRIGGER_KINDS`, with
+`validate_reaction_local`. `DiagnosticCode::UnknownDamageRoute`
+(`unknown_damage_route`) follows `MisplacedEffect`.
+`Ability.target_bonus_stats`, `Ability.reaction`, `DamageEntry.route` and
+`Ruleset.damage_routes` are optional-missing at the current tags (D32c): no
+tag, migration edge, family or schema count move (23 families, 25 schemas).
+Cross-document findings are `unknown_stat` at `/target_bonus_stats/<i>`,
+`/reaction/requires` and `unknown_damage_route` at `/damage/<i>/route`;
+`NOT_EXECUTED` ends with N14–N17 (`/target_bonus_stats`, `/damage_routes`,
+`/damage/*/route`, `/reaction`), 51 rows total.
+
+- **Trap: a new reaction trigger kind joins `REACTION_TRIGGER_KINDS` and
+  `ReactionTriggerWire` together.** The hand-written `Deserialize` reads
+  `type` first and checks those lists before matching the variant, so adding
+  only one side desynchronizes the decode; reserved kinds stay in
+  `RESERVED_REACTION_TRIGGER_KINDS` for their own message.
+- **Trap: a damage route step's floor is 0 and death is the health stat's
+  transition alone.** A step absorbs up to the target's current value above
+  zero and overflows the rest; the walk always completes and the target dies
+  only when health was above zero before and is zero after, wherever the
+  health step sits. A route with no health step never kills.
+
+- 2026-12-30 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a3d · Recorded the combat-extras modules, the four optional-missing members, the 51-row `NOT_EXECUTED` count and the trigger-kind and damage-floor traps so later changes extend both sides of each list and rule together.
