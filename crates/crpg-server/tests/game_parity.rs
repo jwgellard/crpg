@@ -36,7 +36,7 @@ use crpg_server::save::{load_host_file, save_host_file, SaveIdentity, HOST_SAVE_
 use crpg_sim::EncounterMode;
 use definition::{def, ent, files, mp, with, Files, CFG, E, F, N, S, T};
 use rig::{
-    client_config, credential, cred_bytes, decode_frame, identity, loopback, Replica, State,
+    client_config, cred_bytes, credential, decode_frame, identity, loopback, Replica, State,
     DEADLINE, V2,
 };
 use serde_json::{json, Value};
@@ -47,7 +47,9 @@ const FIXTURE_REL: &str = "crates/crpg-server/tests/fixtures/game_parity";
 
 /// Main quest id and states from `quests/main.json` in `tests/fixtures/game_parity`.
 fn q_main() -> Ulid {
-    "0000000000000000000000Q000".parse().expect("main quest ulid")
+    "0000000000000000000000Q000"
+        .parse()
+        .expect("main quest ulid")
 }
 fn q_main_completed() -> Ulid {
     "0000000000000000000000Q002"
@@ -57,10 +59,14 @@ fn q_main_completed() -> Ulid {
 
 /// Any-death quest id and state from `quests/any.json` in `tests/fixtures/game_parity`.
 fn q_any() -> Ulid {
-    "0000000000000000000000Q100".parse().expect("any quest ulid")
+    "0000000000000000000000Q100"
+        .parse()
+        .expect("any quest ulid")
 }
 fn q_any_seen() -> Ulid {
-    "0000000000000000000000Q101".parse().expect("any quest seen ulid")
+    "0000000000000000000000Q101"
+        .parse()
+        .expect("any quest seen ulid")
 }
 
 /// The seed pinned by running `embedded_and_dedicated_end_alike` over
@@ -148,8 +154,14 @@ fn player_grant(host: &Host) -> crpg_server::host::SeatGrant {
         .expect("campaign has a 'player' seat grant")
 }
 
-fn first_intent_against(host: &Host, peer: PeerHandle, target_net: NetId) -> Option<crpg_server::host::LegalIntent> {
-    let options = host.legal_intents(peer).expect("bound peer reads legal intents");
+fn first_intent_against(
+    host: &Host,
+    peer: PeerHandle,
+    target_net: NetId,
+) -> Option<crpg_server::host::LegalIntent> {
+    let options = host
+        .legal_intents(peer)
+        .expect("bound peer reads legal intents");
     options.into_iter().find(|intent| {
         matches!(
             intent.body,
@@ -275,7 +287,10 @@ impl ClientView {
     fn assert_alike(&self, other: &ClientView, what: &str) {
         assert_eq!(self.epoch, other.epoch, "{what}: epoch");
         assert_eq!(self.next_seq, other.next_seq, "{what}: next_seq");
-        assert_eq!(self.replica.next, other.replica.next, "{what}: replica.next");
+        assert_eq!(
+            self.replica.next, other.replica.next,
+            "{what}: replica.next"
+        );
         assert_eq!(self.state(), other.state(), "{what}: replica state");
         assert_eq!(self.receipts, other.receipts, "{what}: receipts");
         assert_eq!(self.turn_count, other.turn_count, "{what}: turn_count");
@@ -518,11 +533,7 @@ impl ParityPair {
     /// lockstep: per try the clock advances by 1 ms, E and D step at that same
     /// clock, both clients are read and the wait sleeps 1 ms. The wait stays
     /// strictly below the AI delay, so an armed AI act never fires inside it.
-    fn wait_until(
-        &mut self,
-        what: &str,
-        mut cond: impl FnMut(&ClientView, &ClientView) -> bool,
-    ) {
+    fn wait_until(&mut self, what: &str, mut cond: impl FnMut(&ClientView, &ClientView) -> bool) {
         let start = Instant::now();
         let clock_start = self.clock;
         loop {
@@ -624,12 +635,7 @@ impl ParityPair {
     fn end_dedicated(pair: Option<Self>) -> (Host, Host) {
         let taken = pair.expect("pair still running");
         drop(taken.client_d);
-        let host_d = taken
-            .loop_d
-            .into_hosting()
-            .into_quic()
-            .shutdown(false)
-            .host;
+        let host_d = taken.loop_d.into_hosting().into_quic().shutdown(false).host;
         drop(taken.client_e);
         let host_e = taken.loop_e.into_hosting().into_host();
         (host_d, host_e)
@@ -880,15 +886,20 @@ fn embedded_and_dedicated_end_alike() {
     assert!(live.host_d().event_pages_bound());
     assert_eq!(live.host_e().ai_actors(), vec![live.f_entity]);
     assert_eq!(live.host_d().ai_actors(), vec![live.f_entity]);
-    assert!(live.host_e().ai_sides().hostile(live.f_entity, live.e_entity));
-    assert!(live.host_d().ai_sides().hostile(live.f_entity, live.e_entity));
+    assert!(live
+        .host_e()
+        .ai_sides()
+        .hostile(live.f_entity, live.e_entity));
+    assert!(live
+        .host_d()
+        .ai_sides()
+        .hostile(live.f_entity, live.e_entity));
 
     let outcome = run_parity_script(pair.as_mut().expect("pair running"), None);
     assert!(
         outcome.encounter_ended,
         "the encounter ended within {} commands (sent {})",
-        MAX_COMMANDS,
-        outcome.commands_sent
+        MAX_COMMANDS, outcome.commands_sent
     );
     assert!(outcome.commands_sent >= 1, "at least one hero command ran");
     assert_eq!(outcome.stopped_after_command, None);
@@ -997,12 +1008,20 @@ fn restore_without_attach_breaks_parity() {
     // and operating the host cannot proceed.
     let grant_d = player_grant(pair.host_d());
     assert_eq!(
-        loaded_d.bind_peer(grant_d.control.clone(), grant_d.disclosure.clone(), loaded_now),
+        loaded_d.bind_peer(
+            grant_d.control.clone(),
+            grant_d.disclosure.clone(),
+            loaded_now
+        ),
         Err(HostError::NotAttached),
         "bind_peer with the seat grant is refused while unattached"
     );
     assert_eq!(
-        loaded_d.bind_snapshot_peer(grant_d.control.clone(), grant_d.disclosure.clone(), loaded_now),
+        loaded_d.bind_snapshot_peer(
+            grant_d.control.clone(),
+            grant_d.disclosure.clone(),
+            loaded_now
+        ),
         Err(HostError::NotAttached)
     );
     assert_eq!(loaded_d.unpause(loaded_now), Err(HostError::NotAttached));
@@ -1069,9 +1088,15 @@ fn restore_without_attach_breaks_parity() {
     }
 
     assert!(e_ended, "E reached the end of the encounter");
-    assert!(e_commands > 3, "E continued past command 3 (sent {e_commands})");
+    assert!(
+        e_commands > 3,
+        "E continued past command 3 (sent {e_commands})"
+    );
     let e_end_hash = pair.host_e().authority_hash();
-    assert_eq!(pair.host_e().quest_state(q_main()), Some(q_main_completed()));
+    assert_eq!(
+        pair.host_e().quest_state(q_main()),
+        Some(q_main_completed())
+    );
     assert!(
         !pair
             .loop_e
@@ -1172,7 +1197,10 @@ fn different_pacer_breaks_parity() {
     assert!(host_d.last_capture() > 0, "D recorded host operations");
 
     // Before either pacer fired (<= 250 ms), both agreed; afterwards they diverged.
-    assert!(agreed_before_fire, "E and D started identical before 300 ms");
+    assert!(
+        agreed_before_fire,
+        "E and D started identical before 300 ms"
+    );
     assert_eq!(diverged_at, Some(300), "D's 300 ms pacer fired first");
     assert_ne!(
         host_e.authority_hash(),
@@ -1207,11 +1235,21 @@ fn changed_relation_breaks_parity() {
     let mut pair_e = ParityPair::start(&def_e, PINNED_SEED);
     let mut pair_d = Some(ParityPair::start(&def_d, PINNED_SEED));
     let start_hash_e = pair_e.host_e().authority_hash();
-    let start_hash_d = pair_d.as_ref().expect("D running").host_d().authority_hash();
+    let start_hash_d = pair_d
+        .as_ref()
+        .expect("D running")
+        .host_d()
+        .authority_hash();
 
     // Verify the authored relation difference reached both hosts' `ai_sides`.
-    assert!(pair_e.host_e().ai_sides().hostile(pair_e.f_entity, pair_e.e_entity));
-    assert!(pair_e.host_e().ai_sides().hostile(pair_e.e_entity, pair_e.f_entity));
+    assert!(pair_e
+        .host_e()
+        .ai_sides()
+        .hostile(pair_e.f_entity, pair_e.e_entity));
+    assert!(pair_e
+        .host_e()
+        .ai_sides()
+        .hostile(pair_e.e_entity, pair_e.f_entity));
     {
         let d = pair_d.as_ref().expect("D running");
         assert!(!d.host_d().ai_sides().hostile(d.f_entity, d.e_entity));
@@ -1230,7 +1268,10 @@ fn changed_relation_breaks_parity() {
         "E sent hero commands until the fight ended (sent {})",
         outcome_e.commands_sent
     );
-    assert_eq!(pair_e.host_e().quest_state(q_main()), Some(q_main_completed()));
+    assert_eq!(
+        pair_e.host_e().quest_state(q_main()),
+        Some(q_main_completed())
+    );
     assert!(
         !pair_e
             .loop_e
@@ -1248,7 +1289,11 @@ fn changed_relation_breaks_parity() {
         outcome_d.encounter_ended,
         "D's encounter terminated peacefully after F's EndTurn"
     );
-    let end_hash_d = pair_d.as_ref().expect("D running").host_d().authority_hash();
+    let end_hash_d = pair_d
+        .as_ref()
+        .expect("D running")
+        .host_d()
+        .authority_hash();
     assert_ne!(
         end_hash_d, start_hash_d,
         "D's AI act (F's EndTurn) actually executed and moved D's authority"
@@ -1266,8 +1311,18 @@ fn changed_relation_breaks_parity() {
             .is_empty(),
         "D's peaceful encounter ended with no active head"
     );
-    assert!(pair_d.as_ref().expect("D running").host_d().quest_state(q_main()).is_none());
-    assert!(pair_d.as_ref().expect("D running").host_d().quest_state(q_any()).is_none());
+    assert!(pair_d
+        .as_ref()
+        .expect("D running")
+        .host_d()
+        .quest_state(q_main())
+        .is_none());
+    assert!(pair_d
+        .as_ref()
+        .expect("D running")
+        .host_d()
+        .quest_state(q_any())
+        .is_none());
 
     // Prove D's client command path is also live (send an EndTurn from D's
     // client and observe its receipt over loopback).
@@ -1286,9 +1341,7 @@ fn changed_relation_breaks_parity() {
     d.client_d.send(&probe);
     let probe_now = 1_000 * (MAX_COMMANDS + 1);
     d.loop_e.step(probe_now).expect("E steps at probe clock");
-    d.loop_d
-        .step(probe_now)
-        .expect("D processes client frame");
+    d.loop_d.step(probe_now).expect("D processes client frame");
     d.clock = probe_now;
     d.wait_until("D receives probe receipt", |_, v| v.has_receipt(d_seq));
     assert!(d.client_d.view.receipt_status(d_seq).is_some());
@@ -1306,8 +1359,5 @@ fn changed_relation_breaks_parity() {
 
     // D's host comes out by the adapter's own shutdown path to read its page runs.
     let (mut host_d, _host_e) = ParityPair::end_dedicated(pair_d.take());
-    assert!(
-        host_d.take_page_runs().is_empty(),
-        "no death page ran on D"
-    );
+    assert!(host_d.take_page_runs().is_empty(), "no death page ran on D");
 }
