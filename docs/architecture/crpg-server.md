@@ -1986,6 +1986,23 @@ and the `ai` flag, and removes T176's pages guard.
   `tests/support/definition.rs` carries the shared campaign helpers including
   `ent(h, p)`; `tests/host_save_digest.rs` (E1–E9 and two order and range
   pins) covers the version 2 header, the digest check and the gate.
+- **Game-parity fixture (T196h, F0m-1, AT16).** `tests/fixtures/game_parity/`
+  is a copy of `crates/crpg-game/tests/fixtures/pages` (the death page on
+  placement `F` that sets `quests/main.json`) with factions `S` (heroes) and
+  `T` (goblins) given the one relation `S → T` at `-50`; F0m-1 reads this
+  same directory by path. `tests/game_parity.rs` is the server half:
+  `embedded_and_dedicated_end_alike` (H1) drives `LocalHost` (E) and
+  `QuicHosting` over loopback (D) from the same seed 7, the same `"player"`
+  seat grant and one manual clock, operator-paused so no cycle ticks, with
+  scripted hero commands and the one `AiDriver::new()` per hosting, and
+  asserts equal `authority_hash`, `quest_state`, `take_page_runs()` and
+  client views with the goblin dead and the quest set;
+  `restore_without_attach_breaks_parity` (H2),
+  `different_pacer_breaks_parity` (H3) and `changed_relation_breaks_parity`
+  (H4) are the three controls that must differ. The v1/v2 sessions the
+  contract binds receive no frame for a host operation (`host_action`,
+  `drive_ai`), so host-driven turns are asserted on host state and only
+  command-commit frames are compared on the clients.
 
 ## Agent log
 
@@ -2040,3 +2057,4 @@ and the `ai` flag, and removes T176's pages guard.
 - 2026-12-27 (UTC) · claude-code/sonnet-5.5 (implementer) + T196e · Added the version 2 save header, the attach digest check and the `NotAttached` gate to the `save` bullet and "Host bootstrap (T196)", and the new `bootstrap.rs` items to the file-map row, so the doc describes the digest header F0l part e lands.
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196f · Added the `serve` module bullet to "Host bootstrap (T196)" and a "Where the stages live (T196f)" paragraph to "The dedicated binary (T040b)" naming `src/serve.rs` as the library OS adapter, so the doc describes the lifted start-up stages and `load_definition`.
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196g · Rewrote "The dedicated binary (T040b)" for the campaign-directory configuration, `mode`/`seed`, slot invitations, the `ai` flag and the removed keys and F0x guard, updated the gate-13 smokes, `serve`'s signature and the tests, so the doc matches the binary on a campaign directory.
+- 2026-12-30 (UTC) · opencode-go/deepseek-v4.1-flash + T196h · Added the game-parity fixture paragraph naming `tests/fixtures/game_parity` for F0m-1 and the H1–H4 tests, so the shared fixture and its server-half proofs have one documented home.
