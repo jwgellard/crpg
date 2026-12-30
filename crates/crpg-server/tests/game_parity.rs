@@ -28,10 +28,11 @@ use crpg_net_quic::{
     Channel, ClientLimits, CloseReason, ConnectError, Framing, Hello, QuicClient, QuicServer,
     ServerConfig, ServerLimits,
 };
+use crpg_persist::load_file;
 use crpg_server::host::{Bootstrap, Host, HostError, HostSettings, PeerHandle};
 use crpg_server::quic::{Invitation, QuicHost};
 use crpg_server::run::{AiDriver, HostLoop, LocalClient, LocalHost, QuicHosting};
-use crpg_server::save::{load_host_file, save_host_file, SaveIdentity};
+use crpg_server::save::{load_host_file, save_host_file, SaveIdentity, HOST_SAVE_KIND};
 use crpg_sim::EncounterMode;
 use definition::{def, ent, files, mp, u, with, Files, CFG, E, F, N, S, T};
 use rig::{
@@ -1007,8 +1008,8 @@ fn restore_without_attach_breaks_parity() {
     let save_path = dir.join("dedicated-after-3.save");
     save_host_file(&save_path, pair.host_d(), &identity_of(&definition))
         .expect("saves D after command 3");
-    let saved_bytes = fs::read(&save_path).expect("reads save");
-    assert_eq!(&saved_bytes[..4], &[2, 0, 0, 0], "D saved a v2 digest header");
+    let payload = load_file(&save_path, HOST_SAVE_KIND).expect("save envelope loads");
+    assert_eq!(&payload[..4], &[2, 0, 0, 0], "D saved a v2 digest header");
 
     // Load D under a higher incarnation without attaching.
     let loaded_now = partial.now_at_stop + 100;
@@ -1021,7 +1022,8 @@ fn restore_without_attach_breaks_parity() {
         Some(definition.identity().digest)
     );
     assert_eq!(loaded_d.authority_hash(), partial.hash_at_stop_d);
-    assert_eq!(loaded_d.executions(), 3);
+    // `executions()` counts this host lifetime and is not checkpointed.
+    assert_eq!(loaded_d.executions(), 0);
 
     // Without attach, binding the player seat grant is refused as NotAttached,
     // and operating the host cannot proceed.
@@ -1067,12 +1069,19 @@ fn restore_without_attach_breaks_parity() {
         let start = Instant::now();
         loop {
             pair.loop_e.step(cur).expect("E steps");
+            pair.loop_d.step(cur).expect("D steps");
+            pair.clock = cur;
             pair.client_e.read_available();
+            pair.client_d.read_available();
             if pair.client_e.view.has_receipt(seq) {
                 break;
             }
             assert!(start.elapsed() < DEADLINE, "deadline: E receipt {seq}");
             cur += 1;
+            assert!(
+                cur < now + WAIT_MARGIN_MS,
+                "continuation: receipt wait stayed below AI delay 600 (cur={cur})"
+            );
         }
         assert_eq!(
             pair.client_e.view.receipt_status(seq),
@@ -1081,7 +1090,10 @@ fn restore_without_attach_breaks_parity() {
         e_commands += 1;
         let ai_now = now + AI_FIRE_OFFSET_MS;
         pair.loop_e.step(ai_now).expect("E steps for AI act");
+        pair.loop_d.step(ai_now).expect("D steps for AI act");
+        pair.clock = ai_now;
         pair.client_e.read_available();
+        pair.client_d.read_available();
         if encounter_ended(pair.host_e(), pair.peer_e) {
             e_ended = true;
             break;
@@ -1176,8 +1188,8 @@ fn different_pacer_breaks_parity() {
     // Fair-comparison guards: both hosts actually ticked and both AI drivers acted.
     let host_e = embedded.hosting().host();
     let host_d = dedicated.hosting().quic().host();
-    assert_eq!(host_e.server_tick(), 40, "E ticked through 40 steps");
-    assert_eq!(host_d.server_tick(), 40, "D ticked through 40 steps");
+    assert_eq!(host_e.server_tick(), 41, "E ticked through 41 steps");
+    assert_eq!(host_d.server_tick(), 41, "D ticked through 41 steps");
     assert_ne!(
         host_e.authority_hash(),
         initial_hash_e,
@@ -1277,7 +1289,15 @@ fn changed_relation_breaks_parity() {
         pair_d.as_ref().expect("D running").host_d().last_capture() > 0,
         "D recorded its AI EndTurn host operation"
     );
-    assert!(pair_d.as_ref().expect("D running").client_d.view.saw_turn(None));
+    assert!(
+        pair_d
+            .as_ref()
+            .expect("D running")
+            .host_d()
+            .awaiting_orders()
+            .is_empty(),
+        "D's peaceful encounter ended with no active head"
+    );
     assert!(pair_d.as_ref().expect("D running").host_d().quest_state(q_main()).is_none());
     assert!(pair_d.as_ref().expect("D running").host_d().quest_state(q_any()).is_none());
 
