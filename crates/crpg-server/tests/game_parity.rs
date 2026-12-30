@@ -34,7 +34,7 @@ use crpg_server::quic::{Invitation, QuicHost};
 use crpg_server::run::{AiDriver, HostLoop, LocalClient, LocalHost, QuicHosting};
 use crpg_server::save::{load_host_file, save_host_file, SaveIdentity, HOST_SAVE_KIND};
 use crpg_sim::EncounterMode;
-use definition::{def, ent, files, mp, u, with, Files, CFG, E, F, N, S, T};
+use definition::{def, ent, files, mp, with, Files, CFG, E, F, N, S, T};
 use rig::{
     client_config, credential, cred_bytes, decode_frame, identity, loopback, Replica, State,
     DEADLINE, V2,
@@ -49,9 +49,6 @@ const FIXTURE_REL: &str = "crates/crpg-server/tests/fixtures/game_parity";
 fn q_main() -> Ulid {
     "0000000000000000000000Q000".parse().expect("main quest ulid")
 }
-fn q_main_started() -> Ulid {
-    "0000000000000000000000Q001".parse().expect("main quest started ulid")
-}
 fn q_main_completed() -> Ulid {
     "0000000000000000000000Q002"
         .parse()
@@ -64,11 +61,6 @@ fn q_any() -> Ulid {
 }
 fn q_any_seen() -> Ulid {
     "0000000000000000000000Q101".parse().expect("any quest seen ulid")
-}
-
-/// The strike ability from `abilities/strike.json`.
-fn strike_id() -> Ulid {
-    u(20)
 }
 
 /// The seed pinned by running `embedded_and_dedicated_end_alike` over
@@ -399,12 +391,8 @@ impl ParityPair {
         // D: dedicated hosting over loopback.
         let mut host_d = Host::start(definition, seed, CFG, 0, mp()).expect("D starts");
         assert!(host_d.is_attached());
-        if std::env::var("DBG_NOPAUSE").is_ok() {
-            eprintln!("DBG no pause");
-        } else {
-            host_d.pause(0).expect("D pauses first");
-            assert_eq!(host_d.paused(), Some(PauseReason::Operator));
-        }
+        host_d.pause(0).expect("D pauses first");
+        assert_eq!(host_d.paused(), Some(PauseReason::Operator));
         let grant_d = player_grant(&host_d);
         let mut qh = QuicHost::start(host_d, bind_dual(), 0).expect("D starts QUIC adapter");
         let cred = cred_bytes(0);
@@ -420,18 +408,7 @@ impl ParityPair {
         hosting_d.set_ai(Some(AiDriver::new().into_quic_hook()));
         let mut loop_d = HostLoop::with_period(hosting_d, 0, period);
 
-        let mut pending_d = if std::env::var("DBG_NONE").is_ok() {
-            eprintln!("DBG no spawn");
-            None
-        } else if std::env::var("DBG_SPAWN").is_ok() {
-            eprintln!("DBG spawn only");
-            Some(std::thread::spawn(|| -> Result<QuicClient, ConnectError> {
-                std::thread::sleep(Duration::from_millis(20));
-                Err(ConnectError::Handshake)
-            }))
-        } else {
-            Some(connect_snapshot_async(addr_d, &cred))
-        };
+        let mut pending_d = Some(connect_snapshot_async(addr_d, &cred));
         let mut client_e = EmbeddedClient {
             link: link_e,
             view: ClientView::new(epoch_e),
@@ -442,16 +419,9 @@ impl ParityPair {
         // neither AI driver fires here).
         let mut clock = 0u64;
         let hello_start = Instant::now();
-        eprintln!("DBG addr_d={addr_d} grant_d={grant_d:?} cred_len={}", cred.len());
-        let config_dbg = client_config(ClientLimits::v1());
-        let hello_dbg = Hello { wire_version: 2, credential: credential(&cred) };
-        eprintln!("DBG client config bind={:?} pin={} limits={config_dbg:?} hello={hello_dbg:?}", config_dbg.bind, config_dbg.pin.to_hex());
         let (quic_d, peer_d) = loop {
-            let _re = loop_e.step(clock).expect("E handshake step");
-            let rd = if std::env::var("DBG_NOLOOPD").is_ok() { crpg_server::run::StepReport { cycle: None, missed: 0 } } else { loop_d.step(clock).expect("D handshake step") };
-            if clock < 3 || clock % 100 == 0 || clock == HANDSHAKE_MAX_MS - 1 {
-                eprintln!("DBG clock={clock} real={:?} rd={rd:?} binding={:?}", hello_start.elapsed(), loop_d.hosting().quic().invitation_binding(inv_d));
-            }
+            loop_e.step(clock).expect("E handshake step");
+            loop_d.step(clock).expect("D handshake step");
             client_e.read_available();
             if let Some((_conn, peer)) = loop_d
                 .hosting()
@@ -460,7 +430,12 @@ impl ParityPair {
                 .expect("D's invitation is registered")
             {
                 break (
-                    pending_d.take().expect("pending client").join().expect("D client thread").expect("D connects"),
+                    pending_d
+                        .take()
+                        .expect("pending client")
+                        .join()
+                        .expect("D client thread")
+                        .expect("D connects"),
                     peer,
                 );
             }
@@ -468,12 +443,6 @@ impl ParityPair {
                 hello_start.elapsed() < DEADLINE,
                 "deadline: D hello accepted"
             );
-            if !(clock < HANDSHAKE_MAX_MS) {
-                eprintln!("DBG client finished={:?} elapsed={:?}", pending_d.as_ref().map(|h| h.is_finished()), hello_start.elapsed());
-                let t = Instant::now();
-                while !pending_d.as_ref().is_some_and(|h| h.is_finished()) && t.elapsed() < Duration::from_secs(3) { loop_d.step(clock); std::thread::sleep(Duration::from_millis(1)); }
-                if pending_d.as_ref().is_some_and(|h| h.is_finished()) { eprintln!("DBG client result: {:?}", pending_d.take().unwrap().join().map(|r| r.map(|c| c.framing()))); }
-            }
             assert!(
                 clock < HANDSHAKE_MAX_MS,
                 "D hello must finish below AI delay 600 (clock={clock})"
@@ -808,7 +777,6 @@ fn run_parity_script(pair: &mut ParityPair, stop_after: Option<u64>) -> ScriptOu
             pair.client_d.quic.wait(Duration::from_millis(1));
         }
         pair.clock = cur;
-        now_at_stop = cur;
         assert_eq!(
             pair.client_e.view.receipt_status(seq),
             Some(ReceiptStatus::Applied),
