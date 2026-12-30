@@ -86,6 +86,10 @@ const AI_FIRE_OFFSET_MS: u64 = 700;
 /// Hard bound for handshake steps at `t = 0` (strictly below `AI_STEP_DELAY_MS`).
 const HANDSHAKE_MAX_MS: u64 = 400;
 
+/// Virtual-time margin any pair wait may span (strictly below
+/// `AI_STEP_DELAY_MS`, so an armed AI act never fires inside a wait).
+const WAIT_MARGIN_MS: u64 = 500;
+
 // ---------------------------------------------------------------------------
 // Fixture loading and in-memory edits.
 // ---------------------------------------------------------------------------
@@ -335,18 +339,6 @@ impl DedicatedClient {
             .try_send_channel(Channel::Lane0, bytes)
             .expect("dedicated client sends");
     }
-
-    fn read_until(&mut self, what: &str, mut cond: impl FnMut(&ClientView) -> bool) {
-        let start = Instant::now();
-        loop {
-            self.read_available();
-            if cond(&self.view) {
-                return;
-            }
-            assert!(start.elapsed() < DEADLINE, "deadline: {what}");
-            self.quic.wait(Duration::from_millis(1));
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -552,30 +544,84 @@ impl ParityPair {
         self.loop_d.hosting().quic().host()
     }
 
+    /// Waits for a condition over both clients while stepping both loops in
+    /// lockstep: per try the clock advances by 1 ms, E and D step at that same
+    /// clock, both clients are read and the wait sleeps 1 ms. The wait stays
+    /// strictly below the AI delay, so an armed AI act never fires inside it.
+    fn wait_until(
+        &mut self,
+        what: &str,
+        mut cond: impl FnMut(&ClientView, &ClientView) -> bool,
+    ) {
+        let start = Instant::now();
+        let clock_start = self.clock;
+        loop {
+            self.client_e.read_available();
+            self.client_d.read_available();
+            if cond(&self.client_e.view, &self.client_d.view) {
+                return;
+            }
+            assert!(start.elapsed() < DEADLINE, "deadline: {what}");
+            self.clock += 1;
+            assert!(
+                self.clock < clock_start + WAIT_MARGIN_MS,
+                "wait '{what}' stayed below AI delay 600 \
+                 (clock={} start={clock_start})",
+                self.clock
+            );
+            self.loop_e.step(self.clock).expect("E steps while waiting");
+            self.loop_d.step(self.clock).expect("D steps while waiting");
+            self.client_e.read_available();
+            self.client_d.read_available();
+            if cond(&self.client_e.view, &self.client_d.view) {
+                return;
+            }
+            self.client_d.quic.wait(Duration::from_millis(1));
+        }
+    }
+
     /// Runs one opening AI turn so `F` (initiative 9) acts first and a hero
     /// heads the turn before command 1 (`now = 1000`). Returns the clock used.
     fn run_opening_goblin_turn(&mut self) -> u64 {
         let fire_at = self.clock.max(AI_FIRE_OFFSET_MS);
-        let turns_before_e = self.client_e.view.turn_count;
-        let turns_before_d = self.client_d.view.turn_count;
-
+        assert_eq!(
+            self.host_e().awaiting_orders(),
+            vec![self.f_entity],
+            "opening: goblin F heads E's turn"
+        );
+        assert_eq!(
+            self.host_d().awaiting_orders(),
+            vec![self.f_entity],
+            "opening: goblin F heads D's turn"
+        );
         self.loop_e.step(fire_at).expect("E opening AI step");
         self.loop_d.step(fire_at).expect("D opening AI step");
         self.clock = fire_at;
         self.client_e.read_available();
-        self.client_d.read_until("D receives opening AI turn frame", |v| {
-            v.turn_count > turns_before_d
-                || v.saw_encounter_end()
-                || v.saw_death(self.f_net.get())
-                || v.saw_death(self.e_net.get())
-        });
-        assert_eq!(self.client_e.view.turn_count, turns_before_e + 1);
-        assert_eq!(self.client_d.view.turn_count, turns_before_d + 1);
+        self.client_d.read_available();
         assert_eq!(
             self.host_e().authority_hash(),
             self.host_d().authority_hash(),
             "opening goblin turn hashes agree"
         );
+        let ended_e = encounter_ended(self.host_e(), self.peer_e);
+        let ended_d = encounter_ended(self.host_d(), self.peer_d);
+        assert_eq!(
+            ended_e, ended_d,
+            "opening goblin turn ends the encounter alike on E and D"
+        );
+        if !ended_e {
+            assert_eq!(
+                self.host_e().awaiting_orders(),
+                vec![self.e_entity],
+                "opening goblin turn passes the turn to hero E"
+            );
+            assert_eq!(
+                self.host_d().awaiting_orders(),
+                vec![self.e_entity],
+                "opening goblin turn passes the turn to hero E on D"
+            );
+        }
         self.assert_frames_alike("after the opening AI turn");
         self.clock
     }
@@ -590,7 +636,7 @@ impl ParityPair {
         let f_died = self.client_e.view.saw_death(f_net);
         let e_died = self.client_e.view.saw_death(e_net);
         let ended = self.client_e.view.saw_encounter_end();
-        self.client_d.read_until("D drains to E's view", |v| {
+        self.wait_until("D drains to E's view", |_, v| {
             v.turn_count >= turns
                 && v.events.len() >= events
                 && (!f_died || v.saw_death(f_net))
@@ -602,26 +648,22 @@ impl ParityPair {
             .assert_alike(&self.client_d.view, &format!("E and D client views {when}"));
     }
 
-    /// Takes D's host out by the adapter's own shutdown path. Call after every
-    /// other read of D's host: `shutdown` closes it, and no further operation
-    /// is admitted.
-    fn end_dedicated(pair: &mut Option<Self>) -> Host {
-        let taken = pair.take().expect("pair still running");
+    /// Takes both hosts out after every other end value is read: D through the
+    /// adapter's own shutdown path (`shutdown` closes it, and no further
+    /// operation is admitted) and E through its embedded hosting.
+    fn end_dedicated(pair: Option<Self>) -> (Host, Host) {
+        let taken = pair.expect("pair still running");
         drop(taken.client_d);
-        taken
+        let host_d = taken
             .loop_d
             .into_hosting()
             .into_quic()
             .shutdown(false)
-            .host
+            .host;
+        drop(taken.client_e);
+        let host_e = taken.loop_e.into_hosting().into_host();
+        (host_d, host_e)
     }
-}
-
-/// Takes E's host out of a pair still holding only E (after
-/// [`ParityPair::end_dedicated`]).
-fn end_embedded(pair: ParityPair) -> Host {
-    drop(pair.client_e);
-    pair.loop_e.into_hosting().into_host()
 }
 
 /// H1's equal-at-the-end values (H-3), read from a host before it is closed.
@@ -680,12 +722,16 @@ fn run_parity_script(pair: &mut ParityPair, stop_after: Option<u64>) -> ScriptOu
 
     for k in 1..=MAX_COMMANDS {
         if encounter_ended(pair.host_e(), pair.peer_e) {
-            pair.client_d.read_until("D reads end-of-encounter frame", |v| {
-                v.saw_encounter_end() || v.turn == Some((None, 0)) || v.turn.is_some_and(|(h, _)| h.is_none())
-            });
+            pair.client_e.read_available();
+            pair.client_d.read_available();
             assert!(
                 encounter_ended(pair.host_d(), pair.peer_d),
                 "command {k}: E and D agree the encounter ended"
+            );
+            assert_eq!(
+                pair.host_e().authority_hash(),
+                pair.host_d().authority_hash(),
+                "command {k}: E and D ended the encounter alike"
             );
             ended = true;
             break;
@@ -716,14 +762,15 @@ fn run_parity_script(pair: &mut ParityPair, stop_after: Option<u64>) -> ScriptOu
             break;
         };
 
-        assert!(
-            pair.client_e.view.saw_turn(Some(pair.e_net.get())),
-            "command {k}: E client sees hero head the turn"
+        assert_eq!(
+            pair.host_e().awaiting_orders(),
+            vec![pair.e_entity],
+            "command {k}: hero heads E's turn"
         );
-        assert!(
-            pair.client_d.view.saw_turn(Some(pair.e_net.get())),
-            "command {k}: D client sees hero head the turn (saw {:?})",
-            pair.client_d.view.turn
+        assert_eq!(
+            pair.host_d().awaiting_orders(),
+            vec![pair.e_entity],
+            "command {k}: hero heads D's turn"
         );
 
         let seq = pair.client_e.view.next_seq;
@@ -774,6 +821,45 @@ fn run_parity_script(pair: &mut ParityPair, stop_after: Option<u64>) -> ScriptOu
         commands_sent += 1;
         pair.assert_frames_alike(&format!("after command {k}'s receipt"));
 
+        // Step once at `now + 700` so the armed AI act fires (or disarms if the
+        // encounter just ended on this command).
+        let ai_now = now + AI_FIRE_OFFSET_MS;
+        assert!(ai_now > pair.clock);
+        pair.clock = ai_now;
+        now_at_stop = ai_now;
+
+        pair.loop_e.step(ai_now).expect("E steps for AI act");
+        pair.loop_d.step(ai_now).expect("D steps for AI act");
+        pair.client_e.read_available();
+        pair.client_d.read_available();
+
+        if encounter_ended(pair.host_e(), pair.peer_e) {
+            assert!(
+                encounter_ended(pair.host_d(), pair.peer_d),
+                "command {k}: E and D agree encounter ended"
+            );
+            assert_eq!(
+                pair.host_e().authority_hash(),
+                pair.host_d().authority_hash(),
+                "command {k} after AI act: E and D hashes agree"
+            );
+            pair.assert_frames_alike(&format!("after command {k} ended the encounter"));
+            ended = true;
+            break;
+        }
+
+        assert_eq!(
+            pair.host_e().authority_hash(),
+            pair.host_d().authority_hash(),
+            "command {k} after AI act: E and D hashes agree"
+        );
+        assert_eq!(
+            pair.host_e().awaiting_orders(),
+            pair.host_d().awaiting_orders(),
+            "command {k} after AI act: E and D expose the same head"
+        );
+        pair.assert_frames_alike(&format!("after command {k}'s AI act"));
+
         if stop_after == Some(commands_sent) {
             assert_eq!(
                 pair.host_e().authority_hash(),
@@ -783,54 +869,6 @@ fn run_parity_script(pair: &mut ParityPair, stop_after: Option<u64>) -> ScriptOu
             stopped_after_command = Some(commands_sent);
             break;
         }
-
-        // Step once at `now + 700` so the armed AI act fires (or disarms if the
-        // encounter just ended on this command).
-        let ai_now = now + AI_FIRE_OFFSET_MS;
-        assert!(ai_now > pair.clock);
-        pair.clock = ai_now;
-        now_at_stop = ai_now;
-
-        let turns_before_ai_e = pair.client_e.view.turn_count;
-        let turns_before_ai_d = pair.client_d.view.turn_count;
-        pair.loop_e.step(ai_now).expect("E steps for AI act");
-        pair.loop_d.step(ai_now).expect("D steps for AI act");
-        pair.client_e.read_available();
-
-        if encounter_ended(pair.host_e(), pair.peer_e) {
-            pair.client_d.read_until("D receives encounter end frame", |v| {
-                v.turn_count > turns_before_ai_d
-                    || v.saw_encounter_end()
-                    || v.saw_death(pair.f_net.get())
-                    || v.saw_death(pair.e_net.get())
-            });
-            assert!(
-                encounter_ended(pair.host_d(), pair.peer_d),
-                "command {k}: E and D agree encounter ended"
-            );
-            pair.assert_frames_alike(&format!("after command {k} ended the encounter"));
-            ended = true;
-            break;
-        }
-
-        pair.client_d
-            .read_until("D receives post-AI turn frame", |v| v.turn_count > turns_before_ai_d);
-        assert_eq!(
-            pair.client_e.view.turn_count,
-            turns_before_ai_e + 1,
-            "command {k}: E received post-AI turn frame"
-        );
-        assert_eq!(
-            pair.client_d.view.turn_count,
-            turns_before_ai_d + 1,
-            "command {k}: D received post-AI turn frame"
-        );
-        assert_eq!(
-            pair.host_e().authority_hash(),
-            pair.host_d().authority_hash(),
-            "command {k} after AI act: E and D hashes agree"
-        );
-        pair.assert_frames_alike(&format!("after command {k}'s AI act"));
     }
 
     ScriptOutcome {
@@ -939,8 +977,7 @@ fn embedded_and_dedicated_end_alike() {
 
     // `QuicHost` gives only shared access while it runs, so D's host is taken
     // out by its own shutdown path now that every other value was read.
-    let mut host_d = ParityPair::end_dedicated(&mut pair);
-    let mut host_e = end_embedded(pair.take().expect("E still running"));
+    let (mut host_d, mut host_e) = ParityPair::end_dedicated(pair.take());
     let runs_e = host_e.take_page_runs();
     let runs_d = host_d.take_page_runs();
     assert!(!runs_e.is_empty(), "the death page produced page runs");
@@ -1260,11 +1297,12 @@ fn changed_relation_breaks_parity() {
     );
     d.client_d.send(&probe);
     let probe_now = 1_000 * (MAX_COMMANDS + 1);
+    d.loop_e.step(probe_now).expect("E steps at probe clock");
     d.loop_d
         .step(probe_now)
         .expect("D processes client frame");
-    d.client_d
-        .read_until("D receives probe receipt", |v| v.has_receipt(d_seq));
+    d.clock = probe_now;
+    d.wait_until("D receives probe receipt", |_, v| v.has_receipt(d_seq));
     assert!(d.client_d.view.receipt_status(d_seq).is_some());
 
     // End hashes (and quests) differ between E and D. Every value of D is read
@@ -1279,7 +1317,7 @@ fn changed_relation_breaks_parity() {
     assert_ne!(e_main_quest, d_main_quest);
 
     // D's host comes out by the adapter's own shutdown path to read its page runs.
-    let mut host_d = ParityPair::end_dedicated(&mut pair_d);
+    let (mut host_d, _host_e) = ParityPair::end_dedicated(pair_d.take());
     assert!(
         host_d.take_page_runs().is_empty(),
         "no death page ran on D"
