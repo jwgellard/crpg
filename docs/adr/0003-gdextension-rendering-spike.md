@@ -12,7 +12,7 @@ else in the plan — a Godot-free simulation core, presentation-only
 GDExtension bridge — depends on this holding.
 
 ## What was built
-A throwaway spike in `C:\CRPG\Dev\spike-gdext` (separate repo, no dependency
+A throwaway spike in `../spike-gdext` (separate repo, no dependency
 on the `crpg` workspace, per spec "Affected: throwaway repo"):
 - Rust `CharacterHerd` (GDExtension class): an array of up to 1,000
   `{position, yaw, anim_state}` structs, advanced at a fixed 20 Hz via
@@ -65,3 +65,5 @@ presentation bridge, no fork.
 
 ## Alternatives rejected
 - Escalating to a Bevy spike (spec §1.4): not triggered — the gate passed.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Removed workstation-specific details from the setup or evidence record.

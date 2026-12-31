@@ -141,8 +141,8 @@ Write the exact version down. You are pinning this, and the version goes in an A
 **This is the actual milestone of the day.** Everything else is installation. This step answers the only question that matters right now: can this machine build a Rust GDExtension that Godot loads?
 
 ```powershell
-mkdir C:\CRPG\dev\spike-gdext
-cd C:\CRPG\dev\spike-gdext
+New-Item -ItemType Directory spike-gdext
+Set-Location spike-gdext
 cargo init --lib
 cargo add godot
 ```
@@ -241,7 +241,7 @@ Then:
 Public from day one: unlimited GitHub Actions minutes, and the licence is permissive anyway.
 
 ```powershell
-cd C:\CRPG\dev
+Set-Location ..
 gh auth login
 gh repo create crpg --public --clone
 cd crpg
@@ -535,3 +535,5 @@ The temptation on day two will be to skip ahead to something visible, because li
 - 2026-09-07 (UTC) · opencode/gpt-6-astra + T009c final audit · Updated the active supersession note to the reported completed final audit and working-tree implementation/verification completion, preserving historical setup text. Review/merge remains outstanding and T009c stays ahead of T009b, with T009a also uncommitted.
 - 2026-09-07 (UTC) · opencode/big-pickle + T009a/T009c merged · Updated the active supersession note to the merged state; T009b is next.
 - 2026-09-07 (UTC) · opencode/big-pickle + T009b merged · Updated the active supersession note to the merged `crpgc replay` wrapper; T010 is next.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Removed workstation-specific details from the setup or evidence record.

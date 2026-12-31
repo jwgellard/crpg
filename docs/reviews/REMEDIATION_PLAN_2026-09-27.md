@@ -61,7 +61,7 @@ neither wording is sufficient evidence of merge or closure of new findings.
 | Gap | Current evidence | Required closure |
 |---|---|---|
 | G1: combat lifecycle/save invariants | [World loading/despawn](../../crates/crpg-sim/src/world.rs) checks references but misses behavioral relationships; failures reproduced above | A: invalid saves fail at load, valid lifecycle transitions remain reloadable |
-| G2: ruleset flexibility not integrated | [Combat data](../../crates/crpg-data/src/combat.rs) has one pool and Int-only declarations; [sim](../../crates/crpg-sim/src/combat.rs) uses the first ability, empty modifier contexts, actor-attribute DC, no natural selector, and automatic turn completion | B: materially different rulesets through the production path |
+| G2: ruleset flexibility not integrated | [Combat data](../../crates/crpg-data/src/combat.rs) has one pool and Int-only declarations; [sim](../../crates/crpg-sim/src/combat/mod.rs) uses the first ability, empty modifier contexts, actor-attribute DC, no natural selector, and automatic turn completion | B: materially different rulesets through the production path |
 | G3: end-to-end critical path incomplete | Server/net/nav/script/persist/edit remain scaffolding; [E017](../../tasks/E017-t018-interface-debt.md) and [E022](../../tasks/E022-server-editor-api-shapes.md) identify missing interfaces | C and F: host-to-view-to-save slice, then minimal creator loop |
 | G4: destructive authoring writes | [CLI writer](../../crates/crpg-cli/src/main.rs) truncates originals; its documented partial-write contract permits data loss | D: crash-safe file replacement and explicit migration recovery |
 | G5: package reuse unproved | [Resolver](../../crates/crpg-data/src/package.rs) selects supplied metadata; combat fixture copies standalone ruleset documents | E: two campaigns load one verified local package |
@@ -483,3 +483,5 @@ owning task's completion record, which holds the native gate detail.
 - 2026-09-27 (UTC) · opencode/muse-spark + T017/B1 ledger entry · Recorded the approved T017 milestone contract (hand-calculated srd-lite content, vacuous B2 with kernel mapping) and the specified B1 data contract; B1 implementation is next.
 - 2026-09-27 (UTC) · opencode/muse-spark + B1/T017b/T017c ledger resolution · Recorded B1 implemented and dual-native-verified with T017b sim compat (ADR-0015 Accepted boundary) and the T017c CLI consumer fix, full workspace plus deny green on both natives with legacy goldens identical, all unmerged; B3 generalization next with its own ADR.
 - 2026-09-27 (UTC) · opencode/muse-spark + T016/T017 landed · Marked work packages A1/A2/B landed (PR #14, `4686a73`, all 9 checks green) with B2 confirmed vacuous; C/D/E/F/P remain specified-pending with the plan's dependency ordering unchanged.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + link maintenance · Pointed the simulation reference at the current combat module.

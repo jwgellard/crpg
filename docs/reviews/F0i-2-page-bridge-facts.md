@@ -220,7 +220,7 @@ pub const PAGES_CALL_OPERATIONS: bool = false;
   - Lint self-tests pin the crate's row: `tools/lint/test_deps.py:509,545,556`.
   - Manifest today: normal `crpg-core`, `crpg-data`, `crpg-sim`; dev `serde_json` (`crates/crpg-script/Cargo.toml:10-16`).
 - Determinism lint (`tools/lint/determinism.py`): `CRATES = ["crpg-core", "crpg-rules", "crpg-sim", "crpg-nav", "crpg-ai", "crpg-game"]` (`:69`); `NO_FLOAT_CRATES = ("crpg-core","crpg-rules","crpg-nav","crpg-ai")` (`:71`), `NO_F64_CRATES = ("crpg-sim","crpg-game")` (`:73`). `crpg-script` is in none of these, so no `determinism.py` rule scans it (`determinism.py:1-30,69-90,275-280`). The crate's own contract still says "no `HashMap`/`HashSet`, no floats" (`crates/crpg-script/AGENTS.md:72-73`) and "uses no `HashMap`/`HashSet` or float" (`:145`).
-- Root `AGENTS.md` (`C:\CRPG\dev\crpg-slots\slot-3\AGENTS.md`): bans `HashMap`/`HashSet` in core/rules/sim/ai/game and floats in core/rules/ai (not `crpg-script`); crate-root `#![forbid(unsafe_code)]` is required on `src/bin/*.rs` too.
+- Root `AGENTS.md` (`../crpg-slots/slot-3/AGENTS.md`): bans `HashMap`/`HashSet` in core/rules/sim/ai/game and floats in core/rules/ai (not `crpg-script`); crate-root `#![forbid(unsafe_code)]` is required on `src/bin/*.rs` too.
 
 ## 10. Risks
 - `PageEffect` derives `Copy` (`crates/crpg-script/src/pages.rs:35`) while `Operation` has `String` and `BTreeMap` (`crates/crpg-sim/src/operation/mod.rs:58-67`); an `Operation` variant drops `Copy`, affecting `EffectHandler` (`pages.rs:74-75`) and by-value `apply_effect` (`interpreter.rs:1154-1158`).
@@ -238,3 +238,5 @@ pub const PAGES_CALL_OPERATIONS: bool = false;
 
 ## Agent log
 - 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T191b-facts · Wrote the F0i-2 fact pack from ADR-0039 F0i-2/A1.3/A1.7/A3.8/AT5b, branch `task/T191a`, and the `crpg-script`/`crpg-data`/`crpg-game` source at base `8c9e0899`.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Removed workstation-specific details from the setup or evidence record.

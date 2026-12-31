@@ -1,7 +1,7 @@
 # F2 combat extras facts (T171a3: reactions, damage routing, target stats in a roll)
 
 Base commit: `6c6c4b843fbc2da09f7e121e731e114df2fe03e0` (2026-12-27, `git log -1 --format="%H %cs"`).
-Date: 2026-12-27 (UTC). Repo root `C:\CRPG\dev\crpg-slots\slot-4`; doc slot, no cargo run.
+Date: 2026-12-27 (UTC). Repo root `../crpg-slots/slot-4`; doc slot, no cargo run.
 
 ## What is asked
 
@@ -164,3 +164,5 @@ Goldens and fixtures that pin the affected documents (abilities, rulesets, creat
 ## Agent log
 
 - 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash + T171a3-facts · Wrote the facts-only pack for T171a3 (reactions, damage routing, target stats) with file:line citations, current data shapes, attack path, reaction seams, F3 not_executed rows, T171a1 reuse, compatibility pins, and noted the stale ADR-0039 target-stat note and missing T171a2/T191 files.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Removed workstation-specific details from the setup or evidence record.
