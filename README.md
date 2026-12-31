@@ -9,6 +9,9 @@ You can play a fight in the terminal or use the Godot client. Two rulesets
 exercise the same simulation. The campaign editor is in development and
 there's no complete campaign to play. See the [current build notes](docs/PROJECT_STATE.md).
 
+At `f93fd93b` the repository had 2,560 commits including merges. The
+[Windows workspace run](#getting-started) passed 5,429 Rust tests.
+
 ## Play a fight
 
 From the repository root, with [rustup](https://rustup.rs) and a native
@@ -21,6 +24,17 @@ cargo run --locked -p crpg-cli -- play --campaign campaigns/fixtures/combat_basi
 ```
 
 Look for **First Blood**, a hero and a goblin. Follow the prompts on the hero's turn.
+
+<details>
+<summary>See First Blood in the Godot client</summary>
+
+![The hero choosing between a strike and ending the turn after the goblin missed](docs/first-blood.png)
+
+The [combat scene](apps/client/scenes/Main.tscn) uses placeholder shapes.
+The Rust host resolves attacks and the client shows the available actions,
+health and combat log. The default adventure scene also supports exploration.
+
+</details>
 
 ## How the work gets checked
 
@@ -39,7 +53,8 @@ flowchart LR
 
 The [team plan](docs/AGENT_TEAM_PLAN.md) sets the limits on delegation.
 The [worker verifier](tools/agents/verify_task.py) defines 11 checks.
-Which run depends on the task. Passing them still leaves judgement calls.
+The task determines which checks run. A reviewer still has to decide
+whether the work meets the brief.
 
 - A worker reported 31 passes for 31 empty tests. [How we caught that failure
   mode](docs/agents/empty-tests.md) explains the new check and its limits.
@@ -182,7 +197,41 @@ cargo build --workspace --locked
 cargo test --workspace --locked
 ```
 
-On memory-constrained Windows hosts, add `-j 3` to limit concurrent builds.
+The count above comes from a Windows MSVC run with Rust 1.98.0. To repeat
+that configuration in a fresh PowerShell session, use the following. It
+reduces disk usage and limits both compilation and test concurrency.
+Two QUIC handshake tests timed out in an earlier run and passed on the
+four-thread run. Use the normal test profile for replay baseline checks.
+
+```powershell
+$env:CARGO_PROFILE_TEST_DEBUG = '0'
+$env:CARGO_INCREMENTAL = '0'
+cargo test --workspace --locked -j 4 --no-fail-fast -- --test-threads=4
+```
+
+Close that session to return to the default profile.
+
+<details>
+<summary>Run the combat scene on Windows with Godot 4.7.2</summary>
+
+Use PowerShell from the repository root with `godot4` on PATH. As in
+[CI](.github/workflows/ci.yml), register the extension before the first
+import so Godot can find the session class. The extension list is a generated
+file in the client's ignored cache. These steps assume a clean checkout.
+
+```powershell
+cargo build --locked -p crpg-godot --features engine
+New-Item -ItemType Directory -Force apps/client/.godot | Out-Null
+'res://crpg.gdextension' | Set-Content -Encoding ascii apps/client/.godot/extension_list.cfg
+godot4 --headless --path apps/client --import | Out-Host
+godot4 --headless --path apps/client -s res://tests/smoke.gd | Out-Host
+godot4 --path apps/client res://scenes/Main.tscn
+```
+
+Expect `smoke.gd OK` before launching the interactive scene.
+
+</details>
+
 For a single crate, replace `<crate>` below with its package name.
 
 ```sh
@@ -236,7 +285,9 @@ These are non-negotiable and loaded by agents every session ([AGENTS.md](AGENTS.
 `Cargo.toml` and enforced for dependencies by [`deny.toml`](deny.toml).
 Full texts: [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE).
 
-## Agent log
+<details>
+<summary>Agent log</summary>
+
 
 - 2026-09-05 (UTC) · opencode/muse-spark + E001/ADR-0008 · Core role now says event queue (generic substrate), sim role names the SimEvent stream; no other rows touched.
 - 2026-09-06 (UTC) · opencode/muse-spark + E009 · ASCII layer diagram now says event queue in core, matching the role table; no other rows touched.
@@ -269,3 +320,7 @@ Full texts: [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE).
 - 2026-12-27 (UTC) · claude/opus-5.6 + user request · Rewrote the opening to explain the agent team, what went wrong and how to try the game, and replaced the stale task-by-task status block with a link to `docs/PROJECT_STATE.md`.
 
 - 2026-12-31 (UTC) · Codex/GPT-6 + engineering review · Added a reproducible demo, evidence links and the limits of the model comparison. Aligned setup with CI.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + README review · Linked the measured workspace count to its test configuration and added a capture from the Godot combat scene. Folded the attribution history for easier reading.
+
+</details>
