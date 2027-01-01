@@ -77,7 +77,7 @@ entry cites a file and line on this branch and states what it says or does.
 - `ADR-0001 decision` (`docs/adr/0001-godot-pinned-not-forked.md:13`) — "Use Godot as an unmodified, version-pinned presentation host, consumed through GDExtension. Keep the entire simulation in Rust crates with no Godot dependency."
 - `ADR-0001 consequences` (`docs/adr/0001-godot-pinned-not-forked.md:19`) — the server can run with no graphics stack; Godot upgrades stay cheap; replacing Godot is a client rewrite, not a project rewrite.
 - `ADR-0001 costs` (`docs/adr/0001-godot-pinned-not-forked.md:22`) — Godot types must be kept out of the core, "enforced by CI lint"; two languages in the client (Rust core, GDScript views).
-- `ADR-0003 spike location` (`docs/adr/0003-gdextension-rendering-spike.md:15`) — throwaway spike in `C:\CRPG\Dev\spike-gdext`, a separate repo with no dependency on the workspace.
+- `ADR-0003 spike location` (`docs/adr/0003-gdextension-rendering-spike.md:15`) — throwaway spike in a separate checkout, a separate repo with no dependency on the workspace.
 - `ADR-0003 what was built` (`docs/adr/0003-gdextension-rendering-spike.md:17`) — Rust `CharacterHerd` GDExtension class, an array of up to 1,000 `{position, yaw, anim_state}` structs, advanced at a fixed 20 Hz in `_physics_process`.
 - `ADR-0003 bulk snapshot` (`docs/adr/0003-gdextension-rendering-spike.md:20`) — one bulk `snapshot()` call returning current+previous transforms for the whole population as one `PackedFloat32Array`.
 - `ADR-0003 Godot side` (`docs/adr/0003-gdextension-rendering-spike.md:22`) — `HerdMain.gd` spawns N `CesiumMan.glb` (CC BY 4.0) instances, interpolates between the last two 20 Hz ticks and drives `AnimationPlayer`; no gameplay logic in GDScript.
@@ -87,10 +87,10 @@ entry cites a file and line on this branch and states what it says or does.
 - `ADR-0003 findings` (`docs/adr/0003-gdextension-rendering-spike.md:48`) — FFI cost scales roughly linearly (~0.4 µs/character); bulk-snapshotting the whole population in one call "is the right pattern and should carry forward into the real client bridge".
 - `ADR-0003 fps finding` (`docs/adr/0003-gdextension-rendering-spike.md:52`) — fps falls much faster than FFI cost (232 → 89 → 44), consistent with per-character skinning/animation cost, not the FFI boundary.
 - `ADR-0003 simplification` (`docs/adr/0003-gdextension-rendering-spike.md:59`) — the spike used `AnimationPlayer.speed_scale`, not a literal `AnimationTree`; deliberate for a one-clip throwaway asset, not load-bearing.
-- `T001 spike task` (`tasks/T001.md:23`) — work happens in `C:\CRPG\Dev\spike-gdext`, which "already has a working `godot`-crate toolchain proof, `HelloProbe`, committed as a baseline first".
+- `T001 spike task` (`tasks/T001.md:23`) — work happens in a separate checkout, which "already has a working `godot`-crate toolchain proof, `HelloProbe`, committed as a baseline first".
 - `T001 measurement ask` (`tasks/T001.md:30`) — measure frame time at 200, 500 and 1,000 characters on the RTX 4060 laptop, with per-tick FFI cost separate from render cost.
 - `spec T1` (`docs/CRPG_ENGINE_SPEC.md:1897`) — the GDExtension rendering spike task; purpose is to prove Godot can render CRPG-scale content driven entirely by external state (`:1898`); done at 200 characters ≥60 fps and FFI under 1 ms per tick (`:1903`).
-- `PROJECT_STATE pointer` (`docs/PROJECT_STATE.md:380`) — "T001 GDExtension rendering spike — go (ADR-0003), 200 chars @ 231.7 fps, FFI cost 87.4 µs/frame, on the RTX 4060 laptop"; spike lives in `C:\CRPG\Dev\spike-gdext`, not this workspace (`:382`).
+- `PROJECT_STATE pointer` (`docs/PROJECT_STATE.md:380`) — "T001 GDExtension rendering spike — go (ADR-0003), 200 chars @ 231.7 fps, FFI cost 87.4 µs/frame, on the RTX 4060 laptop"; spike lives in a separate checkout, not this workspace (`:382`).
 - `day-one version banner` (`docs/DAY_ONE.md:107`) — "Live pins are Godot 4.7.2 / rustc 1.98.0"; the `4.6.x` strings below it are the day-one bootstrap snapshot.
 - `day-one toolchain proof` (`docs/DAY_ONE.md:518`) — today's `HelloProbe` proves the toolchain; T1 proves the architecture; "Do not conflate them."
 - `godot crate version in the spike` — none found: ADR-0003, T001, `docs/DAY_ONE.md` and `docs/PROJECT_STATE.md` record no `godot` crate version; the only dated version statement is D27d's 0.5.5 (`tasks/DECISIONS-2026-10-04.md:69`).
@@ -207,8 +207,8 @@ entry cites a file and line on this branch and states what it says or does.
 ## Toolchain
 
 - `Godot4 --version` (this machine, 2026-11-01) — output is exactly `4.7.2.stable.official.ed1daf0bf`.
-- `godot crate in the local cargo cache` (`C:\Users\jwgel\.cargo\registry\cache\index.crates.io-1949cf8c6b5b557f\godot-0.5.5.crate`) — the cache holds `godot` and its `godot-bindings`, `godot-cell`, `godot-codegen`, `godot-core`, `godot-ffi`, `godot-macros` companions, all at `0.5.5`.
-- `godot versions in the local index cache` (`C:\Users\jwgel\.cargo\registry\index\index.crates.io-1949cf8c6b5b557f\.cache\go\do\godot`) — the newest of `0.4.4, 0.4.5, 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.5.4, 0.5.5` is `0.5.5`, none yanked; this is a local cache and does not prove the current crates.io stable.
+- `godot crate in the local cargo cache` (under `CARGO_HOME`) — the cache holds `godot` and its `godot-bindings`, `godot-cell`, `godot-codegen`, `godot-core`, `godot-ffi`, `godot-macros` companions, all at `0.5.5`.
+- `godot versions in the local index cache` (under `CARGO_HOME`) — the newest of `0.4.4, 0.4.5, 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.5.4, 0.5.5` is `0.5.5`, none yanked; this is a local cache and does not prove the current crates.io stable.
 - `D27d recorded pin` (`tasks/DECISIONS-2026-10-04.md:69`) — "0.5.5 on 2026-10-04", exact pin, `crpg-godot` only.
 - `workspace has no godot pin` (`crates/crpg-godot/Cargo.toml:7`) — the bridge crate's `[dependencies]` is empty, so no `godot` version is pinned anywhere in the workspace or `Cargo.lock`.
 - `Godot 4.x line` (`docs/CRPG_ENGINE_SPEC.md:1725`) — technical decision 5: "Latest stable 4.x at Phase 0, pinned by tag; upgrade deliberately once per minor release".
@@ -216,3 +216,5 @@ entry cites a file and line on this branch and states what it says or does.
 ## Agent log
 
 - 2026-11-01 (UTC) · opencode-go/deepseek-v4.1-flash + T045 facts · Gathered the bridge requirements, earlier spike measurements, as-built `crpg-godot`/lint/CI state, host surface, client data, threading and toolchain with verifiable `path:line` citations, so the T045 ADR and T047 contract can be written from facts rather than a re-read of the tree.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Replaced absolute paths to a separate spike and the local Cargo cache.

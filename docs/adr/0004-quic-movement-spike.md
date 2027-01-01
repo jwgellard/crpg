@@ -13,7 +13,7 @@ local movement at 150 ms RTT / 3% loss with non-visible reconciliation, and
 router's NAT with no manual port forwarding.
 
 ## What was built
-A throwaway spike in `C:\CRPG\Dev\spike-quic` (separate repo, no dependency
+A throwaway spike in `../spike-quic` (separate repo, no dependency
 on the `crpg` workspace, per spec "Affected: throwaway repo"):
 - `server` (bin): 20 Hz authoritative loop (§2.5). Receives
   `MoveTo { seq, target }`-shaped client intents as QUIC datagrams, moves a
@@ -179,3 +179,5 @@ future fix.**
 None — no need to escalate away from QUIC/`quinn`; the defect found is
 real but has a known, scoped, previously-implemented fix, which is a much
 smaller problem than switching transports.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Removed workstation-specific details from the setup or evidence record.

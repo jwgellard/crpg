@@ -1,4 +1,4 @@
-# Settings for the shared agent-workflow plugin (C:\dev\agent-workflow; format: its PLAN.md).
+# Settings for the shared agent-workflow plugin. See its PLAN.md for the format.
 # Every project fact its scripts use is here. Changed only with the user: it decides what a worker may do.
 [project]
 name = "crpg"

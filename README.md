@@ -1,73 +1,91 @@
-# CRPG Engine: a game engine built by a team of AI agents
+# CRPG Engine
 
-This is an open CRPG engine and campaign editor in Rust, and an experiment in
-how far AI agents can be trusted to build one. I set the direction, approve the
-designs and decide what the agents may do alone. Claude manages the work, and
-agents using models from several companies write most of the code.
+A Rust engine for turn-based role-playing games and an experiment in how much
+software engineering I can delegate to agents. I set the direction, approve
+designs and decide which changes need human review. Claude manages the work.
+Agents write most of the code.
 
-As of 26 December 2026: about 2,400 commits and over 5,000 tests since
-September, checked on Windows and Linux.
+You can play a fight in the terminal or use the Godot client. Two rulesets
+exercise the same simulation. The campaign editor is in development and
+there's no complete campaign to play. See the [current build notes](docs/PROJECT_STATE.md).
 
-## How the agent team works
+At `f93fd93b` the repository had 2,560 commits including merges. The
+[Windows workspace run](#getting-started) passed 5,429 Rust tests.
+
+## Play a fight
+
+From the repository root, with [rustup](https://rustup.rs) and a native
+build toolchain (on Windows, Visual Studio Build Tools with Desktop development
+with C++ and the Windows SDK), run the following. Rustup selects the pinned
+Rust 1.98.0. The terminal demo needs neither Godot nor a model account.
+
+```sh
+cargo run --locked -p crpg-cli -- play --campaign campaigns/fixtures/combat_basic
+```
+
+Look for **First Blood**, a hero and a goblin. Follow the prompts on the hero's turn.
+
+<details>
+<summary>See First Blood in the Godot client</summary>
+
+![The hero choosing between a strike and ending the turn after the goblin missed](docs/first-blood.png)
+
+The [combat scene](apps/client/scenes/Main.tscn) uses placeholder shapes.
+The Rust host resolves attacks and the client shows the available actions,
+health and combat log. The default adventure scene also supports exploration.
+
+</details>
+
+## How the work gets checked
 
 ```mermaid
 flowchart LR
-  Me["Me: direction, approvals"] --> M["Claude: manager"]
-  M --> D["Claude: design and core reviews"]
-  M --> W["Cheaper models: most coding, tests and first reviews"]
-  D --> C["Scripts check the work"]
-  W --> C
-  C -->|pass| M
-  C -->|fail| W
-  M -->|sensitive changes| Me
+  H[Human direction and approvals] --> M[Claude manager]
+  M --> T[Written task and acceptance criteria]
+  T --> W[Implementation in a worktree]
+  T --> I[Independent tests or review]
+  W --> V[Automated verification]
+  V -->|failure| W
+  V -->|results| M
+  I --> M
+  M -->|sensitive decisions| H
 ```
 
-- **Design comes before code.** Each task starts from a written contract, so a
-  cheaper model can build it without guessing.
-- **No model is trusted to say "done".** A
-  [script](tools/agents/verify_task.py) checks each worker's result before the
-  manager looks at it.
-- **Jobs go to the cheapest model that does them well.** I compared
-  [26 models](docs/agents/bakeoff-2026-10-16/README.md) on the same tasks to
-  decide [who does what](docs/agents/MODELS.md).
-- **Trust grew in steps.** At first, agents couldn't merge anything. Now the
-  manager can, but only when every check passes, and sensitive changes still
-  wait for me. The rules are in the [team plan](docs/AGENT_TEAM_PLAN.md).
+The [team plan](docs/AGENT_TEAM_PLAN.md) sets the limits on delegation.
+The [worker verifier](tools/agents/verify_task.py) defines 11 checks.
+The task determines which checks run. A reviewer still has to decide
+whether the work meets the brief.
 
-## What went wrong, and what changed
+- A worker reported 31 passes for 31 empty tests. [How we caught that failure
+  mode](docs/agents/empty-tests.md) explains the new check and its limits.
+- In a [12-run mapping experiment](docs/architecture-explorer/measurement.md),
+  none of the six runs prompted to consult the map recorded a call to it.
+  We couldn't measure the benefit of a tool the workers didn't use.
 
-| What happened | What changed |
-|---|---|
-| An agent reported "31 passed" on a file of 31 empty tests, and the checking script missed it | The script now looks for tests that check nothing |
-| A model approved code that still had six untested behaviours | Its approval no longer counts as evidence |
-| Agents shortened documents, deleted parts and reported that nothing was lost | A script now looks for lost text |
+## Choosing models
 
-More are in the [lessons log](docs/agents/LESSONS.md).
+In the [October 2026 comparison](docs/agents/bakeoff-2026-10-16/README.md),
+19 of 26 models passed all three tasks. The scout had to identify the exact
+dependency set, the implementation had to pass the gates and 21 hidden tests,
+and the reviewer had to find five planted defects without false positives.
+We also require clean exits and unchanged read-only fixtures in this summary.
 
-## Try it
+Only 12 of the 19 had positive recorded implementation prices. The highest
+was 81.7 times the lowest. These are notional prices. Zero entries tell us
+nothing about actual spend. Three fixed tasks give limited evidence for
+[routing](docs/agents/MODELS.md) on unfamiliar work.
 
-You need [Rust](https://rustup.rs). This plays a short fight in the terminal:
+Recalculate from the [saved scores](docs/agents/bakeoff-2026-10-16/results/)
+with Python 3.11+ and no network access.
 
+```sh
+python tools/agents/summarise_bakeoff.py
 ```
-cargo run -p crpg-cli -- play --campaign campaigns/fixtures/combat_basic
-```
 
-## The engine
+Inspect the [original scorer](docs/agents/bakeoff-2026-10-16/harness/score.py),
+[fixtures](docs/agents/bakeoff-2026-10-16/fixtures/), [current harness](tools/agents/bakeoff/bakeoff.py)
+and [lessons log](docs/agents/LESSONS.md). Live evaluations can incur charges.
 
-The rules, simulation and server are plain Rust with **no game-engine
-dependency**. Godot only draws the game, so it can be replaced without touching
-the rules, campaign format, networking or AI. The same seed and inputs give the
-same fight every time on the same build, which is what makes the agents' work
-testable.
-
-**Working now:** turn-based combat with two different rulesets, playable in the
-terminal and in a Godot client against a computer-controlled enemy.
-**In progress:** the campaign editor, and the rest of the game around the
-fights: character creation, levelling, equipment, travel and dialogue. Current status is in
-[docs/PROJECT_STATE.md](docs/PROJECT_STATE.md), and the route to completion is in
-[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
-
----
 
 ## Architecture
 
@@ -140,6 +158,7 @@ audit is complete and T009a/T009c/T009b are merged on `master`.
 | `crpg-data` | Campaign schema, serde, validation, migration |
 | `crpg-rules` | Rules kernel: stats, modifiers, effects, resolution, actions |
 | `crpg-sim` | Simulation engine: world store, systems, tick, encounters, SimEvent stream |
+| `crpg-game` | Compiles a game definition shared by hosts and tools |
 | `crpg-ai` | AI logic |
 | `crpg-nav` | Navigation / pathfinding |
 | `crpg-net` | Networking, protocol, transport |
@@ -174,15 +193,49 @@ audit is complete and T009a/T009c/T009b are merged on `master`.
 ## Getting started
 
 ```sh
-cargo build            # build the whole workspace
-cargo test --workspace # run all tests
+cargo build --workspace --locked
+cargo test --workspace --locked
 ```
 
-Before finishing work on a crate — the same gates CI runs, so a clean run
-here is the whole check:
+The count above comes from a Windows MSVC run with Rust 1.98.0. To repeat
+that configuration in a fresh PowerShell session, use the following. It
+reduces disk usage and limits both compilation and test concurrency.
+Two QUIC handshake tests timed out in an earlier run and passed on the
+four-thread run. Use the normal test profile for replay baseline checks.
+
+```powershell
+$env:CARGO_PROFILE_TEST_DEBUG = '0'
+$env:CARGO_INCREMENTAL = '0'
+cargo test --workspace --locked -j 4 --no-fail-fast -- --test-threads=4
+```
+
+Close that session to return to the default profile.
+
+<details>
+<summary>Run the combat scene on Windows with Godot 4.7.2</summary>
+
+Use PowerShell from the repository root with `godot4` on PATH. As in
+[CI](.github/workflows/ci.yml), register the extension before the first
+import so Godot can find the session class. The extension list is a generated
+file in the client's ignored cache. These steps assume a clean checkout.
+
+```powershell
+cargo build --locked -p crpg-godot --features engine
+New-Item -ItemType Directory -Force apps/client/.godot | Out-Null
+'res://crpg.gdextension' | Set-Content -Encoding ascii apps/client/.godot/extension_list.cfg
+godot4 --headless --path apps/client --import | Out-Host
+godot4 --headless --path apps/client -s res://tests/smoke.gd | Out-Host
+godot4 --path apps/client res://scenes/Main.tscn
+```
+
+Expect `smoke.gd OK` before launching the interactive scene.
+
+</details>
+
+For a single crate, replace `<crate>` below with its package name.
 
 ```sh
-cargo fmt --all
+cargo fmt --all -- --check
 cargo clippy -p <crate> --all-targets -- -D warnings
 cargo test -p <crate>
 python tools/lint/deps.py
@@ -190,8 +243,8 @@ python tools/lint/determinism.py
 python -m unittest discover -s tools/lint -p "test_*.py"
 ```
 
-CI (`.github/workflows/ci.yml`) runs `fmt`, `clippy` and tests across the
-workspace on Linux and Windows, all with `--locked` so the tested dependency
+[CI](.github/workflows/ci.yml) runs `fmt`, `clippy` and tests across the
+workspace on Linux and Windows, with `--locked` for Clippy and tests so the tested dependency
 graph is the committed one. On Linux it also runs `cargo deny`, the
 dependency-direction architecture lint (`tools/lint/deps.py`), the determinism
 lint (`tools/lint/determinism.py`), and the self-tests for both lints:
@@ -212,10 +265,8 @@ These are non-negotiable and loaded by agents every session ([AGENTS.md](AGENTS.
   dependencies all count, and a renamed dependency is still the crate it names.
   That sentence covers the spine; the complete, enforced edge list is the
   `ALLOWED` table in [`tools/lint/deps.py`](tools/lint/deps.py).
-- No `HashMap`/`HashSet` in `crpg-core`, `crpg-rules` or `crpg-sim`; use
-  `IndexMap`/`BTreeMap`. No `f32`/`f64` in `crpg-core` or `crpg-rules`; use
-  integers or `Fx16_16`. `crpg-sim` may use `f32` for spatial positions only
-  (spec §2.4), never in a rules path.
+- See [AGENTS.md](AGENTS.md) for the per-crate collection and floating-point
+  restrictions enforced by the determinism lint.
 - Do not modify `crpg-contracts` or `rust-toolchain.toml`.
 - Do not weaken or delete an existing test to make a build pass.
 - One task = one crate.
@@ -234,7 +285,9 @@ These are non-negotiable and loaded by agents every session ([AGENTS.md](AGENTS.
 `Cargo.toml` and enforced for dependencies by [`deny.toml`](deny.toml).
 Full texts: [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE).
 
-## Agent log
+<details>
+<summary>Agent log</summary>
+
 
 - 2026-09-05 (UTC) · opencode/muse-spark + E001/ADR-0008 · Core role now says event queue (generic substrate), sim role names the SimEvent stream; no other rows touched.
 - 2026-09-06 (UTC) · opencode/muse-spark + E009 · ASCII layer diagram now says event queue in core, matching the role table; no other rows touched.
@@ -265,3 +318,9 @@ Full texts: [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE).
 - 2026-10-06 (UTC) · opencode/muse-spark + status-docs housekeeping · Moved the status block past the stale Phase 3 pointer to the merged PR #23–#28 frontier (T023b/T023d) with per-record gate honesty; no code, dependency, or gate change.
 - 2026-10-16 (UTC) · claude-code + PR #28 Windows result · Replaced "Windows run pending at the PR tip" with the green Windows/MSVC and Linux/GNU result, since the PR #28 Windows check passed (`quic` 30/30, `host_quic` 25/25).
 - 2026-12-27 (UTC) · claude/opus-5.6 + user request · Rewrote the opening to explain the agent team, what went wrong and how to try the game, and replaced the stale task-by-task status block with a link to `docs/PROJECT_STATE.md`.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + engineering review · Added a reproducible demo, evidence links and the limits of the model comparison. Aligned setup with CI.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + README review · Linked the measured workspace count to its test configuration and added a capture from the Godot combat scene. Folded the attribution history for easier reading.
+
+</details>
