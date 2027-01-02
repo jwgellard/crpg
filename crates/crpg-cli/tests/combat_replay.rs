@@ -78,6 +78,46 @@ fn combat_campaign() -> PathBuf {
         .join("combat_basic")
 }
 
+/// `lines(v)`: each diagnostic's `Display` plus one LF, concatenated.
+fn lines(diagnostics: &[crpg_data::Diagnostic]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for diagnostic in diagnostics {
+        out.extend_from_slice(diagnostic.to_string().as_bytes());
+        out.push(b'\n');
+    }
+    out
+}
+
+/// `ONE`: compile's findings for `one_area_one_creature` (T199c Notation).
+fn one() -> Vec<crpg_data::Diagnostic> {
+    vec![
+        crpg_data::Diagnostic {
+            file: Some(
+                "areas/start/triggers.json"
+                    .parse()
+                    .expect("valid logical path"),
+            ),
+            pointer: "/graphs/0/entry/kind".to_owned(),
+            severity: crpg_data::Severity::Error,
+            code: crpg_data::DiagnosticCode::UnsupportedTrigger,
+            message: "page 00000000000000000000000006 has a area_enter trigger; this engine runs only death and quest_state_change pages".to_owned(),
+            suggested_fix: Some(
+                "set the trigger to death or quest_state_change, or remove the page".to_owned(),
+            ),
+        },
+        crpg_data::Diagnostic {
+            file: Some("campaign.json".parse().expect("valid logical path")),
+            pointer: "/players".to_owned(),
+            severity: crpg_data::Severity::Error,
+            code: crpg_data::DiagnosticCode::MissingSeatPlan,
+            message: "no players, and entry area 00000000000000000000000003 has no encounter to take the party from".to_owned(),
+            suggested_fix: Some(
+                "set players: the slots and the creature placements each controls".to_owned(),
+            ),
+        },
+    ]
+}
+
 /// The checked-in portable reference replay fixture (read-only).
 fn reference_replay() -> PathBuf {
     testkit_dir().join("fixtures").join("replay_basic.replay")
@@ -688,7 +728,7 @@ fn invalid_action_beats_missing_golden() {
 }
 
 #[test]
-fn generic_campaign_without_encounter_is_unknown_encounter() {
+fn generic_campaign_is_refused_at_compile() {
     let generic = cli_dir()
         .join("..")
         .join("crpg-data")
@@ -705,16 +745,14 @@ fn generic_campaign_without_encounter_is_unknown_encounter() {
         "--campaign",
         generic.to_str().expect("utf-8"),
     ]);
-    let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(
         out.status.code(),
         Some(1),
         "generic campaign must exit 1: {out:?}"
     );
-    assert!(
-        stderr.contains(&format!("unknown encounter {ENCOUNTER}")),
-        "{stderr}"
-    );
+    assert!(out.stdout.is_empty(), "stdout stays empty: {out:?}");
+    assert_eq!(out.stderr, lines(&one()), "stderr is lines(ONE)");
+    let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!stderr.contains("expected 14"), "{stderr}");
     assert!(!stderr.contains("minimal-d6"), "{stderr}");
     cleanup(&dir);

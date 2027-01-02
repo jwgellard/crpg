@@ -350,6 +350,10 @@ impl Fixture {
     }
 }
 
+/// Fixture E: records, items, effects, rests, options and the rules catalog
+/// (T171b1a).
+pub mod records;
+
 /// Real-time fixtures and probes (T138, ADR-0029). Kept apart so that test
 /// binaries that never use them stay free of dead-code warnings.
 pub mod rt {

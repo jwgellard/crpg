@@ -4,11 +4,15 @@ use crpg_core::EntityId;
 use crpg_rules::RefreshEvent;
 
 use crate::campaign::CampaignState;
+use crate::catalog::RulesCatalog;
 use crate::operation::{HandlerRefusal, MAX_OPERATION_UNITS};
 use crate::world::World;
 
 /// The refusal of a campaign call on a context with no campaign attached.
 pub(crate) const CAMPAIGN_ABSENT: &str = "campaign.absent";
+
+/// The empty catalog a context built by `new` reads (Reading 2).
+static EMPTY_RULES: RulesCatalog = RulesCatalog::empty();
 
 /// One store of authoritative state (ADR-0039 A1.4, A2.1): one per area
 /// `World` field except the drained event queue, in field order, then one
@@ -134,6 +138,7 @@ impl StoreSet {
 pub struct OperationContext<'w> {
     world: &'w mut World,
     campaign: Option<&'w mut CampaignState>,
+    rules: &'w RulesCatalog,
     actor: EntityId,
     target: Option<EntityId>,
     units_left: u32,
@@ -146,11 +151,23 @@ impl<'w> OperationContext<'w> {
         Self {
             world,
             campaign: None,
+            rules: &EMPTY_RULES,
             actor,
             target,
             units_left: MAX_OPERATION_UNITS,
             exhausted: false,
         }
+    }
+
+    /// Attaches the applying registry's rules catalog; free to read (Reading 2).
+    pub(crate) fn with_rules(mut self, rules: &'w RulesCatalog) -> Self {
+        self.rules = rules;
+        self
+    }
+
+    /// The applying registry's rules catalog; costs no unit (Reading 2).
+    pub fn rules(&self) -> &'w RulesCatalog {
+        self.rules
     }
 
     /// `new` with `campaign` attached (T184c).

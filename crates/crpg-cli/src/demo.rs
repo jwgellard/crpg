@@ -37,7 +37,7 @@ const ENGINE_FAILURE: &str = "crpgc demo: internal engine version failure\n";
 /// Plays `replay_path` through `campaign_root`, printing the fight.
 ///
 /// Error precedence matches `crpgc replay --campaign`: campaign collection →
-/// engine/load → campaign semantic findings → replay read/validation →
+/// compile (engine/load/findings) → replay read/validation →
 /// application. Every campaign and replay failure keeps the code and line
 /// `crpgc replay` gives for it. Because the show streams, an apply failure
 /// after the first printed block leaves that output on stdout.
@@ -51,24 +51,20 @@ pub(crate) fn run(
         Ok(files) => files,
         Err(diagnostic) => return crate::io_outcome(&diagnostic),
     };
-    let loaded = match crate::load_for_command(&files, engine_text, ENGINE_FAILURE) {
-        Ok(loaded) => loaded,
+    let definition = match crate::compile_for_command(&files, engine_text, ENGINE_FAILURE) {
+        Ok(definition) => definition,
         Err(outcome) => return outcome,
     };
-    let findings = crpg_data::validate(&loaded);
-    if !findings.is_empty() {
-        return crate::combat_findings_outcome(&findings);
-    }
     let replay = match crpg_testkit::read_replay(replay_path) {
         Ok(replay) => replay,
         Err(error) => return Outcome::cli_error(&crate::CliError::Replay(error)),
     };
     let show = Rc::new(RefCell::new(Show::from_loaded(
-        &loaded,
+        definition.campaign(),
         Duration::from_millis(delay_ms),
     )));
     let shared = Rc::clone(&show);
-    let mut adapter = CombatAdapter::new(loaded);
+    let mut adapter = CombatAdapter::new(definition);
     let apply: crpg_testkit::ApplyInput = Box::new(move |world: &mut World, payload| {
         let applied = adapter.step(world, payload)?;
         let mut show = shared.borrow_mut();

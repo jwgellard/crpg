@@ -44,25 +44,32 @@ not break.
    never detect the platform at runtime and never skip the scoped check into
    a false green. Portable cases (divergence, malformed, missing, usage) run
    everywhere.
-8. **`demo` is a viewer, not a second path (T145).** `crpgc demo <replay>
+8. **`demo` is a viewer, not a second path (T145, T199d).** `crpgc demo <replay>
    --campaign <dir> [--delay-ms N]` reads and plays the replay through
    testkit and the private `combat_apply` adapter (`step` is the additive
    observation; `apply` still discards it, so `replay` is byte-identical),
    then prints header, per-intent blocks, round/turn/death lines, and a
-   summary. It adds no rules, RNG, replay ordering, sim state, or new
+   summary. The adapter takes its fight from `GameDefinition::spec_tables`
+   through the compile-once `compile_for_command` path, with the strict
+   `validate` gate kept. It adds no rules, RNG, replay ordering, sim state, or new
    dependency; every printed fact is a campaign document value or an
    existing public `crpg-sim` read. Its names resolve through the campaign
    locale table and its sides are faction-else-creature groupings; changing
    either is a contract reading, not a bug fix.
-9. **`play` is a chooser, not a rules path (T146).** `crpgc play --campaign
+9. **`play` is a chooser, not a rules path (T146, T199d).** `crpgc play --campaign
    <dir> [--encounter <ulid>] [--side <name>] [--seed N]` offers exactly
    `crpg_sim::legal_actions` in returned order and performs the chosen one
    through `crpg_sim::perform_action`, by way of the private adapter's
-   `perform`; the computer's rule also picks only from that list. It adds no
+   `perform`; the computer's rule also picks only from that list. Its fight
+   comes from `GameDefinition::spec_tables` through `compile_for_command`
+   with the strict `validate` gate kept. It adds no
    action, rule, RNG, or combat state. It reuses `demo`'s `Show` and the
    adapter's `start` (visibility moved, nothing copied), prints `Quit.` on
    `q` or end of stdin, and keeps the 0/1/2 buckets: a campaign failure or a
    campaign with no encounter is 1, an unknown `--side`/`--encounter` is 2.
+   `crpgc play` is a terminal demo of the simulation over a compiled
+   campaign, not a host: it keeps no save, has no authority, ignores the
+   campaign's `players`, and no server or client runs through it.
 10. **The apply commit is all or nothing (T059b).** `commit.rs` is the one
     writer a plan uses: it checks first without mutating, stages every new
     byte under the fixed `.crpgc-apply` (refusing while that directory
@@ -217,3 +224,4 @@ Command-specific traps (validate/migrate/T013/lock/LLM trials) moved to
 """
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T199c · Recorded the `crpg-game` edge so `validate` and the combat commands run the shared compile instead of a CLI-side check.
 - 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash + T217a · Recorded that the `new` word list follows `crpg-edit` `KINDS` through the text-reading drift test, with no dependency, no second hand list, and no edit to the frozen authorbench baseline.
+- 2027-01-02 (UTC) · opencode-go/deepseek-v4.1-flash + T199d · Updated invariants 8 and 9 so `demo` and `play` take their fight from `GameDefinition::spec_tables` through the compile-once `compile_for_command` path with the strict `validate` gate, and recorded that `play` is a terminal sim demo rather than a host.

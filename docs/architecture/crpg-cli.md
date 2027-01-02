@@ -11,8 +11,8 @@ stderr, `2` on a usage error. It is a thin consumer: no replay semantics live
 in this crate. The combat replay mode is live (T016d): `crpgc replay
 <replay-path> [--golden <golden-path>] [--campaign <campaign-root>]` keeps the
 legacy reference adapter when `--campaign` is absent and selects the private
-combat adapter — production campaign collection, `load_campaign`, empty
-`validate`, then `play_and_verify` — when it is present, with the same
+combat adapter — production campaign collection, one `crpg_game::compile`,
+the strict `validate` gate, then `play_and_verify` — when it is present, with the same
 `0/1/2` buckets. The validate subcommand is live (T011b, 2026-09-13):
 `crpgc validate <campaign-root> [--json]` deterministically collects campaign
 document bytes, calls T011a's data-owned `validate_files`, and renders
@@ -84,31 +84,36 @@ file it there, do not reach around.
   It exists so `crpgc replay` can verify that fixture against its native
   golden; it is superseded, not blessed, when real intents land, and nothing
   outside this crate may import it.
-- **`combat_apply` — private combat intents (T016d, T145).** The caller-owned
+- **`combat_apply` — private combat intents (T016d, T145, T199d).** The caller-owned
   counterpart for the versioned `{"combat":1,"op":"init"|"attack"|"end"}`
-  grammar: `pub(crate) fn combat_intents(LoadedCampaign) -> ApplyInput`
-  returns an owned `move` closure over the loaded documents, a
+  grammar: `pub(crate) fn combat_intents(GameDefinition) -> ApplyInput`
+  returns an owned `move` closure over the compiled definition, a
   placement-to-entity map, and an initialized flag. It decodes/binds through
   a private adapter onto exactly `start_encounter`/`perform_action` with
-  T016c's error precedence and binding assertions. `apply` discards the
-  action outcome; the additive `step` reports the authored identities and
-  the public `ActionOutcome` for `demo` without changing a byte of replay
-  behaviour. No printing, snapshots, traces, or combat/replay/validation
-  semantics are duplicated here.
-- **`demo` — terminal combat viewer (T145).** `pub(crate) fn run` joins the
-  existing collector and loader to `read_replay`/`play_replay` and the
-  private adapter's `step`, and prints header, per-intent blocks,
-  round/turn/death lines, and a summary. It owns presentation and the name
-  tables it resolves from campaign documents; it owns no rules, RNG, replay
+  T016c's error precedence and binding assertions, taking its encounter spec
+  from `GameDefinition::spec_tables` (T199d) rather than assembling one.
+  `apply` discards the action outcome; the additive `step` reports the authored
+  identities and the public `ActionOutcome` for `demo` without changing a byte
+  of replay behaviour. No printing, snapshots, traces, or combat/replay/
+  validation semantics are duplicated here.
+- **`demo` — terminal combat viewer (T145, T199d).** `pub(crate) fn run` joins
+  the existing collector and `compile_for_command` (compile once with the
+  strict `validate` gate) to `read_replay`/`play_replay` and the private
+  adapter's `step`, and prints header, per-intent blocks, round/turn/death
+  lines, and a summary. It owns presentation and the name tables it resolves
+  from the compiled campaign's documents; it owns no rules, RNG, replay
   ordering, or sim state.
-- **`play` — playable terminal combat (T146).** `pub(crate) fn run` loads the
-  campaign, binds its first (or named) encounter through the private
-  adapter's `start`, then loops over the active combatant: a player-side turn
+- **`play` — playable terminal combat (T146, T199d).** `pub(crate) fn run`
+  compiles the campaign once, binds its first (or named) encounter through the
+  private adapter's `start`, then loops over the active combatant: a player-side turn
   prints the round, everyone's health, and the numbered `legal_actions` and
   reads one line from stdin; every other side takes the first listed attack
   on a living opponent, else the first listed action. Every change goes
   through `perform_action`. Presentation is `demo`'s `Show`, reused, so both
   commands print the same header, action, turn, death, and summary blocks.
+  `crpgc play` is a terminal demo of the simulation over a compiled
+  campaign, not a host: it keeps no save, has no authority, ignores the
+  campaign's `players`, and no server or client runs through it.
 - **`commit` — all-or-nothing apply commit (T059b).** `check`/`commit` over a
   `CommitFs` seam: stage under `.crpgc-apply`, back up every replaced file,
   install only by rename onto a path `check` proved absent, and undo the
@@ -261,24 +266,29 @@ only mode selector: no sniffing, name special case, search, fallback, or mixed
 vocabulary. Combat without the flag reaches the reference unknown-intent
 error; reference payloads with the flag fail combat version decoding.
 
-## Combat replay flow and boundaries (T016d)
+## Combat replay flow and boundaries (T016d, T199d)
 
 Combat mode runs parse (whole command before any I/O; non-Unicode campaign
 roots parse for later exit-1 `io`) → collect the supplied tree through the
-existing `collect_campaign_files_with`/`RealFs` discipline → `load_for_command`
-with the package engine version calling `load_campaign` once (defensive
-version failure `crpgc replay: internal engine version failure`, exit 1) →
-`crpg_data::validate(&loaded)` once requiring the empty list (strict: warnings
-also fail here; findings print in returned order via the existing
-diagnostic-line formatter) → move the campaign into `combat_apply::
-combat_intents` and call `play_and_verify` once. Precedence is usage →
-collection → engine/load → semantic findings → replay read/validation →
-application → golden comparison, so a bad campaign beats a missing replay and
-an invalid action beats a missing golden. Only `start_encounter` and
-`perform_action` mutate `World`; metadata stays descriptive and the golden
-covers the resolved content. No resolver, damage, turn loop, runtime OS
-selection, rebless, fixture-count/package-name checks, or second playback
-loop lives here.
+existing `collect_campaign_files_with`/`RealFs` discipline →
+`compile_for_command` (T199d) which calls `crpg_game::compile` once with the
+package engine version (`EngineVersion` is the command's fixed
+`crpgc replay: internal engine version failure` line, exit 1; `Load` is the
+data diagnostic; `Invalid(v)` prints every finding in compile order; `Pages`
+prints one diagnostic per problem via `pages_diagnostics`) → on `Ok`, the
+strict `crpg_data::validate(definition.campaign())` gate requiring the empty
+list (warnings also fail here; compile's runnable warnings such as
+`implicit_seat_plan` are tolerated and not printed) → move the definition
+into `combat_apply::combat_intents` and call `play_and_verify` once.
+Precedence is usage → collection → compile (engine/load/findings) → replay
+read/validation → application → golden comparison, so a bad campaign beats a
+missing replay and an invalid action beats a missing golden. Only
+`start_encounter` and `perform_action` mutate `World`; the encounter spec
+comes from `GameDefinition::spec_tables`, so placement overrides and
+relations reach the fight; metadata stays descriptive and the golden covers
+the resolved content. No resolver, damage, turn loop, runtime OS selection,
+rebless, fixture-count/package-name checks, or second playback loop lives
+here.
 
 ## Combat replay detailed contract (T016d, moved from AGENTS.md)
 
@@ -315,27 +325,30 @@ loop lives here.
   `apply::reference_intents()` and the existing Outcome mapping. Combat mode,
   in order: collect via `collect_campaign_files_with`/`RealFs` (sorted
   traversal, classifier, ignored-file, ancestor/symlink, non-Unicode, portable
-  I/O diagnostics reused verbatim); `load_for_command` with
-  `env!("CARGO_PKG_VERSION")` calling `load_campaign` once (defensive version
-  failure is exactly `crpgc replay: internal engine version failure\n`, exit
-  1; structural/load errors use `data_outcome`; collector errors use
-  `io_outcome`); `crpg_data::validate(&loaded)` once requiring an empty
+  I/O diagnostics reused verbatim); `compile_for_command` (T199d) calling
+  `crpg_game::compile` once with `env!("CARGO_PKG_VERSION")` (defensive
+  version failure is exactly `crpgc replay: internal engine version
+  failure\n`, exit 1; `Load` uses `data_outcome`; `Invalid` prints every
+  finding in compile order; `Pages` prints `pages_diagnostics`; collector
+  errors use `io_outcome`); then the strict
+  `crpg_data::validate(definition.campaign())` gate requiring an empty
   finding list (each finding prints with the existing diagnostic-line
   formatter in returned order, stdout empty, exit 1 — strict, so future
   warnings also fail here without changing `validate`'s warnings-only policy;
-  never sorted, reconstructed, or duplicated); move the loaded campaign into
+  compile's runnable warnings are tolerated and not printed; never sorted,
+  reconstructed, or duplicated); move the compiled definition into
   the private combat adapter and call `play_and_verify` once (success is exit
   0 with both streams empty; replay/apply/divergence errors use
   `Outcome::cli_error(CliError::Replay(...))`). Error precedence is usage →
-  campaign collection → engine/load → campaign semantic findings → replay
+  campaign collection → compile (engine/load/findings) → replay
   read/validation → application → golden read/comparison. Replay metadata stays
   descriptive (no `campaign_id`-to-path equation, slug comparison,
   engine/version enforcement, or silent campaign selection); the supplied
   campaign already contains its ruleset, ability, and table documents.
 - The private combat adapter lives in `mod combat_apply` with
-  `pub(crate) fn combat_intents(loaded: crpg_data::LoadedCampaign) ->
-  crpg_testkit::ApplyInput`: an owned `move` closure over the loaded
-  documents, an initially empty `BTreeMap<Ulid, EntityId>`, and an initialized
+  `pub(crate) fn combat_intents(crpg_game::GameDefinition) ->
+  crpg_testkit::ApplyInput`: an owned `move` closure over the compiled
+  definition, an initially empty `BTreeMap<Ulid, EntityId>`, and an initialized
   flag, with a private adapter method for focused unit testing and no
   observation handles, World snapshots, trace logs, or printing. It consumes
   T016c's version-1 `{"combat":1,"op":"init"|"attack"}` grammar exactly with
@@ -344,10 +357,12 @@ loop lives here.
   `must be a ULID string` vs `invalid` split and core alias acceptance;
   duplicate-init/not-initialized; unknown encounter then actor-before-target
   identities with canonical Display; sim `init failed:`/`attack failed:`
-  Displays verbatim), binds via the transient borrowed `EncounterSpec` over
+  Displays verbatim), binds via the transient borrowed spec from
+  `GameDefinition::spec_tables().encounter(id)` (T199d: overrides and
+  relations included; `None` is `unknown encounter {id}`) over
   `start_encounter` plus the T016c placement/ability binding assertions
-  (publishing only on success, preserving `missing ...` and binding-mismatch
-  reasons), and attacks via `perform_action` with `CombatAction::UseAbility`
+  (publishing only on success, preserving binding-mismatch reasons), and
+  attacks via `perform_action` with `CombatAction::UseAbility`
   discarding the outcome with `.map(|_| ())`. No World mutation occurs beyond
   those two public sim calls; no winner or final-health check lives here.
   Testkit's `tests/support/combat.rs` is a worked example, never an importable
@@ -414,7 +429,11 @@ exit 2  usage error: missing/unknown subcommand, missing replay path,
 `demo` is a viewer, not a second rules path: it reads the replay through
 testkit (`read_replay` + `play_replay`, so validation, input ordering, and
 the tick interleaving stay there) and plays it through the private
-`combat_apply` adapter. `CombatAdapter::step` is the additive observation
+`combat_apply` adapter. T199d makes it compile the campaign once through
+`compile_for_command` (compile's `CompileError` mapping then the strict
+`validate` gate) and take the fight's spec from
+`GameDefinition::spec_tables`; compile's runnable warnings are tolerated.
+`CombatAdapter::step` is the additive observation
 half of the existing decode/bind glue: `apply` delegates to it and discards
 the result, so `replay` behaviour is byte-identical. Every printed fact comes
 from a campaign document or from public `crpg-sim` API (`Combatant` health,
@@ -461,7 +480,10 @@ exit 2  usage: missing/duplicate/unknown flags, extra positionals, a
 `play` adds no rules: every offered choice is `crpg_sim::legal_actions` in
 its returned order, and every change goes through
 `crpg_sim::perform_action` by way of the private adapter's `perform`. It
-reuses `demo`'s `Show` for the header, action, turn, death, and summary
+compiles the campaign once through `compile_for_command` (compile's
+`CompileError` mapping then the strict `validate` gate), takes the fight's
+spec from `GameDefinition::spec_tables`, and reuses
+`demo`'s `Show` for the header, action, turn, death, and summary
 blocks (only visibility moved in T146) and the adapter's `start` for the
 same encounter binding the `init` payload performs; no sim or data API was
 added. A player turn prints the round (one-based, as `demo` does), the
@@ -472,6 +494,10 @@ the world unchanged. On every other side's turn the computer takes the
 first listed attack whose target is a living opponent, else the first
 listed action. `q`, end of stdin, and unreadable stdin print `Quit.` and
 exit 0 without a summary.
+
+`crpgc play` is a terminal demo of the simulation over a compiled campaign,
+not a host: it keeps no save, has no authority, ignores the campaign's
+`players`, and no server or client runs through it.
 
 Readings fixed by this task:
 
@@ -1098,6 +1124,14 @@ network-dependent CI step.
    state. Native success/divergence tests use T009c's compile-time cfg guards;
    portable usage/collection/payload/error tests never read a scoped baseline,
    never runtime-select, tolerate, skip, or assert cross-platform equality.
+6. **Compile once, strict gate, definition spec (T199d).** The three combat
+   commands (`replay --campaign`, `demo`, `play`) compile once through
+   `compile_for_command`; on success any `crpg_data::validate` finding,
+   warnings included, still refuses the command, while compile's runnable
+   warnings are tolerated and not printed. The adapter's encounter spec is
+   `GameDefinition::spec_tables().encounter(id)`, so placement overrides and
+   faction relations reach the started fight; no encounter spec is assembled
+   in the CLI.
 
 ## What consumers inherit
 
@@ -1156,3 +1190,4 @@ network-dependent CI step.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T214b · Documented `op_on.when.trigger` as a pattern (the two built-in words or an A1.1 id) so the plan schema can accept per-campaign declared triggers without a fixed enum.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T199c · Updated `validate` in the CLI contract, flow, and invariants to one `crpg_game::compile` (stage order, single load, Reading 5 `CompileError` mapping, gate 8 reading `compile_expected.json`).
 - 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash + T217a · Listed the fifteen `new` words with the family flag table, recorded the recipe defaults and single `--with`, and added the `new` families section naming what stays `apply`/lock/import/K1 and the drift guard on `recipes.rs`.
+- 2027-01-02 (UTC) · opencode-go/deepseek-v4.1-flash + T199d · Updated the combat commands to compile once through `compile_for_command` with the strict `validate` gate and to take the fight's spec from `GameDefinition::spec_tables`, and recorded that `play` is a terminal sim demo over a compiled campaign, not a host.

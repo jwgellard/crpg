@@ -386,7 +386,13 @@ impl Campaign {
                 .map(CampaignApplied::Travel);
         }
         history
-            .apply_checked(entry, call, operation, Some(&mut self.state))
+            .apply_checked(
+                entry,
+                call,
+                operation,
+                Some(&mut self.state),
+                registry.rules(),
+            )
             .map(CampaignApplied::Area)
     }
 
@@ -589,7 +595,14 @@ impl StagedState {
         };
         let mut before = self.world.clone();
         let page = before.events_mut().drain();
-        let staged = stage_entry(&before, Some(&self.campaign), entry, call, operation)?;
+        let staged = stage_entry(
+            &before,
+            Some(&self.campaign),
+            entry,
+            call,
+            operation,
+            registry.rules(),
+        )?;
         record.events.extend(
             page.into_iter()
                 .map(|envelope| Recorded::Page(envelope.payload)),

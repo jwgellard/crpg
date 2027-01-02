@@ -10,6 +10,7 @@ use crpg_core::EntityId;
 
 use crate::area::{preflight, transfer_history_entity};
 use crate::campaign::CampaignState;
+use crate::catalog::RulesCatalog;
 use crate::combat::{
     perform_action_tracked, validate_action, ActionOutcome, CombatAction, CombatError,
 };
@@ -51,6 +52,7 @@ pub(crate) fn stage_entry(
     entry: &Entry,
     call: String,
     operation: &Operation,
+    rules: &RulesCatalog,
 ) -> Result<StagedEntry, OperationRefusal> {
     let handler = match entry {
         Entry::Combat(verb) => {
@@ -89,7 +91,8 @@ pub(crate) fn stage_entry(
         staged_state.as_mut(),
         operation.actor,
         operation.target,
-    );
+    )
+    .with_rules(rules);
     let ran = (handler.run)(&mut context, operation);
     if context.exhausted() {
         return Err(OperationRefusal::Budget);
@@ -189,7 +192,7 @@ impl HistoryWorld {
         operation: &Operation,
     ) -> Result<Applied, OperationRefusal> {
         let (entry, call) = registry.check(operation)?;
-        self.apply_checked(entry, call, operation, None)
+        self.apply_checked(entry, call, operation, None, registry.rules())
     }
 
     /// A1.3 steps 4–7 for an entry that passed steps 1–2, with the campaign's
@@ -202,8 +205,16 @@ impl HistoryWorld {
         call: String,
         operation: &Operation,
         campaign: Option<&mut CampaignState>,
+        rules: &RulesCatalog,
     ) -> Result<Applied, OperationRefusal> {
-        let staged = stage_entry(&self.world, campaign.as_deref(), entry, call, operation)?;
+        let staged = stage_entry(
+            &self.world,
+            campaign.as_deref(),
+            entry,
+            call,
+            operation,
+            rules,
+        )?;
         let tick = staged.world.tick();
         self.commit(staged.world, staged.events, tick)
             .map_err(OperationRefusal::Commit)?;
