@@ -18,6 +18,7 @@ Resting needs far less than the D114 list. Travel needs something the list leave
 | T203e | **slice** | **slice** | client gate and replica, over T203a's ops only |
 | T204 | **slice** | **slice** | bind a v5 session, admit `Operation`, answer with a result; no offers, previews or tables |
 | F11 | no | **slice** | second loaded area, the seat re-keyed to the traveller's new id, captures across a travel, the client changing area. Its listed needs (F4, T068, F0c-2d) are to be checked by its contract |
+| Close an ended fight | **yes** | **yes** | added after the first check: the host never releases an encounter, so `rest.take` always answers `rest.in_encounter` (`tasks/T204r.md`, D115) |
 | Bridge | **yes** | **yes** | `crpg-godot` opens v5; a rest and a travel control |
 | Demo data | **yes** | **yes** | no committed campaign has an `on_rest` pool or a second area |
 
@@ -31,3 +32,4 @@ It refills pools marked for that rest. It does not heal, cost anything or move t
 
 ## Agent log
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D114 · Recorded which parts the playable step needs, because D114 asked for this check before the next wave.
+- 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + correction · Added the fight-release row, because the first check missed it.
