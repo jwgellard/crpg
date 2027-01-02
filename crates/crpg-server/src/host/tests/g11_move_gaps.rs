@@ -174,10 +174,10 @@ fn t037b_gap8_moved_carries_the_post_page_id() {
 fn t037b_gap9_despawned_page_uses_the_list_and_the_retired_id() {
     let mut host = mv_host();
     let peer = bind_v4(&mut host, full_grants());
-    let before = host.history.last_sequence();
-    assert_eq!(host.history.despawn(eid(2)), Ok(true));
+    let before = host.held().last_sequence();
+    assert_eq!(host.with_area(|history| history.despawn(eid(2))), Ok(true));
     let events = host
-        .history
+        .held()
         .read_after(before, MAX_HISTORY_PAGE)
         .expect("reads");
     assert!(events
@@ -197,10 +197,10 @@ fn t037b_gap9_despawned_page_uses_the_list_and_the_retired_id() {
     let mut grants = full_grants();
     grants.entities[2].despawn = false;
     let peer = bind_v4(&mut host, grants);
-    let before = host.history.last_sequence();
-    assert_eq!(host.history.despawn(eid(2)), Ok(true));
+    let before = host.held().last_sequence();
+    assert_eq!(host.with_area(|history| history.despawn(eid(2))), Ok(true));
     let events = host
-        .history
+        .held()
         .read_after(before, MAX_HISTORY_PAGE)
         .expect("reads");
     let ops = plan_v4_ops(&host, peer, &events, None);

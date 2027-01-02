@@ -41,7 +41,7 @@ impl Host {
         accepted: &Accepted,
         before: u64,
     ) -> Result<(), HostError> {
-        let after = self.history.last_sequence();
+        let after = self.held().last_sequence();
         // Step 1 of the tail (S-3, A-1): auto-pause, then the turn timer.
         self.after_commit(before, after);
         let result = self.capture_accepted(peer, frame, canonical, accepted, before, after);
@@ -53,8 +53,7 @@ impl Host {
             None
         };
         let acknowledged = self
-            .history
-            .acknowledge(after)
+            .with_area(|history| history.acknowledge(after))
             .map_err(|_| HostError::Invariant("sim acknowledgement failed"));
         let command = result.and(acknowledged);
         // T168 B-5: the pass runs after the command's own tail. Only a pass
@@ -98,7 +97,7 @@ impl Host {
         let events: Vec<HistoryEnvelope> = if count == 0 {
             Vec::new()
         } else {
-            self.history
+            self.held()
                 .read_after(before, MAX_HISTORY_PAGE)
                 .map_err(|_| HostError::Invariant("captured range unreadable"))?
         };
@@ -106,7 +105,7 @@ impl Host {
             return Err(HostError::Invariant("captured range incomplete"));
         }
         let captured_outcome = capture_outcome(accepted.outcome(), &events)?;
-        let world = self.history.world();
+        let world = self.held().world();
         let processed_tick = self.server_tick();
         let protocol = self.config.protocol;
         let involved = involved_entities(world, accepted);
@@ -317,7 +316,7 @@ impl Host {
         {
             return Ok(false);
         }
-        if self.history.pending_len() + MAX_NEW_EVENTS_PER_COMMAND_RT > MAX_HISTORY_EVENTS {
+        if self.held().pending_len() + MAX_NEW_EVENTS_PER_COMMAND_RT > MAX_HISTORY_EVENTS {
             return Ok(false);
         }
         let caps = self.egress_caps;
@@ -377,7 +376,7 @@ impl Host {
 
     /// The fresh filtered state frames for one session.
     pub(super) fn state_frames(&self, session: &Session) -> Result<Vec<LoggedFrame>, HostError> {
-        let ops = session.view().full_state_ops(self.history.world());
+        let ops = session.view().full_state_ops(self.held().world());
         self.chunk_frames(session, &ops)
     }
 

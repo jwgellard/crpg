@@ -29,7 +29,7 @@ impl Host {
         if !v4 || self.nav.is_none() {
             return Ok(Vec::new());
         }
-        let world = self.history.world();
+        let world = self.held().world();
         let Some(combat) = world.combat() else {
             return Ok(Vec::new());
         };
@@ -120,7 +120,7 @@ impl Host {
         if !v4 || self.nav.is_none() {
             return Ok(Vec::new());
         }
-        let world = self.history.world();
+        let world = self.held().world();
         let Some(combat) = world.combat() else {
             return Ok(Vec::new());
         };
@@ -185,7 +185,7 @@ impl Host {
     /// actor, if it may walk there at all. It reads only; the caller checks
     /// the session, the mode and the mesh.
     pub(super) fn turn_approach(&self, action: &CombatAction) -> Option<[Fx16_16; 3]> {
-        if !approachable(self.history.world(), action) {
+        if !approachable(self.held().world(), action) {
             return None;
         }
         let CombatAction::UseAbility {
@@ -197,7 +197,7 @@ impl Host {
             return None;
         };
         crpg_ai::approach_destination(
-            self.history.world(),
+            self.held().world(),
             actor,
             ability,
             target,
@@ -235,7 +235,7 @@ impl Host {
                 continue;
             };
             let drop = {
-                let world = self.history.world();
+                let world = self.held().world();
                 let running = world.combat().is_some_and(|combat| {
                     combat.mode == EncounterMode::RealTime
                         && combat
@@ -274,10 +274,10 @@ impl Host {
                 ability: entry.ability,
                 target: entry.target,
             };
-            match validate_action(self.history.world(), &action) {
+            match validate_action(self.held().world(), &action) {
                 Ok(()) => {
                     let routed = {
-                        let world = self.history.world();
+                        let world = self.held().world();
                         world
                             .movers()
                             .get(actor)
@@ -294,7 +294,7 @@ impl Host {
                 }
                 Err(CombatError::OutOfRange) => {
                     let destination = {
-                        let world = self.history.world();
+                        let world = self.held().world();
                         let mesh = self.nav.as_ref().map(|nav| &nav.mesh);
                         crpg_ai::approach_destination(
                             world,

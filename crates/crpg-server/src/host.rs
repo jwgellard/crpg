@@ -42,8 +42,8 @@ use crpg_net::protocol_v4::IntentBody as IntentBodyV4;
 use crpg_net::resume::SessionFence;
 use crpg_net::sim::{QueueCaps, RateCaps, TokenBucket};
 use crpg_sim::{
-    history_hash, CombatAction, CombatError, EncounterMode, HistoryWorld, MoveError, NavRevision,
-    Operation, OperationRegistry, RouteTag,
+    CombatAction, CombatError, EncounterMode, HistoryWorld, MoveError, NavRevision, Operation,
+    OperationRegistry, RouteTag,
 };
 
 use crate::capture::CaptureEntry;
@@ -1054,6 +1054,15 @@ struct Approach {
 // The host.
 // ---------------------------------------------------------------------------
 
+/// The panic text of every arm a one-area host cannot reach (T200a).
+const HELD: &str = "the host holds exactly one area";
+
+/// The host's one area; a free function so a site can borrow `self.campaign`
+/// apart from the other fields (T200a).
+fn held_area(campaign: &crpg_sim::Campaign) -> &HistoryWorld {
+    campaign.areas().next().expect(HELD)
+}
+
 /// The serial authoritative host: one privately owned `HistoryWorld` plus
 /// bounded admission, capture, and delivery ledgers.
 ///
@@ -1062,7 +1071,9 @@ struct Approach {
 #[derive(Debug)]
 pub struct Host {
     config: HostConfig,
-    history: HistoryWorld,
+    /// The campaign (ADR-0039 A2.3): campaign-scope state and the host's one
+    /// loaded area, exactly one until F11 (T200a). Replaces `history`.
+    campaign: crpg_sim::Campaign,
     /// The one operation registry (A1.2): `assemble` installs the builtins; the
     /// first `attach` installs the definition's registry once, never changed
     /// after, never saved.
@@ -1126,7 +1137,11 @@ impl Host {
     /// An empty authority with no encounter; gameplay needs the
     /// [`from_history`](Self::from_history) path.
     pub fn new(seed: u64, config: HostConfig, now_ms: u64) -> Result<Self, HostError> {
-        Ok(Self::assemble(config, HistoryWorld::new(seed), now_ms))
+        Ok(Self::assemble(
+            config,
+            crpg_sim::Campaign::new(HistoryWorld::new(seed)),
+            now_ms,
+        ))
     }
 
     /// Wraps an embedding-choreographed authority. The sim journal must be
@@ -1140,13 +1155,17 @@ impl Host {
         if history.pending_len() != 0 {
             return Err(HostError::PendingHistory);
         }
-        Ok(Self::assemble(config, history, now_ms))
+        Ok(Self::assemble(
+            config,
+            crpg_sim::Campaign::new(history),
+            now_ms,
+        ))
     }
 
-    fn assemble(config: HostConfig, history: HistoryWorld, now_ms: u64) -> Self {
+    fn assemble(config: HostConfig, campaign: crpg_sim::Campaign, now_ms: u64) -> Self {
         Self {
             config,
-            history,
+            campaign,
             registry: OperationRegistry::builtins(),
             attached: None,
             saved_digest: None,
@@ -1185,12 +1204,12 @@ impl Host {
     /// Rebuilds a host from validated checkpoint parts (fresh sessions).
     pub(crate) fn restore(
         config: HostConfig,
-        history: HistoryWorld,
+        campaign: crpg_sim::Campaign,
         captures: Vec<CaptureEntry>,
         capture_acknowledged: u64,
         now_ms: u64,
     ) -> Self {
-        let mut host = Self::assemble(config, history, now_ms);
+        let mut host = Self::assemble(config, campaign, now_ms);
         // A restored host starts paused (P5): the operator unpauses it.
         host.paused = Some(PauseReason::Restore);
         for entry in captures {
@@ -1225,7 +1244,7 @@ impl Host {
 
     /// The authoritative tick (`history.world().tick().get()`).
     pub fn server_tick(&self) -> u64 {
-        self.history.world().tick().get()
+        self.held().world().tick().get()
     }
 
     /// Accepted commands executed by this host lifetime (accepted `EndTurn`
@@ -1234,9 +1253,10 @@ impl Host {
         self.executions
     }
 
-    /// `history_hash` of the owned authority.
+    /// `campaign_hash` of the owned authority; with empty campaign state it is
+    /// `history_hash` of the held area (AT10).
     pub fn authority_hash(&self) -> [u8; 32] {
-        history_hash(&self.history)
+        crpg_sim::campaign_hash(&self.campaign)
     }
 
     /// Binds the campaign's compiled pages and their limits, replacing any
@@ -1270,13 +1290,13 @@ impl Host {
     /// The authoritative state of `quest`; `None` when not started (T168
     /// B-12). A host-side read on any host, bound or not, open or closed.
     pub fn quest_state(&self, quest: Ulid) -> Option<Ulid> {
-        self.history.world().quest_state(quest)
+        self.held().world().quest_state(quest)
     }
 
     /// How many quests have a recorded state in the authority (F0x). A host-side
     /// read like [`quest_state`](Self::quest_state), on any host.
     pub fn quest_count(&self) -> usize {
-        self.history.world().quests().len()
+        self.held().world().quests().len()
     }
 
     /// The typed cause behind the last `IllegalAction`.
@@ -1289,10 +1309,21 @@ impl Host {
         self.closed
     }
 
-    /// Immutable view of the owned authority, for trusted oracles and
-    /// checkpoint encoding.
-    pub(crate) fn history(&self) -> &HistoryWorld {
-        &self.history
+    /// The held area's wrapper, for trusted oracles and checkpoint encoding
+    /// (T200a; replaces `history()`).
+    pub(crate) fn held(&self) -> &HistoryWorld {
+        held_area(&self.campaign)
+    }
+
+    /// The held area's key, `None` for an unbound world (T200a).
+    fn area_key(&self) -> Option<Ulid> {
+        self.held().world().area()
+    }
+
+    /// One typed mutation of the held area (T200a).
+    fn with_area<R>(&mut self, change: impl FnOnce(&mut HistoryWorld) -> R) -> R {
+        let key = self.area_key();
+        self.campaign.area_mut(key, change).expect(HELD)
     }
 
     pub(crate) fn has_staged_ingress(&self) -> bool {

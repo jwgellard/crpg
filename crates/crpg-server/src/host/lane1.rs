@@ -15,7 +15,7 @@ use crate::nav::plan_route;
 use super::frames::{move_codec_code, project_session_samples, queue_samples};
 use super::receipts::try_consume_failure;
 use super::resolve::{lane_of, lane_of_mut, resolve_move_actor};
-use super::{Host, HostError, MoveAdmission, PeerHandle, POLICY_SAMPLE_REFRESH_TICKS};
+use super::{held_area, Host, HostError, MoveAdmission, PeerHandle, POLICY_SAMPLE_REFRESH_TICKS};
 
 impl Host {
     // -- lane 1 (T037d) -------------------------------------------------------
@@ -169,7 +169,7 @@ impl Host {
         // D-2 step 9: the actor rule of T141 D-2.
         let actor = {
             let session = self.sessions.get(&peer).expect("bound above");
-            resolve_move_actor(self.history.world(), session, intent.actor)
+            resolve_move_actor(self.held().world(), session, intent.actor)
         };
         let tick = self.server_tick();
         let order = self.next_move_order;
@@ -395,7 +395,7 @@ impl Host {
     ) -> MoveVerdict {
         // (1) Lane 1 is the real-time and exploration lane (Reading 14). A
         // finished turn-based fight holds no one (T157d).
-        let world = self.history.world();
+        let world = self.held().world();
         let head_held = world.combat().is_some_and(|combat| {
             combat.mode == EncounterMode::TurnBased && combat.active.is_some()
         });
@@ -407,7 +407,7 @@ impl Host {
                 let destination = destination.raw().map(Fx16_16::from_raw);
                 let route = match plan_route(
                     self.nav.as_ref(),
-                    self.history.world(),
+                    self.held().world(),
                     actor,
                     destination,
                     RouteTag(seq),
@@ -415,7 +415,7 @@ impl Host {
                     Ok(route) => route,
                     Err(_) => return MoveVerdict::Rejected(CodeV3::IllegalAction),
                 };
-                match self.history.set_route(actor, route) {
+                match self.with_area(|history| history.set_route(actor, route)) {
                     Ok(_) => {
                         // B-4 (b): an accepted lane-1 move ends the actor's
                         // approach (D82c (a)), but only a slot admitted after
@@ -437,7 +437,7 @@ impl Host {
                     Err(_) => MoveVerdict::Rejected(CodeV3::IllegalAction),
                 }
             }
-            MoveBody::Halt => match self.history.clear_route(actor) {
+            MoveBody::Halt => match self.with_area(|history| history.clear_route(actor)) {
                 Ok(_) => {
                     // B-4 (b): an accepted lane-1 halt ends the actor's
                     // approach (D82c (a)), but only a slot admitted after the
@@ -524,7 +524,7 @@ impl Host {
         let refresh = tick.is_multiple_of(POLICY_SAMPLE_REFRESH_TICKS);
         let handles: Vec<PeerHandle> = self.sessions.keys().copied().collect();
         for handle in handles {
-            let world = self.history.world();
+            let world = held_area(&self.campaign).world();
             let Some(session) = self.sessions.get_mut(&handle) else {
                 continue;
             };

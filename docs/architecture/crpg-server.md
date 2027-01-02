@@ -2004,6 +2004,30 @@ and the `ai` flag, and removes T176's pages guard.
   `drive_ai`), so host-driven turns are asserted on host state and only
   command-commit frames are compared on the clients.
 
+## The host holds a `Campaign` (T200a, ADR-0039 A2.3)
+
+`Host` holds one `crpg_sim::Campaign` in its `campaign` field where it held one
+`HistoryWorld`; a campaign has exactly one loaded area until F11, so the area is
+always `held()` (`held_area(&self.campaign)`, the campaign's first area), its
+key is `held().world().area()` (`area_key()`, `None` for an unbound world), and
+a typed mutation runs through `with_area` (`Campaign::area_mut`). Contract:
+[T200](../../tasks/T200.md) T200a.
+
+- **Constructors.** `new` and `from_history` wrap `Campaign::new(history)` (the
+  `PendingHistory` check is unchanged); `checkpoint::load_checkpoint` builds
+  `Campaign::restore(CampaignState::new(), vec![history])` and passes it to
+  `Host::restore`. Every campaign here has empty campaign state.
+- **The hash.** `authority_hash` is `campaign_hash(&self.campaign)`. With empty
+  state and one area it hashes exactly `history_hash`'s bytes, so every host
+  hash, save and golden is unchanged; only a later part can fill the state.
+- **What is not moved yet.** Operations still enter through
+  `HistoryWorld::apply_operation` and page passes through
+  `HistoryWorld::run_script`, each inside `area_mut`; quest reads still read
+  the held area. T200b and T200c move them.
+- **Tests.** `src/host/tests/g28_campaign.rs` (one area and empty state, the
+  hash against `history_hash`, restore, and the two source guards); the
+  operation-entry guard now scans `host/bootstrap.rs` and `serve.rs` too.
+
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T022 · Opened the doc with the as-built host slice (modules, identity and delivery shape, edges, consumers) so later host, transport and persistence tasks extend one description rather than restating the T022 contract.
@@ -2058,3 +2082,4 @@ and the `ai` flag, and removes T176's pages guard.
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196f · Added the `serve` module bullet to "Host bootstrap (T196)" and a "Where the stages live (T196f)" paragraph to "The dedicated binary (T040b)" naming `src/serve.rs` as the library OS adapter, so the doc describes the lifted start-up stages and `load_definition`.
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196g · Rewrote "The dedicated binary (T040b)" for the campaign-directory configuration, `mode`/`seed`, slot invitations, the `ai` flag and the removed keys and F0x guard, updated the gate-13 smokes, `serve`'s signature and the tests, so the doc matches the binary on a campaign directory.
 - 2026-12-30 (UTC) · opencode-go/deepseek-v4.1-flash + T196h · Added the game-parity fixture paragraph naming `tests/fixtures/game_parity` for F0m-1 and the H1–H4 tests, so the shared fixture and its server-half proofs have one documented home.
+- 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T200a · Added "The host holds a `Campaign` (T200a)" for the one-area campaign field, the unchanged hash and what still enters through `HistoryWorld`, so the doc matches the host after T200a.

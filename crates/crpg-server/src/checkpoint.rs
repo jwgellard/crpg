@@ -39,7 +39,7 @@ use serde::de::{DeserializeSeed, Error as DeError, IgnoredAny, MapAccess, SeqAcc
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crpg_net::protocol::{LANE_COMBAT, SEQ_FIRST, SEQ_LAST};
-use crpg_sim::{HistoryEnvelope, HistoryEvent, HistoryWorld};
+use crpg_sim::{Campaign, CampaignState, HistoryEnvelope, HistoryEvent, HistoryWorld};
 
 use crate::capture::{
     host_record_len, record_len, valid_outcome, CaptureEntry, CapturedRecord, HostRecord,
@@ -148,7 +148,7 @@ pub(crate) fn encode(host: &Host) -> Result<Vec<u8>, CheckpointError> {
             incarnation: host.incarnation(),
             protocol: host.protocol().as_u8(),
             server_tick: host.server_tick(),
-            history: host.history(),
+            history: host.held(),
             captured,
             capture_acknowledged: host.capture_acknowledged(),
         })
@@ -158,7 +158,7 @@ pub(crate) fn encode(host: &Host) -> Result<Vec<u8>, CheckpointError> {
             incarnation: host.incarnation(),
             protocol: host.protocol().as_u8(),
             server_tick: host.server_tick(),
-            history: host.history(),
+            history: host.held(),
             captured,
             host_records,
             capture_acknowledged: host.capture_acknowledged(),
@@ -212,12 +212,16 @@ pub fn load_checkpoint(
     if new_incarnation <= parsed.incarnation {
         return Err(CheckpointError::EpochReused);
     }
+    // One area, empty campaign state: the only campaign a v1 or v2
+    // checkpoint describes (T200a); the constructor cannot refuse one area.
+    let campaign = Campaign::restore(CampaignState::new(), vec![parsed.history])
+        .map_err(|_| CheckpointError::AuthorityInvalid)?;
     Ok(Host::restore(
         HostConfig {
             protocol,
             incarnation: new_incarnation,
         },
-        parsed.history,
+        campaign,
         entries,
         parsed.capture_acknowledged,
         now_ms,

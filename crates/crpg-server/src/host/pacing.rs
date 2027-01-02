@@ -125,7 +125,7 @@ impl Host {
         // T157d/T165a S-2: engagement runs only after a successful tick,
         // never while paused and never from `tick`; the sim decides, the host
         // requests turn-based play or latches the real-time fight.
-        if crpg_sim::engagement_due(self.history.world()) {
+        if crpg_sim::engagement_due(self.held().world()) {
             match self.settings.fight_mode {
                 EncounterMode::TurnBased => self.request_mode_op(EncounterMode::TurnBased)?,
                 EncounterMode::RealTime => self.engaged = true,
@@ -210,7 +210,7 @@ impl Host {
             .collect();
         let mut cursor = before;
         while cursor < after {
-            let Ok(page) = self.history.read_after(cursor, MAX_HISTORY_PAGE) else {
+            let Ok(page) = self.held().read_after(cursor, MAX_HISTORY_PAGE) else {
                 return;
             };
             if page.is_empty() {
@@ -241,7 +241,7 @@ impl Host {
     /// turn-based head exists; arms with the full length when no timer is
     /// armed or the armed head or round differs.
     fn observe_timer(&mut self) {
-        let key = self.history.world().combat().and_then(|combat| {
+        let key = self.held().world().combat().and_then(|combat| {
             if combat.mode == EncounterMode::TurnBased {
                 combat.active.map(|head| (head, combat.round))
             } else {

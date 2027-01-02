@@ -9,12 +9,12 @@ use crpg_sim::{
     Applied, HandlerRefusal, HistoryError, Operation, OperationRefusal, OperationRegistry, Store,
 };
 
-fn u(n: u128) -> Ulid {
+pub(super) fn u(n: u128) -> Ulid {
     Ulid::from_u128(n)
 }
 
 /// `Operation { id, actor, target, args: {} }`.
-fn op(id: &str, actor: EntityId, target: Option<EntityId>) -> Operation {
+pub(super) fn op(id: &str, actor: EntityId, target: Option<EntityId>) -> Operation {
     Operation {
         id: id.into(),
         actor,
@@ -24,7 +24,7 @@ fn op(id: &str, actor: EntityId, target: Option<EntityId>) -> Operation {
 }
 
 /// `rest.take` for `actor` with the rest object `rest_n`.
-fn rest(actor: EntityId, n: u128) -> Operation {
+pub(super) fn rest(actor: EntityId, n: u128) -> Operation {
     let value = CombatAction::UseAbility {
         actor: eid(0),
         ability: u(n),
@@ -54,12 +54,12 @@ type Snap = ([u8; 32], u64, usize, u64, u64, Option<CombatError>, Vec<u8>);
 fn snap(host: &Host) -> Snap {
     (
         host.authority_hash(),
-        host.history.last_sequence(),
-        host.history.pending_len(),
+        host.held().last_sequence(),
+        host.held().pending_len(),
         host.executions(),
         host.last_capture(),
         host.last_combat_error(),
-        serde_json::to_vec(&host.history).unwrap(),
+        serde_json::to_vec(host.held()).unwrap(),
     )
 }
 
@@ -106,7 +106,7 @@ fn mirror_of_fixture() -> HistoryWorld {
 
 /// R's world: the fixture with entities 3 (a creature with two `on_rest`
 /// pools) and 4 (no record), its encounter ended and acknowledged.
-fn r_world() -> HistoryWorld {
+pub(super) fn r_world() -> HistoryWorld {
     let mut value = host_fixture_value(false);
     let slots = value["world"]["entities"]["slots"]
         .as_array_mut()
@@ -147,7 +147,7 @@ fn r_world() -> HistoryWorld {
     history
 }
 
-fn r_host() -> Host {
+pub(super) fn r_host() -> Host {
     Host::from_history(
         r_world(),
         HostConfig {
@@ -342,7 +342,7 @@ fn accepted_combat_matches_the_sim_and_runs_no_tail() {
     let x = strike_on_1();
     let executions = host.executions();
     let last_capture = host.last_capture();
-    let before = host.history.last_sequence();
+    let before = host.held().last_sequence();
 
     let accepted = host
         .enter_operation(OperationAuthority::Peer(p), &x.to_operation())
@@ -361,7 +361,7 @@ fn accepted_combat_matches_the_sim_and_runs_no_tail() {
     assert_eq!(host.executions(), executions);
     assert_eq!(host.last_capture(), last_capture);
     let events = host
-        .history
+        .held()
         .read_after(before, MAX_HISTORY_PAGE)
         .expect("reads the new range");
     assert!(!events.is_empty());
@@ -394,7 +394,7 @@ fn accepted_handler_operation_journals_itself() {
     let mut m = r_world();
     let executions = host.executions();
     let last_capture = host.last_capture();
-    let before = host.history.last_sequence();
+    let before = host.held().last_sequence();
 
     let accepted = host
         .enter_operation(OperationAuthority::Server, &rest(eid(3), 710))
@@ -411,9 +411,9 @@ fn accepted_handler_operation_journals_itself() {
         Ok(Applied::Done)
     );
     assert_eq!(host.authority_hash(), history_hash(&m));
-    assert_eq!(host.history.version(), 4);
+    assert_eq!(host.held().version(), 4);
     let events = host
-        .history
+        .held()
         .read_after(before, MAX_HISTORY_PAGE)
         .expect("reads the new range");
     match &events.last().expect("the rest journaled").payload {
@@ -468,7 +468,7 @@ fn accepted_handler_operation_journals_itself() {
     let set = |ids: &[u32]| -> BTreeSet<EntityId> { ids.iter().map(|i| eid(*i)).collect() };
     assert_eq!(
         involved_entities(
-            tb_host.history.world(),
+            tb_host.held().world(),
             &Accepted::Operation {
                 actor: eid(1),
                 target: Some(eid(2)),
@@ -590,13 +590,14 @@ fn host_action_enters_and_keeps_its_surface() {
 /// production file calls `perform_action`.
 #[test]
 fn no_production_file_calls_the_sim_directly() {
-    let files: [(&str, &str); 34] = [
+    let files: [(&str, &str); 36] = [
         ("host.rs", include_str!("../../host.rs")),
         ("host/accept.rs", include_str!("../accept.rs")),
         ("host/admission.rs", include_str!("../admission.rs")),
         ("host/ai.rs", include_str!("../ai.rs")),
         ("host/approach.rs", include_str!("../approach.rs")),
         ("host/bindings.rs", include_str!("../bindings.rs")),
+        ("host/bootstrap.rs", include_str!("../bootstrap.rs")),
         ("host/delivery.rs", include_str!("../delivery.rs")),
         ("host/frames.rs", include_str!("../frames.rs")),
         ("host/grants.rs", include_str!("../grants.rs")),
@@ -625,6 +626,7 @@ fn no_production_file_calls_the_sim_directly() {
         ("run.rs", include_str!("../../run.rs")),
         ("runner.rs", include_str!("../../runner.rs")),
         ("save.rs", include_str!("../../save.rs")),
+        ("serve.rs", include_str!("../../serve.rs")),
     ];
     for (name, text) in &files {
         assert!(

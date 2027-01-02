@@ -79,7 +79,7 @@ impl Host {
                 grants: &grants,
                 map: &map,
             };
-            let body = view.snapshot_body(self.history.world());
+            let body = view.snapshot_body(self.held().world());
             // 4. Canonical `plan_transfer` bytes.
             let frames = codec_transfer::plan_transfer(
                 epoch,
@@ -199,7 +199,7 @@ impl Host {
         };
         // 3. The snapshot, projected on clones of the two views.
         let read = read_world(
-            self.history.world(),
+            self.held().world(),
             tick,
             grants,
             &v3.fact_grants,
@@ -299,7 +299,7 @@ impl Host {
         };
         // 3. The snapshot, projected on clones of the three views.
         let read = read_world(
-            self.history.world(),
+            self.held().world(),
             tick,
             grants,
             &v3.fact_grants,
@@ -326,7 +326,7 @@ impl Host {
         )
         .map_err(|_| HostError::Invariant(V3_ENCODE))?;
         // 4. The anchoring page, then C-6's two host ops.
-        let rows = position_rows(self.history.world(), grants, &blob.withheld);
+        let rows = position_rows(self.held().world(), grants, &blob.withheld);
         let page = project_page_v4(
             &mut view,
             &mut facts,
@@ -460,7 +460,7 @@ impl Host {
     ) -> Result<PagePlan, HostError> {
         const PAGE: &str = "v3 page projection failed";
         let v3 = session.v3.as_ref().ok_or(HostError::NotV3Peer)?;
-        let world = self.history.world();
+        let world = self.held().world();
         let tick = self.server_tick();
         let epoch = session.epoch;
         // (1) The contexts, with the `Despawned` events granted present and
@@ -600,7 +600,7 @@ impl Host {
         const PAGE: &str = "v3 page projection failed";
         let v3 = session.v3.as_ref().ok_or(HostError::NotV3Peer)?;
         let blob = v3.v4.as_ref().ok_or(HostError::NotV4Peer)?;
-        let world = self.history.world();
+        let world = self.held().world();
         let tick = self.server_tick();
         let epoch = session.epoch;
         let mut despawned: Vec<EntityKey> = events

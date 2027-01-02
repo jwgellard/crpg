@@ -359,7 +359,7 @@ fn a_failed_restage_fences_one_session_and_the_tick_succeeds() {
     assert_eq!(host.authority_hash(), history_hash(&mirror));
     assert_eq!(host.session_wire(p), Err(HostError::UnknownPeer));
     assert_eq!(host.session_wire(q), Ok(3));
-    assert_eq!(host.history.pending_len(), 0);
+    assert_eq!(host.held().pending_len(), 0);
 
     // The host record was appended: exactly one new entry, a tick record.
     assert_eq!(host.last_capture(), before_capture + 1);
@@ -425,7 +425,7 @@ fn a_fenced_originator_still_commits() {
     mirror.acknowledge(last).expect("acknowledges");
     assert_eq!(host.authority_hash(), history_hash(&mirror));
     assert_eq!(host.executions(), 1);
-    assert_eq!(host.history.pending_len(), 0);
+    assert_eq!(host.held().pending_len(), 0);
     assert_eq!(host.session_wire(p), Err(HostError::UnknownPeer));
 
     assert_eq!(host.last_capture(), before_capture + 1);

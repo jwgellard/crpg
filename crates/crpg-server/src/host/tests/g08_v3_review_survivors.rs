@@ -122,10 +122,10 @@ fn a_despawn_page_needs_the_despawn_grant_and_names_the_retired_id() {
     let run = |despawn_granted: bool| {
         let (mut host, peer) = open_v3_host();
         host.sessions.get_mut(&peer).expect("bound").grants.entities[2].despawn = despawn_granted;
-        let before = host.history.last_sequence();
-        assert_eq!(host.history.despawn(eid(2)), Ok(true));
+        let before = host.held().last_sequence();
+        assert_eq!(host.with_area(|history| history.despawn(eid(2))), Ok(true));
         let events = host
-            .history
+            .held()
             .read_after(before, MAX_HISTORY_PAGE)
             .expect("reads");
         assert!(events
@@ -179,8 +179,9 @@ fn rt3_v3_host() -> (Host, PeerHandle) {
 fn a_failed_record_still_publishes_the_page() {
     let (mut host, peer) = rt3_v3_host();
     host.sessions.get_mut(&peer).expect("bound").in_flight = None;
-    let before = host.history.last_sequence();
-    host.history.tick().expect("the sim commits the tick");
+    let before = host.held().last_sequence();
+    host.with_area(|history| history.tick())
+        .expect("the sim commits the tick");
     assert_eq!(
         host.finish_host_op(HostOp::Tick, before, Err(RECORD_BOUND)),
         Err(RECORD_BOUND)
@@ -196,7 +197,7 @@ fn a_failed_record_still_publishes_the_page() {
         })
     };
     assert!(logged_ops(&mut host, peer).contains(&clock(1)));
-    assert_eq!(host.history.pending_len(), 0);
+    assert_eq!(host.held().pending_len(), 0);
     assert_eq!(host.last_capture(), 0);
     // Control: a normal tick publishes its page too.
     host.tick().expect("ticks");

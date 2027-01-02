@@ -106,14 +106,14 @@ fn v3_verbs_resolve_to_operations_or_controls() {
     let (host, peer) = drained_v3_host();
     let session = host.sessions.get(&peer).expect("bound");
     let v3 = session.v3.as_ref().expect("v3 session");
-    let area = host.history.world().area().unwrap_or(HOST_UNBOUND_AREA);
+    let area = host.held().world().area().unwrap_or(HOST_UNBOUND_AREA);
     for (n, entity) in [(1, 0), (2, 1), (3, 2)] {
         let key = v3.view.entity(net(n)).expect("mapped");
         assert_eq!((key.area, key.entity), (area, eid(entity)));
     }
     let resolve = |actor: u64, body: IntentBodyV4| {
         resolve_v3(
-            host.history.world(),
+            host.held().world(),
             session,
             v3,
             &frame(&host, peer, actor, body),

@@ -46,7 +46,7 @@ fn combat_evidence_keeps_the_target_of_use_ability_only() {
 #[test]
 fn involved_entities_by_evidence() {
     let host = v2_host(false);
-    let world = host.history.world();
+    let world = host.held().world();
     assert_eq!(
         world.combat().and_then(|combat| combat.active),
         Some(eid(0))
@@ -79,9 +79,9 @@ fn involved_entities_by_evidence() {
         0,
     )
     .expect("an empty host");
-    assert!(bare.history.world().combat().is_none());
+    assert!(bare.held().world().combat().is_none());
     assert_eq!(
-        involved_entities(bare.history.world(), &Accepted::Control { actor: eid(1) }),
+        involved_entities(bare.held().world(), &Accepted::Control { actor: eid(1) }),
         set(&[1])
     );
 }
@@ -96,8 +96,7 @@ fn only_combat_evidence_has_an_outcome() {
         target: eid(1),
     };
     let outcome = host
-        .history
-        .perform_action(&strike)
+        .with_area(|history| history.perform_action(&strike))
         .expect("the strike is legal for the head");
     assert!(outcome.is_some());
     let accepted = Accepted::from_combat(&strike, outcome.clone());

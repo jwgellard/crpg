@@ -403,7 +403,7 @@ impl Host {
         }
         let Bootstrap { settings, handlers } = bootstrap;
         let area = self
-            .history
+            .held()
             .world()
             .area()
             .unwrap_or(definition.entry().area);
@@ -421,7 +421,7 @@ impl Host {
         settings: HostSettings,
         prepared: Prepared,
     ) -> Result<(), BootstrapError> {
-        let seats = derive_seats(definition, self.history.world());
+        let seats = derive_seats(definition, self.held().world());
         let seated: BTreeSet<Ulid> = definition
             .seats()
             .slots()
@@ -489,7 +489,7 @@ impl Host {
     /// Every combatant and creature record with its placement, ascending by
     /// entity (T196c C-7).
     pub fn placements(&self) -> Vec<(EntityId, Ulid)> {
-        let world = self.history.world();
+        let world = self.held().world();
         let mut pairs: Vec<(EntityId, Ulid)> = world
             .combatants()
             .iter()
@@ -507,6 +507,6 @@ impl Host {
 
     /// The bound world's area, if any (T196c C-7).
     pub fn area(&self) -> Option<Ulid> {
-        self.history.world().area()
+        self.held().world().area()
     }
 }

@@ -73,7 +73,7 @@ impl Host {
         }
         let handle = PeerHandle(self.next_handle);
         let epoch = self.session_epoch(handle);
-        let (map, next_net) = plan_map(&BTreeMap::new(), 1, &grants, self.history.world())?;
+        let (map, next_net) = plan_map(&BTreeMap::new(), 1, &grants, self.held().world())?;
         let mut session = self.blank_session(epoch, control, grants, snapshot);
         session.install_map(map, next_net);
         let frames = self.state_frames(&session)?;
@@ -413,12 +413,8 @@ impl Host {
         let (grants, map, next_net, narrowing, snapshot) = {
             let session = self.sessions.get(&peer).ok_or(HostError::UnknownPeer)?;
             let grants = normalize_grants(grants)?;
-            let (map, next_net) = plan_map(
-                &session.map,
-                session.next_net,
-                &grants,
-                self.history.world(),
-            )?;
+            let (map, next_net) =
+                plan_map(&session.map, session.next_net, &grants, self.held().world())?;
             let narrowing = is_narrowing(&session.grants, &grants);
             let snapshot = session.snapshot;
             (grants, map, next_net, narrowing, snapshot)
@@ -451,7 +447,7 @@ impl Host {
                 grants: &grants,
                 map: &map,
             };
-            widening_ops(self.history.world(), &old, &new)
+            widening_ops(self.held().world(), &old, &new)
         };
         let frames = self.chunk_frames(session, &ops)?;
         if !self.room(session, &frames) {

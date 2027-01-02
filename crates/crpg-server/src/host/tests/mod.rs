@@ -29,7 +29,7 @@ use crpg_net::protocol_v3::{
 };
 use crpg_net::protocol_v4::{DeltaOp as DeltaOpV4, IntentFrame as IntentFrameV4, Point};
 use crpg_net::transfer_v3;
-use crpg_sim::{HistoryEnvelope, HistoryEvent, MAX_HISTORY_EVENTS, MAX_HISTORY_PAGE};
+use crpg_sim::{history_hash, HistoryEnvelope, HistoryEvent, MAX_HISTORY_EVENTS, MAX_HISTORY_PAGE};
 use std::collections::BTreeSet;
 
 mod g00_basics;
@@ -58,6 +58,7 @@ mod g22_operation_entry_contract;
 mod g23_intent_vocabulary;
 mod g24_intent_vocabulary_contract;
 mod g25_bootstrap;
+mod g28_campaign;
 
 use self::g01_session_defence::{ack_all, eid, fixture_host, full_grants, hide_b};
 use self::g02_read_api::net;

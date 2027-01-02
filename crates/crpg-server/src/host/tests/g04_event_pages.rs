@@ -139,26 +139,26 @@ fn a_refused_pass_is_an_invariant() {
     host.bind_event_pages(pages_interpreter(pages_g2()), crpg_script::Limits::DEFAULT)
         .expect("binds");
     let holder = host
-        .history
-        .spawn_continuation(crpg_sim::ScriptContinuation {
-            graph: crpg_core::Ulid::from_u128(2),
-            node: crpg_core::Ulid::from_u128(101),
-            remaining: 0,
+        .with_area(|history| {
+            history.spawn_continuation(crpg_sim::ScriptContinuation {
+                graph: crpg_core::Ulid::from_u128(2),
+                node: crpg_core::Ulid::from_u128(101),
+                remaining: 0,
+            })
         })
         .expect("fits the journal");
     for _ in 1..MAX_HISTORY_EVENTS {
-        host.history
-            .spawn(crpg_sim::EntityMeta::default())
+        host.with_area(|history| history.spawn(crpg_sim::EntityMeta::default()))
             .expect("fits the journal");
     }
-    assert_eq!(host.history.pending_len(), MAX_HISTORY_EVENTS);
+    assert_eq!(host.held().pending_len(), MAX_HISTORY_EVENTS);
     assert_eq!(
         host.tick(),
         Err(HostError::Invariant("page pass refused by the history"))
     );
     assert_eq!(host.server_tick(), 1);
     assert_eq!(
-        host.history
+        host.held()
             .world()
             .continuations()
             .get(holder)
@@ -262,7 +262,7 @@ fn timer_expiry_with_a_refused_end_turn_disarms() {
     assert_eq!(host.timer.map(|timer| timer.head), Some(eid(0)));
     assert_eq!(host.turn_timer_remaining_ms(), Some(1000));
     assert_eq!(host.last_capture(), 0);
-    assert_eq!(host.history.last_sequence(), 4);
+    assert_eq!(host.held().last_sequence(), 4);
     assert_eq!(host.server_tick(), 1);
     assert_ne!(host.authority_hash(), hash, "the tick ran");
     // The fresh timer is not due until 2000.

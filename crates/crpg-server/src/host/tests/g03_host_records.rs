@@ -105,16 +105,17 @@ pub(super) const RECORD_BOUND: HostError = HostError::Invariant("host record exc
 #[test]
 fn tail_acknowledges_even_when_the_record_fails() {
     let (mut host, _peer) = rt3_with_order();
-    host.history.tick().expect("the sim commits the tick");
-    assert_eq!(host.history.last_sequence(), 5);
-    assert_eq!(host.history.pending_len(), 1);
+    host.with_area(|history| history.tick())
+        .expect("the sim commits the tick");
+    assert_eq!(host.held().last_sequence(), 5);
+    assert_eq!(host.held().pending_len(), 1);
     let bytes = host.capture_bytes;
     assert_eq!(
         host.finish_host_op(HostOp::Tick, 4, Err(RECORD_BOUND)),
         Err(RECORD_BOUND)
     );
-    assert_eq!(host.history.acknowledged(), 5);
-    assert_eq!(host.history.pending_len(), 0);
+    assert_eq!(host.held().acknowledged(), 5);
+    assert_eq!(host.held().pending_len(), 0);
     assert_eq!(host.last_capture(), 1);
     assert_eq!(host.captures.len(), 1);
     assert_eq!(host.capture_bytes, bytes);
@@ -122,11 +123,12 @@ fn tail_acknowledges_even_when_the_record_fails() {
 
     // Control: the same state with a built record appends and acknowledges.
     let (mut host, _peer) = rt3_with_order();
-    host.history.tick().expect("the sim commits the tick");
+    host.with_area(|history| history.tick())
+        .expect("the sim commits the tick");
     let record = host.read_host_record(HostOp::Tick, 4, 5);
     let built = record.clone().expect("builds");
     assert_eq!(host.finish_host_op(HostOp::Tick, 4, record), Ok(()));
-    assert_eq!(host.history.acknowledged(), 5);
+    assert_eq!(host.held().acknowledged(), 5);
     assert_eq!(host.last_capture(), 2);
     assert_eq!(
         host.captures.back(),
@@ -188,13 +190,14 @@ fn command_tail_acknowledges_even_when_the_record_fails() {
             .bind_peer(all_actors(), full_grants(), 0)
             .expect("binds");
         for index in 0..turns {
-            host.history
-                .perform_action(&CombatAction::EndTurn {
+            host.with_area(|history| {
+                history.perform_action(&CombatAction::EndTurn {
                     actor: eid((index % 3) as u32),
                 })
-                .expect("the sim accepts the turn");
+            })
+            .expect("the sim accepts the turn");
         }
-        let after = host.history.last_sequence();
+        let after = host.held().last_sequence();
         assert_eq!(after, 4 + turns as u64);
         let frame = IntentFrame {
             epoch: host.epoch(peer).expect("bound"),
@@ -215,8 +218,8 @@ fn command_tail_acknowledges_even_when_the_record_fails() {
             },
             4,
         );
-        assert_eq!(host.history.acknowledged(), after, "{turns} events");
-        assert_eq!(host.history.pending_len(), 0);
+        assert_eq!(host.held().acknowledged(), after, "{turns} events");
+        assert_eq!(host.held().pending_len(), 0);
         if accepted {
             assert_eq!(result, Ok(()));
             assert_eq!(host.executions(), 1);
@@ -286,8 +289,7 @@ fn tick_refused_by_the_history_caps_changes_nothing() {
     for (spawns, refused) in [(MAX_HISTORY_EVENTS, true), (MAX_HISTORY_EVENTS - 1, false)] {
         let (mut host, _peer) = rt3_with_order();
         for _ in 0..spawns {
-            host.history
-                .spawn(crpg_sim::EntityMeta::default())
+            host.with_area(|history| history.spawn(crpg_sim::EntityMeta::default()))
                 .expect("fits the journal");
         }
         let hash = host.authority_hash();
@@ -301,12 +303,12 @@ fn tick_refused_by_the_history_caps_changes_nothing() {
             assert_eq!(host.server_tick(), 0);
             assert_eq!(host.authority_hash(), hash);
             assert_eq!(host.last_capture(), last);
-            assert_eq!(host.history.pending_len(), spawns);
+            assert_eq!(host.held().pending_len(), spawns);
         } else {
             assert_eq!(result, Ok(()));
             assert_eq!(host.server_tick(), 1);
             assert_eq!(host.last_capture(), last + 1);
-            assert_eq!(host.history.pending_len(), 0);
+            assert_eq!(host.held().pending_len(), 0);
         }
     }
 }
@@ -318,8 +320,7 @@ fn host_action_refused_by_the_history_caps_changes_nothing() {
     for (spawns, refused) in [(MAX_HISTORY_EVENTS, true), (MAX_HISTORY_EVENTS - 1, false)] {
         let mut host = v2_host(false);
         for _ in 0..spawns {
-            host.history
-                .spawn(crpg_sim::EntityMeta::default())
+            host.with_area(|history| history.spawn(crpg_sim::EntityMeta::default()))
                 .expect("fits the journal");
         }
         let hash = host.authority_hash();
@@ -332,13 +333,13 @@ fn host_action_refused_by_the_history_caps_changes_nothing() {
             assert_eq!(host.authority_hash(), hash);
             assert_eq!(host.last_capture(), 0);
             assert!(host.captures.is_empty());
-            assert_eq!(host.history.pending_len(), spawns);
+            assert_eq!(host.held().pending_len(), spawns);
         } else {
             assert_eq!(result, Ok(None));
             assert_ne!(host.authority_hash(), hash);
             assert_eq!(host.last_capture(), 1);
-            assert_eq!(host.history.pending_len(), 0);
-            assert_eq!(host.history.acknowledged(), host.history.last_sequence());
+            assert_eq!(host.held().pending_len(), 0);
+            assert_eq!(host.held().acknowledged(), host.held().last_sequence());
         }
         assert_eq!(host.executions(), 0);
         assert_eq!(host.last_combat_error(), None);
@@ -387,15 +388,13 @@ fn capture_full_displays_and_has_no_source() {
 fn accepted_room_reserves_four_history_events() {
     let mut host = v2_host(false);
     for _ in 0..MAX_HISTORY_EVENTS - MAX_NEW_EVENTS_PER_COMMAND_RT {
-        host.history
-            .spawn(crpg_sim::EntityMeta::default())
+        host.with_area(|history| history.spawn(crpg_sim::EntityMeta::default()))
             .expect("fits the journal");
     }
-    assert_eq!(host.history.pending_len(), 4092);
+    assert_eq!(host.held().pending_len(), 4092);
     assert_eq!(host.accepted_room(), Ok(true));
-    host.history
-        .spawn(crpg_sim::EntityMeta::default())
+    host.with_area(|history| history.spawn(crpg_sim::EntityMeta::default()))
         .expect("fits the journal");
-    assert_eq!(host.history.pending_len(), 4093);
+    assert_eq!(host.held().pending_len(), 4093);
     assert_eq!(host.accepted_room(), Ok(false));
 }

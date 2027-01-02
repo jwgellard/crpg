@@ -8,7 +8,7 @@
 
 use crpg_sim::{Applied, HandlerRefusal, HistoryError, Operation, OperationRefusal};
 
-use super::{Accepted, Host, HostError, PeerHandle};
+use super::{Accepted, Host, HostError, PeerHandle, HELD};
 
 /// Who submits an operation, which decides A1.3 step 3.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,7 +65,14 @@ impl Host {
             }
         }
         // Steps 4–7.
-        match self.history.apply_operation(&self.registry, operation) {
+        let key = self.area_key();
+        let applied = self
+            .campaign
+            .area_mut(key, |history| {
+                history.apply_operation(&self.registry, operation)
+            })
+            .expect(HELD);
+        match applied {
             Ok(Applied::Combat(outcome)) => Ok(Accepted::Combat {
                 actor: operation.actor,
                 target: operation.target,
