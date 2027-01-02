@@ -14,7 +14,7 @@
 use crpg_script::{Interpreter, Limits, ScriptEvent};
 use crpg_sim::{HistoryEvent, SimEvent};
 
-use super::{Host, HostError, PageRun, PageTrigger, MAX_PAGE_RUNS};
+use super::{Host, HostError, PageRun, PageTrigger, HELD, MAX_PAGE_RUNS};
 
 /// A bound page runner and the limits its passes run under (T168 B-1).
 #[derive(Debug)]
@@ -50,7 +50,7 @@ impl Host {
         after: u64,
     ) -> Result<Vec<ScriptEvent>, HostError> {
         let events = self.read_events(before, after)?;
-        let world = self.history.world();
+        let world = self.held().world();
         Ok(events
             .iter()
             .filter_map(|envelope| match &envelope.payload {
@@ -72,7 +72,7 @@ impl Host {
         if self.pages.is_none() {
             return Ok(PassResult::NotRun);
         }
-        let after = self.history.last_sequence();
+        let after = self.held().last_sequence();
         let events = self.page_events(before, after)?;
         self.run_page_pass(trigger, events)
     }
@@ -90,17 +90,21 @@ impl Host {
         let Some(bound) = self.pages.as_ref() else {
             return Ok(PassResult::NotRun);
         };
-        let due = !self.history.world().due_continuations().is_empty();
+        let due = !self.held().world().due_continuations().is_empty();
         if events.is_empty() && !(trigger == PageTrigger::Tick && due) {
             return Ok(PassResult::NotRun);
         }
-        let before = self.history.last_sequence();
+        let before = self.held().last_sequence();
+        let key = self.area_key();
         let outcome = self
-            .history
-            .run_script(|world| bound.interpreter.advance(world, &events, bound.limits));
+            .campaign
+            .area_mut(key, |history| {
+                history.run_script(|world| bound.interpreter.advance(world, &events, bound.limits))
+            })
+            .expect(HELD);
         match outcome {
             Ok(report) => {
-                let journaled = self.history.last_sequence() > before;
+                let journaled = self.held().last_sequence() > before;
                 let run = PageRun {
                     tick: self.server_tick(),
                     trigger,

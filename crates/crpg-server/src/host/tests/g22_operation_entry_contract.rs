@@ -20,12 +20,12 @@ fn u(n: u128) -> Ulid {
 fn snap(host: &Host) -> Snap {
     (
         host.authority_hash(),
-        host.history.last_sequence(),
-        host.history.pending_len(),
+        host.held().last_sequence(),
+        host.held().pending_len(),
         host.executions(),
         host.last_capture(),
         host.last_combat_error(),
-        serde_json::to_vec(&host.history).expect("history serializes"),
+        serde_json::to_vec(host.held()).expect("history serializes"),
     )
 }
 
@@ -297,8 +297,7 @@ fn single_faults_refuse_at_their_step() {
     let (mut capped_host, p) = tb();
     for _ in 0..MAX_HISTORY_EVENTS {
         capped_host
-            .history
-            .spawn(crpg_sim::EntityMeta::default())
+            .with_area(|history| history.spawn(crpg_sim::EntityMeta::default()))
             .expect("fits the journal");
     }
     let before = snap(&capped_host);
@@ -453,7 +452,7 @@ fn accepted_combat_matches_the_sim_and_runs_no_tail() {
     let executions = host.executions();
     let last_capture = host.last_capture();
     let last_error = host.last_combat_error();
-    let before = host.history.last_sequence();
+    let before = host.held().last_sequence();
 
     let expected = mirror.perform_action(&strike).expect("the strike is legal");
     let accepted = host
@@ -472,7 +471,7 @@ fn accepted_combat_matches_the_sim_and_runs_no_tail() {
     assert_eq!(host.last_capture(), last_capture);
     assert_eq!(host.last_combat_error(), last_error);
     let events = host
-        .history
+        .held()
         .read_after(before, MAX_HISTORY_PAGE)
         .expect("page above the old last sequence");
     assert!(
@@ -488,7 +487,7 @@ fn accepted_combat_matches_the_sim_and_runs_no_tail() {
     let end_turn = CombatAction::EndTurn { actor: eid(0) };
     let fresh_executions = fresh_host.executions();
     let fresh_capture = fresh_host.last_capture();
-    let fresh_before = fresh_host.history.last_sequence();
+    let fresh_before = fresh_host.held().last_sequence();
     assert_eq!(
         fresh_mirror
             .perform_action(&end_turn)
@@ -513,7 +512,7 @@ fn accepted_combat_matches_the_sim_and_runs_no_tail() {
     assert_eq!(fresh_host.executions(), fresh_executions);
     assert_eq!(fresh_host.last_capture(), fresh_capture);
     let fresh_events = fresh_host
-        .history
+        .held()
         .read_after(fresh_before, MAX_HISTORY_PAGE)
         .expect("page above the old last sequence");
     assert!(
@@ -532,7 +531,7 @@ fn accepted_handler_operation_journals_itself() {
     let mut mirror = r_history();
     let executions = host.executions();
     let last_capture = host.last_capture();
-    let before = host.history.last_sequence();
+    let before = host.held().last_sequence();
 
     let accepted = host
         .enter_operation(OperationAuthority::Server, &rest(eid(3), 710))
@@ -549,11 +548,11 @@ fn accepted_handler_operation_journals_itself() {
         Ok(Applied::Done)
     );
     assert_eq!(host.authority_hash(), history_hash(&mirror));
-    assert_eq!(host.history.version(), 4);
+    assert_eq!(host.held().version(), 4);
     assert_eq!(host.executions(), executions);
     assert_eq!(host.last_capture(), last_capture);
     let events = host
-        .history
+        .held()
         .read_after(before, MAX_HISTORY_PAGE)
         .expect("page above the old last sequence");
     let last = events.last().expect("rest.take journals an envelope");
@@ -616,7 +615,7 @@ fn accepted_handler_operation_journals_itself() {
     let set = |ids: &[u32]| -> BTreeSet<EntityId> { ids.iter().map(|i| eid(*i)).collect() };
     assert_eq!(
         involved_entities(
-            tb_host.history.world(),
+            tb_host.held().world(),
             &Accepted::Operation {
                 actor: eid(1),
                 target: Some(eid(2)),

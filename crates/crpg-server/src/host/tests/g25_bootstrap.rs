@@ -13,7 +13,7 @@ use crpg_sim::{
 use serde_json::json;
 
 /// `campaigns/fixtures/combat_basic`'s documents, included at compile time.
-fn basic_files() -> BTreeMap<SourcePath, Vec<u8>> {
+pub(super) fn basic_files() -> BTreeMap<SourcePath, Vec<u8>> {
     [
         (
             "abilities/strike.json",

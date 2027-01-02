@@ -31,11 +31,10 @@ impl Host {
         }
         let revision = NavRevision::of_bytes(&mesh.to_canonical_bytes());
         let cleared = self
-            .history
-            .bind_nav(revision)
+            .with_area(|history| history.bind_nav(revision))
             .map_err(|_| HostError::Invariant("nav binding refused"))?;
         let mut off_mesh: Vec<(EntityId, [Fx16_16; 3])> = self
-            .history
+            .held()
             .world()
             .movers()
             .iter()
@@ -45,8 +44,7 @@ impl Host {
         off_mesh.sort_by_key(|(entity, _)| *entity);
         let mut placed = Vec::with_capacity(off_mesh.len());
         for (entity, position) in off_mesh {
-            self.history
-                .place(entity, position)
+            self.with_area(|history| history.place(entity, position))
                 .map_err(|_| HostError::Invariant("nav placement refused"))?;
             placed.push(entity);
         }
@@ -93,7 +91,7 @@ impl Host {
             return Err(HostError::Closed);
         }
         self.require_attached()?;
-        match self.history.place(entity, position) {
+        match self.with_area(|history| history.place(entity, position)) {
             Ok(()) => Ok(()),
             Err(HistoryError::Move(error)) => Err(HostError::Move(error)),
             Err(_) => Err(HostError::Invariant("history refused a host operation")),
@@ -119,7 +117,7 @@ impl Host {
         }
         self.require_attached()?;
         let route = self.host_route(actor, destination)?;
-        match self.history.set_route(actor, route) {
+        match self.with_area(|history| history.set_route(actor, route)) {
             Ok(replaced) => Ok(replaced),
             Err(HistoryError::Move(error)) => Err(HostError::Move(error)),
             Err(_) => Err(HostError::Invariant("history refused a host operation")),
@@ -136,7 +134,7 @@ impl Host {
             return Err(HostError::Closed);
         }
         self.require_attached()?;
-        match self.history.clear_route(actor) {
+        match self.with_area(|history| history.clear_route(actor)) {
             Ok(cleared) => Ok(cleared),
             Err(HistoryError::Move(error)) => Err(HostError::Move(error)),
             Err(_) => Err(HostError::Invariant("history refused a host operation")),
@@ -166,16 +164,16 @@ impl Host {
         }
         self.require_attached()?;
         self.reserve_host_record()?;
-        validate_action(self.history.world(), &CombatAction::EndTurn { actor })
+        validate_action(self.held().world(), &CombatAction::EndTurn { actor })
             .map_err(HostError::Combat)?;
         let route = self.host_route(actor, destination)?;
-        match validate_move(self.history.world(), actor, &route) {
+        match validate_move(self.held().world(), actor, &route) {
             Ok(_) => {}
             Err(MoveError::Combat(error)) => return Err(HostError::Combat(error)),
             Err(error) => return Err(HostError::Move(error)),
         }
-        let before = self.history.last_sequence();
-        let outcome = match self.history.perform_move(actor, &route) {
+        let before = self.held().last_sequence();
+        let outcome = match self.with_area(|history| history.perform_move(actor, &route)) {
             Ok(outcome) => outcome,
             Err(HistoryError::Move(error)) => return Err(HostError::Move(error)),
             Err(_) => return Err(HostError::Invariant("history refused a host operation")),
@@ -192,7 +190,7 @@ impl Host {
     ) -> Result<MoveRoute, HostError> {
         plan_route(
             self.nav.as_ref(),
-            self.history.world(),
+            self.held().world(),
             actor,
             destination,
             HOST_ROUTE_TAG,

@@ -338,7 +338,7 @@ impl Host {
         let mut resolved = None;
         if terminal.is_none() {
             let found = match &session.v3 {
-                Some(v3_session) => resolve_v3(self.history.world(), session, v3_session, &frame),
+                Some(v3_session) => resolve_v3(self.held().world(), session, v3_session, &frame),
                 None => resolve_action(session, &frame).ok_or(CodeV3::NotAuthorized),
             };
             match found {
@@ -359,15 +359,15 @@ impl Host {
             ..
         }) = &resolved
         {
-            if let Err(error) = validate_action(self.history.world(), action) {
-                let window = self.history.world().combat().is_some_and(|combat| {
+            if let Err(error) = validate_action(self.held().world(), action) {
+                let window = self.held().world().combat().is_some_and(|combat| {
                     combat.mode == EncounterMode::RealTime
                         && combat
                             .clock
                             .is_some_and(|clock| clock.elapsed < crpg_sim::RT_CLOCK_MAX)
                 });
                 let turn_based = self
-                    .history
+                    .held()
                     .world()
                     .combat()
                     .is_some_and(|combat| combat.mode == EncounterMode::TurnBased);
@@ -381,7 +381,7 @@ impl Host {
                 } else if v4
                     && window
                     && self.nav.is_some()
-                    && approachable(self.history.world(), action)
+                    && approachable(self.held().world(), action)
                 {
                     approach = Some(*action);
                 } else {
@@ -408,17 +408,17 @@ impl Host {
         }) = &resolved
         {
             let actor = *actor;
-            match validate_action(self.history.world(), &CombatAction::EndTurn { actor }) {
+            match validate_action(self.held().world(), &CombatAction::EndTurn { actor }) {
                 Err(error) => terminal = Some((code(&error), Some(error))),
                 Ok(()) => match plan_route(
                     self.nav.as_ref(),
-                    self.history.world(),
+                    self.held().world(),
                     actor,
                     *destination,
                     RouteTag(frame.seq),
                 ) {
                     Err(_) => terminal = Some((CodeV3::IllegalAction, None)),
-                    Ok(route) => match validate_move(self.history.world(), actor, &route) {
+                    Ok(route) => match validate_move(self.held().world(), actor, &route) {
                         Err(MoveError::Combat(error)) => {
                             terminal = Some((code(&error), Some(error)))
                         }
@@ -437,7 +437,7 @@ impl Host {
                 if !self.accepted_room()? {
                     return Ok(Step::Blocked);
                 }
-                let before = self.history.last_sequence();
+                let before = self.held().last_sequence();
                 // B-3 (T166b): an approach clears the actor's standing order
                 // (Reading 7), keeps itself in host state, and commits with no
                 // order given yet.
@@ -450,7 +450,7 @@ impl Host {
                 ) = approach
                 {
                     let standing = self
-                        .history
+                        .held()
                         .world()
                         .combatants()
                         .get(actor)
@@ -522,30 +522,33 @@ impl Host {
                     }
                     // A mode request reserves the accepted class; the sim's
                     // refusal commits a rejection under that reservation (D-3).
-                    Intent::Mode(mode) => match self.history.request_mode(*mode) {
-                        Ok(()) => Accepted::Control {
-                            actor: resolved.actor,
-                        },
-                        Err(HistoryError::Combat(error)) => {
-                            let code = refusal_code(v3, &error);
-                            return self.reject(
-                                peer,
-                                &frame,
-                                canonical,
-                                code,
-                                Some(error),
-                                now_ms,
-                                false,
-                            );
+                    Intent::Mode(mode) => {
+                        match self.with_area(|history| history.request_mode(*mode)) {
+                            Ok(()) => Accepted::Control {
+                                actor: resolved.actor,
+                            },
+                            Err(HistoryError::Combat(error)) => {
+                                let code = refusal_code(v3, &error);
+                                return self.reject(
+                                    peer,
+                                    &frame,
+                                    canonical,
+                                    code,
+                                    Some(error),
+                                    now_ms,
+                                    false,
+                                );
+                            }
+                            Err(_) => return Ok(Step::Blocked),
                         }
-                        Err(_) => return Ok(Step::Blocked),
-                    },
+                    }
                     // C-3: an accepted turn-based move pays, journals its one
                     // `Moved` and clears the route; the record carries no
                     // returned outcome (`capture_outcome(None, ..)`).
                     Intent::Move(_) => {
                         let route = move_route.expect("a checked move keeps its route");
-                        match self.history.perform_move(resolved.actor, &route) {
+                        match self.with_area(|history| history.perform_move(resolved.actor, &route))
+                        {
                             Ok(_) => Accepted::Control {
                                 actor: resolved.actor,
                             },
@@ -600,7 +603,7 @@ impl Host {
                 // into reach (D82b (a)). The entry cannot have survived the
                 // rewrite, so it is removed explicitly.
                 if let Some(strike) = turn_strike {
-                    if validate_action(self.history.world(), &strike).is_ok() {
+                    if validate_action(self.held().world(), &strike).is_ok() {
                         let _ = self.host_action(&strike);
                     }
                     self.approaches.remove(&resolved.actor);

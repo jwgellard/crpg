@@ -88,7 +88,7 @@ impl Host {
         let Some(attachment) = self.attached.as_ref() else {
             return Vec::new();
         };
-        let world = self.history.world();
+        let world = self.held().world();
         let mut actors: Vec<EntityId> = world
             .combatants()
             .iter()
@@ -101,7 +101,7 @@ impl Host {
 
     /// Who is on which side in the live encounter (T196d D-1).
     pub fn ai_sides(&self) -> crpg_ai::Sides {
-        crpg_ai::Sides::of_encounter(self.history.world())
+        crpg_ai::Sides::of_encounter(self.held().world())
     }
 
     /// One AI drive (D-1..D-12): `Closed` first; otherwise always `Ok`.
@@ -129,7 +129,7 @@ impl Host {
             RealTime { candidates: Vec<EntityId> },
         }
         let plan = {
-            let world = self.history.world();
+            let world = self.held().world();
             let Some(combat) = world.combat() else {
                 // D-2: no fight.
                 return Ok(AiReport {
@@ -237,7 +237,7 @@ impl Host {
             decisions: current.decisions.saturating_add(1),
         });
         let decided = {
-            let world = self.history.world();
+            let world = self.held().world();
             let mesh = self.nav.as_ref().map(|nav| &nav.mesh);
             crpg_ai::decide(world, head, sides, mesh)
         };
@@ -273,7 +273,7 @@ impl Host {
         let mut steps = Vec::with_capacity(order.len());
         for actor in order {
             let decided = {
-                let world = self.history.world();
+                let world = self.held().world();
                 let mesh = self.nav.as_ref().map(|nav| &nav.mesh);
                 crpg_ai::decide(world, actor, sides, mesh)
             };

@@ -38,9 +38,8 @@ impl Host {
         if self.is_real_time() || self.pages.is_some() {
             self.reserve_host_record()?;
         }
-        let before = self.history.last_sequence();
-        self.history
-            .tick()
+        let before = self.held().last_sequence();
+        self.with_area(|history| history.tick())
             .map_err(|_| HostError::Invariant("tick refused by the history caps"))?;
         // C-5: the committed tick samples every v4 session, whether or not the
         // tail that records and publishes it returned an `Invariant`.
@@ -78,7 +77,7 @@ impl Host {
         }
         self.require_attached()?;
         self.reserve_host_record()?;
-        let before = self.history.last_sequence();
+        let before = self.held().last_sequence();
         let outcome = match as_performed(
             self.enter_operation(OperationAuthority::Server, &action.to_operation()),
         )? {
@@ -107,8 +106,8 @@ impl Host {
     /// The body of [`request_mode`](Self::request_mode): the history call and
     /// its `HostOp::Action` tail. T157d's `advance` reuses it to engage.
     pub(super) fn request_mode_op(&mut self, mode: EncounterMode) -> Result<(), HostError> {
-        let before = self.history.last_sequence();
-        match self.history.request_mode(mode) {
+        let before = self.held().last_sequence();
+        match self.with_area(|history| history.request_mode(mode)) {
             Ok(()) => {}
             Err(HistoryError::Combat(error)) => return Err(HostError::Combat(error)),
             Err(_) => return Err(HostError::Invariant("history refused a host operation")),
@@ -129,7 +128,7 @@ impl Host {
         if self.closed {
             return Vec::new();
         }
-        let world = self.history.world();
+        let world = self.held().world();
         let Some(combat) = world.combat() else {
             return Vec::new();
         };
@@ -164,7 +163,7 @@ impl Host {
         if self.closed {
             return false;
         }
-        let world = self.history.world();
+        let world = self.held().world();
         let Some(combat) = world.combat() else {
             return false;
         };
@@ -195,7 +194,7 @@ impl Host {
     /// Whether the encounter is in real-time mode, the only mode whose ticks
     /// journal events.
     fn is_real_time(&self) -> bool {
-        self.history
+        self.held()
             .world()
             .combat()
             .is_some_and(|combat| combat.mode == EncounterMode::RealTime)
@@ -242,7 +241,7 @@ impl Host {
         op: HostOp,
         before: u64,
     ) -> Result<(), HostError> {
-        let after = self.history.last_sequence();
+        let after = self.held().last_sequence();
         // Step 1 of the tail (S-3): auto-pause, then the turn timer, for
         // every committed operation, recorded or not.
         self.after_commit(before, after);
@@ -270,7 +269,7 @@ impl Host {
         let mut cursor = before;
         while cursor < after {
             let page = self
-                .history
+                .held()
                 .read_after(cursor, MAX_HISTORY_PAGE)
                 .map_err(|_| HostError::Invariant("captured range unreadable"))?;
             if page.is_empty() {
@@ -316,7 +315,7 @@ impl Host {
         before: u64,
         record: Result<HostRecord, HostError>,
     ) -> Result<(), HostError> {
-        let after = self.history.last_sequence();
+        let after = self.held().last_sequence();
         let events = self.read_events(before, after).unwrap_or_default();
         self.publish_v3_with(None, &events, self.heartbeat_for(op));
         let appended = record.map(|record| {
@@ -330,8 +329,7 @@ impl Host {
             self.captures.push_back(CaptureEntry::Host(record));
         });
         let acknowledged = self
-            .history
-            .acknowledge(after)
+            .with_area(|history| history.acknowledge(after))
             .map_err(|_| HostError::Invariant("sim acknowledgement failed"));
         appended.and(acknowledged)
     }

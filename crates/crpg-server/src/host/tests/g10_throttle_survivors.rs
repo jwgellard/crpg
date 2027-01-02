@@ -478,8 +478,7 @@ fn t141e_a_multi_frame_page_counts_every_frame() {
         let mut grants = full_grants();
         for _ in 0..300 {
             let entity = host
-                .history
-                .spawn(crpg_sim::EntityMeta::default())
+                .with_area(|history| history.spawn(crpg_sim::EntityMeta::default()))
                 .expect("spawns");
             grants.entities.push(EntityDisclosure {
                 entity,
@@ -495,8 +494,9 @@ fn t141e_a_multi_frame_page_counts_every_frame() {
                 turn_start: false,
             });
         }
-        let last = host.history.last_sequence();
-        host.history.acknowledge(last).expect("acknowledges");
+        let last = host.held().last_sequence();
+        host.with_area(|history| history.acknowledge(last))
+            .expect("acknowledges");
         grants
     };
     let run = |frames: usize| {

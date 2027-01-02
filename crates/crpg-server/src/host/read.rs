@@ -23,7 +23,7 @@ impl Host {
         }
         let session = self.sessions.get(&peer).ok_or(HostError::UnknownPeer)?;
         let Some(active) = self
-            .history
+            .held()
             .world()
             .combat()
             .and_then(|combat| combat.active)
@@ -33,7 +33,7 @@ impl Host {
         if session.control.binary_search(&active).is_err() {
             return Ok(Vec::new());
         }
-        let world = self.history.world();
+        let world = self.held().world();
         let net_of = |entity: EntityId| match &session.v3 {
             Some(v3) => v3.view.net_id(key_of(world, entity)),
             None => session.map.get(&entity).copied(),
@@ -46,7 +46,7 @@ impl Host {
         if !eligible {
             return Ok(Vec::new());
         }
-        match legal_actions(self.history.world(), active) {
+        match legal_actions(self.held().world(), active) {
             Ok(list) => Ok(list
                 .iter()
                 .filter_map(|action| {
@@ -70,7 +70,7 @@ impl Host {
             return Err(HostError::Closed);
         }
         let session = self.sessions.get(&peer).ok_or(HostError::UnknownPeer)?;
-        let world = self.history.world();
+        let world = self.held().world();
         let Some(combat) = world.combat() else {
             return Ok(Vec::new());
         };
@@ -133,7 +133,7 @@ impl Host {
         }
         let session = self.sessions.get(&peer).ok_or(HostError::UnknownPeer)?;
         if let Some(v3) = &session.v3 {
-            return Ok(v3.view.net_id(key_of(self.history.world(), entity)));
+            return Ok(v3.view.net_id(key_of(self.held().world(), entity)));
         }
         Ok(session.map.get(&entity).copied())
     }

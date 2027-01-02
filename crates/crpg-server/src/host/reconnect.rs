@@ -422,7 +422,7 @@ impl Host {
             grants: &session.grants,
             map: &session.map,
         };
-        let body = view.snapshot_body(self.history.world());
+        let body = view.snapshot_body(self.held().world());
         let frames = codec_transfer::plan_transfer(
             epoch,
             TransferId::new(transfer_id).expect("nonzero by the step-1 check"),
@@ -478,7 +478,7 @@ impl Host {
                 grants: &session.grants,
                 map: &session.map,
             };
-            let body = view.snapshot_body(self.history.world());
+            let body = view.snapshot_body(self.held().world());
             let frames = codec_transfer::plan_transfer(
                 epoch,
                 TransferId::new(transfer_id).expect("nonzero by the step-1 check"),

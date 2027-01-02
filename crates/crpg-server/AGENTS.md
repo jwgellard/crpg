@@ -236,8 +236,10 @@ byte-identically.
 
 ## Invariants
 
-1. **The host is the only mutator.** `HistoryWorld` stays private: no
-   accessor returns `&HistoryWorld`, `&World` or `&mut` anything. Gameplay
+1. **The host is the only mutator.** The host holds one `Campaign`
+   (T200a; ADR-0039 A2.3) where it held one `HistoryWorld`, and both stay
+   private: no public accessor returns `&Campaign`, `&HistoryWorld`, `&World`
+   or `&mut` anything. Gameplay
    after the wrap enters only through `ingest` → `pump`; `tick()`,
    `host_action()` and `request_mode()` are the trusted extra ops (T141a), and
    `advance()` is the pause-aware driver over `tick()` (T141b).
@@ -891,6 +893,14 @@ production child file imports by name from the defining module (no glob).
   fence cuts the file at that declaration, so declaring it earlier would drop
   the rest of `host.rs` from the scan.
 
+- **One loaded area (T200).** The host's `campaign` holds exactly one area
+  until F11. Reach it only through `held`, `with_area` or
+  `area_mut(area_key)`; never `insert_area`, and never a second copy of the
+  area key (it is derived from `held()`). `held_area(&self.campaign)` is the
+  form where a borrow must stay on the one field. With empty campaign state
+  `authority_hash` is `history_hash` of that area, so every save and hash is
+  byte-identical to the one-`HistoryWorld` host.
+
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T022 · Opened the crate contract with the host invariants, the D20 dependency boundary, the gate list and the traps found while implementing T022, so later transport and persistence tasks start from the as-built rules.
@@ -946,3 +956,4 @@ production child file imports by name from the defining module (no glob).
 - 2026-12-27 (UTC) · claude-code/sonnet-5.5 (implementer) + T196e · Added the digest save header items to the surface, the v2 header and `NotAttached` gate traps, and widened the header-narrows-ceiling and attach-once traps, so the crate contract matches the digest header F0l part e lands.
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196f · Added the eighth module `serve` and its items to the surface and named `src/serve.rs` beside `src/main.rs` in invariant 7 with the same fence, so the crate contract matches the lifted start-up stages and `load_definition`.
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196g · Rewrote the T040b binary-surface paragraph for the campaign-directory configuration, `mode`/`seed`, slot invitations, the `ai` flag and the removed keys and F0x guard, and updated the T176 and sidecar notes, so the crate contract matches the binary on a campaign directory.
+- 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T200a · Made invariant 1 name the `Campaign` and added the one-loaded-area trap, so the contract matches a host that holds a `Campaign` with one area.

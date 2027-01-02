@@ -216,7 +216,7 @@ fn v3_verbs_resolve_to_operations_or_controls() {
     let epoch = host.epoch(peer).expect("bound");
     let session = host.sessions.get(&peer).expect("bound");
     let v3 = session.v3.as_ref().expect("v3 session");
-    let world = host.history.world();
+    let world = host.held().world();
     let resolve = |actor: u64, body: IntentBodyV4| -> Result<Resolved, CodeV3> {
         resolve_v3(world, session, v3, &frame(epoch, actor, body))
     };
@@ -341,7 +341,7 @@ fn accepted_verbs_name_their_operation_ids_and_arguments() {
     let v3_epoch = v3_host.epoch(v3_peer).expect("bound");
     let session = v3_host.sessions.get(&v3_peer).expect("bound");
     let v3 = session.v3.as_ref().expect("v3 session");
-    let world = v3_host.history.world();
+    let world = v3_host.held().world();
     let resolve = |actor: u64, body: IntentBodyV4| -> Result<Resolved, CodeV3> {
         resolve_v3(world, session, v3, &frame(v3_epoch, actor, body))
     };
