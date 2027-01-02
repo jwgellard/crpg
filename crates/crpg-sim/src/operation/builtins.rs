@@ -10,6 +10,9 @@
 //! `rest.take` (T182e, Reading 14) is the one handler built-in: it refreshes
 //! the actor's record pools for one rest and journals an `Operation`.
 //!
+//! `combat.release` (T204r3) is the second: it closes an ended encounter and
+//! journals an `Operation`. Only the server enters it (`SERVER_ONLY`).
+//!
 //! `area.travel` (T184d, Reading 13) is the one campaign built-in: it has an
 //! entry but no handler, because it runs over two wrappers and is applied by
 //! `Campaign::apply_operation`.
@@ -21,12 +24,12 @@ use crpg_data::{ActionParameter, ActionSignature, DataValue, ValueType};
 use crpg_rules::{RefreshEvent, RestId};
 
 use crate::area::AreaError;
-use crate::combat::CombatAction;
+use crate::combat::{end_encounter, opposition_stands, CombatAction, EncounterMode};
 use crate::operation::context::{OperationContext, Store, StoreSet};
 use crate::operation::registry::{Entry, OperationHandler, TargetRule};
 use crate::operation::{
-    HandlerRefusal, Operation, OperationRefusal, AREA_TRAVEL, COMBAT_END_TURN, COMBAT_STOP,
-    COMBAT_USE_ABILITY, REST_TAKE,
+    HandlerRefusal, Operation, OperationRefusal, AREA_TRAVEL, COMBAT_END_TURN, COMBAT_RELEASE,
+    COMBAT_STOP, COMBAT_USE_ABILITY, REST_TAKE,
 };
 use crate::world::World;
 
@@ -160,6 +163,39 @@ fn rest_run(
     Ok(())
 }
 
+/// `combat.release` step 4 (S-2), in order: an encounter is held, it is
+/// terminal, and the actor is a combatant.
+///
+/// Terminal is J2's test (`join_encounter`): turn-based with no active turn,
+/// real-time with no two opposed sides standing.
+fn release_precondition(world: &World, operation: &Operation) -> Result<(), HandlerRefusal> {
+    let Some(state) = world.combat() else {
+        return Err(HandlerRefusal::Rule("encounter.none"));
+    };
+    let terminal = match state.mode {
+        EncounterMode::TurnBased => state.active.is_none(),
+        EncounterMode::RealTime => !opposition_stands(world),
+    };
+    if !terminal {
+        return Err(HandlerRefusal::Rule("encounter.running"));
+    }
+    if world.combatants().get(operation.actor).is_none() {
+        return Err(HandlerRefusal::Rule("encounter.not_participant"));
+    }
+    Ok(())
+}
+
+/// `combat.release` step 5 (S-3): one unit, then `end_encounter` on the staged world.
+fn release_run(
+    context: &mut OperationContext<'_>,
+    _operation: &Operation,
+) -> Result<(), HandlerRefusal> {
+    context
+        .stage(end_encounter)?
+        .map(|_summary| ())
+        .map_err(HandlerRefusal::Combat)
+}
+
 /// The destination of an `area.travel` call that passed steps 1–2; panics
 /// on a call step 2 would have refused (as `CombatVerb::action`).
 pub(crate) fn travel_destination(operation: &Operation) -> Ulid {
@@ -208,6 +244,19 @@ pub(super) fn builtin_table() -> Vec<(ActionSignature, Entry)> {
             Entry::Travel,
         ),
         (bare(COMBAT_END_TURN), Entry::Combat(CombatVerb::EndTurn)),
+        (
+            bare(COMBAT_RELEASE),
+            Entry::Handler(OperationHandler {
+                target: TargetRule::Forbidden,
+                changes: StoreSet::EMPTY
+                    .with(Store::Combat)
+                    .with(Store::Combatants)
+                    .with(Store::Timeline)
+                    .with(Store::Creatures),
+                precondition: release_precondition,
+                run: release_run,
+            }),
+        ),
         (bare(COMBAT_STOP), Entry::Combat(CombatVerb::Stop)),
         (
             ActionSignature {

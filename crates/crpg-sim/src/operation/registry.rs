@@ -15,7 +15,7 @@ use crate::catalog::RulesCatalog;
 use crate::history::MAX_OPERATION_CALL_BYTES;
 use crate::operation::builtins::{builtin_table, CombatVerb};
 use crate::operation::context::{OperationContext, StoreSet};
-use crate::operation::{HandlerRefusal, Operation, OperationRefusal};
+use crate::operation::{HandlerRefusal, Operation, OperationRefusal, SERVER_ONLY};
 use crate::world::World;
 
 /// Whether an operation takes a target (A1.1).
@@ -189,6 +189,12 @@ impl OperationRegistry {
     /// The signature store's identity: the bundle id and the derived revision.
     pub fn identity(&self) -> &ActionBundleIdentity {
         self.store.identity()
+    }
+
+    /// Whether `id` is one only the server may enter: true exactly for the ids
+    /// in [`SERVER_ONLY`], registered or not (T204r3 S-4).
+    pub fn is_server_only(&self, id: &str) -> bool {
+        SERVER_ONLY.contains(&id)
     }
 
     /// The declared signature of `id`, if registered.

@@ -46,6 +46,13 @@ pub const COMBAT_USE_ABILITY: &str = "combat.use_ability";
 pub const COMBAT_END_TURN: &str = "combat.end_turn";
 /// The combat built-in for `CombatAction::Stop`.
 pub const COMBAT_STOP: &str = "combat.stop";
+/// The built-in that closes an ended encounter (T204r3): server-only, journaled
+/// as one `Operation`, refused while the fight still runs.
+pub const COMBAT_RELEASE: &str = "combat.release";
+
+/// The operation ids only the server may enter, ascending (T204r3 S-4). The
+/// registry answers [`OperationRegistry::is_server_only`] from this list.
+pub const SERVER_ONLY: [&str; 1] = [COMBAT_RELEASE];
 
 /// The built-in rest operation: refreshes a record's `OnRest` pools (T182e).
 pub const REST_TAKE: &str = "rest.take";

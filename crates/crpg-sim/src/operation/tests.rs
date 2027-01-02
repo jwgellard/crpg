@@ -59,7 +59,7 @@ fn verb_action_inverts_the_adapter() {
     }
 }
 
-/// The table is ascending by id and holds exactly the five built-ins (T182e added `rest.take`; T184d added `area.travel`).
+/// The table is ascending by id and holds exactly the six built-ins (T182e added `rest.take`; T184d added `area.travel`; T204r3 added `combat.release`).
 #[test]
 fn the_table_is_ascending_and_complete() {
     let ids: Vec<String> = builtin_table()
@@ -71,6 +71,7 @@ fn the_table_is_ascending_and_complete() {
         [
             AREA_TRAVEL,
             COMBAT_END_TURN,
+            COMBAT_RELEASE,
             COMBAT_STOP,
             COMBAT_USE_ABILITY,
             REST_TAKE
@@ -349,7 +350,7 @@ fn the_travel_row_and_its_refusals() {
     let table = builtin_table();
     assert_eq!(table[0].0, travel_sig());
     assert!(matches!(table[0].1, Entry::Travel));
-    assert_eq!(table.len(), 5);
+    assert_eq!(table.len(), 6);
 
     let mut world = World::new(0);
     let x = world.spawn(EntityMeta {});
