@@ -67,13 +67,7 @@ fn bind_v5_with(
     facts: FactGrants,
 ) -> PeerHandle {
     let peer = host
-        .bind_v5_peer(
-            ControlGrant { actors },
-            grants,
-            facts,
-            RIGHTS,
-            0,
-        )
+        .bind_v5_peer(ControlGrant { actors }, grants, facts, RIGHTS, 0)
         .expect("binds");
     settle(host, peer);
     peer
@@ -405,9 +399,7 @@ fn values_registry() -> OperationRegistry {
         ("map_nested", "map"),
     ]
     .into_iter()
-    .map(|(name, value_type)| {
-        json!({"name": name, "value_type": value_type, "required": true})
-    })
+    .map(|(name, value_type)| json!({"name": name, "value_type": value_type, "required": true}))
     .collect::<Vec<_>>();
     let signature = serde_json::from_value(json!({
         "action_id": "t204.values",
@@ -601,7 +593,10 @@ fn capacity_blocked_operation_answers_nothing_and_applies_once() {
     host.capture_bytes = MAX_CAPTURE_BYTES;
     let bytes = operation_bytes(&host, peer, 1, actor, rest_call(710), false);
     let now = host.last_now_ms + 1_000;
-    assert_eq!(host.ingest(peer, &bytes, now), Ok(IngestDisposition::Staged));
+    assert_eq!(
+        host.ingest(peer, &bytes, now),
+        Ok(IngestDisposition::Staged)
+    );
     let summary = host.pump(now).expect("pumps");
     assert_eq!(summary.backpressured, 1);
     assert_eq!(summary.results.len(), 1);
@@ -626,11 +621,7 @@ fn capacity_blocked_operation_answers_nothing_and_applies_once() {
     assert_eq!(answer.seq, 1);
     assert_eq!(status_bytes(&answer.status), vec![0]);
     assert_eq!(pools_of(&host, 3), vec![(u(105), 4, 4), (u(106), 1, 3)]);
-    assert!(host
-        .pump(now2 + 1_000)
-        .expect("pumps")
-        .results
-        .is_empty());
+    assert!(host.pump(now2 + 1_000).expect("pumps").results.is_empty());
 
     // A combat id: combat.use_ability on the three-combatant fixture.
     let mut host = v2_host(false);
@@ -648,7 +639,10 @@ fn capacity_blocked_operation_answers_nothing_and_applies_once() {
         false,
     );
     let now = host.last_now_ms + 1_000;
-    assert_eq!(host.ingest(peer, &bytes, now), Ok(IngestDisposition::Staged));
+    assert_eq!(
+        host.ingest(peer, &bytes, now),
+        Ok(IngestDisposition::Staged)
+    );
     let summary = host.pump(now).expect("pumps");
     assert_eq!(summary.backpressured, 1);
     assert_eq!(summary.results.len(), 1);
@@ -671,11 +665,7 @@ fn capacity_blocked_operation_answers_nothing_and_applies_once() {
     let answer = the_result(&frames);
     assert_eq!(answer.seq, 1);
     assert_eq!(status_bytes(&answer.status), vec![0]);
-    assert!(host
-        .pump(now2 + 1_000)
-        .expect("pumps")
-        .results
-        .is_empty());
+    assert!(host.pump(now2 + 1_000).expect("pumps").results.is_empty());
 }
 
 // -- group 6: V-7 refused result tick ----------------------------------------
