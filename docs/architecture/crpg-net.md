@@ -1463,6 +1463,50 @@ differential against the v4 codec for every control and every wrapped op.
 `R5`, `L5`, so the client-side surface is eleven decoders); the T042 and
 T042b sections above state the earlier counts and are not rewritten.
 
+### T204r1: `pool_v5` and `replica_v5`, the v5 receiver
+
+The client half of protocol v5, the part of T203e that T204r moves forward
+(the tables, offer staging and `PreviewAnswer` stay with T203e; it adds private
+fields and match arms to these files and changes no signature below).
+
+**`pool_v5`.** `ReassemblyPoolV5`, `ReceiverIdV5` and `ReplicaUpdateV5
+{ Snapshot(PublicationV3), Delta(protocol_v5::DeltaFrame) }` are `pool_v4.rs`
+by T026p4's V-1 substitutions and nothing else (`v4` to `v5`, `V4` to `V5`,
+`codec_v4` to `codec_v5`, `protocol_v4` to `protocol_v5`). `PublicationV3`,
+`ReceiverStatusV3`, `TransferLimitsV3` and the whole `0x82` path stay v3's.
+The pool reads no op: an `OperationResult` is gated by `event_seq` alone. It is
+the fourth transliteration of one pool; a fix to one is a fix to all of them in
+one task. The check is runnable (bash, repository root) and prints nothing:
+```bash
+diff -B \
+  <(sed -e 's/codec_v4/codec_v5/g' -e 's/protocol_v4/protocol_v5/g' \
+        -e 's/V4/V5/g' -e 's/v4/v5/g' crates/crpg-net/src/pool_v4.rs \
+        | grep -v '^[[:space:]]*//') \
+  <(grep -v '^[[:space:]]*//' crates/crpg-net/src/pool_v5.rs)
+```
+`tests/v5_pool.rs` runs the same comparison in Rust
+(`pool_v5_is_a_transliteration`), and shows that each pool refuses the other's
+delta bytes with `Codec(UnsupportedVersion)`. One pool holds one wire.
+
+**`replica_v5`.** `ReplicaWorldV5` wraps a `ReplicaWorldV4` (`v4()`). Its
+`apply_delta` has `ReplicaWorldV4::apply_delta`'s checks in v4's order (lane,
+op count, sequence, then each op in frame order) on a working copy of the
+whole replica; a `V4` op goes only through `ReplicaWorldV4::apply_op` (the one
+token changed in `replica_v4.rs`: `pub(crate)`), and success commits by
+advancing the inner replica with an empty v4 frame. A refusal leaves the
+replica equal to its pre-call clone. An `OperationResult` is a notice like a
+`Receipt`: one of another session epoch is `WrongEpoch`, otherwise nothing is
+stored (no status, code or reason), so a result moves only the next sequence
+and the tick. `apply_snapshot` and `apply_sample` are v4's. No `ReplicaError`
+variant is added.
+
+**Tests.** `tests/v5_replica.rs`: `v4_ops_differential` (N1) drives the
+scenarios of `tests/v4_replica.rs` (R2 to R8 and the review-fix cases) on a
+`ReplicaWorldV4` and on a `ReplicaWorldV5` fed the same frames wrapped, and
+compares every result, the whole v4 state and every refusal's pre-call clone;
+`result_is_a_notice` (N2); frame-level tests for the working copy and the op
+and check order. `tests/v5_pool.rs`: N3 and an end-to-end pool-to-replica run.
+
 ## Agent log
 
 - 2026-09-29 (UTC) · opencode/gpt-6-astra + T021 review fixes · Documented checked string-length overflow and transport-backed cache/retry conformance. These close malformed-length acceptance and replace codec-only redelivery evidence with actual dropped/duplicate delivery checks.
@@ -1494,3 +1538,4 @@ T042b sections above state the earlier counts and are not rewritten.
 - 2026-11-20 (UTC) · opencode-go/deepseek-v4.1-flash + T042b-docs · Added the "Hostile-server suite (T042b)" section (the ten-decoder surface and its exclusions, the stability rule and a spec-class index of the four suites' tests) after the T042 section; no earlier section changed.
 - 2026-11-20 (UTC) · opencode-go/deepseek-v4.1-flash + T041c · Replaced each T041 cell of the T042 index's "Host level" column with the M-case that proves it (M1–M10 in `crates/crpg-testkit/tests/host_malicious.rs`), so the spec-class index names its evidence instead of a parent task; no other column changed.
 - 2026-12-26 (UTC) · claude-code/claude-sonnet-5-5 + T203a · Added the "Protocol v5 (T203, ADR-0039 F0g)" section for the new `protocol_v5`/`codec_v5` pair (intent tags, `Call` and `WireValue` bounds, the call bound, `OperationResult` and `RefusalCode`, the v4 wrap and `frame_spans`); no earlier section changed.
+- 2027-01-02 (UTC) · claude-code/claude-sonnet-5-5 + T204r1 · Added the `pool_v5`/`replica_v5` subsection (the V-1 substitutions and their `diff -B` check, the wrapped-v4 replica, the notice rule for `OperationResult`, and the tests N1 to N3); no earlier section changed.
