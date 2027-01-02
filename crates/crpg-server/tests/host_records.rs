@@ -883,12 +883,12 @@ fn checkpoint_v2_refusals() {
     adjacent[1].history_start = 4;
     adjacent[1].history_end = 4;
     assert!(load(&with_captured(&with_host_records(&text, &[]), &adjacent)).is_ok());
-    // Version 3.
-    let v3 = text.replacen("{\"version\":2,", "{\"version\":3,", 1);
+    // Version 4.
+    let v3 = text.replacen("{\"version\":2,", "{\"version\":4,", 1);
     assert_ne!(v3, text);
     assert_eq!(
         load_err(&v3),
-        Some(CheckpointError::UnsupportedVersion { version: 3 })
+        Some(CheckpointError::UnsupportedVersion { version: 4 })
     );
     // Control: version 1 over the same body (it has a host_records key) is
     // the unknown-key refusal, not an unsupported version.

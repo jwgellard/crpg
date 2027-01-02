@@ -72,6 +72,9 @@ T141b's additive `host` items: `HostSettings`, `AdvanceReport`,
 `Host::{settings, set_settings, paused, pause, unpause, advance,
 turn_timer_remaining_ms}`. Signatures of existing items do not change.
 
+T200b's additive `checkpoint` item: `CHECKPOINT_VERSION_CAMPAIGN` (3), the version written while
+campaign state is not empty; no existing signature changes.
+
 T037a's additive `host` items: `NavBinding`, `HOST_ROUTE_TAG`,
 `HostError::{NavBake, NoNavMesh, NoPath, Move}` and
 `Host::{bind_nav_mesh, bind_area_bounds, nav_revision, place, move_to, halt,
@@ -269,7 +272,9 @@ byte-identically.
    needs a cap, an accounting unit and a retirement path, or it does not go
    in. The T025b grace map holds at most `MAX_PEERS` sessions (counted with
    live bindings) with injected-time expiry as its retirement path; proofs
-   and fences never enter a checkpoint.
+   and fences never enter a checkpoint. Campaign state is sim state, bounded
+   by the checkpoint cap (`MAX_CHECKPOINT_BYTES`) and the file ceiling, not
+   by a host limit of its own (T200b).
 7. **Time is injected; I/O is fenced.** `now_ms` only; no clock, thread,
    sleep or socket in `crpg-server` source, except `runner.rs`, which alone
    reads `Instant` (through `SystemClock`), spawns the one loop thread and
@@ -375,13 +380,18 @@ git diff --check
   handles, capture sequences, replica ids and delivery sequences are refused
   without test hooks; the pinned dispatch order is the reviewed evidence.
 - **No replay-format, hash-exclusion or golden change.** `authority_hash` is
-  `history_hash`; the host's acknowledgement schedule is part of the
+  `campaign_hash`, which equals `history_hash` while campaign state is empty; the host's acknowledgement schedule is part of the
   deterministic input.
-- **Never write version 2 when no host record is retained.** The writer
-  emits `"version":1` and today's exact bytes unless at least one
-  `HostRecord` is in the journal; the loader reads both. A turn-based host,
-  and any host whose host records are all acknowledged, must keep writing
-  version 1 (T141s).
+- **Never write version 2 when no host record is retained, and never version
+  3 while campaign state is empty.** The writer emits `"version":1` and
+  today's exact bytes unless at least one `HostRecord` is in the journal
+  (then 2) or the campaign state is not empty (then 3, T200b:
+  `CHECKPOINT_VERSION_CAMPAIGN`, with `"campaign"` after `"history"` and
+  `"host_records"` always present); the loader reads all three. A turn-based
+  host, and any host whose host records are all acknowledged, must keep
+  writing version 1 (T141s). A version 3 text with empty campaign state is
+  `Malformed`, a bad `campaign` section is `AuthorityInvalid`, and the save
+  headers carry any checkpoint version unchanged.
 - **Never route a host operation through `commit_accepted`.** A tick (and
   later a host action or the turn timer) has no originating peer, intent
   sequence or receipt, never moves `executions()`, and ends in
@@ -957,3 +967,4 @@ production child file imports by name from the defining module (no glob).
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196f · Added the eighth module `serve` and its items to the surface and named `src/serve.rs` beside `src/main.rs` in invariant 7 with the same fence, so the crate contract matches the lifted start-up stages and `load_definition`.
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196g · Rewrote the T040b binary-surface paragraph for the campaign-directory configuration, `mode`/`seed`, slot invitations, the `ai` flag and the removed keys and F0x guard, and updated the T176 and sidecar notes, so the crate contract matches the binary on a campaign directory.
 - 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T200a · Made invariant 1 name the `Campaign` and added the one-loaded-area trap, so the contract matches a host that holds a `Campaign` with one area.
+- 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T200b · Named `CHECKPOINT_VERSION_CAMPAIGN`, widened the write-version trap to version 3 and the bound rule to campaign state, so the contract matches a host that saves campaign state.

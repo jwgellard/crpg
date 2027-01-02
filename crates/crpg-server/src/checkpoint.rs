@@ -10,8 +10,8 @@
 //! incarnation, so pre-restart command bytes fail as `SessionExpired`.
 //!
 //! The encoding is compact JSON in this exact field order. Version 1 (written
-//! whenever no host record is retained, so every turn-based save is exactly
-//! what it always was):
+//! whenever no host record is retained and campaign state is empty, so every
+//! turn-based save is exactly what it always was):
 //! `{"version":1,"incarnation":u64,"protocol":1|2,"server_tick":u64,`
 //! `"history":{..},"captured":[..],"capture_acknowledged":u64}`.
 //! Version 2 (T141s, written when at least one [`HostRecord`] is retained)
@@ -19,6 +19,12 @@
 //! records and host records, each list ascending by `capture_seq`. The loader
 //! reads both: a version-1 checkpoint is a version-2 checkpoint with no host
 //! record, so nothing is migrated.
+//! Version 3 (T200b, ADR-0039 A2.5) is written only while campaign state is
+//! not empty: it is version 2's shape with `"campaign":{..}` (the
+//! `CampaignState`) after `"history"` and `"host_records"` always present, so
+//! every save of a host with no campaign-scope state is exactly what it was.
+//! A version 3 text whose campaign state is empty is `Malformed` (not the
+//! canonical form).
 //!
 //! Input is capped at [`MAX_CHECKPOINT_BYTES`] *before* any JSON parsing
 //! (the reader entry point reads at most cap + 1 bytes), so parser scratch is
@@ -54,6 +60,8 @@ use crate::host::{Host, HostConfig, ProtocolSelection};
 pub const CHECKPOINT_VERSION: u32 = 1;
 /// The checkpoint version written when at least one host record is retained.
 pub const CHECKPOINT_VERSION_HOST_RECORDS: u32 = 2;
+/// The checkpoint version written while campaign state is not empty (T200b).
+pub const CHECKPOINT_VERSION_CAMPAIGN: u32 = 3;
 /// Maximum checkpoint bytes, checked before parsing.
 pub const MAX_CHECKPOINT_BYTES: usize = 16 * 1024 * 1024;
 
@@ -69,8 +77,8 @@ pub enum CheckpointError {
     /// Not a well-formed checkpoint, or the capture journal disagrees with
     /// the wrapped authority.
     Malformed,
-    /// A version other than [`CHECKPOINT_VERSION`] or
-    /// [`CHECKPOINT_VERSION_HOST_RECORDS`].
+    /// A version other than [`CHECKPOINT_VERSION`],
+    /// [`CHECKPOINT_VERSION_HOST_RECORDS`] or [`CHECKPOINT_VERSION_CAMPAIGN`].
     UnsupportedVersion {
         /// The rejected version.
         version: u32,
@@ -79,7 +87,8 @@ pub enum CheckpointError {
     EpochReused,
     /// Save was attempted with staged ingress.
     PendingIngress,
-    /// The wrapped `HistoryWorld` failed its own validation.
+    /// The wrapped `HistoryWorld` (or the campaign section) failed its own
+    /// validation.
     AuthorityInvalid,
     /// The reader failed.
     Io,
@@ -127,6 +136,20 @@ struct CheckpointOutHostRecords<'a> {
     capture_acknowledged: u64,
 }
 
+/// The canonical version-3 output shape, in field order (T200b).
+#[derive(Serialize)]
+struct CheckpointOutCampaign<'a> {
+    version: u32,
+    incarnation: u64,
+    protocol: u8,
+    server_tick: u64,
+    history: &'a HistoryWorld,
+    campaign: &'a CampaignState,
+    captured: Vec<&'a CapturedRecord>,
+    host_records: Vec<&'a HostRecord>,
+    capture_acknowledged: u64,
+}
+
 /// Encodes a quiescent host (see [`Host::save_checkpoint`]).
 pub(crate) fn encode(host: &Host) -> Result<Vec<u8>, CheckpointError> {
     if host.has_staged_ingress() {
@@ -140,9 +163,21 @@ pub(crate) fn encode(host: &Host) -> Result<Vec<u8>, CheckpointError> {
             CaptureEntry::Host(record) => host_records.push(record),
         }
     }
-    // Version 1 unless a host record is retained: a host that never made one
-    // writes today's bytes.
-    let bytes = if host_records.is_empty() {
+    // Version 3 only while campaign state is not empty; else version 1 unless
+    // a host record is retained: a host with neither writes today's bytes.
+    let bytes = if !host.campaign().state().is_empty() {
+        serde_json::to_vec(&CheckpointOutCampaign {
+            version: CHECKPOINT_VERSION_CAMPAIGN,
+            incarnation: host.incarnation(),
+            protocol: host.protocol().as_u8(),
+            server_tick: host.server_tick(),
+            history: host.held(),
+            campaign: host.campaign().state(),
+            captured,
+            host_records,
+            capture_acknowledged: host.capture_acknowledged(),
+        })
+    } else if host_records.is_empty() {
         serde_json::to_vec(&CheckpointOut {
             version: CHECKPOINT_VERSION,
             incarnation: host.incarnation(),
@@ -184,6 +219,7 @@ pub fn load_checkpoint(
     let flags = Flags {
         version: Cell::new(None),
         history: Cell::new(false),
+        campaign: Cell::new(false),
     };
     let mut deserializer = serde_json::Deserializer::from_slice(bytes);
     let parsed = CheckpointSeed(&flags)
@@ -194,7 +230,7 @@ pub fn load_checkpoint(
         Err(_) => {
             return Err(if let Some(version) = flags.version.get() {
                 CheckpointError::UnsupportedVersion { version }
-            } else if flags.history.get() {
+            } else if flags.history.get() || flags.campaign.get() {
                 CheckpointError::AuthorityInvalid
             } else {
                 CheckpointError::Malformed
@@ -212,9 +248,9 @@ pub fn load_checkpoint(
     if new_incarnation <= parsed.incarnation {
         return Err(CheckpointError::EpochReused);
     }
-    // One area, empty campaign state: the only campaign a v1 or v2
-    // checkpoint describes (T200a); the constructor cannot refuse one area.
-    let campaign = Campaign::restore(CampaignState::new(), vec![parsed.history])
+    // One area and the saved state (empty for versions 1 and 2): the
+    // constructor cannot refuse one area.
+    let campaign = Campaign::restore(parsed.campaign, vec![parsed.history])
         .map_err(|_| CheckpointError::AuthorityInvalid)?;
     Ok(Host::restore(
         HostConfig {
@@ -470,6 +506,8 @@ fn outcome_matches(record: &CapturedRecord) -> bool {
 struct Flags {
     version: Cell<Option<u32>>,
     history: Cell<bool>,
+    /// The `campaign` section failed `CampaignState`'s own `Deserialize`.
+    campaign: Cell<bool>,
 }
 
 /// The decoded checkpoint, before validation.
@@ -478,6 +516,8 @@ struct Parsed {
     protocol: u8,
     server_tick: u64,
     history: HistoryWorld,
+    /// Empty for versions 1 and 2.
+    campaign: CampaignState,
     captured: Vec<CapturedRecord>,
     /// Empty for version 1.
     host_records: Vec<HostRecord>,
@@ -521,6 +561,7 @@ impl<'de> Visitor<'de> for CheckpointVisitor<'_> {
         let mut protocol: Option<u8> = None;
         let mut server_tick: Option<u64> = None;
         let mut history: Option<HistoryWorld> = None;
+        let mut campaign: Option<CampaignState> = None;
         let mut captured: Option<Vec<CapturedRecord>> = None;
         let mut host_records: Option<Vec<HostRecord>> = None;
         let mut capture_acknowledged: Option<u64> = None;
@@ -529,7 +570,10 @@ impl<'de> Visitor<'de> for CheckpointVisitor<'_> {
                 "version" => {
                     let value: u32 = map.next_value()?;
                     once(&mut version, value, "version")?;
-                    if value != CHECKPOINT_VERSION && value != CHECKPOINT_VERSION_HOST_RECORDS {
+                    if value != CHECKPOINT_VERSION
+                        && value != CHECKPOINT_VERSION_HOST_RECORDS
+                        && value != CHECKPOINT_VERSION_CAMPAIGN
+                    {
                         flags.version.set(Some(value));
                         return Err(A::Error::custom("unsupported checkpoint version"));
                     }
@@ -542,6 +586,12 @@ impl<'de> Visitor<'de> for CheckpointVisitor<'_> {
                         return Err(A::Error::custom("duplicate checkpoint field `history`"));
                     }
                     history = Some(map.next_value_seed(HistorySeed(flags))?);
+                }
+                "campaign" => {
+                    if campaign.is_some() {
+                        return Err(A::Error::custom("duplicate checkpoint field `campaign`"));
+                    }
+                    campaign = Some(map.next_value_seed(CampaignSeed(flags))?);
                 }
                 "captured" => {
                     if captured.is_some() {
@@ -567,14 +617,25 @@ impl<'de> Visitor<'de> for CheckpointVisitor<'_> {
         }
         let missing = |key: &'static str| A::Error::custom(format_args!("missing `{key}`"));
         let version = version.ok_or_else(|| missing("version"))?;
-        // Version 1 has no `host_records` key and version 2 requires one (an
-        // empty list is fine): the existing unknown/missing-key rule.
-        let host_records = match (version, host_records) {
-            (CHECKPOINT_VERSION, None) => Vec::new(),
-            (CHECKPOINT_VERSION_HOST_RECORDS, Some(records)) => records,
-            (CHECKPOINT_VERSION, Some(_)) => {
-                return Err(A::Error::custom("unknown checkpoint field `host_records`"))
+        // Version 1 has neither `host_records` nor `campaign`; version 2 requires
+        // `host_records` (an empty list is fine) and has no `campaign`; version 3
+        // requires both, and its campaign state is not empty (an empty one is
+        // the version 1 or 2 form): the unknown/missing-key rule.
+        let (host_records, campaign) = match (version, host_records, campaign) {
+            (CHECKPOINT_VERSION, None, None) => (Vec::new(), CampaignState::new()),
+            (CHECKPOINT_VERSION_HOST_RECORDS, Some(records), None) => {
+                (records, CampaignState::new())
             }
+            (CHECKPOINT_VERSION_CAMPAIGN, Some(records), Some(state)) => {
+                if state.is_empty() {
+                    return Err(A::Error::custom("non-canonical empty campaign section"));
+                }
+                (records, state)
+            }
+            (CHECKPOINT_VERSION, _, _) | (CHECKPOINT_VERSION_HOST_RECORDS, _, Some(_)) => {
+                return Err(A::Error::custom("unknown checkpoint field"))
+            }
+            (CHECKPOINT_VERSION_CAMPAIGN, Some(_), None) => return Err(missing("campaign")),
             _ => return Err(missing("host_records")),
         };
         Ok(Parsed {
@@ -582,6 +643,7 @@ impl<'de> Visitor<'de> for CheckpointVisitor<'_> {
             protocol: protocol.ok_or_else(|| missing("protocol"))?,
             server_tick: server_tick.ok_or_else(|| missing("server_tick"))?,
             history: history.ok_or_else(|| missing("history"))?,
+            campaign,
             captured: captured.ok_or_else(|| missing("captured"))?,
             host_records,
             capture_acknowledged: capture_acknowledged
@@ -599,6 +661,18 @@ impl<'de> DeserializeSeed<'de> for HistorySeed<'_> {
 
     fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<HistoryWorld, D::Error> {
         HistoryWorld::deserialize(deserializer).inspect_err(|_| self.0.history.set(true))
+    }
+}
+
+/// Decodes the `campaign` section through `CampaignState`'s own validated
+/// `Deserialize`, attributing any failure to it (`AuthorityInvalid`).
+struct CampaignSeed<'f>(&'f Flags);
+
+impl<'de> DeserializeSeed<'de> for CampaignSeed<'_> {
+    type Value = CampaignState;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<CampaignState, D::Error> {
+        CampaignState::deserialize(deserializer).inspect_err(|_| self.0.campaign.set(true))
     }
 }
 
