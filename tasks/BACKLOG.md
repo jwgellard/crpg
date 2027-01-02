@@ -555,7 +555,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T199a | done (batch, `57f8dc1b`) | — | ADR-0039 F0n part a: the shared walker in the CLI (`crpg-cli`; kind C; H-dep approved D98; depends on —) |
 | T199b | open | — | ADR-0039 F0n part b: the compile manifest and snapshots (`crpg-data`, test files only; kind C; depends on T199a) |
 | T199c | done on the S156 batch: Go DeepSeek Flash attempt 1 PASS 11.5 min; keys Go MiMo PASS 10.6 min (8 tests agree; Muse Spark refused `model`); Go MiMo review `fix`, 5 low (plain-mode halves of V3/V5/V6/V8/V9) accepted: the keys file asserts both renderings | — | ADR-0039 F0n part c: `validate` is the compile, two keys (`crpg-cli`; kind C; H-dep approved D98; depends on T199a, T199b) |
-| T199d | built, checks passed, in review (`task/T199d`) | — | ADR-0039 F0n part d: the combat commands on the definition (`crpg-cli`; kind C; depends on T199c) |
+| T199d | done on the S174 batch | — | ADR-0039 F0n part d: the combat commands on the definition (`crpg-cli`; kind C; depends on T199c) |
 | T200 | contract approved (`tasks/T200.md`, D113); built after T171b1, T191b and T191c | — | ADR-0039 F0f: Host holds the `Campaign` (`crpg-server`; kind C, S; depends on F0l, F0c-2b, F0i-2) |
 | T201 | open | — | ADR-0039 F0c-2c: Quest move, step 4 (`crpg-godot` (tests); kind C; depends on F0f) |
 | T202 | open | — | ADR-0039 F0c-2d: Quest move, step 5 (`crpg-sim`; kind C, S; depends on F0c-2c, F0c-2b2) |
@@ -1045,3 +1045,4 @@ Record it here, one line per week.
 - 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Kept dispatch outcomes without publishing plan changes or reset dates.
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D113 · Marked T200 approved and T171a3's schema approved, and added T191c.
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + S174 bookkeeping · Updated T171 and T199d and added T204r, so the rows match the batch.
+- 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + T199d merged · Marked T199d done on the batch.
