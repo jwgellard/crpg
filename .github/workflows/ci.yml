@@ -2,7 +2,9 @@ name: ci
 # Policy: fork PRs run on GitHub-hosted runners only; CI and lint changes from fork PRs are rejected by the guard job; the self-hosted runner never receives a pull_request-triggered job.
 on:
   push:
-    branches: [master]
+    # `ci/**` is opt-in: push a task branch's head to `ci/<task>` to run every
+    # gate on it here, without a pull request (D117).
+    branches: [master, "ci/**"]
   pull_request:
   # The advisory database moves without this repository moving. Without a
   # scheduled run, `cargo deny` only learns about a new RUSTSEC advisory in an
