@@ -521,3 +521,50 @@ fn operation_values_reach_the_handler_exactly() {
         })
     );
 }
+
+// -- group 5: V-6 refusal mapping (T203 Reading 10) --------------------------
+
+/// V-6: the rest of T203 Reading 10's table maps to its literal wire codes.
+#[test]
+fn refusal_mapping_covers_every_step() {
+    let mut rule_reason = vec![1, 8, 1, 7];
+    rule_reason.extend_from_slice(b"my.rule");
+    let cases = [
+        (OperationRefusal::CallTooLarge, vec![1, 4, 0]),
+        (OperationRefusal::Budget, vec![1, 9, 0]),
+        (
+            OperationRefusal::NotAllowedChange {
+                store: Store::Transforms,
+            },
+            vec![1, 10, 0],
+        ),
+        (
+            OperationRefusal::Commit(HistoryError::SequenceExhausted),
+            vec![1, 11, 0],
+        ),
+        (
+            OperationRefusal::Run(HandlerRefusal::Rule("my.rule")),
+            rule_reason,
+        ),
+        (
+            OperationRefusal::Run(HandlerRefusal::Combat(CombatError::NoEncounter)),
+            vec![1, 8, 0],
+        ),
+    ];
+    for (refusal, expected) in cases {
+        let status = v5::status_of_refusal(&refusal);
+        assert_eq!(
+            status_bytes(&status),
+            expected,
+            "{refusal:?} mapped to {status:?}"
+        );
+    }
+    // The reason is carried as a parsed reason id on the Run code.
+    assert_eq!(
+        v5::status_of_refusal(&OperationRefusal::Run(HandlerRefusal::Rule("my.rule"))),
+        OperationStatus::Refused {
+            code: RefusalCode::Run,
+            reason: Some(crpg_net::protocol_v5::ReasonId::new("my.rule").expect("valid")),
+        }
+    );
+}
