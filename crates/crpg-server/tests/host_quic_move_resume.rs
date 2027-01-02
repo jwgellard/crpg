@@ -833,9 +833,19 @@ fn movement_silent_loss_then_resume() {
     let tick = qh.host().server_tick();
     let now = clock.now() + 10;
     tick_at(&mut qh, &mut clock, now, &mut all);
-    c2.read_until("R1 then the seq-2 receipt", |client| {
-        client.receipts.len() >= 2
-    });
+    // A receipt stays queued while the one before it is unwritten, and only a
+    // pump sends it: pump at the same time while reading (T231).
+    let start = Instant::now();
+    c2.read_available();
+    while c2.receipts.len() < 2 {
+        assert!(
+            start.elapsed() < DEADLINE,
+            "deadline: R1 then the seq-2 receipt"
+        );
+        pump_at(&mut qh, &mut clock, now, &mut all);
+        c2.quic.wait(Duration::from_millis(5));
+        c2.read_available();
+    }
     assert_eq!(c2.receipts[0], r1, "the cached receipt, byte for byte");
     assert_eq!(
         c2.receipts[1],
