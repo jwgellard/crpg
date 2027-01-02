@@ -712,3 +712,229 @@ fn v4_unchanged() {
     }
     assert!(v5_bytes.contains(&0x82) && v5_bytes.contains(&5));
 }
+
+// -- the combat ids: V8 and V10 --------------------------------------------------
+
+fn strike() -> Ulid {
+    u(603)
+}
+
+/// A v4 and a v5 session on two identical three-combatant hosts, each
+/// controlling entity 0, grants full, first deliveries settled.
+fn combat_pair() -> ((Host, PeerHandle), (Host, PeerHandle)) {
+    let bind = |v5: bool| {
+        let mut host = v2_host(false);
+        let control = ControlGrant {
+            actors: vec![eid(0)],
+        };
+        let peer = if v5 {
+            host.bind_v5_peer(control, full_grants(), v3_facts(), RIGHTS, 0)
+        } else {
+            host.bind_v4_peer(control, full_grants(), v3_facts(), RIGHTS, 0)
+        }
+        .expect("binds");
+        settle(&mut host, peer);
+        (host, peer)
+    };
+    (bind(false), bind(true))
+}
+
+fn combat_call(id: &str, target: Option<u64>, ability: Option<Ulid>) -> Call {
+    Call {
+        id: id.to_owned(),
+        target: target.map(|raw| NetId::new(raw).expect("nonzero")),
+        args: ability
+            .map(|ability| BTreeMap::from([("ability".to_owned(), WireValue::ObjectRef(ability))]))
+            .unwrap_or_default(),
+    }
+}
+
+/// V8: g23's intent vocabulary on a v4 and on a v5 session: the frames that
+/// carry no answer are equal but byte 0, the answer is `[0]` for the v4
+/// `Applied` and `[1, 7, 0]` for a `Rejected`, and the world digests agree
+/// after each step.
+#[test]
+fn wrap_differential() {
+    let ((mut v4_host, v4), (mut v5_host, v5)) = combat_pair();
+    let actor = NetId::new(1).unwrap();
+    let steps: Vec<(IntentBodyV4, Call)> = vec![
+        (
+            IntentBodyV4::DeclareAction {
+                ability: strike(),
+                target: net(2),
+            },
+            combat_call("combat.use_ability", Some(2), Some(strike())),
+        ),
+        // Out of turn now: the strike ended A's turn.
+        (
+            IntentBodyV4::EndTurn,
+            combat_call("combat.end_turn", None, None),
+        ),
+        (IntentBodyV4::Stop, combat_call("combat.stop", None, None)),
+    ];
+    let mut applied = 0;
+    for (index, (body, call)) in steps.into_iter().enumerate() {
+        let seq = index as u64 + 1;
+        let four = {
+            let bytes = codec_v4::encode_intent(&IntentFrameV4 {
+                epoch: v4_host.epoch(v4).expect("bound"),
+                lane: LANE_COMBAT,
+                seq,
+                observed_tick: v4_host.server_tick(),
+                actor,
+                body,
+            })
+            .expect("encodes");
+            let result = pump_one(&mut v4_host, v4, &bytes);
+            let entries = v4_host.take_delivery_entries(v4).expect("bound");
+            if let Some(last) = entries.last() {
+                v4_host
+                    .acknowledge_delivery(v4, last.ordinal)
+                    .expect("acks");
+            }
+            (result, entries)
+        };
+        let bytes = operation_bytes(&v5_host, v5, seq, actor, call, false);
+        let five_result = pump_one(&mut v5_host, v5, &bytes);
+        let five = v5_host.take_delivery_entries(v5).expect("bound");
+        if let Some(last) = five.last() {
+            v5_host
+                .acknowledge_delivery(v5, last.ordinal)
+                .expect("acks");
+        }
+        assert_eq!(four.0.status, five_result.status, "step {seq}");
+        assert_eq!(four.1.len(), five.len(), "step {seq}");
+        let mut answers = 0;
+        for (a, b) in four.1.iter().zip(&five) {
+            let wrapped = codec_v5::decode_delta(&b.bytes).expect("a v5 delta");
+            let original = codec_v4::decode_delta(&a.bytes).expect("a v4 delta");
+            let four_answer = original
+                .ops
+                .iter()
+                .any(|op| matches!(op, OpV4::V3(OpV3::Receipt { .. })));
+            let five_answer = !results_of(std::slice::from_ref(&wrapped)).is_empty();
+            assert_eq!(four_answer, five_answer, "step {seq}");
+            if four_answer {
+                answers += 1;
+                assert_eq!(
+                    (wrapped.server_tick, wrapped.event_seq),
+                    (original.server_tick, original.event_seq)
+                );
+                let rest: Vec<&OpV4> = original
+                    .ops
+                    .iter()
+                    .filter(|op| !matches!(op, OpV4::V3(OpV3::Receipt { .. })))
+                    .collect();
+                let wrapped_rest: Vec<&OpV4> = wrapped
+                    .ops
+                    .iter()
+                    .filter_map(|op| match op {
+                        OpV5::V4(op) => Some(op),
+                        OpV5::OperationResult(_) => None,
+                    })
+                    .collect();
+                assert_eq!(rest, wrapped_rest, "step {seq}");
+                let result = the_result(std::slice::from_ref(&wrapped));
+                let expected: Vec<u8> = match four.0.status {
+                    ReceiptStatus::Applied => vec![0],
+                    ReceiptStatus::Rejected(_) => vec![1, 7, 0],
+                };
+                assert_eq!(status_bytes(&result.status), expected, "step {seq}");
+            } else {
+                assert_eq!((a.bytes[0], b.bytes[0]), (4, 5), "step {seq}");
+                assert_eq!(a.bytes[1..], b.bytes[1..], "step {seq}");
+            }
+        }
+        assert_eq!(answers, 1, "step {seq}");
+        if four.0.status == ReceiptStatus::Applied {
+            applied += 1;
+        }
+        assert_eq!(
+            v4_host.authority_hash(),
+            v5_host.authority_hash(),
+            "step {seq}"
+        );
+    }
+    assert!(applied >= 1, "the script must apply a step");
+}
+
+/// V10: each combat id's built action's `to_operation()` is the admitted
+/// `Operation`, and a target without the `action_target` grant is `[1, 5, 0]`.
+#[test]
+fn combat_call_inverse() {
+    let (_, (host, peer)) = combat_pair();
+    let session = host.sessions.get(&peer).expect("bound");
+    let v3 = session.v3.as_ref().expect("v3 state");
+    let epoch = host.epoch(peer).expect("bound");
+    let actor = NetId::new(1).unwrap();
+    let cases = [
+        (
+            combat_call("combat.use_ability", Some(2), Some(strike())),
+            CombatAction::UseAbility {
+                actor: eid(0),
+                ability: strike(),
+                target: eid(1),
+            },
+        ),
+        (
+            combat_call("combat.end_turn", None, None),
+            CombatAction::EndTurn { actor: eid(0) },
+        ),
+        (
+            combat_call("combat.stop", None, None),
+            CombatAction::Stop { actor: eid(0) },
+        ),
+    ];
+    for (call, action) in cases {
+        let frame = v5::OperationFrame {
+            epoch,
+            seq: 1,
+            observed_tick: 0,
+            actor,
+            call,
+            preview: false,
+        };
+        let resolved = v5::resolve(host.held().world(), &host.registry, session, v3, &frame)
+            .expect("resolves");
+        assert_eq!(resolved.actor, eid(0));
+        assert_eq!(resolved.combat, Some(action));
+        match &resolved.intent {
+            Intent::Operation(operation) => assert_eq!(*operation, action.to_operation()),
+            other => panic!("expected an operation, got {other:?}"),
+        }
+    }
+
+    // A target whose grant lacks `action_target` is a missing target.
+    let mut host = v2_host(false);
+    let mut grants = full_grants();
+    grants.entities[1].action_target = false;
+    let peer = host
+        .bind_v5_peer(
+            ControlGrant {
+                actors: vec![eid(0)],
+            },
+            grants,
+            v3_facts(),
+            RIGHTS,
+            0,
+        )
+        .expect("binds");
+    settle(&mut host, peer);
+    let (_, frames) = send(
+        &mut host,
+        peer,
+        1,
+        actor,
+        combat_call("combat.use_ability", Some(2), Some(strike())),
+    );
+    assert_eq!(status_bytes(&the_result(&frames).status), vec![1, 5, 0]);
+    // The same call against a granted target is not refused at step 2.
+    let (_, frames) = send(
+        &mut host,
+        peer,
+        2,
+        actor,
+        combat_call("combat.use_ability", Some(3), Some(strike())),
+    );
+    assert_ne!(status_bytes(&the_result(&frames).status), vec![1, 5, 0]);
+}
