@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
+use std::sync::Arc;
 
 use crpg_core::Ulid;
 use crpg_data::{
@@ -10,6 +11,7 @@ use crpg_data::{
     ActionSignatureStore, SignatureError, MAX_ACTION_SIGNATURES,
 };
 
+use crate::catalog::RulesCatalog;
 use crate::history::MAX_OPERATION_CALL_BYTES;
 use crate::operation::builtins::{builtin_table, CombatVerb};
 use crate::operation::context::{OperationContext, StoreSet};
@@ -78,6 +80,7 @@ impl Entry {
 pub struct OperationRegistry {
     store: ActionSignatureStore,
     entries: BTreeMap<String, Entry>,
+    rules: Arc<RulesCatalog>,
 }
 
 impl OperationRegistry {
@@ -158,13 +161,29 @@ impl OperationRegistry {
                 .into_iter()
                 .map(|binding| (binding.id, Entry::Handler(binding.handler))),
         );
-        Ok(Self { store, entries })
+        Ok(Self {
+            store,
+            entries,
+            rules: Arc::new(RulesCatalog::empty()),
+        })
     }
 
     /// `new(Ulid::from_u128(0), vec![], vec![])`: the built-ins alone.
     pub fn builtins() -> Self {
         Self::new(Ulid::from_u128(0), Vec::new(), Vec::new())
             .expect("the built-ins alone are a valid registry")
+    }
+
+    /// Attaches the campaign's rules catalog; `identity()` and `ids()` do not
+    /// change (Reading 2).
+    pub fn with_rules(mut self, rules: RulesCatalog) -> Self {
+        self.rules = Arc::new(rules);
+        self
+    }
+
+    /// The rules catalog handlers read through their context (Reading 2).
+    pub fn rules(&self) -> &RulesCatalog {
+        &self.rules
     }
 
     /// The signature store's identity: the bundle id and the derived revision.
