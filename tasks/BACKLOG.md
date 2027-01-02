@@ -556,7 +556,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T199b | open | — | ADR-0039 F0n part b: the compile manifest and snapshots (`crpg-data`, test files only; kind C; depends on T199a) |
 | T199c | done on the S156 batch: Go DeepSeek Flash attempt 1 PASS 11.5 min; keys Go MiMo PASS 10.6 min (8 tests agree; Muse Spark refused `model`); Go MiMo review `fix`, 5 low (plain-mode halves of V3/V5/V6/V8/V9) accepted: the keys file asserts both renderings | — | ADR-0039 F0n part c: `validate` is the compile, two keys (`crpg-cli`; kind C; H-dep approved D98; depends on T199a, T199b) |
 | T199d | done on the S174 batch | — | ADR-0039 F0n part d: the combat commands on the definition (`crpg-cli`; kind C; depends on T199c) |
-| T200 | contract approved (`tasks/T200.md`, D113); T200a built, reviewed and merged on the S175 batch (D116); T200b built and reviewed, waits for the user (save format); c to f after the playable step (D114) | — | ADR-0039 F0f: Host holds the `Campaign` (`crpg-server`; kind C, S; depends on F0l, F0c-2b, F0i-2) |
+| T200 | contract approved (`tasks/T200.md`, D113); T200a built, reviewed and merged on the S175 batch (D116); T200b reviewed and merged on the S175 batch (D118); c to f after the playable step (D114) | — | ADR-0039 F0f: Host holds the `Campaign` (`crpg-server`; kind C, S; depends on F0l, F0c-2b, F0i-2) |
 | T201 | open | — | ADR-0039 F0c-2c: Quest move, step 4 (`crpg-godot` (tests); kind C; depends on F0f) |
 | T202 | open | — | ADR-0039 F0c-2d: Quest move, step 5 (`crpg-sim`; kind C, S; depends on F0c-2c, F0c-2b2) |
 | T203a | done on the S159 batch: protocol v5 wire core, two keys, H-filter review gaps closed (S-set approved, D107) | — | ADR-0039 F0g part a: v5 wire core: version 5, intent frame, `Call`, `WireValue`, `OperationResult`, refusal codes (`crpg-net`; kind C, S, H-filter; depends on —) |
@@ -1051,3 +1051,4 @@ Record it here, one line per week.
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + T199d merged · Marked T199d done on the batch.
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D116 · Marked T204r approved and T200a merged, and added T204s (from decision 3A) and T231 (a flaky test seen on PR #136's CI).
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + S175 bookkeeping · Updated T200 and T204r and added F11r, so the rows match the batch.
+- 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D118 · Marked T200b merged, so the row matches the batch.

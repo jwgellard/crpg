@@ -44,7 +44,7 @@ impl OperationRejection {
 
 impl Host {
     /// A1.3 steps 1–7 for one operation (ADR-0039): the registry's id and
-    /// argument checks, authority, then `HistoryWorld::apply_operation`. A
+    /// argument checks, authority, then `Campaign::apply_operation`. A
     /// refusal commits nothing. No reservation, no tail: the caller reserves
     /// first and runs step 8 through `commit_accepted` or `complete_host_op`.
     pub(super) fn enter_operation(

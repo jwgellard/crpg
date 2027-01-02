@@ -1762,7 +1762,7 @@ private function, `Host::enter_operation(authority, &Operation)`
 
 - **Steps 1–7, no tail.** It runs the registry's id and argument checks
   (`OperationRegistry::admit`, steps 1–2), authority (step 3), then
-  `HistoryWorld::apply_operation` (steps 4–7), and returns an `Accepted`
+  `Campaign::apply_operation` (steps 4–7), and returns an `Accepted`
   (`Combat` for a combat built-in, `Operation` for a handler operation). Step
   8 is not in it: the caller runs one of the two existing tails,
   `commit_accepted` (a peer command) or `complete_host_op` (a host operation),
@@ -2104,3 +2104,4 @@ a typed mutation runs through `with_area` (`Campaign::area_mut`). Contract:
 - 2026-12-30 (UTC) · opencode-go/deepseek-v4.1-flash + T196h · Added the game-parity fixture paragraph naming `tests/fixtures/game_parity` for F0m-1 and the H1–H4 tests, so the shared fixture and its server-half proofs have one documented home.
 - 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T200a · Added "The host holds a `Campaign` (T200a)" for the one-area campaign field, the unchanged hash and what still enters through `HistoryWorld`, so the doc matches the host after T200a.
 - 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T200b · Added "Checkpoint version 3" under the host-records section and moved operations out of "not moved yet", so the doc matches the campaign-aware entry and save.
+- 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + T200b review · Named `Campaign::apply_operation` in "One operation entry", because T200b moved the call there.
