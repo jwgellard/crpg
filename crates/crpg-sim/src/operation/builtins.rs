@@ -7,7 +7,7 @@
 //! staged resolution, and they journal exactly what `perform_action` always
 //! journaled, with no `Operation` envelope (Reading 8).
 //!
-//! `rest.take` (T182e, Reading 14) is the one handler built-in: it refreshes
+//! `rest.take` (T182e, Reading 14) is the first handler built-in: it refreshes
 //! the actor's record pools for one rest and journals an `Operation`.
 //!
 //! `combat.release` (T204r3) is the second: it closes an ended encounter and
