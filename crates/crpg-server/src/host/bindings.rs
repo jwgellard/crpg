@@ -212,6 +212,34 @@ impl Host {
         rights: PauseRights,
         now_ms: u64,
     ) -> Result<PeerHandle, HostError> {
+        self.bind_movement_peer(control, grants, facts, rights, now_ms, false)
+    }
+
+    /// Binds a protocol v5 session (T204r2 V-1): a v4 session (lane 1,
+    /// positions, the `0x82` first delivery) whose lane-0 frames are v5's, so
+    /// it can send an operation and is answered with an `OperationResult`.
+    /// [`bind_v4_peer`](Self::bind_v4_peer)'s arguments, precedence and errors.
+    pub fn bind_v5_peer(
+        &mut self,
+        control: ControlGrant,
+        grants: DisclosureGrants,
+        facts: FactGrants,
+        rights: PauseRights,
+        now_ms: u64,
+    ) -> Result<PeerHandle, HostError> {
+        self.bind_movement_peer(control, grants, facts, rights, now_ms, true)
+    }
+
+    /// The one binding of a v4 or v5 session.
+    fn bind_movement_peer(
+        &mut self,
+        control: ControlGrant,
+        grants: DisclosureGrants,
+        facts: FactGrants,
+        rights: PauseRights,
+        now_ms: u64,
+        v5: bool,
+    ) -> Result<PeerHandle, HostError> {
         if self.closed {
             return Err(HostError::Closed);
         }
@@ -231,6 +259,7 @@ impl Host {
         let epoch = self.session_epoch(handle);
         let mut session = self.blank_session(epoch, control, grants, true);
         let mut v3 = V3Session::new(epoch, facts, rights);
+        v3.v5 = v5;
         v3.v4 = Some(Box::new(V4State {
             positions: PositionView::new(SessionEpoch(epoch)),
             withheld: Vec::new(),
@@ -298,12 +327,14 @@ impl Host {
         Ok(())
     }
 
-    /// The wire version byte of `peer`'s session: `1`, `2`, `3` or `4`. Not
+    /// The wire version byte of `peer`'s session: `1` to `5`. Not
     /// checked against shutdown: a closed host has no sessions, so it is
     /// [`UnknownPeer`](HostError::UnknownPeer).
     pub fn session_wire(&self, peer: PeerHandle) -> Result<u8, HostError> {
         let session = self.sessions.get(&peer).ok_or(HostError::UnknownPeer)?;
-        Ok(if session.v3.as_ref().is_some_and(|v3| v3.v4.is_some()) {
+        Ok(if session.v3.as_ref().is_some_and(|v3| v3.v5) {
+            5
+        } else if session.v3.as_ref().is_some_and(|v3| v3.v4.is_some()) {
             4
         } else if session.v3.is_some() {
             3
