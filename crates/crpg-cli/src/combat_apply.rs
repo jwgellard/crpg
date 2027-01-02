@@ -1,14 +1,15 @@
 //! Private combat intents for `crpgc replay --campaign` (T016d, T017f) and
-//! `crpgc play` (T146).
+//! `crpgc play` (T146, T199d).
 //!
 //! The caller-owns-payload rule means this crate decides what a combat
 //! payload means. This module decodes the version-1 grammar
 //! (`{"combat": 1, "op": "init" | "attack" | "end"}`) onto exactly the two
 //! public sim operations (`start_encounter`, `perform_action`) through a
-//! transient borrowed spec assembled from the loaded campaign. It owns
-//! decode and bind glue only; combat semantics stay in `crpg-sim`, replay
-//! semantics stay in `crpg-testkit`, and validation semantics stay in
-//! `crpg-data`. Nothing outside this crate may import it.
+//! transient borrowed spec that `GameDefinition::spec_tables` provides from
+//! the compiled definition (T199d). It owns decode and bind glue only; combat
+//! semantics stay in `crpg-sim`, replay semantics stay in `crpg-testkit`, and
+//! validation semantics stay in `crpg-data`. Nothing outside this crate may
+//! import it.
 //!
 //! `play` has no payloads: it asks `crpg_sim::legal_actions` for the options
 //! and calls [`CombatAdapter::perform`], which performs the same identity
@@ -20,17 +21,17 @@ use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use crpg_core::{EntityId, Ulid};
-use crpg_data::{Document, LoadedCampaign};
-use crpg_sim::{ActionOutcome, EncounterSpec, PlacementAndArea, World};
+use crpg_game::GameDefinition;
+use crpg_sim::{ActionOutcome, World};
 
-/// Builds the caller-owned combat apply closure over owned campaign content.
+/// Builds the caller-owned combat apply closure over a compiled definition.
 ///
-/// The returned closure owns the loaded documents, the placement-to-runtime
-/// map, and the initialized flag, satisfying the existing `ApplyInput`
-/// lifetime. Only `start_encounter` and `perform_action` mutate `World`;
-/// the action result is discarded without naming further types.
-pub(crate) fn combat_intents(loaded: LoadedCampaign) -> crpg_testkit::ApplyInput {
-    let mut adapter = CombatAdapter::new(loaded);
+/// The returned closure owns the definition, the placement-to-runtime map,
+/// and the initialized flag, satisfying the existing `ApplyInput` lifetime.
+/// Only `start_encounter` and `perform_action` mutate `World`; the action
+/// result is discarded without naming further types.
+pub(crate) fn combat_intents(definition: GameDefinition) -> crpg_testkit::ApplyInput {
+    let mut adapter = CombatAdapter::new(definition);
     Box::new(move |world: &mut World, payload: &serde_json::Value| adapter.apply(world, payload))
 }
 
@@ -64,8 +65,8 @@ pub(crate) enum Applied {
 
 /// Owned combat decode/bind state for one playback.
 pub(crate) struct CombatAdapter {
-    /// Owned production documents.
-    loaded: LoadedCampaign,
+    /// Owned compiled definition; the spec comes from its spec tables.
+    definition: GameDefinition,
     /// Authored placement identity to runtime entity, bound at init.
     entities: BTreeMap<Ulid, EntityId>,
     /// Whether `init` has been accepted.
@@ -73,10 +74,10 @@ pub(crate) struct CombatAdapter {
 }
 
 impl CombatAdapter {
-    /// Wraps loaded production content in an uninitialized adapter.
-    pub(crate) fn new(loaded: LoadedCampaign) -> Self {
+    /// Wraps a compiled definition in an uninitialized adapter.
+    pub(crate) fn new(definition: GameDefinition) -> Self {
         Self {
-            loaded,
+            definition,
             entities: BTreeMap::new(),
             initialized: false,
         }
@@ -212,92 +213,36 @@ impl CombatAdapter {
         if self.initialized {
             return Err("duplicate combat init".to_string());
         }
-        let encounter = self
-            .loaded
-            .documents
-            .values()
-            .find_map(|doc| match doc {
-                Document::Encounter(value) if value.id == encounter_id => Some(value),
-                _ => None,
-            })
-            .ok_or_else(|| format!("unknown encounter {encounter_id}"))?;
-        let ruleset = self
-            .loaded
-            .documents
-            .values()
-            .find_map(|doc| match doc {
-                Document::Ruleset(value) if value.id == encounter.ruleset => Some(value),
-                _ => None,
-            })
-            .ok_or_else(|| format!("init failed: missing ruleset {}", encounter.ruleset))?;
-        let mut abilities = BTreeMap::new();
-        for doc in self.loaded.documents.values() {
-            if let Document::Ability(value) = doc {
-                abilities.insert(value.id, value);
-            }
-        }
-        for listed in &ruleset.abilities {
-            if !abilities.contains_key(listed) {
-                return Err(format!("init failed: missing ability {listed}"));
-            }
-        }
-        let mut outcome_tables = BTreeMap::new();
-        for doc in self.loaded.documents.values() {
-            if let Document::OutcomeTable(value) = doc {
-                outcome_tables.insert(value.id, value);
-            }
-        }
-        let mut placements: BTreeMap<Ulid, PlacementAndArea<'_>> = BTreeMap::new();
-        for doc in self.loaded.documents.values() {
-            if let Document::Placements(value) = doc {
-                for placement in &value.placements {
-                    placements.insert(
-                        placement.id,
-                        PlacementAndArea {
-                            placement,
-                            area: value.area,
-                        },
-                    );
-                }
-            }
-        }
-        let mut creatures = BTreeMap::new();
-        for doc in self.loaded.documents.values() {
-            if let Document::Creature(value) = doc {
-                creatures.insert(value.id, value);
-            }
-        }
-        let mut effects = BTreeMap::new();
-        for doc in self.loaded.documents.values() {
-            if let Document::Effect(value) = doc {
-                effects.insert(value.id, value);
-            }
-        }
-        let spec = EncounterSpec {
-            encounter,
-            ruleset,
-            abilities: &abilities,
-            outcome_tables: &outcome_tables,
-            placements: &placements,
-            creatures: &creatures,
-            effects: &effects,
-            hostility: None,
+        let (participants, expected_ability) = {
+            let tables = self.definition.spec_tables();
+            let spec = tables
+                .encounter(encounter_id)
+                .ok_or_else(|| format!("unknown encounter {encounter_id}"))?;
+            let participants: Vec<Ulid> = spec
+                .encounter
+                .participants
+                .iter()
+                .map(|participant| participant.placement)
+                .collect();
+            let expected_ability = spec.ruleset.abilities.first().copied();
+            crpg_sim::start_encounter(world, &spec)
+                .map_err(|error| format!("init failed: {error}"))?;
+            (participants, expected_ability)
         };
-        crpg_sim::start_encounter(world, &spec).map_err(|error| format!("init failed: {error}"))?;
         let bound: Vec<(EntityId, Ulid)> = world
             .combatants()
             .iter()
             .map(|(entity, combatant)| (entity, combatant.placement()))
             .collect();
-        if bound.len() != encounter.participants.len() {
+        if bound.len() != participants.len() {
             return Err(format!(
                 "init failed: placement binding mismatch ({} combatants, {} participants)",
                 bound.len(),
-                encounter.participants.len()
+                participants.len()
             ));
         }
         for (index, (entity, placement)) in bound.iter().enumerate() {
-            let expected = encounter.participants[index].placement;
+            let expected = participants[index];
             if *placement != expected {
                 return Err(format!(
                     "init failed: placement binding mismatch at index {index} (expected {expected}, found {placement})"
@@ -310,11 +255,9 @@ impl CombatAdapter {
             .ok_or_else(|| "init failed: missing encounter state".to_string())?
             .definition
             .ability;
-        let expected_ability = ruleset
-            .abilities
-            .first()
-            .ok_or_else(|| "init failed: ruleset lists no ability".to_string())?;
-        if definition_ability != *expected_ability {
+        let expected_ability =
+            expected_ability.ok_or_else(|| "init failed: ruleset lists no ability".to_string())?;
+        if definition_ability != expected_ability {
             return Err(format!(
                 "init failed: ability binding mismatch (expected {expected_ability}, found {definition_ability})"
             ));
@@ -406,40 +349,73 @@ fn decode_ulid(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crpg_data::{Document, Faction, FactionRelation, OverrideValue, SourcePath};
+    use crpg_sim::Hostility;
     use serde_json::json;
 
-    /// Loads the checked-in combat campaign through the production collector
-    /// and loader (read-only; no test-only tree reader is duplicated here).
-    fn load_combat_basic() -> LoadedCampaign {
-        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    /// The checked-in fixture campaign root for `slug`.
+    fn campaign_root(slug: &str) -> std::path::PathBuf {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
             .join("campaigns")
             .join("fixtures")
-            .join("combat_basic");
-        let files = crate::collect_campaign_files(&root).expect("combat_basic collects");
+            .join(slug)
+    }
+
+    /// Loads the checked-in combat campaign through the production collector
+    /// and `crpg_game::compile`.
+    fn load_combat_basic() -> GameDefinition {
+        let files = crate::collect_campaign_files(&campaign_root("combat_basic"))
+            .expect("combat_basic collects");
         assert_eq!(files.len(), 14);
-        let engine = "0.1.0".parse().expect("engine parses");
-        let loaded = crpg_data::load_campaign(&files, &engine).expect("combat_basic loads");
-        assert!(crpg_data::validate(&loaded).is_empty());
-        loaded
+        let definition = crpg_game::compile(&files, "0.1.0")
+            .expect("combat_basic compiles")
+            .definition;
+        assert!(crpg_data::validate(definition.campaign()).is_empty());
+        definition
     }
 
     /// Loads the checked-in srd campaign through the production collector
-    /// and loader (read-only; no test-only tree reader is duplicated here).
-    fn load_combat_srd() -> LoadedCampaign {
-        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("..")
-            .join("campaigns")
-            .join("fixtures")
-            .join("combat_srd");
-        let files = crate::collect_campaign_files(&root).expect("combat_srd collects");
+    /// and `crpg_game::compile`.
+    fn load_combat_srd() -> GameDefinition {
+        let files = crate::collect_campaign_files(&campaign_root("combat_srd"))
+            .expect("combat_srd collects");
         assert_eq!(files.len(), 17);
-        let engine = "0.1.0".parse().expect("engine parses");
-        let loaded = crpg_data::load_campaign(&files, &engine).expect("combat_srd loads");
-        assert!(crpg_data::validate(&loaded).is_empty());
-        loaded
+        let definition = crpg_game::compile(&files, "0.1.0")
+            .expect("combat_srd compiles")
+            .definition;
+        assert!(crpg_data::validate(definition.campaign()).is_empty());
+        definition
+    }
+
+    /// The `combat_basic` files in memory, ready for in-memory edits.
+    fn combat_basic_files() -> BTreeMap<SourcePath, Vec<u8>> {
+        let files = crate::collect_campaign_files(&campaign_root("combat_basic"))
+            .expect("combat_basic collects");
+        assert_eq!(files.len(), 14);
+        files
+    }
+
+    /// Rewrites one in-memory document through `read_document`/`write_document`.
+    fn edit_files(
+        files: &mut BTreeMap<SourcePath, Vec<u8>>,
+        logical: &str,
+        apply: impl FnOnce(&mut Document),
+    ) {
+        let key: SourcePath = logical.parse().expect("valid logical path");
+        let bytes = files.get(&key).expect("document is present");
+        let mut document = crpg_data::read_document(bytes).expect("document decodes");
+        apply(&mut document);
+        let written = crpg_data::write_document(&document).expect("document writes");
+        files.insert(key, written);
+    }
+
+    /// Inserts one new in-memory document through `write_document`.
+    fn put_files(files: &mut BTreeMap<SourcePath, Vec<u8>>, logical: &str, document: &Document) {
+        let key: SourcePath = logical.parse().expect("valid logical path");
+        let written = crpg_data::write_document(document).expect("document writes");
+        files.insert(key, written);
     }
 
     fn hero() -> Ulid {
@@ -952,5 +928,111 @@ mod tests {
             .expect("accepted srd end applies");
         assert_eq!(adapter.entities.len(), 2);
         assert!(adapter.initialized);
+    }
+
+    #[test]
+    fn stat_override_reaches_the_started_fight() {
+        let mut files = combat_basic_files();
+        edit_files(&mut files, "areas/start/placements.json", |document| {
+            let Document::Placements(placements) = document else {
+                panic!("expected placements document");
+            };
+            let placement = placements
+                .placements
+                .iter_mut()
+                .find(|placement| placement.id == hero())
+                .expect("placement 0E is present");
+            placement
+                .overrides
+                .insert("/stats/health".to_owned(), OverrideValue::Integer(983040));
+        });
+        let definition = crpg_game::compile(&files, "0.1.0")
+            .expect("edited combat_basic compiles")
+            .definition;
+        let mut adapter = CombatAdapter::new(definition);
+        let mut world = World::new(0);
+        adapter
+            .start(&mut world, encounter())
+            .expect("encounter starts");
+        let health = world
+            .combatants()
+            .iter()
+            .find(|(_, combatant)| combatant.placement() == hero())
+            .map(|(_, combatant)| combatant.health())
+            .expect("hero combatant is present");
+        assert_eq!(health, 15);
+    }
+
+    #[test]
+    fn adapter_source_assembles_no_spec() {
+        let source = include_str!("combat_apply.rs");
+        let production = source
+            .split_once("#[cfg(test)]")
+            .map_or(source, |(before, _)| before);
+        for needle in [
+            "EncounterSpec {",
+            "PlacementAndArea",
+            "Document::Ability",
+            "hostility: None",
+        ] {
+            assert!(
+                !production.contains(needle),
+                "production source contains {needle:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn faction_relation_reaches_the_started_fight() {
+        let mut files = combat_basic_files();
+        let red = Ulid::from_u128(23);
+        let blue = Ulid::from_u128(24);
+        put_files(
+            &mut files,
+            "factions/red.json",
+            &Document::Faction(Faction {
+                id: red,
+                slug: "red".to_owned(),
+                name: "fixture.goblin".to_owned(),
+                note: None,
+                relations: vec![FactionRelation {
+                    faction: blue,
+                    disposition: 0,
+                }],
+            }),
+        );
+        put_files(
+            &mut files,
+            "factions/blue.json",
+            &Document::Faction(Faction {
+                id: blue,
+                slug: "blue".to_owned(),
+                name: "fixture.hero".to_owned(),
+                note: None,
+                relations: vec![FactionRelation {
+                    faction: red,
+                    disposition: 0,
+                }],
+            }),
+        );
+        let definition = crpg_game::compile(&files, "0.1.0")
+            .expect("factioned combat_basic compiles")
+            .definition;
+        assert!(crpg_data::validate(definition.campaign()).is_empty());
+        let hostility = definition.relations().hostility().clone();
+        assert_ne!(hostility, Hostility::default());
+        let mut adapter = CombatAdapter::new(definition);
+        let mut world = World::new(0);
+        adapter
+            .start(&mut world, encounter())
+            .expect("encounter starts");
+        assert_eq!(
+            world
+                .combat()
+                .expect("combat state is present")
+                .definition
+                .hostility,
+            hostility
+        );
     }
 }
