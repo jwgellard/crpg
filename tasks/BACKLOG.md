@@ -567,7 +567,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T204 | open | — | ADR-0039 F0h: Host v5 sessions (`crpg-server`; kind C, S, H-filter; depends on F0f, F0g) |
 | T204r | contract approved (`tasks/T204r.md`, D116); r1, r3, r5 may start | — | D114, D115: the first playable rest: v5 receiver slice (`crpg-net`), `encounter.release` (`crpg-sim`), v5 sessions and the release policy (`crpg-server`), rest demo data, bridge and Rest scene (`crpg-godot`, `apps/client`); kind C, S; r2 and r4 after T200a |
 | T204s | open | — | D116 (3A): each ruleset says whether a dead creature may rest; today it may (T182e) (`crpg-data`, `crpg-sim`; kind C) |
-| T224 | open | — | Flaky CI test `movement_silent_loss_then_resume` (`crpg-server`, test only): the last wait never pumps the host, so a second receipt stays queued when the first is still unwritten; pump while reading, same deadline |
+| T231 | open | — | Flaky CI test `movement_silent_loss_then_resume` (`crpg-server`, test only): the last wait never pumps the host, so a second receipt stays queued when the first is still unwritten; pump while reading, same deadline |
 | T205 | open | — | ADR-0039 F0m-3: Godot reads offers from its link (`crpg-godot`; kind C; depends on F0h; F0c-2c (crate order)) |
 | T206 | open | — | ADR-0039 F0o: Bridge: generic verbs and columns (`crpg-godot`; kind C; depends on F0h, F0m-3) |
 | T207 | done (PR #120, 871f5008) | — | D88 Q2: Narrow the `host/` production globs to explicit imports and trim `host.rs`'s import block (`crpg-server`; kind I; depends on F0d-1 (T177)) |
@@ -1048,4 +1048,4 @@ Record it here, one line per week.
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D113 · Marked T200 approved and T171a3's schema approved, and added T191c.
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + S174 bookkeeping · Updated T171 and T199d and added T204r, so the rows match the batch.
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + T199d merged · Marked T199d done on the batch.
-- 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D116 · Marked T204r approved and T200a merged, and added T204s (from decision 3A) and T224 (a flaky test seen on PR #136's CI).
+- 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D116 · Marked T204r approved and T200a merged, and added T204s (from decision 3A) and T231 (a flaky test seen on PR #136's CI).
