@@ -322,3 +322,69 @@ fn combat_target_granted_but_hidden_refuses_as_target() {
     );
     assert_eq!(status_bytes(&the_result(&frames).status), vec![1, 5, 0]);
 }
+
+// -- group 2: Reading 5 order, target before actor ---------------------------
+
+fn accept_pre(_: &World, _: &Operation) -> Result<(), HandlerRefusal> {
+    Ok(())
+}
+
+fn accept_run(_: &mut OperationContext<'_>, _: &Operation) -> Result<(), HandlerRefusal> {
+    Ok(())
+}
+
+fn targeted_registry() -> OperationRegistry {
+    let signature = serde_json::from_value(json!({
+        "action_id": "t204.allow_target",
+        "parameters": []
+    }))
+    .expect("signature");
+    OperationRegistry::new(
+        u(0),
+        vec![signature],
+        vec![HandlerBinding {
+            id: "t204.allow_target".to_owned(),
+            handler: OperationHandler {
+                target: TargetRule::Optional,
+                changes: StoreSet::EMPTY,
+                precondition: accept_pre,
+                run: accept_run,
+            },
+        }],
+    )
+    .expect("the test registry is valid")
+}
+
+/// Reading 5: a hidden target with an uncontrolled actor is code 5, not 6,
+/// for a combat id and for a test handler that allows a target.
+#[test]
+fn hidden_target_precedes_uncontrolled_actor() {
+    let mut host = v2_host(false);
+    host.registry = targeted_registry();
+    let peer = bind_v5_with(&mut host, vec![eid(0)], full_grants(), v3_facts());
+    let actor = id_of(&host, peer, 1);
+    let target = id_of(&host, peer, 2);
+    let allow_target = || Call {
+        id: "t204.allow_target".to_owned(),
+        target: Some(target),
+        args: BTreeMap::new(),
+    };
+    // Control: the target is visible and the actor is merely uncontrolled.
+    let (_, frames) = send(&mut host, peer, 1, actor, allow_target());
+    assert_eq!(status_bytes(&the_result(&frames).status), vec![1, 6, 0]);
+    // Hide the target: step (b) beats step (d) on both paths.
+    let mut grants = full_grants();
+    grants.entities[2].present = false;
+    host.set_grants(peer, grants).expect("narrows");
+    settle(&mut host, peer);
+    let (_, frames) = send(&mut host, peer, 2, actor, allow_target());
+    assert_eq!(status_bytes(&the_result(&frames).status), vec![1, 5, 0]);
+    let (_, frames) = send(
+        &mut host,
+        peer,
+        3,
+        actor,
+        combat_call("combat.use_ability", Some(target), Some(u(603))),
+    );
+    assert_eq!(status_bytes(&the_result(&frames).status), vec![1, 5, 0]);
+}
