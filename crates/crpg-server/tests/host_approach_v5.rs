@@ -470,21 +470,32 @@ impl Pair {
     }
 }
 
-/// Runs V11's four cases' scripts; `prelude` runs on both sides first.
-fn cases() -> Vec<(&'static str, Value, Option<(u32, u32)>)> {
+/// One of V11's cases.
+struct Case {
+    name: &'static str,
+    value: Value,
+    /// Whether A first holds a standing order on B.
+    order_on_b: bool,
+}
+
+fn cases() -> Vec<Case> {
+    let case = |name, value, order_on_b| Case {
+        name,
+        value,
+        order_on_b,
+    };
     vec![
-        ("turn-based walk ends in reach", atf(), None),
-        ("turn-based walk ends short", ats(), None),
-        ("real-time approach, no standing order", arf(), None),
-        ("real-time approach, a standing order", ar(), Some((3, 2))),
+        case("turn-based walk ends in reach", atf(), false),
+        case("turn-based walk ends short", ats(), false),
+        case("real-time approach, no standing order", arf(), false),
+        case("real-time approach, a standing order", ar(), true),
     ]
 }
 
 /// One case's whole script; returns the pair after it.
-fn run(case: &(&'static str, Value, Option<(u32, u32)>)) -> Pair {
-    let (_, value, order_on_b) = case;
-    let mut pair = Pair::new(value);
-    if order_on_b.is_some() {
+fn run(case: &Case) -> Pair {
+    let mut pair = Pair::new(&case.value);
+    if case.order_on_b {
         // An in-reach order on B first, so the far strike stops a standing order.
         for side in [&mut pair.v4, &mut pair.v5] {
             side.host.place(a(), m(3, 2)).expect("places");
@@ -511,12 +522,12 @@ fn approach_parity() {
                 .any(|e| matches!(e.payload, HistoryEvent::Moved { .. })),
             CaptureEntry::Host(_) => false,
         });
-        match case.0 {
+        match case.name {
             "turn-based walk ends in reach" => {
-                assert!(walked && pair.v5.landed(), "{}", case.0);
+                assert!(walked && pair.v5.landed(), "{}", case.name);
             }
-            "turn-based walk ends short" => assert!(walked && !pair.v5.landed(), "{}", case.0),
-            _ => assert!(pair.v5.landed(), "{}", case.0),
+            "turn-based walk ends short" => assert!(walked && !pair.v5.landed(), "{}", case.name),
+            _ => assert!(pair.v5.landed(), "{}", case.name),
         }
     }
 }
@@ -530,12 +541,12 @@ fn approach_answer() {
         let mut pair = run(&case);
         // One answer per frame sent: the standing-order case sent two.
         let all = pair.v5.answers();
-        assert_eq!(all.len() as u64, pair.v5.seq, "{}: {all:?}", case.0);
+        assert_eq!(all.len() as u64, pair.v5.seq, "{}: {all:?}", case.name);
         let answers: Vec<OperationResult> = all
             .into_iter()
             .filter(|answer| answer.seq == pair.v5.seq)
             .collect();
-        assert_eq!(answers.len(), 1, "{}: {answers:?}", case.0);
+        assert_eq!(answers.len(), 1, "{}: {answers:?}", case.name);
         let commands: Vec<u64> = pair
             .v5
             .entries()
@@ -547,10 +558,10 @@ fn approach_answer() {
                 _ => None,
             })
             .collect();
-        assert_eq!(commands.len(), 1, "{}", case.0);
-        assert_eq!(answers[0].status, OperationStatus::Applied, "{}", case.0);
-        assert_eq!(answers[0].tick, commands[0], "{}", case.0);
-        assert_eq!(answers[0].seq, pair.v5.seq, "{}", case.0);
+        assert_eq!(commands.len(), 1, "{}", case.name);
+        assert_eq!(answers[0].status, OperationStatus::Applied, "{}", case.name);
+        assert_eq!(answers[0].tick, commands[0], "{}", case.name);
+        assert_eq!(answers[0].seq, pair.v5.seq, "{}", case.name);
 
         // A resend after delivery: one frame, the same answer, nothing run.
         let entries = pair.v5.entries();
@@ -558,13 +569,18 @@ fn approach_answer() {
         let hash = pair.v5.host.authority_hash();
         let again = pair.v5.last_sent.clone();
         let result = pair.v5.send(&again);
-        assert!(result.cached, "{}", case.0);
+        assert!(result.cached, "{}", case.name);
         let frames = pair.v5.take();
-        assert_eq!(frames.len(), 1, "{}: {frames:?}", case.0);
-        assert_eq!(frames[0].answer.as_ref(), Some(&answers[0]), "{}", case.0);
-        assert_eq!(pair.v5.entries(), entries, "{}", case.0);
-        assert_eq!(pair.v5.host.approach(a()), approach, "{}", case.0);
-        assert_eq!(pair.v5.host.authority_hash(), hash, "{}", case.0);
+        assert_eq!(frames.len(), 1, "{}: {frames:?}", case.name);
+        assert_eq!(
+            frames[0].answer.as_ref(),
+            Some(&answers[0]),
+            "{}",
+            case.name
+        );
+        assert_eq!(pair.v5.entries(), entries, "{}", case.name);
+        assert_eq!(pair.v5.host.approach(a()), approach, "{}", case.name);
+        assert_eq!(pair.v5.host.authority_hash(), hash, "{}", case.name);
     }
 
     // A strike off its turn: A's strike ended A's turn, so B holds it.
