@@ -121,7 +121,7 @@ Absent, with searches run:
 - Equipment/slots/while-equipped/rest kinds/campaign clock in `crpg-data`: `grep -rn -i -E "equip|equipment|slot_tag|slot tag|while.equipped|rest_kind|RestKind|clock" crates/crpg-data/src crates/crpg-rules/src crates/crpg-sim/src crates/crpg-game/src schemas` → only `resource.rs` "caller-clocked" (`crates/crpg-rules/src/resource.rs:1,74`), `area.rs:223` journal-clock prose, and encounter-clock hits in `crpg-sim/src/combat/` (`definition.rs:52–61`, `rounds.rs`, `start.rs:195`). Nothing in `crpg-data` or `schemas`.
 - Item-granted abilities / item as cost / item stats in expressions: `grep -rn -E "granted_abilit|grant.*abilit|item.*cost|cost.*item|item stats|item.*stat" crates/crpg-data/src schemas` → only `crates/crpg-data/src/runnable.rs:233` ("no run time reads an item's stats").
 - No document kind for rest or clock: `migrations/mod.rs:79–103` lists 23 families (no rest/clock/equipment).
-- Not found by `python tools/crpg-atlas/atlas.py --graph C:/crpg/dev/crpg/.atlas/graph.json where Equipment` (atlas graph is 32 commits stale; result `NOT FOUND Equipment`).
+- Not found by `python tools/crpg-atlas/atlas.py --graph ./.atlas/graph.json where Equipment` (atlas graph is 32 commits stale; result `NOT FOUND Equipment`).
 
 ## 5. `not_executed` rows
 
@@ -208,3 +208,5 @@ Last family added: `crpg.actions/1` (T189; `tasks/T189.md`; commits `9acb3123` T
 
 ## Agent log
 - 2026-12-27 (UTC) · deepseek-v4.1-flash + T171a2-facts · Wrote the equipment-and-rests fact pack with file:line facts for ADR-0039 rows F2/F3/F6, current data shapes, unread rows, F3 read surface, the T189 family-addition map, compatibility and risks.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Removed workstation-specific details from the setup or evidence record.

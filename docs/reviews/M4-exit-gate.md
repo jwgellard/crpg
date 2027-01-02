@@ -243,10 +243,7 @@ Rows in `tasks/BACKLOG.md` created by M4 work that are still open:
   implementers and reviewers at 29k–460k subagent tokens each). Sessions
   110–112 started no Claude subagent apart from session 110's T043 architect.
   The user's `/usage` is the figure of record for the gate.
-- **OpenCode.** `opencode stats --days 30` (all projects): 521 sessions,
-  24.9k steps, 2.8b tokens, 97.4% tool success over 20 active days. `oc.py`
-  records $0.00 per run because Go is a flat subscription (Go Plus since
-  2026-11-15); the Go quota left is shown only on the dashboard.
+- **OpenCode.** Cross-project account totals cannot establish the cost of M4. A zero in the subscription run log does not establish zero cost.
 
 ## Planned vs actual routing
 
@@ -294,7 +291,7 @@ Questions, each with a recommendation:
    refuse every Godot campaign open; a re-run passes): it does not block the
    exit, but needs the diagnostic step in `.github/workflows/ci.yml`, a
    protected file only the user edits. Recommended: run
-   `python C:/crpg/dev/crpg-slots/manager/ci_diag.py .github/workflows/ci.yml`
+   `python ../crpg-slots/manager/ci_diag.py .github/workflows/ci.yml`
    and commit it to the next batch.
 4. **Free Muse Spark in the routing table:** it has refused with `model` at
    every start since session 105, and infrastructure refusals never demote a
@@ -316,3 +313,5 @@ Questions, each with a recommendation:
 - 2026-11-30 (UTC) · opencode-go/deepseek-v4.1-flash + M4 exit gate draft · Wrote the fact-only first draft from the 2026-11-22 evidence sheet, re-checking the criterion-3 hostile-server suites and the criterion-5 gate row where that sheet was stale.
 - 2026-11-30 (UTC) · claude-code/opus-5.5 (manager) + M4 exit gate · Wrote the usage, routing and verdict sections and the four questions, and updated the closing-task facts for PR #110's merge and T042c2's 7/7 mutant run.
 - 2026-11-30 (UTC) · claude-code/opus-5.5 (manager) + M4 exit answers · Recorded the user's answers to Q1, Q2 and Q4; Q3 stays open until the diagnostic runs.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Excluded unrelated account totals and clarified the limits of the run log.

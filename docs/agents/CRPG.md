@@ -1,14 +1,14 @@
 # What a manager of this project needs beyond the shared brief
 
 The way of working is the shared `agent-workflow` plugin's `docs/MANAGER.md`
-(local clone `C:\dev\agent-workflow`; the `start-working` skill opens it). This
+(the `start-working` skill opens it). This
 file holds only what is true of this project. Where the two differ, this file wins;
 `AGENTS.md` wins over both. The project's settings are in `agent-workflow.toml`.
 
 ## Until the move is finished
 - One batch runs on the plugin first. Until then `tools/agents/` keeps the old copies
   and `.claude/settings.json` the old hooks, so each hook message appears twice.
-  **Use the plugin's scripts**, `python C:/dev/agent-workflow/scripts/<name>.py`, from the main checkout.
+  **Use the plugin's scripts**, `python <plugin-root>/scripts/<name>.py`, from the main checkout.
 - `docs/agents/MANAGER.md` is the old brief. Do not read it at start-up.
 - `tools/agents/bakeoff` and `authorbench` import `oc.py` from `tools/agents`: the
   change that deletes the copies must point them at the plugin or retire them.
@@ -28,7 +28,7 @@ file holds only what is true of this project. Where the two differ, this file wi
 - One Rust build at a time (L14): the manager runs no cargo while a Rust slot builds.
   `max_builds = 1` holds OpenCode workers to it, not Claude workers or the manager.
 - Slot 1 is the warm Rust slot; slots 3 to 6 never build.
-- Whole-workspace gate: `python .agents/gate.py C:/crpg/dev/crpg <log dir>`, with 45 GB free (L17).
+- Whole-workspace gate: `python .agents/gate.py . <log dir>`, with 45 GB free (L17).
 - Briefs: `brief.py` lists every path the contract names under "Files you own", and leaves
   `{unit}` in the gate commands when a contract names several crates. For one part of a
   contract, cut the list to that part's files, one bare path per line, and write the crate in.
@@ -42,3 +42,5 @@ file holds only what is true of this project. Where the two differ, this file wi
 
 ## Agent log
 - 2026-12-28 (UTC) · claude-code/opus-5.6 (manager) + move to agent-workflow · Collected the facts the shared manager brief does not have, so the old brief and script copies can be deleted after one batch.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Use the installed plugin path in place of a local checkout.

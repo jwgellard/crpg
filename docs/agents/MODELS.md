@@ -2,7 +2,7 @@
 
 Companion to `docs/AGENT_TEAM_PLAN.md`; the manager reads it before routing or
 escalating. It is the only file that changes when models, prices or access
-change. **Checked 2026-10-16 (UTC)** on this machine with OpenCode 1.18.35 and
+change. **Checked 2026-10-16 (UTC)** for the original experiment with OpenCode 1.18.35 and
 Claude Code 2.1.301. Re-check monthly (A0-7), and whenever `oc.py` exits 2
 with `quota`, `402` or an unknown model.
 
@@ -11,23 +11,12 @@ Space Bunny, Cat Jam) do not name their lab. Treat every row as perishable.
 
 ---
 
-## 1. Access on this machine
+## 1. Route availability
 
-Tested 2026-10-16 with a one-word prompt per model, then the bake-off (§5).
-
-| Route | State | Detail |
-|---|---|---|
-| OpenCode Zen, free models | **Works** | 10 of 11 free models answered. `nemotron-3-ultra-free` timed out twice (overloaded) |
-| OpenCode Zen, paid models | **Blocked: 402 "Insufficient account funds"** | Balance is $0. Topping up is D28-d |
-| OpenCode Go subscription | **Works** | All 17 Go models tried answered. Limits per model in §3.2 |
-| OpenAI through ChatGPT sign-in | **Partial** | `gpt-6-luna`, `gpt-5.6-luna` and `gpt-5.6-terra` work. `gpt-6-sol`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-5.6-sol`, `gpt-5.5` and `gpt-5.4` are refused: "not supported when using Codex with a ChatGPT account". Earlier sessions used Astra and Sol, so the ChatGPT plan has changed |
-| OpenRouter `:free` models | **Works** | `cohere/north-mini-code`, `thinkingmachines/inkling` and `poolside/laguna-s-2.1` answered; `nvidia/nemotron-3-ultra` timed out. About 50 requests a day without credit |
-| DeepSeek direct API | **Blocked: "Insufficient Balance"** | — |
-
-`opencode stats` (all time, every project): 236 sessions, 11,535 messages,
-1.95 B tokens of which 1.88 B were cache reads, **$1.34 total**. The volume
-came from `muse-spark-1.3-contributor-free` (7,458 messages), `big-pickle`
-(1,002), Go `muse-spark-1.3-contributor` (817) and ChatGPT-plan GPT models.
+The October 2026 bake-off records which routes answered at the time.
+Before dispatch, check which model IDs are available to you and agree
+a budget. A quota refusal is an infrastructure outcome. Keep account
+details and usage reports outside the repository.
 
 ### Running OpenCode from a script
 
@@ -64,31 +53,10 @@ Found while testing; `tools/agents/oc.py` must handle each one.
 9. Session titles go to a "small model", which defaulted to the paid Zen
    `gpt-5.4-nano` and failed with 402 on every run. `opencode.json` sets
    `small_model` to a free model.
-10. **The free models share one rate limit across the account.** On
-   2026-10-16, with 7–8 OpenCode runs going at once, every free model began
-   refusing with `Rate limit exceeded`: DeepSeek V4.1 Flash, Muse Spark, GLM-5.3
-   Flash, Big Pickle and Space Bunny. Four runs failed before their first
-   step. Run **at most three free runs at once in total**, and at most one per
-   model. `oc.py wave` must enforce both caps. **Once hit, the limit takes
-   about 12 hours to reset** (the user, 2026-10-16). It was hit again at about
-   14:00 UTC that day: V8 on GLM-5.3-Flash Free and V10 on Muse Spark Free
-   both failed at step 0. After a hit, route every run to its Go ID until the
-   next day rather than retrying free models.
-11. **Two free models are exempt in practice.** OpenCode's Go page (read
-   2026-10-16 12:10 UTC) lists LongCat 2.5 Preview Free and Cat Jam Free as
-   **Unlimited** for Go subscribers, both "limited time" and Cat Jam
-   "limited regions". At 12:11 UTC both answered while DeepSeek V4.1 Flash
-   Free was still refused, and that morning they had kept working through
-   the shared limit. Item 10's caps apply to the other free models.
-   **Use the Go route, not the free route.** Both models have two IDs:
-   `opencode/cat-jam-free` and `opencode/longcat-2.5-preview-free` go
-   through the free Zen tier and share its account-wide rate limit (item
-   10); `opencode-go/cat-jam-free` and `opencode-go/longcat-2.5-preview-free`
-   go through the Go subscription, which lists them as unlimited. On
-   2026-10-16 the free IDs refused every run from 12:19 UTC (LongCat) and
-   12:25 UTC (Cat Jam) and were still refusing at 12:41, while the Go IDs
-   answered at once. The user spotted the difference. Always route these two
-   by their `opencode-go/` IDs.
+10. **Free models can share a rate limit.** Schedule at most three free runs
+    in total and one per model. Stop retrying on a quota refusal.
+11. **Check the provider prefix.** A model listed under two providers can
+    have different limits and data policies on each. Check §4 before routing.
 12. **OpenCode 2.x (since 2026-10-16 about 14:28 UTC).** OpenCode 1.18.35
    (`opencode-ai`) was replaced by 2.0.31 (`@opencode/cli`); the executable is
    now `%APPDATA%\npm\node_modules\@opencode\cli\bin\opencode.exe`. The
@@ -103,22 +71,10 @@ Found while testing; `tools/agents/oc.py` must handle each one.
    `--version` and builds the right command for 1.x or 2.x. A permission
    pattern denies a whole compound command when any part matches (for example
    `git branch --show-current` inside a `;` chain), and one worker read that
-   single refusal as "shell denied" and stopped: briefs now name the denied
-13. **Beam Free is Cat Jam renamed (the user, 2026-10-16: "a BeamFree model
-   that is unlimited on Go"; "Beam is just Cat Jam as a new name, so it
-   should take over Cat Jams tasks").** Every rule, tier place and
-   field-record row written for Cat Jam in this file applies to
-   `opencode-go/beam-free`, and the uncapped Go models are Beam and
-   `opencode-go/longcat-2.5-preview-free`; both keep working after the Go
-   5-hour cap. Never route `opencode/beam-free`, which draws on the free Zen
-   pool; `oc.py` refuses it and both Cat Jam IDs, naming the Go Beam ID.
-   First runs under the new name: the T108 blind ADR draft, 395 lines in
-   88 s at $0.00 (unreviewed); then A0-8 (crpg-cli `AGENTS.md` trim).
-   **Many free reviews, collated (the user, 2026-10-16):** "Feel free to run
-   multiple reviews through the unlimited models since they are completely
-   free. Happy to have multiple review sessions running with them that
-   collate into an overall finding." Run several independent reviews of one
-   package on Beam and LongCat (within the three-runs-per-model cap) and
+   single refusal as "shell denied" and stopped. Briefs now identify denied commands.
+13. **Beam replaced Cat Jam in the routing table.** Use `opencode-go/beam-free`
+    where the historical record names Cat Jam. Check current availability
+    and §4 before dispatch. Collate independent first-pass reviews and
    merge their findings into one verdict before any Kimi K3 or Gemini 4 Argon
    review. A finding counts once however many reviewers raise it; a finding
    only one reviewer raises still gets the manager's check.
@@ -153,22 +109,9 @@ Found while testing; `tools/agents/oc.py` must handle each one.
    `bash` rules with `"*>*": deny`; probed (the redirect is refused, plain
    `git show` still runs) and guarded by the same test file.
 
-16. **Kimi K3 and Gemini 4 Argon leave the default routes (the user,
-   2026-10-17: "Kimi and Argon get so few usages that we should probably
-   consider switching their tasks to something else").** The Go weekly
-   limit stopped every Go model on 2026-10-17 at about 00:00 UTC (reset
-   about 2026-10-18 23:15 UTC) after $13.63 of notional spend in two days;
-   Gemini 4 Argon ($5.34, 79 steps) and Kimi K3 ($4.17, 76 steps) were
-   $9.51 of it, from about 10% of the paid steps. The Go page
-   (<https://opencode.ai/go>, read 2026-10-17) gives Kimi K3 110 requests
-   per 5 hours and Argon 220 (880 while its 2× promotion lasts), against
-   34,670 for DeepSeek V4.1 Flash and 45,300 for Muse Spark. Their routes
-   in §4 now go to MiMo-V2.6-Pro, DeepSeek V4 Pro and collated Beam
-   reviews. Either model may take one short review, at most one per 5-hour
-   window, only to settle a high finding the collated free reviews disagree
-   on. `opencode stats --days 7 --models --cost --json --standalone` shows
-   local spend per model; the quota left and the reset time are only on the
-   opencode.ai dashboard.
+16. **Reserve expensive routes for disputed findings.** Kimi and Gemini Argon left the default routes after consuming a disproportionate share
+    of the request budget. At most one short review per five-hour window
+    may settle a high finding where the independent reviews disagree.
 
 17. **MiMo-V2.6-Pro leaves the tests row (2026-10-24, session 18).** 0/2
     first-attempt in the tests role (T136a-tests fail, T138a-tests hang), so
@@ -218,54 +161,45 @@ Notes for routing:
 
 ### 3.2 Limits and privacy
 
-Go limits are dollar amounts per model per month, with 20% available per
-5-hour window and 50% per week; the request counts are OpenCode's own
-estimates for the $10 Go tier. **The cap that binds is shared across the account.** On
-2026-10-16 Go refused every model at 10:17 UTC, Muse Spark on its first
-request, after $5.01 of notional cost that day: about 400 requests, most of
-them the 07:00 UTC bake-off. Kimi K3 ($1.26), Gemini 4 Argon ($1.22), GLM-5.3
-($0.67), Qwen3.8 Max ($0.62) and Step 5 ($0.47) made up four fifths of it.
-Price per request varies about 400-fold, from Muse Spark Contributor at
-45,300 requests per 5 hours to Kimi K3 at 110. A reasoning stall on an
-expensive model costs the most: Kimi K3's single 32k-token thinking step cost
-$0.51 and produced nothing. A bake-off implementation run took 5–42 model
-requests (median 10), so divide the 5-hour figure by 10 to 20 for
-"implementation runs per window". Privacy is from OpenCode's Zen and Go pages on 2026-10-16.
+Published limits vary by route. A run can make many requests, including
+reasoning steps that produce no edits. Use the per-run records in §3.3
+to estimate work and check the provider's current terms before sending
+source code. The retention notes below are historical observations.
 
-| Model ID | Lab | Go requests per 5 h / month | Retention and training |
-|---|---|---|---|
-| `opencode-go/kimi-k3` | Moonshot | 110 / 490 | 0-day, no training |
-| `opencode-go/glm-5.3` | Z.ai | 220 / 1,080 | 0-day, no training |
-| `opencode-go/qwen3.8-max` | Alibaba | 160 / 810 | 0-day, no training |
-| `opencode-go/deepseek-v4-pro` | DeepSeek | 1,050 / 5,200 | 0-day under a ZDR agreement to 2026-10-31 |
-| `opencode-go/mimo-v2.6-pro` | Xiaomi | 3,250 / 16,300 | 0-day, no training |
-| `opencode-go/step-5-preview` | StepFun | 1,720 / 8,520 (promotional) | 0-day, no training |
-| `opencode-go/hy4-preview` | Tencent | 1,350 / 6,770 | 0-day, no training |
-| `opencode-go/gemini-4-argon-contributor` | Google | 440 / 2,120 (promotional) | **Training use** |
-| `opencode-go/kimi-k2.7-code` | Moonshot | 1,350 / 6,750 | 0-day, no training |
-| `opencode-go/minimax-m3` | MiniMax | 3,200 / 16,000 | 0-day, no training |
-| `opencode-go/deepseek-v4.1-flash` | DeepSeek | 34,670 / 173,330 | 0-day under a ZDR agreement to 2026-10-31 |
-| `opencode-go/qwen3.8-flash` | Alibaba | 5,400 / 27,000 | 0-day, no training |
-| `opencode-go/glm-5.3-flash` | Z.ai | 6,320 / 31,580 | 0-day, no training |
-| `opencode-go/gpt-6-luna` | OpenAI | 4,230 / 21,130 | 30-day, no training |
-| `opencode-go/claude-haiku-5-5` | Anthropic | 3,850 / 19,230 | 30-day, no training |
-| `opencode-go/muse-spark-1.3-contributor` | Meta | 45,300 / 226,600 | **Training use** (the discount's price) |
-| `opencode/muse-spark-1.3-contributor-free` | Meta | free | **Training use** |
-| `opencode/big-pickle` | undisclosed | free | Data may be used to improve the model |
-| `opencode/mimo-v2.6-flash-free` | Xiaomi | free | Data may be used to improve the model |
-| `opencode/space-bunny-free` | undisclosed | free (also on Go) | 0-day, no training |
-| `opencode/cat-jam-free` | undisclosed | free | 30-day, no training; region-restricted |
-| `opencode/longcat-2.5-preview-free` | Meituan | free | 0-day, no training |
-| `opencode/deepseek-v4.1-flash-free` | DeepSeek | free | 0-day, no training |
-| `opencode/glm-5.3-flash-free` | Z.ai | free | 0-day, no training |
-| `opencode/nemotron-3.5-*-free` | NVIDIA | free | **Trial only; logged** — scouting only |
-| `openai/gpt-5.6-terra` | OpenAI | ChatGPT plan | OpenAI account terms |
+| Model ID | Lab | Retention and training |
+|---|---|---|
+| `opencode-go/kimi-k3` | Moonshot | 0-day, no training |
+| `opencode-go/glm-5.3` | Z.ai | 0-day, no training |
+| `opencode-go/qwen3.8-max` | Alibaba | 0-day, no training |
+| `opencode-go/deepseek-v4-pro` | DeepSeek | 0-day under a ZDR agreement to 2026-10-31 |
+| `opencode-go/mimo-v2.6-pro` | Xiaomi | 0-day, no training |
+| `opencode-go/step-5-preview` | StepFun | 0-day, no training |
+| `opencode-go/hy4-preview` | Tencent | 0-day, no training |
+| `opencode-go/gemini-4-argon-contributor` | Google | **Training use** |
+| `opencode-go/kimi-k2.7-code` | Moonshot | 0-day, no training |
+| `opencode-go/minimax-m3` | MiniMax | 0-day, no training |
+| `opencode-go/deepseek-v4.1-flash` | DeepSeek | 0-day under a ZDR agreement to 2026-10-31 |
+| `opencode-go/qwen3.8-flash` | Alibaba | 0-day, no training |
+| `opencode-go/glm-5.3-flash` | Z.ai | 0-day, no training |
+| `opencode-go/gpt-6-luna` | OpenAI | 30-day, no training |
+| `opencode-go/claude-haiku-5-5` | Anthropic | 30-day, no training |
+| `opencode-go/muse-spark-1.3-contributor` | Meta | **Training use** (the discount's price) |
+| `opencode/muse-spark-1.3-contributor-free` | Meta | **Training use** |
+| `opencode/big-pickle` | undisclosed | Data may be used to improve the model |
+| `opencode/mimo-v2.6-flash-free` | Xiaomi | Data may be used to improve the model |
+| `opencode/space-bunny-free` | undisclosed | 0-day, no training |
+| `opencode/cat-jam-free` | undisclosed | 30-day, no training; region-restricted |
+| `opencode/longcat-2.5-preview-free` | Meituan | 0-day, no training |
+| `opencode/deepseek-v4.1-flash-free` | DeepSeek | 0-day, no training |
+| `opencode/glm-5.3-flash-free` | Z.ai | 0-day, no training |
+| `opencode/nemotron-3.5-*-free` | NVIDIA | **Trial only; logged** — scouting only |
+| `openai/gpt-5.6-terra` | OpenAI | OpenAI account terms |
 
 ### 3.3 Bake-off results (2026-10-16)
 
 Three small tasks, one attempt each, default reasoning variant, run through
 OpenCode in isolated sandboxes; method and caveats in §5. "Cost" is
-OpenCode's notional price, which counts against the Go limits.
+OpenCode's notional price. It does not establish actual expenditure.
 
 | Model ID | Scout | Implement (hidden tests, gates) | Review (planted bugs found, false positives) | Implement: requests, time, tokens, cost |
 |---|---|---|---|---|
@@ -381,9 +315,9 @@ thirty reviews.
 
 **Free first (the user, 2026-11-16: "I want to use free quota up before real usage").** Every row that has a free Zen model starts there. Move a package to its paid Go ID only after a free-tier refusal (rate limit or quota), then stay on Go IDs until the next day (§1 item 10). A free-tier refusal is infrastructure, never an attempt. Free Zen caps: at most three free runs at once, at most one per model; when the free lane is full, the next package waits or takes paid Go, the manager's call.
 
-**Pro is an escalation, not a default (the user, 2026-12-03).** Go Plus's monthly quota is a dollar amount. In November 2026 a DeepSeek V4 Pro run cost about $0.50, a V4.1 Flash run about $0.08 and a Muse Spark run about $0.03; Pro took about $38 of the month's pipeline spend and the quota ran out on 2026-12-03, 12 days before reset. So paid implementation starts on Flash, and two-keys tests start on Muse Spark (another lab from DeepSeek); Pro takes a package only when its contract names Pro or after a failed run.
+**Pro is an escalation, not a default (the user, 2026-12-03).** Paid implementation starts on Flash, and two-keys tests start on Muse Spark (another lab from DeepSeek); Pro takes a package only when its contract names Pro or after a failed run.
 
-**No Claude model through Go; benchmarks are small and asked for (the user, 2026-12-03).** Claude models, Haiku included, run only as Claude Code agents, never as `opencode-go/claude-*`, because Go quota is for the other labs. A benchmark or measurement batch (`tools/agents/authorbench`, a bake-off) runs only the models in `tools/agents/authorbench/models.txt` (DeepSeek V4.1 Flash and Muse Spark) unless the user approves more, and the manager asks the user, with a dollar estimate, before starting one: the November authorbench baseline (five models including GLM-5.3, DeepSeek V4 Pro and Go Haiku) took about $51 of Go quota, half the month, in three days.
+**No Claude model through Go; benchmarks are small and asked for (the user, 2026-12-03).** Claude models, Haiku included, run only as Claude Code agents, never as `opencode-go/claude-*`, because Go quota is for the other labs. A benchmark or measurement batch (`tools/agents/authorbench`, a bake-off) runs only the models in `tools/agents/authorbench/models.txt` (DeepSeek V4.1 Flash and Muse Spark) unless the user approves more, and the manager asks the user, with a dollar estimate, before starting one.
 
 **Go Muse Spark out of routing (the user, 2026-12-27).** It last finished a run on 2026-12-02 and refused all 12 starts since 2026-12-17 with `model`. Its rows moved to the next model; it returns once a scout run on it succeeds.
 
@@ -549,8 +483,8 @@ Monthly, after any `oc.py` exit 2 for `quota`, `402` or an unknown model, and
 whenever Zen or Go changes its model list:
 
 1. `opencode models opencode`, `opencode models opencode-go` and
-   `opencode models openai`; ping every routed model.
-2. Run the bake-off (A0-7) on the routed models plus any new ones.
+   `opencode models openai`; obtain cost approval before sending any prompts.
+2. With explicit approval of the estimated cost, run the bake-off (A0-7) on the routed models plus any new ones.
 3. Update §§1, 3 and 4 here, with the date, and nothing else. A routing change
    that moves work between Claude and OpenCode is a plan change and goes to
    the next gate.
@@ -565,7 +499,7 @@ whenever Zen or Go changes its model list:
 - 2026-10-16 (UTC) · claude-code + user model preference · Recorded the user's order (free, then Go, then Claude, with Claude kept for higher-level thinking) and named the free models each OpenCode row tries first, so that routing spends Claude only where judgment is the deliverable.
 - 2026-10-16 (UTC) · claude-code + user correction on model choice · Replaced "free first" with the strongest suitable OpenCode model for the job, since the user said OpenCode usage is plentiful and some free models are weaker. Added head-to-head runs as evidence for the field record.
 - 2026-10-16 (UTC) · claude-code + user prompt on Muse Spark 1.3 · Promoted Muse Spark 1.3, both variants, from O3 to O1 and made it the first choice for bookkeeping and a second choice for routine implementation, citing its bake-off results and its record in this repository rather than the privacy terms that had placed it in O3.
-- 2026-10-16 (UTC) · claude-code + Go cap hit · Recorded that the Go cap is shared across the account and was hit after $5.01, mostly from expensive models. Added the cheap-implementer rule and two new run failure modes (a silent hang after a fatal provider error, and the paid title model), so later routing spends Go where it counts.
+- 2026-10-16 (UTC) · claude-code + Go cap hit · Recorded that the Go cap is shared across the account. Added the cheap-implementer rule and two new run failure modes (a silent hang after a fatal provider error, and the paid title model), so later routing spends Go where it counts.
 - 2026-10-16 (UTC) · claude-code + user preference, third statement · Set the order within the strong models: the intelligent free models' limits first, then cheap Go, then expensive Go for reviews, with Claude at the manager's discretion. The user wants tokens stretched as far as possible.
 - 2026-10-16 (UTC) · claude-code + free-tier rate limits · Added the at-most-one-run-per-free-model rule after three concurrent DeepSeek Free runs and one Muse Spark Free run hit `Rate limit exceeded`.
 - 2026-10-16 (UTC) · claude-code + free-tier rate limit correction · Corrected item 10: the free-tier limit is shared across the account, not set per model. Capped concurrency at three free runs in total, after four runs on four different free models failed at step 0.
@@ -575,7 +509,7 @@ whenever Zen or Go changes its model list:
 - 2026-10-16 (UTC) · claude-code + Go-route fix · Switched the routing table's Cat Jam and LongCat entries to their `opencode-go/` IDs, so the table no longer sends work to the rate-limited free route.
 - 2026-10-16 (UTC) · claude-code + field record · Recorded the day's hand-run results per model and role, including Cat Jam's 68 of 70 held citations and DeepSeek's one stop-without-writing failure, so the next session applies §4.1 from evidence.
 - 2026-10-16 (UTC) · claude-code + user routing rule · Recorded the user's rule that free Zen capacity goes only to strong models with a free Zen variant (Muse Spark, DeepSeek V4.1 Flash, GLM-5.3-Flash), while LongCat and Cat Jam always use their unlimited Go IDs.
-- 2026-10-16 (UTC) · claude-code + free-tier reset time · Recorded the user's report that the free Zen limit takes about 12 hours to reset, and the 14:00 UTC repeat, so a manager routes to Go IDs after a hit instead of retrying free models.
+- 2026-10-16 (UTC) · claude-code + free-tier reset time · Recorded the fallback after a free-tier refusal.
 - 2026-10-16 (UTC) · claude-code + manager handover · Recorded OpenCode 2.x as item 12, moved Scouting and the routine and bookkeeping routes off Cat Jam, and added the session field-record rows, so routing matches the versions and runs in use.
 - 2026-10-16 (UTC) · claude-code/opus-5.5 + manager session 4 · Added item 13: Beam Free as the second uncapped Go model now that Cat Jam is gone, with its Go-only route and first runs, so a manager can keep slots busy through the Go cap.
 - 2026-10-16 (UTC) · claude-code/opus-5.5 + user: Beam is Cat Jam renamed · Rewrote item 13 and the O2 tier entry so that Beam inherits Cat Jam's rules, tier place and field record, as the user directed; the earlier entry's "Cat Jam is gone" reading is superseded.
@@ -583,7 +517,7 @@ whenever Zen or Go changes its model list:
 - 2026-10-16 (UTC) · claude-code/opus-5.5 + user: stop using LongCat · Added item 14 taking LongCat out of routing on its evening record (5 failures in 6), as the user directed.
 - 2026-10-16 (UTC) · claude-code/opus-5.5 + execute-tool escape · Added item 15: OpenCode 2.x's `execute` tool bypassed every agent permission rule (two Beam reviews moved their sessions into other slots), and the probed `execute: deny` fix with its guard test.
 - 2026-10-16 (UTC) · claude-code/opus-5.5 + redirect hole · Added to item 15 the shell-redirection hole in read-only roles and its probed `"*>*": deny` fix.
-- 2026-10-17 (UTC) · claude-code (manager, Opus 5.5) + user routing change · Took Kimi K3 and Gemini 4 Argon off the default routes (§1 item 16, §4) after the Go weekly limit, because their per-request cost spent most of the shared Go budget.
+- 2026-10-17 (UTC) · claude-code (manager, Opus 5.5) + user routing change · Took Kimi K3 and Gemini 4 Argon off the default routes (§1 item 16, §4) after the Go weekly limit, because of their high per-request prices.
 - 2026-10-17 (UTC) · claude-code (manager, Opus 5.5) + session 7 field record · Added the T120–T129 runs, including the Beam upstream rate limit and the free DeepSeek and GLM results that replaced it, so routing reflects how they did on real work.
 - 2026-10-17 (UTC) · opencode/gpt-6-luna (grunt) + session 8 bookkeeping · Added the session 8 field record and account-wide free Zen outage sentence to capture run outcomes and availability.
 - 2026-10-23 (UTC) · opencode-go/muse-spark-1.3-contributor (grunt) + S15 bookkeeping · Demoted MiMo-V2.6-Pro from implement after two `hang` runs with no output on doc-only contract drafts (T136b draft A, T138 draft B), removing it from the routine row and moving it to second choice on the harder row.
@@ -594,6 +528,8 @@ whenever Zen or Go changes its model list:
 - 2026-11-01 (UTC) · opencode-go/muse-spark-1.3-contributor + S28-bookkeeping · Recorded the session 28 field record in §4.1: MiMo-V2.6-Pro demoted from implement (hang 3/3), and DeepSeek V4.1 Flash first-attempt passes on T025a2, T145 and T146.
 - 2026-11-16 (UTC) · claude-code/opus-5.5 (manager) + user: free quota first · Put the free Zen models in the routing table's first column, ahead of paid Go, because the table listed them only for when Go ran out and sessions had been routing every run to paid Go.
 - 2026-11-30 (UTC) · claude-code/opus-5.5 (manager) + M4 exit Q4 · Took free Muse Spark out of the free-first column, as the user chose, because it has refused with `model` at every session start since session 105; it returns once a scout run on it succeeds.
-- 2026-12-03 (UTC) · claude-code/opus-5.5 + user: cut Go spend · Made DeepSeek V4 Pro an escalation (contract names it, or after a failed run) and put two-keys tests on Muse Spark first, because Pro cost about six times a Flash run and Go's monthly quota ran out 12 days early.
-- 2026-12-03 (UTC) · claude-code/opus-5.5 + user: cut benchmarking, no Claude via Go · Took Go Haiku out of routing and limited benchmarks to the two cheap Go models with the user's OK on a dollar estimate first, because the November authorbench baseline used half the month's Go quota.
+- 2026-12-03 (UTC) · claude-code/opus-5.5 + user: cut Go spend · Made DeepSeek V4 Pro an escalation (contract names it, or after a failed run) and put two-keys tests on Muse Spark first, because Pro cost about six times a Flash run.
+- 2026-12-03 (UTC) · claude-code/opus-5.5 + user: cut benchmarking, no Claude via Go · Took Go Haiku out of routing and limited benchmarks to the two cheap Go models with the user's OK on a dollar estimate first, to control benchmark costs.
 - 2026-12-27 (UTC) · claude-code/opus-5.5 (manager) + user: stop using Muse Spark · Took Go Muse Spark out of the routing table (MiMo-V2.6-Pro takes its implement, tests and scouting places, GPT-6 Luna bookkeeping first), because it refused all 12 starts since 2026-12-17.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Kept the saved experiment and routing rules while removing account details, usage totals and plan limits.

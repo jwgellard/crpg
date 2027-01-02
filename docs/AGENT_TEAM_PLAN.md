@@ -71,7 +71,7 @@ Measured in this repository on 2026-10-16:
 | Task files hold the contract and its whole history | `tasks/T023b.md` 124 KB (about 31k tokens), `tasks/T023.md` 121 KB; blockers, decisions and completion records share the file with the contract | Workers get a generated brief (§6); the manager reads briefs and summaries, never a whole task file |
 | Root `AGENTS.md` loads into every Claude and OpenCode session | 12.5 KB; the "Note" paragraph is a merged-PR log rewritten at every merge, so the shared instruction prefix changes and every agent's prompt cache restarts | D28-f: move status to `docs/PROJECT_STATE.md` |
 | Crate `AGENTS.md` files have grown past their purpose | `crpg-cli` 38 KB, `crpg-sim` 30 KB, `crpg-data` 25 KB, against the workflow plan's "60-line" target | A0-8: trim each to how-to-work; the *what* lives in `docs/architecture/` |
-| OpenCode already carries volume almost free | `opencode stats`: 236 sessions, 1.95 B tokens (1.88 B cache reads), $1.34 total | Make OpenCode the default implementer |
+| Routine implementation can be delegated | See the saved bake-off in `docs/agents/MODELS.md` | Make OpenCode the default implementer |
 | Claude's own price ladder | Haiku 5.5 $0.10/$0.50, Sonnet 5.5 $2/$10, Opus 5.5 $4/$20, Fable 5.1 $10/$50 per MTok | Opus only where judgment is the deliverable |
 | A worker transcript is large and almost none of it matters to the manager | Bake-off implementation runs: 5–42 model requests (median 10), 50k–1.7M tokens each including cache | The manager receives a ≤40-line summary from a script |
 
@@ -289,10 +289,7 @@ with an empty `target/`, so every task pays a cold build of the workspace and
 
 ### 5.3 Slots, parallelism and the disk
 
-On 2026-10-16 drive C: had 11 GB free, with a 10 GB `target/` (about half of
-it stale duplicates) and the merged `crpg-t014` worktree holding 6 GB. At your
-request that day the worktree, the merged local branches, the spikes' build
-folders and the stale cache (`cargo clean`) were removed, leaving 43 GB free.
+Reclaim stale build artefacts before allocating new slots.
 A built slot needs about 5–10 GB. So:
 
 - **Two Rust build slots** (`../crpg-slots/slot-1`, `slot-2`) for
@@ -460,8 +457,7 @@ little:
     of different labs on doc slots, then one `architect` pass that
     adjudicates, then you. Claude still writes every final A, C and S-set
     text (§4.2). Drafts run on the cheap O1 models; Kimi K3 and Gemini 4
-    Argon take only short reviews, one at a time, because on 2026-10-16
-    they were $3.15 of the $3.64 that hit the Go 5-hour cap.
+    Argon take only short reviews, one at a time, to limit costs.
 - **How to hand over.**
   1. Prefer a quiet point, with no worker running. A new session does not
      receive the old session's background notifications.
@@ -515,10 +511,8 @@ questions for you.
   the bookkeeper or an OpenCode worker, and never run two Claude workers at
   once when an OpenCode worker could take one of them. Opus 5.5, Sonnet 5.5
   and Haiku 5.5 all draw on the same five-hour and weekly limits.
-- **What Claude's usage report showed (2026-10-16).** 88% of usage was at
-  over 150k context, 27% came from subagent-heavy sessions, 14% from
-  always-on context over 40k tokens, and 11% from the `/claude-api` skill.
-  So: the context meter is wired before any other work (§8). Scouting goes
+- **Manage context.** Long contexts and subagent calls can be costly.
+  The context meter is wired before any other work (§8). Scouting goes
   to OpenCode `crpg-scout` on a Go model rather than `Explore`, which
   inherits the manager's Opus. Every Claude agent has a `tools:` allowlist
   (about 21k tokens saved per spawn). Unused MCP connectors are turned off
@@ -552,7 +546,7 @@ questions for you.
 |---|---|---|
 | Cheap worker passes visible tests and misses the contract | Hidden or reviewer-added tests fail | Contract-derived tests by a second family ("two keys"); review against the contract, not the tests |
 | Free models disappear or change | `oc.py` exit 2 with `quota`, `402` or unknown model | Every tier lists two or more models from different labs; re-run the bake-off monthly (A0-7) |
-| Go subscription limits run out mid-wave | Exit 2 `quota` | Per-model 5-hour and weekly limits are in `MODELS.md`; spread a wave across models |
+| Go subscription limits run out mid-wave | Exit 2 `quota` | Check current provider limits and spread a wave across models |
 | Manager overload | Long review queue, shallow reviews | Slot limit; scripts do the mechanics; the Claude reviewer for core |
 | Context drift between sessions | The manager re-asks settled questions | Handover in files; fresh sessions; recall in every brief |
 | Disk exhaustion | Build failures, `os error 112` | Slot count follows free space (§5.3); reuse slots |
@@ -621,8 +615,8 @@ the table below is kept as asked.
 |---|---|---|
 | a | Adopt this plan as the plan of record for delegation | Adopt; run A0 next |
 | b | Which Claude plan funds the Claude side | Tell the manager the plan; on Pro, route Claude implementers to Sonnet 5.5 only and keep Opus for A/C |
-| c | Disk: delete the merged `crpg-t014` worktree (6 GB) and free more space for slots | **Done 2026-10-16 at your request:** worktree, merged branches, spike build folders and stale cache removed; 43 GB free, enough for two slots |
-| d | Zen pay-as-you-go balance (currently $0; paid Zen models return 402) | Leave at $0. Go plus the free models cover the routing table; a top-up adds only GPT Sol/Astra, Gemini Pro and the like, which the Claude side already covers |
+| c | Reclaim disk for slots | Done. Stale build artefacts and merged worktrees removed |
+| d | Zen pay-as-you-go | Leave disabled. Existing routes cover the planned tasks |
 | e | Free models that keep or train on prompts may see this public repository's content | Allow, under §4.2 rule 4 |
 | f | Move the root `AGENTS.md` "Note" status log to `docs/PROJECT_STATE.md`, leaving a one-line pointer | Move it; it costs every agent session and breaks prompt caching at every merge |
 | g | Advisor trial on Claude implementers | Defer until A0 lands and one milestone has baseline numbers |
@@ -647,3 +641,5 @@ the table below is kept as asked.
 - 2026-10-17 (UTC) · opencode/gpt-6-luna (grunt) + session 8 bookkeeping · Updated the doc-signature check description to state the branch-age date window and the uncommitted-work exception.
 - 2026-10-21 (UTC) · claude-code (manager, Opus 5.5) + A0-10 approved · Pointed the §12 kickoff read list at `docs/agents/MANAGER.md` instead of §§1–9 plus MODELS.md and TEMPLATES.md, at the user's approval, so a fresh manager starts smaller.
 - 2026-10-23 (UTC) · claude-code + user's merge decision · Added §7.4: the manager now merges PRs that pass CI, review and every user gate, superseding D27a at the user's request because PRs were queuing behind manual merges; §§3, 6 and 12 now point to it.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Removed cross-project account totals and machine details while retaining the scheduling decisions.

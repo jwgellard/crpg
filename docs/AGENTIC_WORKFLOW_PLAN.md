@@ -1,8 +1,7 @@
 # Agentic Development Workflow & Cost Plan
 
 **Companion to:** `CRPG_ENGINE_SPEC.md`
-**Constraint:** solo developer, one paid AI subscription maximum, free GitHub Copilot via the Student Developer Pack, two consumer machines.
-**Hardware:** Lenovo LOQ (RTX 4060 Laptop, 8 GB VRAM, 24 GB RAM) and a desktop (GTX 1080, 8 GB VRAM, 16 GB RAM).
+**Constraint:** a solo developer with limited model access and two machines.
 
 **Platform policy:** [ADR-0012](adr/0012-windows-primary-platform.md) makes
 `x86_64-pc-windows-msvc` primary for development, product, release gates, and
@@ -27,9 +26,9 @@ not promised and Linux headless support must not depend on Godot.
 
 Three uncomfortable things, stated first, because the plan only makes sense once they are accepted.
 
-**Your GPUs cannot run a frontier coding model, and no amount of configuration changes that.** Both cards have 8 GB of VRAM. That puts you in the 7–9B dense class at Q4, or a 30B MoE model with heavy CPU offload on the 24 GB laptop. Those models are genuinely useful for constrained, verifiable tasks. They will not architect a deterministic Rust simulation core, debug a QUIC reconciliation bug, or design a modifier stacking pipeline. Planning around "I'll just run it locally" is the most common way this kind of project stalls.
+**Use small local models for bounded tasks.** Benchmark them on representative work before assigning implementation.
 
-**The GTX 1080 is a bad inference card and a good server.** Pascal has no BF16, no FP8, and no modern attention kernels. It runs Q4 GGUF through llama.cpp acceptably and nothing else well. Its real value in this project is as a **self-hosted CI runner and a dedicated-server test box**, which is a role it is genuinely good at and which saves you real money and real wall-clock time.
+**Use the second machine for server testing and isolated builds.**
 
 **The expensive resource is not tokens; it is your attention.** At $20/month you have enough model capacity to outpace your own ability to review code. The failure mode is not "I ran out of quota", it is "I merged 4,000 lines I do not understand and now the golden tests fail and I cannot tell why". Every guardrail below exists to keep generated code reviewable.
 
@@ -173,13 +172,13 @@ Do the arithmetic before you start. At Sonnet-class rates of roughly $2 per mill
 
 ### 6.1 What each machine should run
 
-**Laptop — RTX 4060 8 GB / 24 GB RAM. Role: development machine.**
+**Laptop for development**
 
 - `qwen2.5-coder:7b` or a current 7–9B coder model at Q4_K_M, ~5 GB VRAM. Fast, fits alongside your IDE, 32K context. This is your everyday Grunt.
 - Optionally a 30B-class **MoE** model (the A3B architectures with ~3B active parameters) at Q4 with CPU offload across your 24 GB of system RAM. It will not be fast — expect something in the region of 10–20 tokens/second with offload — but it is meaningfully smarter than a 7B and it is fine for unattended batch work you start and walk away from.
 - Do **not** try to run a dense 30B. It will swap and you will hate it.
 
-**Desktop — GTX 1080 8 GB / 16 GB RAM. Role: server and CI.**
+**Desktop for server testing and CI**
 
 Its primary jobs are not inference:
 1. **Windows/MSVC self-hosted GitHub Actions runner** for primary product work: Windows Godot client/editor and server builds, the primary perf gate, and expanded Windows golden replay coverage as those capabilities exist. This removes the slowest jobs from your laptop and from Actions queues; it does not replace the hosted Windows/Linux replay gates.
@@ -456,7 +455,7 @@ Roughly one day of work. Do it before writing any project code.
 
 **Local inference**
 6. Install Ollama or llama.cpp on the laptop. Pull a current 7–9B coder model at Q4. Measure tokens/second.
-7. Do the same on the desktop. Confirm the Pascal card's throughput is acceptable for batch work.
+7. Do the same on the desktop. Confirm the local model’s throughput is acceptable for batch work.
 8. Write `tools/gen_loop.py` implementing §6.2 against a stub schema. Prove the loop before you need it in Phase 11.
 
 **Repository scaffolding**
@@ -481,7 +480,7 @@ Roughly one day of work. Do it before writing any project code.
 
 ## 16. The plan in one paragraph
 
-Buy one $20 subscription and use it only for architecture and the hard 25% of implementation. Run OpenCode against whatever free models exist this month as your everyday implementer, with at least three providers configured so no single shutdown stops you. Run a 7B local model on both machines for campaign content, doc comments, and compile repair, verified by `crpgc validate` and the compiler rather than by judgement. Use Copilot's unlimited completions while you type and hoard its credits. Make the repository public so CI is free, and put the GTX 1080 desktop to work as a self-hosted runner and a real remote server for network testing rather than as an inference box. Move work between tiers by writing precise task files, because the task file is the interface that lets a cheap model do expensive-looking work. Review every test diff, never re-bless a golden without understanding it, and keep two agents running at most, because your reviewing capacity is the real bottleneck. Re-verify every price in this document quarterly, because in this market they will have changed.
+Buy one $20 subscription and use it only for architecture and the hard 25% of implementation. Run OpenCode against whatever free models exist this month as your everyday implementer, with at least three providers configured so no single shutdown stops you. Run a 7B local model on both machines for campaign content, doc comments, and compile repair, verified by `crpgc validate` and the compiler rather than by judgement. Use Copilot's unlimited completions while you type and hoard its credits. Make the repository public so CI is free, and put the desktop to work as a self-hosted runner and a real remote server for network testing rather than as an inference box. Move work between tiers by writing precise task files, because the task file is the interface that lets a cheap model do expensive-looking work. Review every test diff, never re-bless a golden without understanding it, and keep two agents running at most, because your reviewing capacity is the real bottleneck. Re-verify every price in this document quarterly, because in this market they will have changed.
 
 Assign primary product and behavioural-baseline work to a Windows/MSVC runner;
 retain genuine Linux/GNU hosted tests and server checks against its independent
@@ -499,3 +498,5 @@ in commit `bb9a702`); the next task is T010 campaign data.
 - 2026-09-17 (UTC) · opencode/muse-spark + S001 runner rule · Rewrote the self-hosted restriction as the enforced push-or-dispatch rule with the guard-job CI failure, so a fork PR can never reach self-hosted execution by configuration accident.
 - 2026-10-16 (UTC) · claude-code + agent-team plan · Added a dated note naming the sections the proposed `AGENT_TEAM_PLAN.md` would replace, so a reader of the old routing table knows a measured one is pending.
 - 2026-10-16 (UTC) · claude-code + D28 adopted · Marked the agent-team plan note adopted, so §§3, 4 and 9 read as superseded.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Generalised the original hardware inventory so this plan applies to other development machines.

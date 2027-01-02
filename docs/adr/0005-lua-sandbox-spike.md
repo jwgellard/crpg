@@ -15,7 +15,7 @@ ceiling; no coroutine yields across tick boundaries. Nothing in
 `crpg-script` should be built until this is proven to actually hold.
 
 ## What was built
-A throwaway spike in `C:\CRPG\Dev\spike-lua-sandbox` (separate repo, no
+A throwaway spike in `../spike-lua-sandbox` (separate repo, no
 dependency on the `crpg` workspace, per spec "Affected: throwaway repo"):
 
 - `src/sandbox.rs`: the sandbox construction under test, written to be
@@ -127,3 +127,5 @@ with minimal changes.
 None — no need to escalate away from `mlua`/Lua 5.4; the one gap found
 (base-library `load`/`loadfile`/`dofile`) has a one-line-per-global fix,
 not a reason to reconsider the language choice.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Removed workstation-specific details from the setup or evidence record.

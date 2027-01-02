@@ -1,21 +1,15 @@
 # Project state
 
-Updated: 2026-12-30
+Updated: 2027-01-02
 
 ## Handover
 - **North-star scorecard** (D86, D106; read from the code and backlog on 2026-12-27, not from a play-through): 1 create a character: missing · 2 talk, with odds and a one-shot check: missing (F8) · 3 fight: works · 4 level up: missing · 5 equip: missing (item data only) · 6 rest: partial (`rest.take` in the sim only) · 7 travel: partial (`area.travel` and campaign state in the sim only) · 8 same game on both hosts: partial (host bootstrap part built; the dedicated binary serves a campaign directory since T196g; T196h proves the server half: one game ends alike on both hosts; the client half is F0m-1) · 9 authored without engine code: partial (existing families only). Every handover updates this line and names the steps it moved.
-- **Session 172, start here (written 2026-12-30).** Two branches. PR #133 (`mgr/session-164-batch`, `1bb56fc0`) holds everything up to T171a3; CI is green and it is up to date with `master`. New work is on `mgr/session-172-batch` (pushed, built on top of that one, no PR yet): T196i, T196h and the T200 contract. Scorecard: session 171 moved step 8.
+- **Session 173, start here (written 2027-01-02).** The user answered all four questions (`tasks/DECISIONS-D113.md`): the T171a3 schema, T200's D1 (A) and D2 (A), and T200 itself are approved. `mgr/session-173-batch` holds everything from PR #133 and session 172, merged with PR #134 (the privacy pass). One PR carries it all.
+- **Keep this file public-safe.** PR #134 removed account, quota, machine and other-project details from the repository. They go in the untracked `.agents/HANDOVER_LOCAL.md`, never here, in the backlog or in lessons.
 - **Correction.** Session 170's "T171a3 is whole on the batch" was wrong: it merged `task/T171a3` (parts a to c), while d to h were on `task/T171a3d-i1`, the branch the gate had passed on. CI failed to compile. Session 171 merged the rest; the code then equalled the gated tree. **Before merging, compare the branch with the tree the gate ran on.**
-- **Waiting on the user: `tasks/DECISIONS-2026-12-30.md`, three questions, (A) recommended for each.** (1) The T171a3 schema review (S-set); on a yes, merge PR #133 (plan §7.4), then open a PR for `mgr/session-172-batch`. (2) and (3) T200's D1 and D2; with them the approval of `tasks/T200.md` (its status line still says draft). With 2 (A), write the small T191c contract (`crpg-sim`, S-set) and add its backlog row. The answers become D113 on. (4) Offered earlier, not answered: a lookup-only trial of local models; the user is setting up SSH to their desktop (key `~/.ssh/desktop_ollama`; last address 192.168.1.106, port 11434 timed out on 2026-12-28); look only, and ask before changing anything there. The manager may merge into `master` under `docs/AGENT_TEAM_PLAN.md` §7.4; say plainly what each PR changes.
-- **In flight:** nothing is running. Slot 1 holds `task/T196h` and slot 6 `task/T200`, both merged into the batch.
-- **Next:** (1) **T171b1a** in slot 1, brief ready: `.agents/briefs/T171b1a.md` (Go DeepSeek Flash, base `mgr/session-172-batch`); needs no answer. Then T171b1 b to k (b and h S-set, Claude), T171b2 (a to f S-set), T171b3 (e1, e2, g S-set), T191b and T203b (S-set, Claude); T200 comes after T171b1 and T191b. (2) Beside them, no cargo: the T171b4 contract from `docs/reviews/T171b4-item-catalog-facts.md` (section 10 lists 11 conflicts, one against T171b1 Reading 4), then T171b8 (D112).
-- **Moving to the plugin:** session 171 ran wholly on the plugin's scripts. When its batch has merged: delete `tools/agents/*.py` and their tests in `tools/tests` (keep `test_preflight.py`), the doubled hooks in `.claude/settings.json`, and `docs/agents/MANAGER.md`; point `bakeoff` and `authorbench` at the plugin or retire them. Then, in the shared repo, try `adopt` on an empty new project (`C:\dev\DAW` has already adopted it: ask the user whether that counts).
-- **For the shared repo (not done yet):** `oc.py record` has no `--slug`, so it marks the slug-less run (hit again on T196i, moved by hand); the `tests` role stops at 80 steps and may not open `src/`, so a new integration rig belongs to `implement`; the lesson in "Correction" above.
-- **OpenCode trap: fixed (2026-12-28, shared repo `f063dc6`).** OpenCode marks a session as working; its background service, started by opening the window, resumes every marked one, and a killed worker never clears the mark. `oc.py` now deletes the session after a kill, and a slot's leftovers before each run; checked with a real killed run on 2.6.7. The seven old marks are gone (exports in `.agents/oc-sessions-backup/`, untracked); the user was told that opening OpenCode is safe.
-- **Shared workflow (user, 2026-12-27):** the private repo `jwgellard/agent-workflow` (`C:\dev\agent-workflow`) serves several projects. General workflow lessons and script fixes go there (its `docs/MANAGER.md` section 9), this game's own stay here. The user wants the projects kept separate: do not work on Roses from this workspace. They share the Go quota and the free tier (three free runs at once, one per model), so a `quota` refusal here may come from there.
-- **Shared repo:** nothing unmerged. Its whole test suite: `python scripts/tests/run_all.py <checkout> 8`, 552 tests in about 75 s. **Go spend is not visible here:** OpenCode has recorded cost 0 on every Go run since at least 2026-11-15, so the caps in `oc.py` never refuse a run; `spend` now says `INCOMPLETE` (L18). The user read the dashboard on 2026-12-28: usage is fine.
-- **Disk and memory (2026-12-30):** 37 GB free after a whole gate in slot 1, whose `target/debug` was cleared first (it had grown to 47 GB of old copies, rebuildable). `CARGO_INCREMENTAL=0` keeps a full gate to about 25 GB. The plugin's verifier refuses its gates below 10. **A gate that runs out of disk reads as a compile failure** (L17). Before a gate in the main checkout have 45 GB free. **Always dispatch builds with `CARGO_BUILD_JOBS=4`:** Windows can commit only about 25 GB here.
-- **Gate:** `python .agents/gate.py C:/crpg/dev/crpg <log dir>` runs the same checks as `tools/preflight.ps1 -CheckOnly`, with test binaries in parallel and the `crpg-server` and `crpg-net-quic` ones alone, now with `CARGO_INCREMENTAL=0` (25 GB instead of over 42). It is untracked. `tools/preflight.sh` stops at once in Git Bash, because `python3` is the Store alias.
+- **Next:** T171b1 a to k (b and h S-set, Claude), T171b2 (a to f S-set), T171b3 (e1, e2, g S-set), T191b, T191c and T203b (S-set, Claude), then T200. Beside them, no cargo: the T171b4 contract and the T197/T198 contract, each from two blind drafts.
+- **Moving to the plugin:** sessions 171 and 172 ran on the plugin's scripts. When this batch has merged: delete `tools/agents/*.py` and their tests in `tools/tests` (keep `test_preflight.py`), the doubled hooks in `.claude/settings.json`, and `docs/agents/MANAGER.md`; point `bakeoff` and `authorbench` at the plugin or retire them.
+- **Builds:** one Rust build at a time, with `CARGO_BUILD_JOBS=4` and `CARGO_INCREMENTAL=0`. A gate that runs out of disk reads as a compile failure (L17). Whole-workspace gate: `python .agents/gate.py . <log dir>` (untracked), the same checks as `tools/preflight.ps1 -CheckOnly`.
 - Older session facts (168 and before) are in `docs/agents/SESSION_FACTS.md`. Do not read them at start-up; `recall.py <words>` or a grep finds a trap.
 - Session 171 facts (2026-12-30, manager Opus 5.6): T196i Go DeepSeek Flash: a correct stop (ten later tests pinned the row count), then PASS in 8.8 min. T196h: Go MiMo Pro `no-finish` twice (80 and 120 steps), the manager fixed the handshake pacing (a virtual clock with no real sleep), Go DeepSeek Flash then PASS in 20.6 min, 116 steps. T200: architect 317k/19 min, Claude reviewer 241k/11 min, `fix`, 2 high and 4 medium, fix pass 18 min. **Traps:** a second `HostLoop::step` at the same time does nothing, so a wait must advance the clock; v1 and v2 clients get no frame for a turn the host plays itself; each row deleted from `NOT_EXECUTED` moves the count and indexes in twelve test files, so T171b parts that delete rows need those files in their owns lists. Handover at about 207k manager context.
 - Session 170 facts (2026-12-30, manager Opus 5.6): T171a3 c Claude implementer 161k/15 min, 13 mutations killed; d Go DeepSeek Flash attempt 1 PASS, 8.9 min; e to h (25 `None` lines, one hint) by a manager script, cheaper than four runs; Claude reviewer over a to c 143k/4 min, no defect, 3 low, one fixed. T200 draft a free DeepSeek Flash PASS in 2.2 min; draft b Go MiMo Pro `no-finish` twice at 120 steps (14 and 22 min), content good: its resume note forbade trimming while the brief capped the length, so give a resumed draft no length cap. T171b4 facts Go DeepSeek Flash PASS. Handover at about 175k manager context.
@@ -394,8 +388,8 @@ introspection prerequisite (PR #7), T013's scaffolding/introspection
   `tasks/T021.md` has no completion record. ADR-0017/0019 still read
   "Selected".
 - T001 GDExtension rendering spike — go (ADR-0003), 200 chars @ 231.7 fps,
-  FFI cost 87.4 µs/frame, on the RTX 4060 laptop. Spike lives in
-  `C:\CRPG\Dev\spike-gdext`, not this workspace.
+  FFI cost 87.4 µs/frame, on the test laptop. Spike lives in
+  a separate checkout, not this workspace.
 - T003 Lua sandbox spike — go (ADR-0005). All 10 escape-attempt fixtures
   blocked, instruction budget aborts an infinite loop, memory ceiling
   blocks unbounded allocation, `pairs`/`math.random` substitutions are
@@ -403,7 +397,7 @@ introspection prerequisite (PR #7), T013's scaffolding/introspection
   `mlua`'s `StdLib` bitset does not gate the base library — `load`,
   `loadfile`, `dofile` are loaded regardless and must be stripped from
   globals by hand; recorded so `crpg-script` doesn't rediscover it the
-  hard way. Spike lives in `C:\CRPG\Dev\spike-lua-sandbox`, not this
+  hard way. Spike lives in a separate checkout, not this
   workspace.
 - T002/T002b QUIC movement spike — go (ADR-0004, updated 2026-09-04).
   Prediction/reconciliation validated (small, non-compounding corrections
@@ -420,7 +414,7 @@ introspection prerequisite (PR #7), T013's scaffolding/introspection
   reordered-but-delivered datagrams) that inflates effective loss well
   past the shim's configured rate under realistic jitter — needs a
   decision before crpg-net's snapshot channel depends on raw datagrams.
-  Spike lives in `C:\CRPG\Dev\spike-quic`, not this workspace.
+  Spike lives in a separate checkout, not this workspace.
 
 ## Next
 - T022 `crpg-server` host capture/checkpoint: specification inputs missing
@@ -708,7 +702,7 @@ newer status is in the handover above and in `tasks/BACKLOG.md`.
 - 2026-10-16 (UTC) · claude-code + handover after S002 · Moved the handover past the S002 merge, added PR #31 (T096) and T097 for the manager, and cleared the deny blocker.
 - 2026-10-16 (UTC) · claude-code + manager handover · Rewrote the handover for the next manager session, naming every run still going with its worktree, model and log, plus where the interim runner and the A0-6b brief live, because the first manager session's context passed the new 200k limit.
 - 2026-10-16 (UTC) · claude-code + manager handover (second session) · Rewrote the handover for the next session: what PR #33 gained, the numbered next steps, the Go-route rule, and every run still going with its model and worktree.
-- 2026-10-16 (UTC) · claude-code + final handover (second session) · Brought the handover to the session's end: wiring the context meter comes first, after Claude's usage report showed 88% of usage above 150k context; two runs are named as still going.
+- 2026-10-16 (UTC) · claude-code + final handover (second session) · Brought the handover to the session's end: wiring the context meter comes first, after reviewing context usage; two runs are named as still going.
 - 2026-10-16 (UTC) · claude-code + manager handover · Replaced the Handover block with the second manager session close-out (PR #33 in flight, the numbered next steps, and the Go-only blocker) so the next session starts from the current state, not the earlier handover.
 - 2026-10-16 (UTC) · claude-code + user approvals · Recorded the user's approval of the T097 contract and D29d–f, making the T097 I package the next dispatch, and noted that the hook wiring must be done by hand because the classifier refuses it even with approval.
 - 2026-10-16 (UTC) · claude-code + hooks wired · Marked next step 2 done after the user applied the four hooks to `.claude/settings.json` by hand, so the next session knows the context meter is live.
@@ -719,7 +713,7 @@ newer status is in the handover above and in `tasks/BACKLOG.md`.
 - 2026-10-16 (UTC) · claude-code (manager, Opus 5.5) + phone restart · Added the oc.py environment and base rules for dispatching from the mgr-a0 worktree, because the user will restart this session with /clear from a phone.
 - 2026-10-16 (UTC) · claude-code (manager, Opus 5.5) + session 4 handover · Rewrote the handover: nothing running, the execute-tool fix and its stale-slot gap, the audit and T108 results, and the 02:30 UTC reruns.
 - 2026-10-16 (UTC) · claude-code (manager, Opus 5.5) + redirect hole · Added the read-only roles' shell-redirection deny to the handover security note.
-- 2026-10-17 (UTC) · claude-code (manager, Opus 5.5) + session 5 handover · Recorded the OpenCode Go weekly limit and its reset (about 2026-10-18 23:15 UTC), the PR #33 merge that resolves the stale-slot execute gap, and how to read local OpenCode spend.
+- 2026-10-17 (UTC) · claude-code (manager, Opus 5.5) + session 5 handover · Recorded the OpenCode Go weekly limit, the PR #33 merge that resolves the stale-slot execute gap, and how to read local OpenCode spend.
 - 2026-10-17 (UTC) · claude-code (manager, Opus 5.5) + session 6 handover · Recorded the Beam implementation trial (eight PRs, T097 as a draft awaiting the user's review choice), the two packages still to finish, and the dispatch facts and tool defects found, so the next manager can continue without this session.
 - 2026-10-17 (UTC) · claude-code (manager, Opus 5.5) + session 7 handover · Replaced the handover with the finished test-writer pass, the open PR queue #36–#55, the D29g–D29k questions and four A0-3d tool fixes, so the next session starts from the merge queue and the Go reset.
 - 2026-10-17 (UTC) · claude-code (manager, Opus 5.5) + session 7 PR CI · Updated the handover's CI line with the three PR failures of case 13 and the re-runs, and raised T098 ahead of the next PR batch.
@@ -785,7 +779,7 @@ newer status is in the handover above and in `tasks/BACKLOG.md`.
 - 2026-11-10 (UTC) · claude-code/fable-5.2 (manager) + session 48 handover · Rewrote the handover for the session 48 state (T036c and T149b reviewed with fix rounds, T140 contract drafted, reviewed and fixed, Go monthly limit, free tier out) and added the session 48 dispatch facts.
 - 2026-11-10 (UTC) · claude-code/haiku-5.5 (bookkeeper) + S49-bookkeeping · Replaced the handover's in-flight, next and blocked bullets with the session 49 batch state and added the session 49 facts, leaving every earlier facts bullet as written.
 - 2026-11-10 (UTC) · claude-code/opus-5.5 (manager) + S49 handover · Set the handover to the merged PR #89 state with T140a next.
-- 2026-11-10 (UTC) · claude-code/opus-5.5 (manager) + user: Go reset date · Recorded the user's estimate that Go's monthly quota resets in about 17 days (about 2026-11-27).
+- 2026-11-10 (UTC) · claude-code/opus-5.5 (manager) + user: Go reset date · Recorded an estimated provider reset.
 - 2026-11-10 (UTC) · claude-code/haiku-5.5 (bookkeeper) + S50-bookkeeping · Set the handover to the session 50 state: T140a in review on the session 50 PR (number still to fill), T140b after the user's merge, and the session 50 facts line.
 - 2026-11-10 (UTC) · claude-code/opus-5.5 (manager) + S50 handover · Filled in the session 50 PR number (#90) the bookkeeper left as a placeholder.
 - 2026-11-10 (UTC) · claude-code/opus-5.5 (manager) + S51 handover · Set the handover to session 51's in-flight T140b review so a lost session can resume from it.
@@ -801,7 +795,7 @@ newer status is in the handover above and in `tasks/BACKLOG.md`.
 - 2026-11-14 (UTC) · claude-code/claude-opus-5-5 (manager) + S56 handover · Set the handover to the session 56 stop point: T141s, T141a, T141b and all of T143 landed on the batch with mutant reviews closed, T141c briefed and next, and the PR text items and contract errata listed for the session 55 PR.
 - 2026-11-15 (UTC) · claude-code/claude-haiku-5-5 (bookkeeper) + S58-bookkeeping · Replaced the handover with the session 58 batch (PR #94 open, waiting on the user's review) and the next steps after it, and added the session 58 facts line.
 - 2026-11-15 (UTC) · claude-code/claude-haiku-5-5 (bookkeeper) + S59-bookkeeping · Replaced the handover's in-flight, next and blocked lines with the session 59 batch (T037 contract D60 approved, T037a next, T056 contract next), removed the owed ADR notes that the architect has now written, and added the session 59 facts.
-- 2026-11-15 (UTC) · opencode-go/deepseek-v4.1-flash + S60-bookkeeping · Replaced the handover with the session 60 state (batch PR open with T037a, T037b next, the T056 contract review, the T150/T151 contracts), recorded Go Plus restoring Go as the main implementer tier, and added the session 60 facts.
+- 2026-11-15 (UTC) · opencode-go/deepseek-v4.1-flash + S60-bookkeeping · Replaced the handover with the session 60 state (batch PR open with T037a, T037b next, the T056 contract review, the T150/T151 contracts), recorded the restoration of Go as the main implementer tier, and added the session 60 facts.
 - 2026-11-15 (UTC) · claude-code/opus-5.5 (manager) + S62-handover · Replaced the handover with session 62's in-flight runs, verified commits and next steps at the context limit, because session 61 had ended without one.
 - 2026-11-15 (UTC) · claude-code/opus-5.5 (manager) + S62-facts · Added the session 62 facts line: a PASS can hide untracked worker files, so check the slot after every run.
 - 2026-11-15 (UTC) · claude-code/opus-5.5 (manager) + S62-handover-T150 · Recorded T150's second fix round and that it now waits only on the user's answers.
@@ -908,7 +902,7 @@ newer status is in the handover above and in `tasks/BACKLOG.md`.
 - 2026-12-02 (UTC) · claude-code/opus-5.5 (manager) + S122 handover · Replaced the handover with session 122's state (T103c attempt 2 and the T168 architect still running, PR #116) at the 200k context limit.
 - 2026-12-02 (UTC) · claude-code/opus-5.5 (manager) + S123 handover · Replaced the handover with session 123's state (T168 approved, T168a and T168c built, Go out of quota) at the 150k context notice, so the next session starts from the T168 two-keys tests, reviews and T168b.
 - 2026-12-03 (UTC) · claude-code/opus-5.5 (manager) + S124 handover · Replaced the handover with session 124's state (T168a, T168c and T103d merged into the batch; T168b built; every OpenCode model out) when the user stopped the session, so the next session starts from T168b's tests and review.
-- 2026-12-03 (UTC) · claude-code/opus-5.5 + user report · Recorded in the handover that Go's monthly quota is spent until about 2026-12-15 and how to route meanwhile, so the next sessions stop retrying Go.
+- 2026-12-03 (UTC) · claude-code/opus-5.5 + user report · Recorded in the handover that the Go route was unavailable and how to route meanwhile, so the next sessions stop retrying Go.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 + D85 · Added the any-CRPG scope decision and the T169 research runs to the handover, so the next session collates the research and asks D85 Q3 before approving more M6 contracts.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 + D85 Q3 answer · Recorded the user's choice (a) in the handover, so no session approves a new M6 contract before T170.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (manager) + S125 handover · Rewrote the handover for session 125 (T168b/T168d merged, PR #117 open, T103e built but unreviewed, T169 boundary decided and citation-checked) and added the session facts, so the next manager starts T170 first as the user asked.
@@ -972,7 +966,7 @@ newer status is in the handover above and in `tasks/BACKLOG.md`.
 - 2026-12-27 (UTC) · claude-code/opus-5.6 (manager) + D108 · Recorded the T171a2 approval, so nothing waits on the user.
 - 2026-12-27 (UTC) · claude-code/opus-5.6 (manager) + S160 handover · Recorded T171a1 parts a to d built and unmerged, both T171a3 drafts and the corrected disk figures, so the next session starts at part e.
 - 2026-12-27 (UTC) · claude-code/opus-5.6 (manager) + S161 handover · Recorded PR #130, the T171a3 proposal, the open questions and the full-disk trap, so the next session starts at the merge.
-- 2026-12-27 (UTC) · claude-code/opus-5.6 (manager) + S162 handover · Recorded that PR #130 and #131 are merged and that Roses now runs its own sessions on the shared quota, so the next session starts at the T171a3 review and T196f.
+- 2026-12-27 (UTC) · claude-code/opus-5.6 (manager) + S162 handover · Recorded that PR #130 and #131 are merged, so the next session starts at the T171a3 review and T196f.
 - 2026-12-28 (UTC) · claude-code/opus-5.6 (manager) + S163 handover · Recorded the move to the shared `agent-workflow` plugin, what was compared, and what to delete after one batch, so the next session runs its batch on the plugin.
 - 2026-12-28 (UTC) · claude-code/opus-5.6 (manager) + S164 handover · Recorded PR #132 merged, T196f on the batch, T171a2 a and b built but unread, and that no merge into `master` happens until the user says who does it, so the next session starts at T171a2 c.
 - 2026-12-28 (UTC) · claude-code/opus-5.6 (manager) + user answer · Recorded that the manager may merge into `master` under the usual rules, which lifts the hold the S164 handover set.
@@ -994,3 +988,5 @@ newer status is in the handover above and in `tasks/BACKLOG.md`.
 - 2026-12-29 (UTC) · claude-code/opus-5.6 (manager) + D112 · Recorded T171b3's approval; nothing waits on the user.
 - 2026-12-30 (UTC) · claude-code/opus-5.6 (manager) + S170 handover · Recorded T171a3 as built and merged into the batch, the schema review it waits on, and the order of the next work.
 - 2026-12-30 (UTC) · claude-code/opus-5.6 (manager) + S171 handover · Corrected session 170's claim about T171a3, recorded T196i and T196h as built and T200 as reviewed, and moved the session 166 to 168 facts to `SESSION_FACTS.md`.
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Removed personal account, workstation and unrelated project references from handover notes.
+- 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + S173 merge with PR #134 · Merged the privacy pass, applied its wording to the session facts moved out of this file, and recorded the user's four approvals.

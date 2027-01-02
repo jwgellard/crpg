@@ -1,4 +1,4 @@
-   Compiling crpg-server v0.1.0 (C:\crpg\dev\crpg-slots\slot-2\crates\crpg-server)
+   Compiling crpg-server v0.1.0 (<workspace>\crpg-slots\slot-2\crates\crpg-server)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 37.68s
      Running unittests src\lib.rs (target\debug\deps\crpg_server-9f03e56e46bc1a16.exe)
 

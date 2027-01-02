@@ -1,6 +1,6 @@
 # CRPG Atlas Phase 1d: baseline versus assisted (T223)
 
-Date: 2026-12-26. Budget D103 (under $2 of Go quota). Model: `opencode-go/deepseek-v4.1-flash`, role `implement`, slot 1, one run at a time.
+Date: 2026-12-26. Budget D103. Model: `opencode-go/deepseek-v4.1-flash`, role `implement`, slot 1, one run at a time.
 
 ## Method
 
@@ -80,3 +80,4 @@ showing a saving of this size would need many more runs than it could pay back.
 ## Agent log
 - 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + T223 · Recorded the 12-run baseline-versus-assisted comparison and its main finding (no assisted run called the Atlas), so the next measurement changes how the Atlas reaches the worker rather than repeating this one.
 - 2026-12-28 (UTC) · claude-code/opus-5.6 (manager) + T229 · Added the rerun with pre-answered briefs, its limits and the decision to keep the facts section, so the question T223 left open is closed.
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Removed the account allowance while preserving the experimental design and results.

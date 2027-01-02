@@ -76,7 +76,7 @@ The scorer counts only tool calls named `bash` with a top-level
 the Windows OpenCode event log names the tool `shell` and nests the exit code
 at `state.metadata.metadata.exit`. Every row therefore has `crpgc_calls: 0`.
 A recount over the stored logs (local, untracked:
-`C:/crpg/dev/crpg-slots/authorbench/baseline/logs/*.jsonl`; tool `shell`,
+`../crpg-slots/authorbench/baseline/logs/*.jsonl`; tool `shell`,
 nested exit, the scorer's own `crpgc` regex) gives, per run: campaign-extend
 6.9 `crpgc` calls / 0.6 failed, campaign-small 43.7 / 9.5, campaign-medium
 40.0 / 8.0, campaign-large 60.0 / 11.9, ruleset-small 39.6 / 8.2. Across the
@@ -979,3 +979,5 @@ completion record; H1 session notes per round.
 - 2026-12-03 (UTC) · claude-code/opus-5.5 + user: cut benchmarking · Added M6: the T100 re-run uses two cheap Go models at five repeats, keeping M3's numbers as written, because the five-model baseline used half a month's Go quota.
 - 2026-12-06 (UTC) · claude-code/opus-5.5 (architect) + T170 · Appended a forward pointer naming ADR-0039 (Proposed) and the clauses it would amend (P3, I2, C5, K3), so M6 contract writers see the pending game-creator persona; no prior item or entry changed.
 - 2026-12-17 (UTC) · opencode/deepseek-v4.1-flash-free + T170-sp (ADR-0039 accepted) · Appended a dated note that ADR-0039 is accepted and its SP9 changes P3, I2, C5 and K3, leaving the earlier pointer and P3 text in place.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Removed workstation-specific details from the setup or evidence record.

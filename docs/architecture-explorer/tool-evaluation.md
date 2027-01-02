@@ -7,7 +7,7 @@ This is the report `handoff.md` section 8 asks for. It records what each extract
 | Item | Value |
 | --- | --- |
 | Repository commit indexed | `8c9e0899c9414b96723169a36bd03d020c221898` (public `master`, detached HEAD in a disposable clone) |
-| Machine | Windows 11, `x86_64-pc-windows-msvc`, 24 GB RAM, `CARGO_BUILD_JOBS=6`, one Rust build at a time |
+| Machine | Windows 11, `x86_64-pc-windows-msvc`, `CARGO_BUILD_JOBS=6`, one Rust build at a time |
 | cargo / rustc | 1.98.0 (797e8a9bc 2026-08-05) / 1.98.0 (pinned by `rust-toolchain.toml`) |
 | rust-analyzer | 1.98.0 (88d9e12a 2026-08-18) |
 | cargo-modules | 0.28.0 |
@@ -214,3 +214,5 @@ Known data-side counts for orientation only (from static inspection of the JSON,
 - 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T219 · Recorded the throwaway React Flow + ELK and Cytoscape.js renderer spike, its pinned library versions, the real schema field names used and an unmeasured results table, so the manager can fill it in from a browser and confirm the Phase 1 renderer.
 - 2026-12-26 (UTC) · opencode/deepseek-v4.1-flash-free + T219 attempt 2 · Recorded the corrected @xyflow/react CDN URL (the jsx-runtime external variant 404s) and the switch of the Cytoscape view to built-in `cose` after `breadthfirst` put all 214 nodes in one unreadable row, from the manager's browser check.
 - 2026-12-26 (UTC) · claude-code/opus-5.5 (manager) + T219 results · Filled the §9.4 table with the user's browser layout times and recorded the decision: React Flow + ELK confirmed, Cytoscape dropped.
+
+- 2026-12-31 (UTC) · Codex/GPT-6 + privacy review · Kept the toolchain and parallelism settings without a machine inventory.
