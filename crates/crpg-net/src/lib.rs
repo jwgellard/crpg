@@ -41,6 +41,9 @@
 //! The T203a [`protocol_v5`]/[`codec_v5`] pair adds version 5 (byte 5): every
 //! v4 delta op by its v4 bytes, the four v4 control intents, one `Operation`
 //! intent carrying a bounded `Call`, and the `OperationResult` delta op.
+//! The T204r1 [`pool_v5`] and [`replica_v5`] modules are the v5 receiver: the v4
+//! pool by its V-1 substitutions, and a replica that wraps the v4 one and takes
+//! an `OperationResult` as a notice.
 
 pub mod codec;
 pub mod codec_resume;
@@ -55,6 +58,7 @@ pub mod movement_v4;
 pub mod outbox_v4;
 pub mod pool_v3;
 pub mod pool_v4;
+pub mod pool_v5;
 pub mod positions_v4;
 pub mod projection_v2;
 pub mod projection_v3;
@@ -71,6 +75,7 @@ pub mod reassembly_v3;
 pub mod replica;
 pub mod replica_v3;
 pub mod replica_v4;
+pub mod replica_v5;
 pub mod resume;
 pub mod sim;
 pub mod transfer_v3;
