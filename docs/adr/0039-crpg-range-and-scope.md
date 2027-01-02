@@ -869,6 +869,27 @@ runs. AT9b (host, one loaded area): save and load with the campaign section
 keep the variable and quest. AT9c (host travel, F11): a controlled entity
 travels and the same seat still controls it, under its new `EntityId`.
 
+**One seat across areas (D120, D121; note of 2027-01-02).** A seat's
+controlled characters may be in different areas at once. A seat has one
+*view*: the area it sees and acts in. Its control, disclosure and fact grants
+are kept per area, and only its view's are live. Bare `EntityId`s in a seat's
+lists and host calls name its view's entities; a call for another area is
+keyed by area. A *view switch* is a host-decided request, answered like
+travel: the target area's entries become live, and the seat gets one snapshot
+of that area under the same epoch. The loading pause is the switch. A travel
+moves the view with the traveller unless the request says otherwise. An area
+runs while a seat views it; an area no seat views is frozen, and a fight
+there waits on its turn. The host tick on the wire and in capture is the
+host's, not an area's. A seat's view is session scope (A2.1): it is not
+saved, and on load a seat views the area of its first roster member. Once an
+area can change other than by a seat's own travel, capture records carry their
+journal's area (absent meaning a one-area host), and the wire carries the
+view's area when it changes. Identity across areas is the placement id (the
+roster key), never a `NetId` or an `EntityId`. AT9d (F11): one seat controls
+two characters in two areas; it switches its view to the other and back; each
+time it controls exactly its view's characters under new `NetId`s, in the
+same epoch, and no journal changes through the switch.
+
 A2.5 **Absence-compatible, saved and hashed.**
 - The save gains a campaign section, absent when campaign state is empty.
 - `Host::authority_hash` covers the campaign state and every area. When
@@ -1833,7 +1854,7 @@ task per crate, in the order named.
 | F9 | **Client: ruleset UI consumer** and the four screens: sheet, inventory, level-up, creation; the odds-preview display (A.10) | C | `crpg-godot` / `apps/client` | A.8, A.10, 6.3, 14.3, Cli cells of F2's rows | F5, F0o |
 | F22 | **The ruleset UI document in the editor** (R3 F5, C2): an addressing rule (for example `ui:<ruleset>`), a `create ui` recipe; then `crpgc new ui` | C | `crpg-edit`, then `crpg-cli` | A.8 (Ed) | F1 |
 | F10 | **Party roster and companions** ([plan T086] pulled forward from M10): the roster in campaign scope, keyed by placement id and initialised from the seat plan (A2.1, A3.5); recruit and dismiss as operations (A1); active-party limit, GD4, GD8; party AI ([plan T083]) after | C, S | `crpg-sim`, then `crpg-server` | A.7, 3.2, 3.3, 3.9, 3.4 | F3, F0c-1, F0f |
-| F11 | **Travel between areas end to end, and areas drawn from data**: `area.travel` on the host with controls, grants and offers re-keyed in the same commit (A2.4), the capture stream across travel (A2.3), a second loaded area, a page action, the client changing area, area bounds from the definition (A3.1); GD2. AT9c | C | `crpg-server`; `crpg-script`; `crpg-godot` | 10.1, 10.2, A.9 | F4; T068; F0f, F0l; F0c-2d |
+| F11 | **Travel between areas end to end, and areas drawn from data**: `area.travel` on the host with controls, grants and offers re-keyed in the same commit (A2.4), the capture stream across travel (A2.3), a second loaded area, a page action, the client changing area, area bounds from the definition (A3.1); GD2; one seat whose characters span areas (D120, D121): per-area seat lists, the view switch, per-area pause, turn-timer, AI, approach and fight-release state for every running area, the capture area tag, the area fact on the wire, and a party fact for characters out of view (with T205). AT9c, AT9d | C | `crpg-server`; `crpg-script`; `crpg-godot` | 10.1, 10.2, A.9 | F4; T068; F0f, F0l; F0c-2d |
 | F12 | **Containers, locks, traps ([plan T076]) and shops ([plan T077])**, re-scoped onto F2's inventory | C, S | `crpg-data`, then `crpg-sim` | 8.4, 9.1, 9.2, 11.5, 13.2 | F3, F7 |
 | F13 | **Host extension API (X3)**, server step after F13a: a game creator registers operations (A1.2), page vocabulary, checks and hook handlers, passed to the one bootstrap (A3.4), and the build writes `crpg.actions/1` for `crpgc validate` (A3.8); the host-builder API is documented for a game creator's crate outside the workspace (D86 Q5). AT25 | C | `crpg-server` | Every tier-1 H cell; GC3 step 9 | F13a, F0b, F0j-2, F0l |
 | F16 | **Grid layer** (ADR-0036 S5): square and hex measure, snap, cell routes | A, then C | `crpg-data`, `crpg-sim`, `crpg-nav`, `crpg-godot` | 5.1, 5.2; 5.4 later | F1 |
@@ -1946,6 +1967,7 @@ comes in five places:
 | AT9a | A campaign variable (and, from F0c-2d, a quest state) set in area A survives travel to B, unload of A, checkpoint and load of the `Campaign`; A's state returns on reload; hash differs from the control and repeats across runs | A2.4 | F0c-1, F0c-2d |
 | AT9b | Host save and load with the campaign section, one loaded area, keep the variable and the quest | A2.3, A2.5 | F0f |
 | AT9c | A controlled entity travels on the host and the same seat still controls it under its new `EntityId` | A2.4 | F11 |
+| AT9d | One seat with characters in two areas switches its view and back: each time it controls exactly its view's characters under new `NetId`s, same epoch, no journal change | A2.4 | F11 |
 | AT10 | A campaign with no campaign-scope state keeps every golden, save and authority hash byte-identical | A2.5 | F0c-1, F0f |
 | AT11 | An unclassified `World` or campaign field fails to build | A2.6 | F0c-1 |
 | AT12a | `crpg_data::validate` refuses an unsupported trigger, an unsupported node, an unknown action id, a death page with no subject and a two-area encounter, each at its position; warns `not_executed` for a placement `/model` override and a `Graph` declaration; the `crpg-script` pin test passes | A3.8, A2.2 | F0q |
@@ -2325,3 +2347,4 @@ this section wins.
 - 2026-12-26 (UTC) · claude-code/opus-5.6 (manager) + D100 · Added the dated notes the approved T203 contract implies, so A1.10 matches what will be built.
 - 2026-12-27 (UTC) · claude-code/opus-5.6 + D106 · Added the dated note that lets the F2 and F3 contracts start beside the remaining F0 rows.
 - 2026-12-27 (UTC) · claude-code/opus-5.5 (architect) + T171a3 contract · Added a dated note on row 6.2: a target stat already runs as a defence, and T171a3 adds the roll-side target stat that roll-under needs; no prior text or entry changed.
+- 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D121 · Added the split-party paragraph to A2.4, its part of row F11 and AT9d, because the user chose that an area nobody is looking at freezes.

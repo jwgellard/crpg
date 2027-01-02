@@ -565,9 +565,9 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T203d | open | — | ADR-0039 F0g part d: the per-seat filter `seat_v5` (`crpg-net`; kind C, S, H-filter; depends on T203c) |
 | T203e | open | — | ADR-0039 F0g part e: `pool_v5` and `replica_v5` (`crpg-net`; kind C, S; depends on T203d) |
 | T204 | open | — | ADR-0039 F0h: Host v5 sessions (`crpg-server`; kind C, S, H-filter; depends on F0f, F0g) |
-| T204r | contract approved (`tasks/T204r.md`, D116); r5, r3 and r1 merged on the S175 batch (D119); r2 built, CI passed, reviewed (no code defect), two-keys and gap tests pass, waits for the user's sign-off | — | D114, D115: the first playable rest: v5 receiver slice (`crpg-net`), `encounter.release` (`crpg-sim`), v5 sessions and the release policy (`crpg-server`), rest demo data, bridge and Rest scene (`crpg-godot`, `apps/client`); kind C, S; r2 and r4 after T200a |
+| T204r | contract approved (`tasks/T204r.md`, D116); r5, r3 and r1 merged on the S175 batch (D119); r2 signed off and merged on the batch (D121); r4 building | — | D114, D115: the first playable rest: v5 receiver slice (`crpg-net`), `encounter.release` (`crpg-sim`), v5 sessions and the release policy (`crpg-server`), rest demo data, bridge and Rest scene (`crpg-godot`, `apps/client`); kind C, S; r2 and r4 after T200a |
 | T204s | open | — | D116 (3A): each ruleset says whether a dead creature may rest; today it may (T182e) (`crpg-data`, `crpg-sim`; kind C) |
-| T231 | open | — | Flaky CI test `movement_silent_loss_then_resume` (`crpg-server`, test only): the last wait never pumps the host, so a second receipt stays queued when the first is still unwritten; pump while reading, same deadline |
+| T231 | merged on the S175 batch | — | Flaky CI test `movement_silent_loss_then_resume` (`crpg-server`, test only): the last wait never pumps the host, so a second receipt stays queued when the first is still unwritten; pump while reading, same deadline |
 | F11r | decisions answered (D120: A for all five); split-party check passed (`docs/reviews/F11r-split-party-check.md`); contract `tasks/F11r.md` ready, code after T204r4 | — | D114: the first playable travel: one active area at a time, Glade in the rest demo, a Travel button (`crpg-server`, data, `crpg-godot`, `apps/client`); kind C, S; after T200b and T204r |
 | T205 | open | — | ADR-0039 F0m-3: Godot reads offers from its link (`crpg-godot`; kind C; depends on F0h; F0c-2c (crate order)) |
 | T206 | open | — | ADR-0039 F0o: Bridge: generic verbs and columns (`crpg-godot`; kind C; depends on F0h, F0m-3) |
@@ -1055,3 +1055,4 @@ Record it here, one line per week.
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D119 · Marked T204r3 and T204r1 merged and T204r2 building, so the row matches the batch.
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D120 · Updated F11r with the user's answers and condition, and T204r with r2 built.
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + S177 bookkeeping · Updated T204r and F11r after the T204r2 review and the split-party check, so the rows match the batch.
+- 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D121 · Marked T204r2 and T231 merged on the batch and T204r4 building, so the rows match it.

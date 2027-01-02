@@ -72,7 +72,7 @@ Verdicts: **E** extends as is; **S** slice must change (done in F11r, see "Chang
 
 This does not block F11r. F11 is built to whichever you choose.
 
-## Draft for ADR-0039 (not applied)
+## Draft for ADR-0039 (applied 2027-01-02, D121: option A)
 **A2.4, new paragraph, "One seat across areas (D120)":** A seat's controlled characters may be in
 different areas at once. A seat has one *view*: the area it sees and acts in. Its control,
 disclosure and fact grants are kept per area, and only its view's are live. Bare `EntityId`s in a
@@ -97,3 +97,4 @@ of view (with T205). AT9d". Add AT9d to the test table (A2.4, F11).
 
 ## Agent log
 - 2027-01-02 (UTC) · claude-code/opus-5.5 (architect) + D120 · Checked each one-area assumption of F11r against the code and ADR-0039 for one player controlling characters in several areas, because the user approved travel only on that condition; recorded the verdicts, the contract changes, one question for the user and an ADR draft.
+- 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D121 · Marked the ADR draft as applied, because the user chose option A.
