@@ -1137,14 +1137,18 @@ fn s4_checkpoint_v2_single_edit_refusals() {
         v["captured"].as_array_mut().unwrap().swap(0, 1);
     });
 
-    // Version 3 (and 0) are the unsupported versions; version 1 and 2 are not.
-    for version in [0u32, 3, 4, 99] {
+    // Version 4 (and 0) are the unsupported versions; versions 1 to 3 are not.
+    for version in [0u32, 4, 5, 99] {
         assert_eq!(
             edited_err(&text, |v| v["version"] = json!(version)),
             Some(CheckpointError::UnsupportedVersion { version }),
             "version {version}"
         );
     }
+    assert_eq!(
+        edited_err(&text, |v| v["version"] = json!(3)),
+        Some(CheckpointError::Malformed)
+    );
 }
 
 #[test]
@@ -1184,21 +1188,21 @@ fn s4_version_is_checked_before_everything_else() {
     let text = rig.saved();
     assert_eq!(load_err(text.as_bytes()), None);
 
-    // Version 3 beats a missing host_records key.
+    // Version 4 beats a missing host_records key.
     let mut value = parse(&text);
-    value["version"] = json!(3);
+    value["version"] = json!(4);
     value.as_object_mut().unwrap().remove("host_records");
     assert_eq!(
         load_err(&emit(&value)),
-        Some(CheckpointError::UnsupportedVersion { version: 3 })
+        Some(CheckpointError::UnsupportedVersion { version: 4 })
     );
-    // Version 3 beats a broken host record.
+    // Version 4 beats a broken host record.
     let mut value = parse(&text);
-    value["version"] = json!(3);
+    value["version"] = json!(4);
     value["host_records"][0]["processed_tick"] = json!(999);
     assert_eq!(
         load_err(&emit(&value)),
-        Some(CheckpointError::UnsupportedVersion { version: 3 })
+        Some(CheckpointError::UnsupportedVersion { version: 4 })
     );
     // The same broken record at version 2 is Malformed (control).
     let mut value = parse(&text);

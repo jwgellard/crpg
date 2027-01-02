@@ -2,13 +2,15 @@
 //!
 //! `Host::enter_operation` runs A1.3 steps 1–7 for any [`Operation`]: the
 //! registry's id and argument checks, authority, then
-//! `HistoryWorld::apply_operation`. It reserves nothing and runs no tail: its
+//! `Campaign::apply_operation` (T200b). It reserves nothing and runs no tail: its
 //! caller reserves first and then finishes step 8 through `commit_accepted`
 //! (a peer command) or `complete_host_op` (a host operation).
 
-use crpg_sim::{Applied, HandlerRefusal, HistoryError, Operation, OperationRefusal};
+use crpg_sim::{
+    Applied, CampaignApplied, HandlerRefusal, HistoryError, Operation, OperationRefusal,
+};
 
-use super::{Accepted, Host, HostError, PeerHandle, HELD};
+use super::{Accepted, Host, HostError, PeerHandle, TRAVEL};
 
 /// Who submits an operation, which decides A1.3 step 3.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,22 +68,20 @@ impl Host {
         }
         // Steps 4–7.
         let key = self.area_key();
-        let applied = self
+        match self
             .campaign
-            .area_mut(key, |history| {
-                history.apply_operation(&self.registry, operation)
-            })
-            .expect(HELD);
-        match applied {
-            Ok(Applied::Combat(outcome)) => Ok(Accepted::Combat {
+            .apply_operation(key, &self.registry, operation)
+        {
+            Ok(CampaignApplied::Area(Applied::Combat(outcome))) => Ok(Accepted::Combat {
                 actor: operation.actor,
                 target: operation.target,
                 outcome,
             }),
-            Ok(Applied::Done) => Ok(Accepted::Operation {
+            Ok(CampaignApplied::Area(Applied::Done)) => Ok(Accepted::Operation {
                 actor: operation.actor,
                 target: operation.target,
             }),
+            Ok(CampaignApplied::Travel(_)) => panic!("{TRAVEL}"),
             Err(refusal) => Err(OperationRejection::Sim(refusal)),
         }
     }

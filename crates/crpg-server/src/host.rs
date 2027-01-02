@@ -1057,6 +1057,11 @@ struct Approach {
 /// The panic text of every arm a one-area host cannot reach (T200a).
 const HELD: &str = "the host holds exactly one area";
 
+/// The panic text of `CampaignApplied::Travel` in a one-area host (T200b): with
+/// one held area every destination is either not held or the same area, both
+/// refused before the travel runs.
+const TRAVEL: &str = "travel committed in a one-area host";
+
 /// The host's one area; a free function so a site can borrow `self.campaign`
 /// apart from the other fields (T200a).
 fn held_area(campaign: &crpg_sim::Campaign) -> &HistoryWorld {
@@ -1313,6 +1318,11 @@ impl Host {
     /// (T200a; replaces `history()`).
     pub(crate) fn held(&self) -> &HistoryWorld {
         held_area(&self.campaign)
+    }
+
+    /// The campaign, for the checkpoint encoder (T200b).
+    pub(crate) fn campaign(&self) -> &crpg_sim::Campaign {
+        &self.campaign
     }
 
     /// The held area's key, `None` for an unbound world (T200a).

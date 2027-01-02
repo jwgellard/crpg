@@ -258,6 +258,27 @@ uncaptured, so the next checkpoint's evidence rule refused to load.
   or no-encounter tick reserves nothing and journals nothing. Host operations
   never move `executions()` and send nothing to v1/v2 sessions.
 
+### Checkpoint version 3 (T200b, ADR-0039 A2.5)
+
+While the host's campaign state is not empty the checkpoint is version 3: version
+2's shape with `"campaign":{..}` (the `CampaignState`, `{"variables":{..}}`)
+between `"history"` and `"captured"`, and `"host_records"` always present (possibly
+`[]`). With empty campaign state the writer is unchanged (version 1 or 2), so every
+save and hash of a campaign with no campaign-scope state is byte-identical (AT10).
+The loader reads versions 1, 2 and 3 and any other is `UnsupportedVersion`, judged
+when the `version` key is read. The `campaign` value is decoded through
+`CampaignState`'s own `Deserialize` where its key stands, and a failure there is
+`AuthorityInvalid` (after the version and history flags). The key rules run after
+the loop: version 1 takes neither `host_records` nor `campaign`, version 2 takes
+`host_records` only, version 3 takes both and its state must not be empty, else
+`Malformed`. `Host::restore` gets `Campaign::restore(state, vec![history])`, empty
+state for versions 1 and 2. The save headers (versions 1 and 2) carry any
+checkpoint version. Campaign state has no host cap: it is sim state, bounded on
+save by `MAX_CHECKPOINT_BYTES` and the file ceiling. Operations now enter through
+`Campaign::apply_operation`, so a handler's campaign write commits with its
+operation's envelope and travel is refused (`area.unknown_destination`,
+`area.same_area`) in a one-area host.
+
 ## Host actions (T141a)
 
 Three trusted `Host` calls act on the encounter without a peer. All three
@@ -2020,10 +2041,9 @@ a typed mutation runs through `with_area` (`Campaign::area_mut`). Contract:
 - **The hash.** `authority_hash` is `campaign_hash(&self.campaign)`. With empty
   state and one area it hashes exactly `history_hash`'s bytes, so every host
   hash, save and golden is unchanged; only a later part can fill the state.
-- **What is not moved yet.** Operations still enter through
-  `HistoryWorld::apply_operation` and page passes through
-  `HistoryWorld::run_script`, each inside `area_mut`; quest reads still read
-  the held area. T200b and T200c move them.
+- **What is not moved yet.** Page passes still run through
+  `HistoryWorld::run_script` inside `area_mut`, and quest reads still read the
+  held area; T200c moves them. Operations moved in T200b.
 - **Tests.** `src/host/tests/g28_campaign.rs` (one area and empty state, the
   hash against `history_hash`, restore, and the two source guards); the
   operation-entry guard now scans `host/bootstrap.rs` and `serve.rs` too.
@@ -2083,3 +2103,4 @@ a typed mutation runs through `with_area` (`Campaign::area_mut`). Contract:
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196g · Rewrote "The dedicated binary (T040b)" for the campaign-directory configuration, `mode`/`seed`, slot invitations, the `ai` flag and the removed keys and F0x guard, updated the gate-13 smokes, `serve`'s signature and the tests, so the doc matches the binary on a campaign directory.
 - 2026-12-30 (UTC) · opencode-go/deepseek-v4.1-flash + T196h · Added the game-parity fixture paragraph naming `tests/fixtures/game_parity` for F0m-1 and the H1–H4 tests, so the shared fixture and its server-half proofs have one documented home.
 - 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T200a · Added "The host holds a `Campaign` (T200a)" for the one-area campaign field, the unchanged hash and what still enters through `HistoryWorld`, so the doc matches the host after T200a.
+- 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T200b · Added "Checkpoint version 3" under the host-records section and moved operations out of "not moved yet", so the doc matches the campaign-aware entry and save.

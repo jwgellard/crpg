@@ -25,6 +25,10 @@
 //! else. The campaign id and version are trusted caller facts and must match
 //! on load; the engine version is recorded and returned, never enforced.
 //!
+//! Either header carries any checkpoint version (1, 2 or 3, T200b): the
+//! checkpoint is opaque here and every refusal of it arrives as
+//! `SaveError::Checkpoint`.
+//!
 //! Loading checks the whole header structurally, then the identity, and only
 //! then hands the checkpoint to [`load_checkpoint`], so every T022 rule
 //! (pre-parse cap, full validation, fresh sessions under a strictly greater
