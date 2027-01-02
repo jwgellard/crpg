@@ -153,7 +153,7 @@ impl Content {
         for doc in content.loaded.documents.values() {
             match doc {
                 Document::Encounter(value) => encounter = Some(value.clone()),
-                Document::Ruleset(value) => ruleset = Some(value.clone()),
+                Document::Ruleset(value) => ruleset = Some(value.as_ref().clone()),
                 Document::Area(value) => area = Some(value.clone()),
                 Document::Ability(value) => {
                     abilities.insert(value.id, value.clone());

@@ -211,6 +211,8 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
                 "bonus_stats",
                 "range",
                 "item_costs",
+                "target_bonus_stats",
+                "reaction",
             ],
             "ruleset" => &[
                 "_note",
@@ -224,6 +226,11 @@ fn roots_are_single_tagged_closed_shapes_and_self_contained() {
                 "slots",
                 "item_totals",
                 "rests",
+                "options",
+                "choices",
+                "progressions",
+                "creation",
+                "damage_routes",
             ],
             "effect" => &["_note", "grants", "lifetime"],
             "ui" => &[

@@ -52,6 +52,122 @@
       ],
       "type": "object"
     },
+    "AnswerWire": {
+      "description": "One answer to a choice.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Option ids, for an `options` choice.",
+          "properties": {
+            "type": {
+              "const": "options",
+              "type": "string"
+            },
+            "value": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Stat name to points, for a `points` choice.",
+          "properties": {
+            "type": {
+              "const": "points",
+              "type": "string"
+            },
+            "value": {
+              "additionalProperties": {
+                "format": "uint32",
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ChoiceKindWire": {
+      "description": "What a choice asks.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Pick options.",
+          "properties": {
+            "type": {
+              "const": "options",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/PickWire"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Distribute points over stats.",
+          "properties": {
+            "type": {
+              "const": "points",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/PointsWire"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ChoiceWire": {
+      "additionalProperties": false,
+      "description": "One named choice: the answer key of a player's command (ADR-0039 L4).",
+      "properties": {
+        "id": {
+          "description": "The choice's id, unique in the ruleset; a lowercase id part.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ChoiceKindWire",
+          "description": "What is chosen."
+        },
+        "name": {
+          "description": "Locale key for the display name.",
+          "type": "string",
+          "x-locale-key": true
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind"
+      ],
+      "type": "object"
+    },
     "CompareWire": {
       "description": "How a stat leaf compares with its constant.",
       "oneOf": [
@@ -191,6 +307,77 @@
         }
       ]
     },
+    "CreationStepWire": {
+      "description": "One creation step.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Asks a declared choice.",
+          "properties": {
+            "type": {
+              "const": "choose",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Applies fixed grants.",
+          "properties": {
+            "type": {
+              "const": "grant",
+              "type": "string"
+            },
+            "value": {
+              "items": {
+                "$ref": "#/$defs/GrantWire"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "CreationWire": {
+      "additionalProperties": false,
+      "description": "Character creation: steps in order and optional pre-mades. `Deserialize` is\nhand-written so an unknown or reserved step kind fails with a message naming\nthe kind and its pointer.",
+      "properties": {
+        "premades": {
+          "description": "Ready-made characters; absent means none.",
+          "items": {
+            "$ref": "#/$defs/PremadeWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "steps": {
+          "description": "The steps, in order.",
+          "items": {
+            "$ref": "#/$defs/CreationStepWire"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "type": "object"
+    },
     "CreaturePersistenceWire": {
       "description": "Which placed creatures keep their state after an encounter.",
       "oneOf": [
@@ -203,6 +390,86 @@
           "const": "registered",
           "description": "Only creatures that entered from a kept state keep it; authored participants spawn fresh at every start.",
           "type": "string"
+        }
+      ]
+    },
+    "DamageRouteWire": {
+      "additionalProperties": false,
+      "description": "One named damage route (ADR-0039 GD7): steps in order, overflow to the next.",
+      "properties": {
+        "route": {
+          "description": "Route name, 1-32 bytes of `a-z`, `0-9` and `_` starting with `a-z`; unique per ruleset.",
+          "type": "string"
+        },
+        "steps": {
+          "description": "Steps in order, 1..=8.",
+          "items": {
+            "$ref": "#/$defs/DamageStepWire"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "route",
+        "steps"
+      ],
+      "type": "object"
+    },
+    "DamageStepWire": {
+      "additionalProperties": false,
+      "description": "One step of a route; a later optional `take` member appends here.",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/DamageTargetWire",
+          "description": "What this step lowers."
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "type": "object"
+    },
+    "DamageTargetWire": {
+      "description": "What a damage step lowers.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A pool template of this ruleset.",
+          "properties": {
+            "type": {
+              "const": "pool",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/UlidText",
+              "x-ref-kinds": [
+                "pool"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The health stat or a base `int` stat.",
+          "properties": {
+            "type": {
+              "const": "stat",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -465,6 +732,176 @@
         }
       ]
     },
+    "GrantOpWire": {
+      "description": "How a stat grant applies its value.",
+      "oneOf": [
+        {
+          "const": "add",
+          "description": "Adds the value to the base value.",
+          "type": "string"
+        },
+        {
+          "const": "set",
+          "description": "Replaces the base value.",
+          "type": "string"
+        }
+      ]
+    },
+    "GrantWire": {
+      "description": "One grant (ADR-0039 GD3); grants apply in authored order.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Changes a base `int` stat.",
+          "properties": {
+            "type": {
+              "const": "stat",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/StatGrantWire"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Adds a tag to the record.",
+          "properties": {
+            "type": {
+              "const": "tag",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Adds an ability of the ruleset to the record.",
+          "properties": {
+            "type": {
+              "const": "ability",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/UlidText",
+              "x-ref-kinds": [
+                "ability"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Attaches an effect whose lifetime is `permanent` or `until_rest`.",
+          "properties": {
+            "type": {
+              "const": "effect",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/UlidText",
+              "x-ref-kinds": [
+                "effect"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Adds items, some of them equipped.",
+          "properties": {
+            "type": {
+              "const": "items",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/ItemsGrantWire"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Raises the size of a pool of this ruleset.",
+          "properties": {
+            "type": {
+              "const": "pool",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/PoolGrantWire"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Asks a declared choice.",
+          "properties": {
+            "type": {
+              "const": "choice",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Takes the next level of a declared progression.",
+          "properties": {
+            "type": {
+              "const": "advance",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "InitiativeWire": {
       "additionalProperties": false,
       "description": "Rolled initiative: dice plus stat values plus the participant's authored key.",
@@ -599,6 +1036,39 @@
       ],
       "type": "object"
     },
+    "ItemsGrantWire": {
+      "additionalProperties": false,
+      "description": "Items added to a record.",
+      "properties": {
+        "equipped": {
+          "description": "The part of `inventory` that is also equipped; absent means none.",
+          "items": {
+            "$ref": "#/$defs/UlidText"
+          },
+          "type": [
+            "array",
+            "null"
+          ],
+          "x-ref-kinds": [
+            "item"
+          ]
+        },
+        "inventory": {
+          "description": "Item prefabs added, in order; a repeat adds another instance.",
+          "items": {
+            "$ref": "#/$defs/UlidText"
+          },
+          "type": "array",
+          "x-ref-kinds": [
+            "item"
+          ]
+        }
+      },
+      "required": [
+        "inventory"
+      ],
+      "type": "object"
+    },
     "LateJoinWire": {
       "description": "Where a turn-based first-round joiner acts when its initiative slot has passed.",
       "oneOf": [
@@ -659,6 +1129,33 @@
         }
       ]
     },
+    "LevelWire": {
+      "additionalProperties": false,
+      "description": "One level of a progression.",
+      "properties": {
+        "grants": {
+          "description": "Grants applied in authored order.",
+          "items": {
+            "$ref": "#/$defs/GrantWire"
+          },
+          "type": "array"
+        },
+        "threshold": {
+          "description": "The `xp_stat` value that unlocks the level; present exactly when the\nprogression has an `xp_stat`.",
+          "format": "int32",
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "grants"
+      ],
+      "type": "object"
+    },
     "MeasureWire": {
       "description": "How rule-visible distance is measured (ADR-0036 S2).",
       "oneOf": [
@@ -699,10 +1196,235 @@
       ],
       "type": "object"
     },
+    "OptionSourceWire": {
+      "description": "The options a pick offers.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "These option ids, in this order.",
+          "properties": {
+            "type": {
+              "const": "list",
+              "type": "string"
+            },
+            "value": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Every option holding this tag, in `options` order.",
+          "properties": {
+            "type": {
+              "const": "tagged",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "OptionWire": {
+      "additionalProperties": false,
+      "description": "One authored option: a package, class, perk, spell or lifepath answer.",
+      "properties": {
+        "grants": {
+          "description": "Grants applied in authored order.",
+          "items": {
+            "$ref": "#/$defs/GrantWire"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "The option's id, unique in the ruleset; a lowercase id part.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Locale key for the display name.",
+          "type": "string",
+          "x-locale-key": true
+        },
+        "repeatable": {
+          "description": "Whether the option may be taken again; absent means false.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "requires": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConditionWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Condition on the record, tags and stats; absent means none."
+        },
+        "tags": {
+          "description": "Selection tags a choice may offer options by; may be empty.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "tags",
+        "grants"
+      ],
+      "type": "object"
+    },
     "PackageId": {
       "description": "Immutable publication coordinate, distinct from an object ULID or slug.",
       "pattern": "^[a-z0-9]+(?:[.-][a-z0-9]+)*$",
       "type": "string"
+    },
+    "PickWire": {
+      "additionalProperties": false,
+      "description": "Pick `count` options from a source.",
+      "properties": {
+        "count": {
+          "description": "How many options are picked; at least one.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "from": {
+          "$ref": "#/$defs/OptionSourceWire",
+          "description": "Where the offered options come from."
+        }
+      },
+      "required": [
+        "count",
+        "from"
+      ],
+      "type": "object"
+    },
+    "PointStatWire": {
+      "additionalProperties": false,
+      "description": "One stat of a points choice.",
+      "properties": {
+        "costs": {
+          "description": "The k-th point costs `costs[min(k, len - 1)]`; the last entry repeats.",
+          "items": {
+            "format": "uint32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "max": {
+          "description": "The most points it takes; at least one.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stat": {
+          "description": "A declared base `int` stat.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stat",
+        "max",
+        "costs"
+      ],
+      "type": "object"
+    },
+    "PointsWire": {
+      "additionalProperties": false,
+      "description": "Distribute points over stats under a budget.",
+      "properties": {
+        "budget": {
+          "$ref": "#/$defs/ExprWire",
+          "description": "How many points there are, read over the record before the points land."
+        },
+        "stats": {
+          "description": "The stats points may go to, in order.",
+          "items": {
+            "$ref": "#/$defs/PointStatWire"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "budget",
+        "stats"
+      ],
+      "type": "object"
+    },
+    "PoolGrantWire": {
+      "additionalProperties": false,
+      "description": "A pool's size raised.",
+      "properties": {
+        "amount": {
+          "description": "How much the maximum rises; at least one.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pool": {
+          "$ref": "#/$defs/UlidText",
+          "description": "A pool template of this ruleset.",
+          "x-ref-kinds": [
+            "pool"
+          ]
+        }
+      },
+      "required": [
+        "pool",
+        "amount"
+      ],
+      "type": "object"
+    },
+    "PremadeWire": {
+      "additionalProperties": false,
+      "description": "A ready-made character: an authored creature and authored answers.",
+      "properties": {
+        "answers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AnswerWire"
+          },
+          "description": "Choice id to answer; may be empty.",
+          "type": "object"
+        },
+        "creature": {
+          "$ref": "#/$defs/UlidText",
+          "description": "The creature the record is reseeded from.",
+          "x-ref-kinds": [
+            "creature"
+          ]
+        }
+      },
+      "required": [
+        "creature",
+        "answers"
+      ],
+      "type": "object"
     },
     "PreviewWhenWire": {
       "description": "When the server answers a player's odds preview.",
@@ -744,6 +1466,41 @@
       },
       "required": [
         "when"
+      ],
+      "type": "object"
+    },
+    "ProgressionWire": {
+      "additionalProperties": false,
+      "description": "One progression table; several run at once.",
+      "properties": {
+        "id": {
+          "description": "The progression's id, unique in the ruleset; a lowercase id part.",
+          "type": "string"
+        },
+        "levels": {
+          "description": "The levels in order; level k is `levels[k - 1]`.",
+          "items": {
+            "$ref": "#/$defs/LevelWire"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "Locale key for the display name.",
+          "type": "string",
+          "x-locale-key": true
+        },
+        "xp_stat": {
+          "description": "The base `int` stat that gates the levels; absent means advanced.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "levels"
       ],
       "type": "object"
     },
@@ -1101,6 +1858,33 @@
       ],
       "type": "object"
     },
+    "StatGrantWire": {
+      "additionalProperties": false,
+      "description": "A stat change.",
+      "properties": {
+        "op": {
+          "$ref": "#/$defs/GrantOpWire",
+          "description": "How the value applies."
+        },
+        "stat": {
+          "description": "A declared base `int` stat.",
+          "type": "string"
+        },
+        "value": {
+          "description": "The amount, or the new base value.",
+          "format": "int32",
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stat",
+        "op",
+        "value"
+      ],
+      "type": "object"
+    },
     "StatKindWire": {
       "description": "Declared value category of one ruleset stat.",
       "oneOf": [
@@ -1376,6 +2160,27 @@
           },
           "type": "array"
         },
+        "choices": {
+          "description": "Named choices options and progressions ask; absent means none.",
+          "items": {
+            "$ref": "#/$defs/ChoiceWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "creation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CreationWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Character creation steps and pre-mades; absent means none."
+        },
         "creature_persistence": {
           "anyOf": [
             {
@@ -1386,6 +2191,16 @@
             }
           ],
           "description": "Who keeps creature state after an encounter; absent means survivors."
+        },
+        "damage_routes": {
+          "description": "Named damage routes; absent means all damage lands on health.",
+          "items": {
+            "$ref": "#/$defs/DamageRouteWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "effects_on_exit": {
           "anyOf": [
@@ -1454,6 +2269,16 @@
           "type": "string",
           "x-locale-key": true
         },
+        "options": {
+          "description": "Authored options (race, class, perk, spell...); absent means none.",
+          "items": {
+            "$ref": "#/$defs/OptionWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "package": {
           "$ref": "#/$defs/PackageId",
           "description": "Immutable publication coordinate self-identifying the ruleset."
@@ -1475,6 +2300,16 @@
             }
           ],
           "description": "Odds-preview policy (T143); absent means no preview is answered."
+        },
+        "progressions": {
+          "description": "Progression tables over XP stats; absent means no progression.",
+          "items": {
+            "$ref": "#/$defs/ProgressionWire"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "rests": {
           "description": "Declared rest kinds; absent means rest ids stay unvalidated.",

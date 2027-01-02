@@ -850,14 +850,14 @@ fn creature_stats(
         Some(rules) => {
             let id = resolve_kind(ctx, rules, &member(ctx, "rules"), &[ObjectKind::Ruleset])?;
             match doc_at(ctx.stage, id) {
-                Some((Document::Ruleset(ruleset), _)) => vec![ruleset],
+                Some((Document::Ruleset(ruleset), _)) => vec![ruleset.as_ref()],
                 _ => Vec::new(),
             }
         }
         None => documents
             .values()
             .filter_map(|document| match document {
-                Document::Ruleset(ruleset) => Some(ruleset),
+                Document::Ruleset(ruleset) => Some(ruleset.as_ref()),
                 _ => None,
             })
             .collect(),
@@ -1790,14 +1790,14 @@ fn compile_blank_ruleset(
     stager.create_document(
         ctx,
         &format!("rulesets/{slug}.json"),
-        Document::Ruleset(minimal_ruleset(
+        Document::Ruleset(Box::new(minimal_ruleset(
             id,
             pool_id,
             ability_id,
             slug,
             &ruleset_key,
             package,
-        )),
+        ))),
     )?;
     stager.create_document(
         ctx,
@@ -1889,6 +1889,11 @@ fn minimal_ruleset(
         slots: None,
         item_totals: None,
         rests: None,
+        options: None,
+        choices: None,
+        progressions: None,
+        creation: None,
+        damage_routes: None,
     }
 }
 
@@ -1906,6 +1911,7 @@ fn minimal_ability(id: Ulid, table: Ulid, slug: &str, name: &str) -> Ability {
             outcome: OutcomeWire::Success,
             amount: 0,
             dice: None,
+            route: None,
         }],
         cost: 1,
         extra_costs: Vec::new(),
@@ -1920,6 +1926,8 @@ fn minimal_ability(id: Ulid, table: Ulid, slug: &str, name: &str) -> Ability {
         bonus_stats: None,
         range: None,
         item_costs: None,
+        target_bonus_stats: None,
+        reaction: None,
     }
 }
 

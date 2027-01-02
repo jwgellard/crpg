@@ -14,8 +14,8 @@ as amended by A§0–A§7, with the reasoning in
 
 ## Public surface
 
-The library exposes seven modules, `host`, `capture`, `checkpoint`, `save`,
-`quic`, `run`, `runner`, with no glob re-export; changing any public type, field,
+The library exposes eight modules, `host`, `capture`, `checkpoint`, `save`,
+`quic`, `run`, `runner`, `serve`, with no glob re-export; changing any public type, field,
 variant, signature, cap or `Display` text needs an ADR. Inventory: T022 §1,
 T039 §2, T023b B§3, T024h S§5 and T154a's `run.rs` block. `quic` re-exports
 nothing from `crpg_net_quic` or `crpg_net`; callers name
@@ -26,29 +26,28 @@ those lists the as-built crate adds only `Copy` on `ProtocolSelection`
 policy lives there.
 
 T040b's binary surface (no item of `main.rs` is public; `tasks/T040.md`
-"Interface" is the exact contract): `crpg-server --config <path>
-[--unbound-pages]`, `--help`, `--version`, arguments read left to right
-(`--help` wins over `--version`, which wins over a run); one JSON
-configuration (`listen`, `certificate`, `private_key`, `invitations`, `save`,
-`campaign_id`, `campaign_version`, and optional `area`, `ai`, `log_file`, and
-T155d's `movement`: with it `true` the endpoint is `bind_movement_resumable`,
-every invitation entry carries `facts` and `rights` and goes through
-`register_v4_invitation`, and the start line ends ` movement=on`; without it
-the binary is byte-for-byte T040b's except T176's tokens below), an
-invitations file and an AI file; the `<save>.incarnation` sidecar; the log
-lines `crpg-server: start ...`, `reject t=...`, `stop
-reason=quit|signal saved=...` and `error {stage}: ...`; the exit codes 0
-(clean), 2 (usage) and 1 (everything else); and T176's stopgap: the start line
-carries ` pages=unbound` after `ai=...` and before `invitations=`, and a new
-`pages` stage after `load` and before `area` refuses a save whose world holds
-any quest entry (`Host::quest_count() > 0`) unless `--unbound-pages` is given
-(`crpg-server: error pages: quest states in the save: {n}; this server runs no
-event pages; pass --unbound-pages to start anyway`, exit 1, save not written).
-The guard is a stopgap that sees only quest progress (`World::quests()`):
-waiting continuations and open dialogues are not counted and still dropped,
-and F0l (T196) removes the stage, the flag and the token. Changing a key, a
-line's text or a code is a contract change for T041's smokes and every
-operator.
+"Interface" is the exact contract, T196g amends it): `crpg-server --config
+<path>`, `--help`, `--version`, arguments read left to right (`--help` wins
+over `--version`, which wins over a run); one JSON configuration (`listen`,
+`certificate`, `private_key`, `invitations`, `save`, `campaign`, a required
+`mode` of `"start"` or `"load"`, and optional `seed` (`start` only), `ai`
+(`bool`, default `false`: T196d's driver), `log_file`, and T155d's `movement`:
+with it `true` the endpoint is `bind_movement_resumable`, every invitation
+entry carries `rights` and goes through `register_v4_invitation`, and the
+start line ends ` movement=on`); an invitations file whose entries are
+`{credential, slot, rights?}` naming a seat-plan slot (the slot's seat grant
+supplies control, disclosure and facts); the `<save>.incarnation` sidecar; the
+log lines `crpg-server: start ...` (no `pages` token: `nav=bound ai=on|off
+invitations=K[ movement=on]`), `reject t=...`, `save has no content digest;
+the next save stamps it`, `stop reason=quit|signal saved=...` and `error
+{stage}: ...`; the exit codes 0 (clean), 2 (usage) and 1 (everything else).
+The removed `--unbound-pages` flag is an unknown argument (exit 2), and the
+removed config keys `campaign_id`, `campaign_version`, `area` and a string
+`ai`, the removed invitation keys `control`, `grants` and `facts`, and the AI
+file are refused. T176's `pages` stage and stopgap guard are gone (F0l):
+every served host is attached with the definition's pages, so quest progress
+is kept and run. Changing a key, a line's text or a code is a contract change
+for T041's smokes and every operator.
 
 T024h's additive `host` items (ADR-0031): `DeliveryKind`,
 `DeliveryEntry`, `GrantUpdate::SnapshotStaged`, `TransferDisposition`,
@@ -181,7 +180,8 @@ private in `src/host.rs` and `src/host/pages.rs`; `crpg_script` types are named
 by path and re-exported nowhere.
 
 T176 adds `Host::quest_count` beside `quest_state`: the length of the world's
-quest list on any host, read only by the binary's `pages` stopgap guard.
+quest list on any host. Its only binary reader, the `pages` stopgap guard, is
+removed by T196g; the method stays.
 
 T196b's additive `host` items: `Bootstrap`, `BootstrapError` and
 `Host::{attach, is_attached, definition_digest}`. `Bootstrap` carries the
@@ -223,6 +223,16 @@ T196e's additive items: in `save`, `HOST_SAVE_DIGEST_VERSION` (2),
 attached digest, else the saved one. Private: `Host::saved_digest`, its
 `pub(crate)` setter (called only by `decode_host_save`) and
 `Host::require_attached`.
+
+T196f's additive `serve` items: `load_definition`, `LoadDefinitionError`, `Log`
+(`new`, `attach`, `line`), `Failure` (`stage`, `detail`), `Started` (`handle`,
+`save`, `identity`, `start_line`) and `serve`. `LoadDefinitionError::{Walk,
+Compile}` carry the walk or compile failure unchanged and delegate `Display`.
+`serve` is `main.rs`'s stages 1 to 14 and the start-line text moved verbatim,
+returning `Started` before the signal stage; `main.rs` keeps argument parsing,
+`STOP`, `Reason`, `Running`/`Shared`, `finish`, `die`, the console, installs
+the signal handler and writes `Started::start_line`, so the process behaves
+byte-identically.
 
 ## Invariants
 
@@ -266,12 +276,13 @@ attached digest, else the saved one. Private: `Host::saved_digest`, its
    I/O exists **only** in `quic.rs`, only through `crpg-net-quic`'s API,
    which owns the socket, runtime and thread. `host`, `capture` and
    `checkpoint` stay I/O-free apart from T022's generic checkpoint reader.
-   No `HashMap`/`HashSet`. The binary (`src/main.rs`) is the OS adapter
-   (T040b, ADR-0012): it alone may use `std::fs`, `std::io`, `std::sync`,
-   `std::process::exit` and the `ctrlc` handler, but it still names none of
-   the tokens `run_source_rules.rs` fences (`Instant`, `SystemTime`,
-   `thread::`, `sleep`, `recv_timeout`, `UdpSocket`, `TcpListener`), so it
-   reads no clock and spawns no thread.
+   No `HashMap`/`HashSet`. The binary (`src/main.rs`) and the library module
+   `src/serve.rs` (T196f) are the OS adapters (T040b, ADR-0012): they may use
+   `std::fs`, `std::io`, `std::sync`, and `src/main.rs` alone uses
+   `std::process::exit` and the `ctrlc` handler; neither names any of the
+   tokens `run_source_rules.rs` fences (`Instant`, `SystemTime`, `thread::`,
+   `sleep`, `recv_timeout`, `UdpSocket`, `TcpListener`), so neither reads a
+   clock or spawns a thread.
 8. `#![forbid(unsafe_code)]` and `#![warn(missing_docs)]` on both crate
    roots (`src/lib.rs`, `src/main.rs`).
 
@@ -683,8 +694,8 @@ git diff --check
   spent (`last + 1`, absent is 1) before `load_host_file`, so a crash after
   clients bound never reuses it, and a refused load still spends one. Never
   move the write after the load or ask the operator for a value, and never
-  spend one before the cheap checks (config, certificate, invitations, AI file)
-  have passed.
+  spend one before the cheap checks (config, log, certificate, campaign,
+  invitations, mode) have passed.
 - **`finish` exits while holding the lock; never release it first (T040b).**
   The console `quit` and the signal handler both run `finish`, which takes the
   runner handle out of the shared slot and calls `std::process::exit` with the
@@ -933,3 +944,5 @@ production child file imports by name from the defining module (no glob).
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196c · Added `SeatGrant` and `Host::{start, seat_grants, placements, area}` to the surface and the `start`-bootstrap trap (opening rule, seat members and grants derived by the shared install), so the crate contract matches the `start` half of F0l part c.
 - 2026-12-26 (UTC) · opencode-go/deepseek-v4.1-flash + T196d · Added `Host::{ai_actors, ai_sides}` and `AI_STEP_DELAY_MS`/`AiDriver` to the surface and the AI-driver trap (no session, never-saved pacer, closed-first, both hostings' hooks), so the crate contract matches the one driver F0l part d lands.
 - 2026-12-27 (UTC) · claude-code/sonnet-5.5 (implementer) + T196e · Added the digest save header items to the surface, the v2 header and `NotAttached` gate traps, and widened the header-narrows-ceiling and attach-once traps, so the crate contract matches the digest header F0l part e lands.
+- 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196f · Added the eighth module `serve` and its items to the surface and named `src/serve.rs` beside `src/main.rs` in invariant 7 with the same fence, so the crate contract matches the lifted start-up stages and `load_definition`.
+- 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196g · Rewrote the T040b binary-surface paragraph for the campaign-directory configuration, `mode`/`seed`, slot invitations, the `ai` flag and the removed keys and F0x guard, and updated the T176 and sidecar notes, so the crate contract matches the binary on a campaign directory.

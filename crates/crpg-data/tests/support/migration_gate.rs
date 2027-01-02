@@ -398,7 +398,7 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             edges: Vec::new(),
             locals: Vec::new(),
         }),
-        Document::Ruleset(Ruleset {
+        Document::Ruleset(Box::new(Ruleset {
             id: id(20),
             slug: "r".into(),
             name: "r".into(),
@@ -435,7 +435,12 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             item_totals: None,
             slots: None,
             rests: None,
-        }),
+            options: None,
+            choices: None,
+            progressions: None,
+            creation: None,
+            damage_routes: None,
+        })),
         Document::Ability(Ability {
             id: id(21),
             slug: "a".into(),
@@ -448,6 +453,7 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
                 outcome: OutcomeWire::Success,
                 amount: 1,
                 dice: None,
+                route: None,
             }],
             cost: 1,
             extra_costs: Vec::new(),
@@ -462,6 +468,8 @@ pub(crate) fn representatives(files: &Snapshot) -> Check<Vec<Vec<u8>>> {
             bonus_stats: None,
             range: None,
             item_costs: None,
+            target_bonus_stats: None,
+            reaction: None,
         }),
         Document::OutcomeTable(OutcomeTable {
             id: id(22),

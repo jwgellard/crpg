@@ -11,8 +11,9 @@ T010, [T011a](../../tasks/T011a.md) and [T012](../../tasks/T012.md).
 Public modules `types`, `ir`, `document`, `canonical`, `package`, `loader`,
 `schema`, `error`, `validation`, `migrations`, `introspection`,
 `action_signatures` (T029a), `pointer_edit` (T058a), `runnable` (T186),
-`condition` (T171a1a), `equipment` (T171a1b/c) and `rest` (T171a1d) re-export
-their public items at the root. T010 lists every required model, field and variant.
+`condition` (T171a1a), `equipment` (T171a1b/c), `rest` (T171a1d), `grant`
+(T171a2a/b), `progression` (T171a2c), `creation` (T171a2d), `damage` (T171a3b)
+and `reaction` (T171a3c) re-export their public items at the root. T010 lists every required model, field and variant.
 Operations are `read_document`, `write_document`, `canonical_json`,
 `generated_schemas`, `resolve_packages`, `asset_digest`, `assets_lock_digest`,
 `make_campaign_lock`, both lock read/write pairs, `load_campaign`,
@@ -45,15 +46,16 @@ extend the surface casually.
   both dispatch and `schema_versions`, with no caller registration.
 - Reject unknown fields. Only `_note` (and the optional-missing `effect`,
   `natural_die`, `round_ticks`, `recovery_ticks`, `repeats_in_real_time`,
-  `derived`, `initiative`, `bonus_stats`, `range`, damage `dice`, `grants`,
+  `derived`, `initiative`, `bonus_stats`, `range`, damage `dice` and `route`, `grants`,
   `creature_persistence`, `late_join`, `effects_on_exit`, `movement` and its
   `measure`, encounter `respawns` and `engage`, the prefab `model` of
   creature, item and prop, a placement's `tags`, a `death` trigger's `subject`
   a `quest_state_change` trigger's `quest` and `state`, the campaign's `players`
   and a variable declaration's `replicated`, the effect `lifetime` and modifier
-  `condition`, item `equip`, creature `equipped`, ruleset `slots`, `item_totals`
-  and `rests`, ability `item_costs`, and the optional members of the `condition`,
-  `equipment` and `rest` shapes) may
+  `condition`, item `equip`, creature `equipped`, ruleset `slots`, `item_totals`,
+  `rests`, `options`, `choices`, `progressions`, `creation` and `damage_routes`, ability
+  `item_costs`, `target_bonus_stats` and `reaction`, and the optional members of the `condition`, `equipment`, `rest`,
+  `grant`, `progression` and `creation` shapes) may
   be missing; other nullable fields
   need a required-nullable serde helper and matching schema required annotation.
 - A field may join a family at its current version, with no tag change and no
@@ -599,7 +601,7 @@ Surface: `ir.rs` adds `ExecutableSet`, `EXECUTABLE_SET`, `ENGINE_NAMESPACES`,
 `MAX_ID_PART_BYTES`, `MAX_OPERATION_ID_BYTES`, `Trigger::kind_word`,
 `NodeBody::kind_word`, `id_namespace`, `is_engine_namespace`, `is_id_part` and
 `is_operation_id`. `runnable` adds `Condition`, `NotExecutedRow`,
-`NOT_EXECUTED` (43 rows after T171a1d) and `not_executed_findings`; `validate_runnable`
+`NOT_EXECUTED` (50 rows after T196i) and `not_executed_findings`; `validate_runnable`
 emits T186's seat findings plus B-3–B-7 page and encounter findings plus the
 table, sorted once. Seven codes join `DiagnosticCode` after T186's three.
 
@@ -667,7 +669,7 @@ matched pointer is under `/placements/<i>` and placement `i`'s serialized
 `crpg.placements` `/placements/*/overrides/~1faction` row is deleted (T193c
 applies creature `/faction` overrides), the `/stats/*` row is narrowed to
 `Condition::PlacementPrefabIn(&[ObjectKind::Item])` so item placements keep
-the warning, and the `crpg.faction` `/relations` row owner is `F0l`.
+the warning, and the `crpg.faction` `/relations` row owner is `F0l` (deleted by T196i).
 
 - 2026-12-24 (UTC) · opencode-go/deepseek-v4.1-flash + T211b · Recorded the prefab-kind condition, the deleted placement faction row, the item-only stats row and the faction relations owner `F0l`.
 
@@ -693,8 +695,9 @@ carry the F2 data shapes: `ConditionWire`/`CompareWire` and the 256-node,
 `validate`'s `misplaced_effect` (`DiagnosticCode::MisplacedEffect`, Error)
 reports an item equip effect whose lifetime is not `while_equipped` and an
 ability or rest grant whose lifetime is `while_equipped`; `removes` is never
-judged. `NOT_EXECUTED` ends with N1–N9 (owner `F3`), and the two example
-rulesets (T171a1e) live in `tests/misplaced_effect.rs`.
+judged. `NOT_EXECUTED` ends with N1–N13 (owner `F3`; N10–N13 join in T171a2,
+47 rows total), and the two example rulesets (T171a1e) live in
+`tests/misplaced_effect.rs`.
 
 - **Trap: a modifier's condition is tags only; a stat leaf belongs to
   whole-entity sites.** `check_condition(..., tags_only = true)` on modifier
@@ -711,3 +714,72 @@ rulesets (T171a1e) live in `tests/misplaced_effect.rs`.
 
 - 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a1e · Recorded the three equipment/rest modules and `misplaced_effect`, the optional-missing members, the N1–N9 count and the two traps (tags-only modifier conditions, `PREFAB_ONLY`) so later parts extend the one rule and closed list.
 - 2026-12-27 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a1j · Corrected the `duration_rounds` rule to hold only while `lifetime` is absent.
+
+## Creation and progression (T171a2)
+
+Public modules `grant`, `progression` and `creation` (re-exported at the root)
+carry the F2 creation and progression shapes: `GrantWire` (eight kinds),
+`StatGrantWire`/`GrantOpWire`, `ItemsGrantWire`, `PoolGrantWire`, `OptionWire`,
+`ChoiceWire`/`ChoiceKindWire`/`PickWire`/`OptionSourceWire`/`PointsWire`/
+`PointStatWire`; `ProgressionWire`/`LevelWire`; `CreationWire` (hand-written
+`Deserialize`), `CreationStepWire`, `PremadeWire`, `AnswerWire`,
+`CREATION_STEP_KINDS` and `RESERVED_CREATION_STEP_KINDS`. `Ruleset.options`,
+`Ruleset.choices`, `Ruleset.progressions` and `Ruleset.creation` are
+optional-missing at the current tag after `rests` (D32c), with no tag,
+migration edge or family/schema count move (23 families, 25 schemas).
+`inventory` gains `ALLOWED_CREATURE` beside `ALLOWED_ITEM` for pre-made
+creatures, and `push_grant_refs` is the one reference emitter for all three
+grant sites. `NOT_EXECUTED` has 47 rows, ending N10–N13 (`/options`, `/choices`,
+`/progressions`, `/creation`). Read-time rules live in `grant.rs`,
+`progression.rs` and `creation.rs` as `Malformed`; cross-document effect, item
+and pre-made references use the generic inventory check. `misplaced_effect`
+also judges every `effect` grant at the option, progression-level and creation
+grant-step sites: `while_equipped` is M2 (site `grant of ruleset {id}`) and a
+rounds effect is M3; `permanent` and `until_rest` give no finding.
+
+- **Trap: a new creation step kind joins `CREATION_STEP_KINDS` and
+  `CreationStepWire` together.** The hand-written `CreationWire::Deserialize`
+  reads `type` first and uses those lists plus the `CreationStepWire` variant,
+  so adding only one side desynchronizes the decode.
+- **Trap: `choice` and `advance` grants name ruleset ids resolved through
+  `GrantScope`; an unknown one is read-time.** `GrantScope` also carries the
+  progressions' `xp_stat`s, so a `stat` grant or `points` choice targeting an
+  `xp_stat` is refused read-time (G13/L9), keeping `level.award` the only XP
+  path.
+
+- 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a2e · Recorded the three creation/progression modules, `ALLOWED_CREATURE`, the four optional-missing ruleset members, the 47-row `NOT_EXECUTED` count, the grant-site `misplaced_effect` cases and the step-kind and `GrantScope` traps.
+
+## Combat extras (T171a3)
+
+Public modules `damage` (T171a3b) and `reaction` (T171a3c) are re-exported at
+the root. `damage` holds `DamageRouteWire` (`route`, `steps`),
+`DamageStepWire` (`target`), `DamageTargetWire` (`pool`, `stat`),
+`MAX_DAMAGE_ROUTES` (64) and `MAX_DAMAGE_STEPS` (8), with
+`validate_damage_routes_local` for the ruleset's read-time rules; `reaction`
+holds `ReactionWire` (`trigger`, `choice`, optional `unanswered` and
+`requires`), `ReactionTriggerWire` (`leaves_reach`, `targeted`),
+`ReactionChoiceWire` (`ask`, `auto`), `ReactionUnansweredWire` (`pass`,
+`use`), `REACTION_TRIGGER_KINDS` and `RESERVED_REACTION_TRIGGER_KINDS`, with
+`validate_reaction_local`. `DiagnosticCode::UnknownDamageRoute`
+(`unknown_damage_route`) follows `MisplacedEffect`.
+`Ability.target_bonus_stats`, `Ability.reaction`, `DamageEntry.route` and
+`Ruleset.damage_routes` are optional-missing at the current tags (D32c): no
+tag, migration edge, family or schema count move (23 families, 25 schemas).
+Cross-document findings are `unknown_stat` at `/target_bonus_stats/<i>`,
+`/reaction/requires` and `unknown_damage_route` at `/damage/<i>/route`;
+`NOT_EXECUTED` ends with N14–N17 (`/target_bonus_stats`, `/damage_routes`,
+`/damage/*/route`, `/reaction`), 50 rows total.
+
+- **Trap: a new reaction trigger kind joins `REACTION_TRIGGER_KINDS` and
+  `ReactionTriggerWire` together.** The hand-written `Deserialize` reads
+  `type` first and checks those lists before matching the variant, so adding
+  only one side desynchronizes the decode; reserved kinds stay in
+  `RESERVED_REACTION_TRIGGER_KINDS` for their own message.
+- **Trap: a damage route step's floor is 0 and death is the health stat's
+  transition alone.** A step absorbs up to the target's current value above
+  zero and overflows the rest; the walk always completes and the target dies
+  only when health was above zero before and is zero after, wherever the
+  health step sits. A route with no health step never kills.
+
+- 2026-12-30 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T171a3d · Recorded the combat-extras modules, the four optional-missing members, the 51-row `NOT_EXECUTED` count and the trigger-kind and damage-floor traps so later changes extend both sides of each list and rule together.
+- 2026-12-30 (UTC) · opencode-go/deepseek-v4.1-flash (implementer) + T196i · Deleted the `crpg.faction` `/relations` row and corrected the table count to 50, because the host reads relations since T196g.

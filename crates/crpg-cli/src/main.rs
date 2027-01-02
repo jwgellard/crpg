@@ -2137,6 +2137,7 @@ fn run_new_family(args: &FamilyArgs) -> Outcome {
                     outcome: crpg_data::OutcomeWire::Success,
                     amount: 0,
                     dice: None,
+                    route: None,
                 }],
                 cost: 1,
                 extra_costs: Vec::new(),
@@ -2151,6 +2152,8 @@ fn run_new_family(args: &FamilyArgs) -> Outcome {
                 bonus_stats: None,
                 range: None,
                 item_costs: None,
+                target_bonus_stats: None,
+                reaction: None,
             })
         }
         NewFamily::Ruleset => {
@@ -2161,7 +2164,7 @@ fn run_new_family(args: &FamilyArgs) -> Outcome {
                 .expect("parser requires --slug for ruleset");
             let pool_id = args.pool_id.expect("parser requires --pool-id for ruleset");
             let ability = args.ability.expect("parser requires --ability for ruleset");
-            crpg_data::Document::Ruleset(crpg_data::Ruleset {
+            crpg_data::Document::Ruleset(Box::new(crpg_data::Ruleset {
                 id,
                 slug: slug.to_owned(),
                 name: format!("ruleset.{slug}.name"),
@@ -2200,7 +2203,12 @@ fn run_new_family(args: &FamilyArgs) -> Outcome {
                 slots: None,
                 item_totals: None,
                 rests: None,
-            })
+                options: None,
+                choices: None,
+                progressions: None,
+                creation: None,
+                damage_routes: None,
+            }))
         }
         NewFamily::Encounter => {
             let id = args.id.expect("parser requires --id for encounter");

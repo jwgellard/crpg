@@ -1004,11 +1004,13 @@ fn overkill_floors_at_zero_without_wrapping() {
             outcome: OutcomeWire::Success,
             amount: u32::MAX,
             dice: None,
+            route: None,
         },
         DamageEntry {
             outcome: OutcomeWire::Failure,
             amount: 0,
             dice: None,
+            route: None,
         },
     ];
     // Seed 9: B succeeds against alpha 6.
@@ -1348,11 +1350,13 @@ fn same_seed_repeats_mutation_changes_behavior() {
             outcome: OutcomeWire::Success,
             amount: 9,
             dice: None,
+            route: None,
         },
         DamageEntry {
             outcome: OutcomeWire::Failure,
             amount: 0,
             dice: None,
+            route: None,
         },
     ];
     let (mut heavy_world, heavy_ids) = heavy.start(9);
@@ -1648,7 +1652,7 @@ fn compat_migrated_v1_starts_with_primary_pool() {
     // The migrated pair starts through the existing adapter with primary
     // pool semantics and unchanged behavior.
     let mut fixture = Fixture::standard();
-    fixture.ruleset = ruleset;
+    fixture.ruleset = *ruleset;
     fixture.abilities.clear();
     fixture
         .abilities

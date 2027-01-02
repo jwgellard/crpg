@@ -785,6 +785,7 @@ fn duplicate_slugs_and_missing_locale_cover_new_kinds() {
                     outcome: crpg_data::OutcomeWire::Success,
                     amount: 1,
                     dice: None,
+                    route: None,
                 }],
                 cost: 1,
                 extra_costs: Vec::new(),
@@ -799,6 +800,8 @@ fn duplicate_slugs_and_missing_locale_cover_new_kinds() {
                 bonus_stats: None,
                 range: None,
                 item_costs: None,
+                target_bonus_stats: None,
+                reaction: None,
             }),
         );
     });

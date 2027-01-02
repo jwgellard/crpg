@@ -42,6 +42,7 @@ pub(crate) static ALLOWED_CAMPAIGN: &[ObjectKind] = &[ObjectKind::Campaign];
 pub(crate) static ALLOWED_PLACEMENT: &[ObjectKind] = &[ObjectKind::Placement];
 pub(crate) static ALLOWED_FACTION: &[ObjectKind] = &[ObjectKind::Faction];
 pub(crate) static ALLOWED_ITEM: &[ObjectKind] = &[ObjectKind::Item];
+pub(crate) static ALLOWED_CREATURE: &[ObjectKind] = &[ObjectKind::Creature];
 pub(crate) static ALLOWED_PREFAB: &[ObjectKind] =
     &[ObjectKind::Creature, ObjectKind::Item, ObjectKind::Prop];
 pub(crate) static ALLOWED_CREATURE_PLACEMENT: &[ObjectKind] =
@@ -396,6 +397,80 @@ fn push_pool(
         target,
         policy: RefPolicy::PoolTemplate { what },
     });
+}
+
+/// The references of one grant list at `<base>/<j>/value` (T171a2): abilities,
+/// effects, items and pools. Options, progression levels and creation steps
+/// all call this, so the sites cannot drift.
+pub(crate) fn push_grant_refs(
+    out: &mut Vec<RefOccurrence>,
+    file: &SourcePath,
+    base: &str,
+    source: Ulid,
+    grants: &[crate::GrantWire],
+) {
+    for (j, grant) in grants.iter().enumerate() {
+        match grant {
+            crate::GrantWire::Ability(ability) => push_generic(
+                out,
+                file,
+                format!("{base}/{j}/value"),
+                Some(source),
+                *ability,
+                ALLOWED_ABILITY,
+                None,
+                "ruleset grant ability",
+            ),
+            crate::GrantWire::Effect(effect) => push_generic(
+                out,
+                file,
+                format!("{base}/{j}/value"),
+                Some(source),
+                *effect,
+                ALLOWED_EFFECT,
+                None,
+                "ruleset grant effect",
+            ),
+            crate::GrantWire::Items(items) => {
+                for (k, item) in items.inventory.iter().enumerate() {
+                    push_generic(
+                        out,
+                        file,
+                        format!("{base}/{j}/value/inventory/{k}"),
+                        Some(source),
+                        *item,
+                        ALLOWED_ITEM,
+                        None,
+                        "ruleset grant item",
+                    );
+                }
+                for (k, item) in items.equipped.iter().flatten().enumerate() {
+                    push_generic(
+                        out,
+                        file,
+                        format!("{base}/{j}/value/equipped/{k}"),
+                        Some(source),
+                        *item,
+                        ALLOWED_ITEM,
+                        None,
+                        "ruleset grant item",
+                    );
+                }
+            }
+            crate::GrantWire::Pool(pool) => push_pool(
+                out,
+                file,
+                format!("{base}/{j}/value/pool"),
+                Some(source),
+                pool.pool,
+                "ruleset grant pool",
+            ),
+            crate::GrantWire::Stat(_)
+            | crate::GrantWire::Tag(_)
+            | crate::GrantWire::Choice(_)
+            | crate::GrantWire::Advance(_) => {}
+        }
+    }
 }
 
 fn push_edge(
@@ -1091,6 +1166,20 @@ pub(crate) fn reference_occurrences(
                         "ruleset movement pool",
                     );
                 }
+                for (i, route) in v.damage_routes.iter().flatten().enumerate() {
+                    for (j, step) in route.steps.iter().enumerate() {
+                        if let crate::DamageTargetWire::Pool(pool) = &step.target {
+                            push_pool(
+                                &mut out,
+                                path,
+                                format!("/damage_routes/{i}/steps/{j}/target/value"),
+                                Some(v.id),
+                                *pool,
+                                "ruleset damage route pool",
+                            );
+                        }
+                    }
+                }
                 for (i, rest) in v.rests.iter().flatten().enumerate() {
                     for (j, cost) in rest.costs.iter().flatten().enumerate() {
                         push_pool(
@@ -1150,6 +1239,51 @@ pub(crate) fn reference_occurrences(
                             ALLOWED_EFFECT,
                             None,
                             "rest removed effect",
+                        );
+                    }
+                }
+                for (i, option) in v.options.iter().flatten().enumerate() {
+                    push_grant_refs(
+                        &mut out,
+                        path,
+                        &format!("/options/{i}/grants"),
+                        v.id,
+                        &option.grants,
+                    );
+                }
+                if let Some(creation) = &v.creation {
+                    for (i, step) in creation.steps.iter().enumerate() {
+                        if let crate::CreationStepWire::Grant(grants) = step {
+                            push_grant_refs(
+                                &mut out,
+                                path,
+                                &format!("/creation/steps/{i}/value"),
+                                v.id,
+                                grants,
+                            );
+                        }
+                    }
+                    for (p, premade) in creation.premades.iter().flatten().enumerate() {
+                        push_generic(
+                            &mut out,
+                            path,
+                            format!("/creation/premades/{p}/creature"),
+                            Some(v.id),
+                            premade.creature,
+                            ALLOWED_CREATURE,
+                            None,
+                            "ruleset premade creature",
+                        );
+                    }
+                }
+                for (i, progression) in v.progressions.iter().flatten().enumerate() {
+                    for (k, level) in progression.levels.iter().enumerate() {
+                        push_grant_refs(
+                            &mut out,
+                            path,
+                            &format!("/progressions/{i}/levels/{k}/grants"),
+                            v.id,
+                            &level.grants,
                         );
                     }
                 }

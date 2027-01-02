@@ -70,7 +70,7 @@ fn with(base: &Value, key: &str, value: Value) -> Value {
 
 fn ruleset_of(doc: Document) -> Ruleset {
     match doc {
-        Document::Ruleset(ruleset) => ruleset,
+        Document::Ruleset(ruleset) => *ruleset,
         other => panic!("expected ruleset, got {other:?}"),
     }
 }
@@ -374,8 +374,8 @@ fn t4_optional_keys_absent_null_and_present() {
     assert!(text(&bytes).contains("\"initiative\": {"));
     assert!(text(&bytes).find("guile").unwrap() < text(&bytes).find("might\"\n").unwrap());
     assert_eq!(crpg_data::read_document(&bytes).unwrap(), present);
-    assert!(!text(&written(&Document::Ruleset(null))).contains("initiative"));
-    assert!(!text(&written(&Document::Ruleset(absent))).contains("initiative"));
+    assert!(!text(&written(&Document::Ruleset(Box::new(null)))).contains("initiative"));
+    assert!(!text(&written(&Document::Ruleset(Box::new(absent)))).contains("initiative"));
 
     // bonus_stats (ability)
     let absent = ability_of(read_ok(&heavy()));
@@ -1439,7 +1439,8 @@ fn t13_mapping_rows_decode_to_the_documented_values() {
         DamageEntry {
             outcome: OutcomeWire::Success,
             amount: 3,
-            dice: Some("1d8".into())
+            dice: Some("1d8".into()),
+            route: None
         }
     );
     value["defense"] = json!({"type": "constant", "value": 12});
