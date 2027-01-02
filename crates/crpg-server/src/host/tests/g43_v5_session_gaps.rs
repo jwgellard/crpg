@@ -568,3 +568,113 @@ fn refusal_mapping_covers_every_step() {
         }
     );
 }
+
+// -- group 3: V-7 capacity ---------------------------------------------------
+
+fn assert_blocked_no_answer(host: &mut Host, peer: PeerHandle, seq: u64) {
+    let frames = take_frames(host, peer);
+    assert!(
+        results_of(&frames).is_empty(),
+        "blocked operation answered: {frames:?}"
+    );
+    assert!(
+        receipts_of(&frames).is_empty(),
+        "blocked operation receipted: {frames:?}"
+    );
+    assert_eq!(host.cached_status_v3(peer, seq), Ok(None));
+}
+
+/// V-7: an operation refused for capture room answers and caches nothing,
+/// stays staged, and applies once with one `[0]` when room returns, for a
+/// non-combat id and a combat id.
+#[test]
+fn capacity_blocked_operation_answers_nothing_and_applies_once() {
+    // A non-combat id: rest.take on R's record.
+    let mut host = r_host();
+    let peer = bind_v5_with(
+        &mut host,
+        vec![eid(3)],
+        disclosure(&[0, 1, 2, 3]),
+        fact_grants(3),
+    );
+    let actor = id_of(&host, peer, 3);
+    let room = host.capture_bytes;
+    host.capture_bytes = MAX_CAPTURE_BYTES;
+    let bytes = operation_bytes(&host, peer, 1, actor, rest_call(710), false);
+    let now = host.last_now_ms + 1_000;
+    assert_eq!(host.ingest(peer, &bytes, now), Ok(IngestDisposition::Staged));
+    let summary = host.pump(now).expect("pumps");
+    assert_eq!(summary.backpressured, 1);
+    assert_eq!(summary.results.len(), 1);
+    assert_eq!(
+        summary.results[0].status,
+        ReceiptStatus::Rejected(RejectionCode::QueueFull)
+    );
+    assert!(summary.results[0].retained_in_ingress);
+    assert_eq!(host.executions(), 0);
+    assert_blocked_no_answer(&mut host, peer, 1);
+    assert_eq!(pools_of(&host, 3), vec![(u(105), 0, 4), (u(106), 1, 3)]);
+
+    host.capture_bytes = room;
+    let now2 = now + 1_000;
+    let summary = host.pump(now2).expect("pumps");
+    assert_eq!(summary.results.len(), 1);
+    assert_eq!(summary.results[0].status, ReceiptStatus::Applied);
+    assert!(!summary.results[0].retained_in_ingress);
+    assert_eq!(host.executions(), 1);
+    let frames = take_frames(&mut host, peer);
+    let answer = the_result(&frames);
+    assert_eq!(answer.seq, 1);
+    assert_eq!(status_bytes(&answer.status), vec![0]);
+    assert_eq!(pools_of(&host, 3), vec![(u(105), 4, 4), (u(106), 1, 3)]);
+    assert!(host
+        .pump(now2 + 1_000)
+        .expect("pumps")
+        .results
+        .is_empty());
+
+    // A combat id: combat.use_ability on the three-combatant fixture.
+    let mut host = v2_host(false);
+    let peer = bind_v5_with(&mut host, vec![eid(0)], full_grants(), v3_facts());
+    let actor = id_of(&host, peer, 0);
+    let target = id_of(&host, peer, 1);
+    let room = host.capture_bytes;
+    host.capture_bytes = MAX_CAPTURE_BYTES;
+    let bytes = operation_bytes(
+        &host,
+        peer,
+        1,
+        actor,
+        combat_call("combat.use_ability", Some(target), Some(u(603))),
+        false,
+    );
+    let now = host.last_now_ms + 1_000;
+    assert_eq!(host.ingest(peer, &bytes, now), Ok(IngestDisposition::Staged));
+    let summary = host.pump(now).expect("pumps");
+    assert_eq!(summary.backpressured, 1);
+    assert_eq!(summary.results.len(), 1);
+    assert_eq!(
+        summary.results[0].status,
+        ReceiptStatus::Rejected(RejectionCode::QueueFull)
+    );
+    assert!(summary.results[0].retained_in_ingress);
+    assert_eq!(host.executions(), 0);
+    assert_blocked_no_answer(&mut host, peer, 1);
+
+    host.capture_bytes = room;
+    let now2 = now + 1_000;
+    let summary = host.pump(now2).expect("pumps");
+    assert_eq!(summary.results.len(), 1);
+    assert_eq!(summary.results[0].status, ReceiptStatus::Applied);
+    assert!(!summary.results[0].retained_in_ingress);
+    assert_eq!(host.executions(), 1);
+    let frames = take_frames(&mut host, peer);
+    let answer = the_result(&frames);
+    assert_eq!(answer.seq, 1);
+    assert_eq!(status_bytes(&answer.status), vec![0]);
+    assert!(host
+        .pump(now2 + 1_000)
+        .expect("pumps")
+        .results
+        .is_empty());
+}
