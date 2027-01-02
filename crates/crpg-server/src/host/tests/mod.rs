@@ -59,6 +59,7 @@ mod g23_intent_vocabulary;
 mod g24_intent_vocabulary_contract;
 mod g25_bootstrap;
 mod g28_campaign;
+mod g40_v5_session;
 
 use self::g01_session_defence::{ack_all, eid, fixture_host, full_grants, hide_b};
 use self::g02_read_api::net;

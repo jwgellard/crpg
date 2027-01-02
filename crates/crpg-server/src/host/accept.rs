@@ -7,12 +7,12 @@ use crate::capture::{
     MAX_NEW_EVENTS_PER_COMMAND_RT,
 };
 use crpg_net::codec_v3;
-use crpg_net::codec_v4;
 use crpg_net::projection_v2::{project_events, EventCandidate};
 use crpg_net::protocol::{ReceiptStatus, LANE_COMBAT, MAX_DELTA_OPS};
 use crpg_net::protocol_v2;
 use crpg_net::protocol_v3::{DeltaFrame as DeltaFrameV3, ReceiptStatus as ReceiptV3};
-use crpg_net::protocol_v4::{DeltaFrame as DeltaFrameV4, DeltaOp as DeltaOpV4};
+use crpg_net::protocol_v4::DeltaOp as DeltaOpV4;
+use crpg_net::protocol_v5::{OperationResult, OperationStatus};
 use crpg_sim::{HistoryEnvelope, MAX_HISTORY_EVENTS, MAX_HISTORY_PAGE};
 
 use super::pages;
@@ -24,6 +24,7 @@ use super::{
 use super::frames::{encode_frame, health_op, push_frames, turn_op, V3_ENCODE};
 use super::receipts::{cache_insert, receipt_op, receipt_op_v3, trusted_status};
 use super::records::{capture_outcome, involved_entities};
+use super::v5;
 
 impl Host {
     /// Commits an accepted command: capture, cache, sequence, per-peer
@@ -178,8 +179,13 @@ impl Host {
         }
         // v3 sessions (D-6 to D-10): each page is decided without changing
         // anything; a session that gets at least one frame adds its view.
-        let decisions =
-            self.decide_v3_pages(None, &events, Some((peer, seq)), Some(&involved), false);
+        let decisions = self.decide_v3_pages(
+            None,
+            &events,
+            Some((peer, seq, frame.header_answers())),
+            Some(&involved),
+            false,
+        );
         for (_, decision) in &decisions {
             if let V3Decision::Deliver(plan) = decision {
                 if let (false, Some(view)) = (plan.frames.is_empty(), &plan.capture) {
@@ -213,13 +219,15 @@ impl Host {
             .get(&peer)
             .and_then(|session| session.v3.as_ref())
             .is_some_and(|session| session.v4.is_some());
+        let v5_originator = self.sessions.get(&peer).is_some_and(v5::is_v5);
+        let answer = frame.header_answers().then_some(OperationStatus::Applied);
         let template = self.receipt_template_len(
-            v3_originator,
-            v4_originator,
+            (v3_originator, v4_originator, v5_originator),
             epoch,
             seq,
             processed_tick,
             ReceiptV3::Applied,
+            answer.as_ref(),
         )?;
 
         // Infallible appends from here on (room reserved before execution).
@@ -253,6 +261,7 @@ impl Host {
                     canonical,
                     status: ReceiptV3::Applied,
                     processed_tick,
+                    answer,
                     receipt: receipt_ref,
                 },
             );
@@ -261,26 +270,35 @@ impl Host {
     }
 
     /// The retry-cache receipt-only template length (event_seq = 0), in the
-    /// session wire's codec (D-1).
-    #[allow(clippy::too_many_arguments)]
+    /// session wire's codec (D-1). `wire` is the session's `(v3, v4, v5)`;
+    /// `answer` is the status of a v5 operation's `OperationResult`, whose
+    /// frame this is instead of a receipt's.
     pub(super) fn receipt_template_len(
         &self,
-        v3: bool,
-        v4: bool,
+        wire: (bool, bool, bool),
         epoch: [u8; 16],
         seq: u64,
         processed_tick: u64,
         status: ReceiptV3,
+        answer: Option<&OperationStatus>,
     ) -> Result<usize, HostError> {
+        let (v3, v4, v5) = wire;
         if v3 {
             let op = receipt_op_v3(epoch, seq, processed_tick, status);
             let bytes = if v4 {
-                codec_v4::encode_delta(&DeltaFrameV4 {
-                    lane: LANE_COMBAT,
-                    server_tick: processed_tick,
-                    event_seq: 0,
-                    ops: vec![DeltaOpV4::V3(op)],
-                })
+                let (ops, result) = match answer {
+                    Some(status) => (
+                        Vec::new(),
+                        Some(OperationResult {
+                            epoch,
+                            seq,
+                            tick: processed_tick,
+                            status: status.clone(),
+                        }),
+                    ),
+                    None => (vec![DeltaOpV4::V3(op)], None),
+                };
+                v5::encode_delta(v5, processed_tick, 0, ops, result)
             } else {
                 codec_v3::encode_delta(&DeltaFrameV3 {
                     lane: LANE_COMBAT,
@@ -299,6 +317,7 @@ impl Host {
         )];
         Ok(encode_frame(self.config.protocol, processed_tick, 0, &ops)?.len())
     }
+
     /// Check-only worst-case room for one accepted command (§6).
     pub(super) fn accepted_room(&self) -> Result<bool, HostError> {
         if self.last_capture >= u64::MAX - 1 {

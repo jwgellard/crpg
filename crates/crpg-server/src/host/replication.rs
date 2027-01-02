@@ -1,4 +1,4 @@
-//! Snapshot staging, paging and v3/v4 publication (F0d-2: moved out of `host.rs`, text unchanged).
+//! Snapshot staging, paging and v3/v4/v5 publication (F0d-2: moved out of `host.rs`; T204r2 wraps a v5 session's frames).
 
 use crate::capture::{CapturedView, HostOp};
 use crate::host_v3::{host_facts_image, key_of, outbox_fits, read_world, Gate, PagePlan, V3Stage};
@@ -6,7 +6,6 @@ use crate::host_v4::{outbox_fits_v4, position_rows};
 use crpg_core::EntityId;
 use crpg_net::codec_transfer;
 use crpg_net::codec_v3;
-use crpg_net::codec_v4;
 use crpg_net::facts_v3::{clock_op, host_facts_op, project_page, project_snapshot_v3, HostInput};
 use crpg_net::interest::EntityKey;
 use crpg_net::positions_v4::{project_page_v4, project_snapshot_v4};
@@ -22,7 +21,8 @@ use crpg_net::protocol_v3::{
     DeltaFrame as DeltaFrameV3, DeltaOp as DeltaOpV3, PauseRights, ReceiptStatus as ReceiptV3,
     POLICY_CLOCK_HEARTBEAT_TICKS,
 };
-use crpg_net::protocol_v4::{DeltaFrame as DeltaFrameV4, DeltaOp as DeltaOpV4, Point};
+use crpg_net::protocol_v4::{DeltaOp as DeltaOpV4, Point};
+use crpg_net::protocol_v5::{OperationResult, OperationStatus};
 use crpg_net::transfer_v3;
 use crpg_sim::{HistoryEnvelope, HistoryEvent};
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,6 +36,7 @@ use super::frames::{commit_v3_stage, pace_session, push_frames, V3_ENCODE};
 use super::grants::{id_map, lookup};
 use super::peer_view::PeerView;
 use super::receipts::receipt_op_v3;
+use super::v5;
 
 impl Host {
     /// S§7: stages one snapshot transfer for `peer`, atomically. Steps 1–5
@@ -341,22 +342,7 @@ impl Host {
         let mut ops: Vec<DeltaOpV4> = page.ops;
         ops.push(DeltaOpV4::V3(clock.clone()));
         ops.push(DeltaOpV4::V3(host_facts_op(&input, v3.fact_grants.host)));
-        let spans = codec_v4::frame_spans(&ops).map_err(|_| HostError::Invariant(V3_ENCODE))?;
-        let mut deltas: Vec<(u64, Vec<u8>)> = Vec::new();
-        let mut event_seq = session.next_event_seq;
-        for span in spans {
-            let bytes = codec_v4::encode_delta(&DeltaFrameV4 {
-                lane: LANE_COMBAT,
-                server_tick: tick,
-                event_seq,
-                ops: ops[span].to_vec(),
-            })
-            .map_err(|_| HostError::Invariant(V3_ENCODE))?;
-            deltas.push((event_seq, bytes));
-            event_seq = event_seq
-                .checked_add(1)
-                .ok_or(HostError::CounterExhausted)?;
-        }
+        let deltas = v5::encode_page(v3.v5, tick, session.next_event_seq, ops, None)?;
         let count = frames.len() + usize::from(cancel.is_some()) + deltas.len();
         let bytes = frames.iter().map(Vec::len).sum::<usize>()
             + cancel.as_ref().map_or(0, Vec::len)
@@ -434,11 +420,12 @@ impl Host {
         session: &Session,
         events: &[HistoryEnvelope],
         receipt: Option<DeltaOpV3>,
+        result: Option<OperationResult>,
         involved: Option<&BTreeSet<EntityId>>,
         heartbeat: bool,
     ) -> Result<PagePlan, HostError> {
         if session.v3.as_ref().is_some_and(|v3| v3.v4.is_some()) {
-            self.plan_v4_page(session, events, receipt, involved, heartbeat)
+            self.plan_v4_page_with(session, events, receipt, result, involved, heartbeat)
         } else {
             self.plan_v3_page(session, events, receipt, involved, heartbeat)
         }
@@ -589,11 +576,27 @@ impl Host {
     /// `project_page_v4` on clones of the three views and B-4's rows, so the
     /// `Position` ops are the page's tail; a `Moved` event is disclosed only
     /// when the same page carries a granted row for its entity (Reading 17).
+    #[cfg(test)]
     pub(super) fn plan_v4_page(
         &self,
         session: &Session,
         events: &[HistoryEnvelope],
         receipt: Option<DeltaOpV3>,
+        involved: Option<&BTreeSet<EntityId>>,
+        heartbeat: bool,
+    ) -> Result<PagePlan, HostError> {
+        self.plan_v4_page_with(session, events, receipt, None, involved, heartbeat)
+    }
+
+    /// [`plan_v4_page`](Self::plan_v4_page) whose lead may instead be a v5
+    /// session's `OperationResult` (T204r2 V-7): `result` takes the receipt's
+    /// place, and a v5 session's frames are wrapped (V-9).
+    pub(super) fn plan_v4_page_with(
+        &self,
+        session: &Session,
+        events: &[HistoryEnvelope],
+        receipt: Option<DeltaOpV3>,
+        result: Option<OperationResult>,
         involved: Option<&BTreeSet<EntityId>>,
         heartbeat: bool,
     ) -> Result<PagePlan, HostError> {
@@ -695,24 +698,11 @@ impl Host {
             ops.push(DeltaOpV4::V3(host_facts_op(&input, v3.fact_grants.host)));
         }
         // (5, 6) No ops: no frame. Else one frame per span.
-        let mut frames: Vec<(u64, Vec<u8>)> = Vec::new();
-        if !ops.is_empty() {
-            let spans = codec_v4::frame_spans(&ops).map_err(|_| HostError::Invariant(V3_ENCODE))?;
-            let mut event_seq = session.next_event_seq;
-            for span in spans {
-                let bytes = codec_v4::encode_delta(&DeltaFrameV4 {
-                    lane: LANE_COMBAT,
-                    server_tick: tick,
-                    event_seq,
-                    ops: ops[span].to_vec(),
-                })
-                .map_err(|_| HostError::Invariant(V3_ENCODE))?;
-                frames.push((event_seq, bytes));
-                event_seq = event_seq
-                    .checked_add(1)
-                    .ok_or(HostError::CounterExhausted)?;
-            }
-        }
+        let frames: Vec<(u64, Vec<u8>)> = if ops.is_empty() && result.is_none() {
+            Vec::new()
+        } else {
+            v5::encode_page(v3.v5, tick, session.next_event_seq, ops, result)?
+        };
         let capture = involved.filter(|_| !frames.is_empty()).map(|involved| {
             let after_ids = id_map(world, &session.grants, &view, None);
             let after = PeerView {
@@ -749,6 +739,7 @@ impl Host {
         session: &Session,
         events: &[HistoryEnvelope],
         receipt: Option<DeltaOpV3>,
+        result: Option<OperationResult>,
         involved: Option<&BTreeSet<EntityId>>,
         heartbeat: bool,
     ) -> V3Decision {
@@ -763,12 +754,12 @@ impl Host {
                 return V3Decision::Hold { close: false };
             }
         }
-        let (events, receipt) = if throttle.is_some() {
-            (&[][..], None)
+        let (events, receipt, result) = if throttle.is_some() {
+            (&[][..], None, None)
         } else {
-            (events, receipt)
+            (events, receipt, result)
         };
-        let Ok(plan) = self.plan_page(session, events, receipt, involved, heartbeat) else {
+        let Ok(plan) = self.plan_page(session, events, receipt, result, involved, heartbeat) else {
             return V3Decision::Fence;
         };
         let bytes: usize = plan.frames.iter().map(|(_, bytes)| bytes.len()).sum();
@@ -793,7 +784,7 @@ impl Host {
         &self,
         only: Option<PeerHandle>,
         events: &[HistoryEnvelope],
-        origin: Option<(PeerHandle, u64)>,
+        origin: Option<(PeerHandle, u64, bool)>,
         involved: Option<&BTreeSet<EntityId>>,
         heartbeat: bool,
     ) -> Vec<(PeerHandle, V3Decision)> {
@@ -804,12 +795,24 @@ impl Host {
                 session.v3.is_some() && only.is_none_or(|one| one == **handle)
             })
             .map(|(handle, session)| {
-                let receipt = origin
-                    .filter(|(originator, _)| originator == handle)
-                    .map(|(_, seq)| receipt_op_v3(session.epoch, seq, tick, ReceiptV3::Applied));
+                let lead = origin.filter(|(originator, _, _)| originator == handle);
+                // An answered operation frame's lead is its `OperationResult`
+                // (V-7); every other accepted frame's is the `Applied` receipt.
+                let answered = lead.is_some_and(|(_, _, answers)| answers);
+                let receipt = lead
+                    .filter(|_| !answered)
+                    .map(|(_, seq, _)| receipt_op_v3(session.epoch, seq, tick, ReceiptV3::Applied));
+                let result = lead
+                    .filter(|_| answered)
+                    .map(|(_, seq, _)| OperationResult {
+                        epoch: session.epoch,
+                        seq,
+                        tick,
+                        status: OperationStatus::Applied,
+                    });
                 (
                     *handle,
-                    self.decide_v3(session, events, receipt, involved, heartbeat),
+                    self.decide_v3(session, events, receipt, result, involved, heartbeat),
                 )
             })
             .collect()
