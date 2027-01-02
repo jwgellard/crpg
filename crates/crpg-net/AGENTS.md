@@ -278,6 +278,17 @@ ignored: it is the shrunk counterexample, and losing it loses the regression.
   (4,046) wherever it appears**, so it fits any intent frame; **a later v5 op
   tag moves only the `D5` op-tag row** of `tests/hostile_delta.rs`.
 
+- *2027-01-02 (UTC), T204r1:* **v5 receiver** (`pool_v5`, `replica_v5`; see
+  architecture §"T204r1"). **`pool_v5.rs` is `pool_v4.rs` by V-1's four
+  substitutions and nothing else**: a pool fix is a fix to every pool in one
+  task, and `pool_v5_is_a_transliteration` (or V-1's `diff -B`) must stay empty.
+  **`ReplicaWorldV5` sends a `V4` op only through `ReplicaWorldV4::apply_op`
+  and commits a frame only whole**: never copy a v3 or v4 rule into it, and
+  never apply an op to `self` before the last check has passed. **An
+  `OperationResult` is a notice**: check its epoch (`WrongEpoch`) and store
+  nothing; T203e adds fields to this file but must not add a `ReplicaError`
+  variant or change a signature.
+
 ## Agent log
 
 - 2026-09-29 (UTC) · opencode/gpt-6-astra + T021 review fixes · Added overflow-regression and transport-backed retry requirements. The checks prevent wrapped length acceptance and keep exactly-once evidence tied to admission and delivery paths.
@@ -330,3 +341,4 @@ ignored: it is the shrunk counterexample, and losing it loses the regression.
 - 2026-11-17 (UTC) · opencode-go/deepseek-v4.1-flash + T042a · Added the malicious-client suite trap (a new server-facing decoder is a new `Wire` row in the same task; never relax `stable` or W-12 exactness for a decoder change) and corrected the decode-order claims in the architecture invariant and two codec comments, with the DoD count 728.
 - 2026-11-20 (UTC) · opencode-go/deepseek-v4.1-flash + T042b-docs · Added the hostile-server trap that a new client-side decoder is a new fixture and row in `tests/hostile_*.rs` and that `check_corruption` is never relaxed; doc-only, no count change.
 - 2026-12-26 (UTC) · claude-code/claude-sonnet-5-5 + T203a · Added the protocol v5 wire-core trap entry (v4 wrap through `codec_v4` only, retired intent tags, `RefusalCode` not `RejectionCode`, the call bound, the `D5` op-tag row).
+- 2027-01-02 (UTC) · claude-code/claude-sonnet-5-5 + T204r1 · Added the v5 receiver trap entry (the pool is V-1's transliteration of v4; v4 ops only through `apply_op` and a frame commits whole; an `OperationResult` is an epoch-checked notice).

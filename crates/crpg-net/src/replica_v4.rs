@@ -173,7 +173,7 @@ impl ReplicaWorldV4 {
     }
 
     /// Applies one op to the working state, in the contract's check order.
-    fn apply_op(&mut self, op: &DeltaOp, server_tick: u64) -> Result<(), ReplicaError> {
+    pub(crate) fn apply_op(&mut self, op: &DeltaOp, server_tick: u64) -> Result<(), ReplicaError> {
         match op {
             DeltaOp::V3(op) => {
                 self.inner.apply_op(op)?;
