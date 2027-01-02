@@ -61,6 +61,7 @@ mod g25_bootstrap;
 mod g28_campaign;
 mod g40_v5_session;
 mod g41_v5_session_contract;
+mod g43_v5_session_gaps;
 
 use self::g01_session_defence::{ack_all, eid, fixture_host, full_grants, hide_b};
 use self::g02_read_api::net;
