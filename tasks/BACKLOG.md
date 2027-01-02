@@ -565,7 +565,7 @@ One row per ADR-0039 Follow-on row; a row naming two crates is one task per crat
 | T203d | open | — | ADR-0039 F0g part d: the per-seat filter `seat_v5` (`crpg-net`; kind C, S, H-filter; depends on T203c) |
 | T203e | open | — | ADR-0039 F0g part e: `pool_v5` and `replica_v5` (`crpg-net`; kind C, S; depends on T203d) |
 | T204 | open | — | ADR-0039 F0h: Host v5 sessions (`crpg-server`; kind C, S, H-filter; depends on F0f, F0g) |
-| T204r | contract approved (`tasks/T204r.md`, D116); r5 done on the S175 batch; r3 and r1 next | — | D114, D115: the first playable rest: v5 receiver slice (`crpg-net`), `encounter.release` (`crpg-sim`), v5 sessions and the release policy (`crpg-server`), rest demo data, bridge and Rest scene (`crpg-godot`, `apps/client`); kind C, S; r2 and r4 after T200a |
+| T204r | contract approved (`tasks/T204r.md`, D116); r5, r3 and r1 merged on the S175 batch (D119); r2 building | — | D114, D115: the first playable rest: v5 receiver slice (`crpg-net`), `encounter.release` (`crpg-sim`), v5 sessions and the release policy (`crpg-server`), rest demo data, bridge and Rest scene (`crpg-godot`, `apps/client`); kind C, S; r2 and r4 after T200a |
 | T204s | open | — | D116 (3A): each ruleset says whether a dead creature may rest; today it may (T182e) (`crpg-data`, `crpg-sim`; kind C) |
 | T231 | open | — | Flaky CI test `movement_silent_loss_then_resume` (`crpg-server`, test only): the last wait never pumps the host, so a second receipt stays queued when the first is still unwritten; pump while reading, same deadline |
 | F11r | contract proposed, waits for the user (`tasks/F11r.md` on `task/F11r-contract`) | — | D114: the first playable travel: one active area at a time, Glade in the rest demo, a Travel button (`crpg-server`, data, `crpg-godot`, `apps/client`); kind C, S; after T200b and T204r |
@@ -1052,3 +1052,4 @@ Record it here, one line per week.
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D116 · Marked T204r approved and T200a merged, and added T204s (from decision 3A) and T231 (a flaky test seen on PR #136's CI).
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + S175 bookkeeping · Updated T200 and T204r and added F11r, so the rows match the batch.
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D118 · Marked T200b merged, so the row matches the batch.
+- 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + D119 · Marked T204r3 and T204r1 merged and T204r2 building, so the row matches the batch.
