@@ -620,6 +620,54 @@ shape.
   receives no `Position` or `Moved` op and keeps byte-identical entries and
   capture views whether or not a v4 session shares the host.
 
+## Protocol v5 sessions (T204r2)
+
+`Host::bind_v5_peer` binds a v4 session (lane 1, positions, the `0x82` first
+delivery) whose lane-0 frames are v5's; `session_wire` reports 5. The state is
+one flag, `V3Session.v5`, beside the v4 state; everything that keys on "v4"
+(lane 1, samples, position withholding, the turn-based move and the
+real-time approach) is unchanged.
+
+- **Decode.** `admission.rs`'s `decode` returns a private `Decoded`: a v5
+  body 3 to 6 is the v4 `Frame` it is, run exactly as on a v4 session; body 7
+  is a `host/v5.rs` `OperationFrame`. Canonical bytes on a v5 session are
+  `codec_v5::encode_intent` of the decoded frame.
+- **Intercept.** At step 5 an `OperationFrame` goes to `v5::resolve`, never to
+  `resolve_v3` or `resolve_action`. A mode-1 frame (a preview) is answered by
+  the wrapped `Receipt`, rejected `UnknownMessage`, before anything is
+  resolved, and commits nothing (`PreviewAnswer` is T203b's).
+- **Resolution order, first failure wins** (every refusal is a status with no
+  world text): (a) the id, as `registry.admit` reports it with no target
+  (codes 1, 2); (b) a target with no entity in the seat's current
+  `InterestView` (5), which is where a hidden and a never-issued target meet;
+  (c) `admit` with the resolved target (3, 4, 5); (d) an actor unmapped in the
+  view or not in the seat's control (6), where a hidden, a never-issued and an
+  uncontrolled actor meet; then the entry's steps 4 to 7. Nothing tells a
+  player of a creature it may not see, and an uncontrolled creature's state
+  reaches no byte of the answer.
+- **The combat ids keep v4's path.** `combat.use_ability`, `combat.end_turn`
+  and `combat.stop` also need the grants `resolve_v3` needs (`action_target`
+  on the target at (b), `action_actor` on the actor at (d)); `v5::resolve`
+  then builds the `CombatAction` whose `to_operation()` is the call's
+  operation and returns `Resolved::combat`, so everything after step 5
+  (`validate_action`, the turn-based walk, the real-time approach, C-2's move
+  checks, the reservation, the B-4 bookkeeping) runs unchanged. Every refusal
+  on that path answers `[1, 7, 0]`.
+- **One answer.** A mode-0 operation that resolved or was refused by its own
+  resolution gets one `OperationResult` in the place a v4 receipt takes (the
+  accepted page's lead, or `reject`'s frame); everything else (a codec, seq,
+  tick or preview refusal) gets one `Receipt`. `CacheEntry.answer` keeps the
+  status, so an equal resend re-sends the same result once the first was
+  delivered and nothing otherwise. A capacity failure answers and caches
+  nothing. The receipt code stored for an answered refusal (`AdmissionResult`,
+  `CacheEntry.status`) is `NotAuthorized` for codes 5 and 6 and
+  `IllegalAction` otherwise; the wire carries the status itself.
+- **Wrapping.** `v5::encode_page` and `encode_delta` cut and encode every
+  lane-0 delta a v4 session would get, as `DeltaOp::V4` of each op on a v5
+  session (`frame_spans` of the wrapped ops), so a frame of only v4 ops is the
+  v4 frame with byte 0 changed 4 to 5. The `0x82` transfer frames and lane 1
+  are unchanged.
+
 ## The turn-based move and samples (T037c)
 
 `DeclareMove` is the turn-based player's move on lane 0 (H3, HM-9), and every
@@ -2105,3 +2153,4 @@ a typed mutation runs through `with_area` (`Campaign::area_mut`). Contract:
 - 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T200a · Added "The host holds a `Campaign` (T200a)" for the one-area campaign field, the unchanged hash and what still enters through `HistoryWorld`, so the doc matches the host after T200a.
 - 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T200b · Added "Checkpoint version 3" under the host-records section and moved operations out of "not moved yet", so the doc matches the campaign-aware entry and save.
 - 2027-01-02 (UTC) · claude-code/opus-5.6 (manager) + T200b review · Named `Campaign::apply_operation` in "One operation entry", because T200b moved the call there.
+- 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T204r2 · Added "Protocol v5 sessions (T204r2)" for the v5 binding, decode and intercept, the disclosure-safe resolution order, the one-answer and resend rules and the delta wrapping, so the doc matches a host that serves v5 operations.

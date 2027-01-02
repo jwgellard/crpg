@@ -39,6 +39,7 @@ use crpg_net::protocol_v3::{
     AutoPauseToggles, PauseReason, ReceiptStatus as ReceiptV3, RejectionCode as CodeV3,
 };
 use crpg_net::protocol_v4::IntentBody as IntentBodyV4;
+use crpg_net::protocol_v5::OperationStatus;
 use crpg_net::resume::SessionFence;
 use crpg_net::sim::{QueueCaps, RateCaps, TokenBucket};
 use crpg_sim::{
@@ -75,6 +76,7 @@ mod records;
 mod replication;
 mod resolve;
 mod transfer;
+mod v5;
 
 use self::bootstrap::Attachment;
 pub(crate) use self::grants::{
@@ -718,6 +720,10 @@ struct CacheEntry {
     /// `From`, losslessly); the trusted API reports its v1 projection.
     status: ReceiptV3,
     processed_tick: u64,
+    /// The v5 answer of an operation frame (T204r2 V-7): `Some` when the
+    /// entry's one reply is an `OperationResult` with this status, `None` when
+    /// it is a `Receipt` whose status is `status`.
+    answer: Option<OperationStatus>,
     /// `(delivery generation, ordinal)` of the most recently issued
     /// receipt frame, if any.
     receipt: Option<(u64, u64)>,
@@ -855,11 +861,25 @@ struct Frame {
     body: IntentBodyV4,
 }
 
-/// The two header fields the capture steps read from an intent, so that both
-/// the v1/v2 and the v3 frame feed one commit.
+/// One lane-0 frame as decoded by its session's codec: a v1 to v4 verb as a
+/// [`Frame`], or a v5 operation (T204r2 V-2).
+#[derive(Debug, Clone)]
+enum Decoded {
+    /// A v1 to v5 control or combat verb in the v4 vocabulary.
+    V4(Frame),
+    /// A v5 operation call.
+    Operation(v5::OperationFrame),
+}
+
+/// The header fields the capture steps read from an intent, so that the
+/// v1/v2, the v3 and the v5 frame feed one commit.
 trait IntentHeader {
     fn header_epoch(&self) -> [u8; 16];
     fn header_seq(&self) -> u64;
+    /// Whether this frame's one reply is an `OperationResult` (T204r2 V-7).
+    fn header_answers(&self) -> bool {
+        false
+    }
 }
 
 impl IntentHeader for Frame {
@@ -877,6 +897,49 @@ impl IntentHeader for IntentFrame {
     }
     fn header_seq(&self) -> u64 {
         self.seq
+    }
+}
+
+impl IntentHeader for v5::OperationFrame {
+    fn header_epoch(&self) -> [u8; 16] {
+        self.epoch
+    }
+    fn header_seq(&self) -> u64 {
+        self.seq
+    }
+    fn header_answers(&self) -> bool {
+        // A mode-1 frame is a preview: it gets the wrapped `Receipt`.
+        !self.preview
+    }
+}
+
+impl IntentHeader for Decoded {
+    fn header_epoch(&self) -> [u8; 16] {
+        match self {
+            Self::V4(frame) => frame.header_epoch(),
+            Self::Operation(frame) => frame.header_epoch(),
+        }
+    }
+    fn header_seq(&self) -> u64 {
+        match self {
+            Self::V4(frame) => frame.header_seq(),
+            Self::Operation(frame) => frame.header_seq(),
+        }
+    }
+    fn header_answers(&self) -> bool {
+        match self {
+            Self::V4(frame) => frame.header_answers(),
+            Self::Operation(frame) => frame.header_answers(),
+        }
+    }
+}
+
+impl Decoded {
+    fn observed_tick(&self) -> u64 {
+        match self {
+            Self::V4(frame) => frame.observed_tick,
+            Self::Operation(frame) => frame.observed_tick,
+        }
     }
 }
 

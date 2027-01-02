@@ -16,27 +16,28 @@ use crpg_net::protocol_v3::{
     ReceiptStatus as ReceiptV3, RejectionCode as CodeV3,
 };
 use crpg_net::protocol_v4::{
-    DeltaFrame as DeltaFrameV4, DeltaOp as DeltaOpV4, IntentBody as IntentBodyV4,
-    IntentFrame as IntentFrameV4,
+    DeltaOp as DeltaOpV4, IntentBody as IntentBodyV4, IntentFrame as IntentFrameV4,
 };
+use crpg_net::protocol_v5::{OperationResult, OperationStatus};
 use crpg_sim::{
     validate_action, validate_move, CombatAction, CombatError, EncounterMode, HistoryError,
-    MoveError, MoveRoute, RouteTag,
+    MoveError, MoveRoute, OperationRefusal, RouteTag,
 };
 
 use super::{
-    Accepted, AdmissionResult, Approach, CacheEntry, Frame, Host, HostError, IngestDisposition,
-    Intent, LoggedFrame, PeerHandle, ProtocolSelection, PumpSummary, Resolved, Session,
-    StagedCommand, Step,
+    Accepted, AdmissionResult, Approach, CacheEntry, Decoded, Frame, Host, HostError,
+    IngestDisposition, Intent, IntentHeader, LoggedFrame, PeerHandle, ProtocolSelection,
+    PumpSummary, Resolved, Session, StagedCommand, Step,
 };
 
 use super::frames::{encode_frame, map_codec, push_frames, V3_ENCODE};
-use super::operation::{as_performed, OperationAuthority};
+use super::operation::{as_performed, OperationAuthority, OperationRejection};
 use super::receipts::{
     cache_insert, code, receipt_gate, receipt_op, receipt_op_v3, record_throttle, refusal_code,
     trusted_status, try_consume_failure,
 };
 use super::resolve::{approachable, body_v3, resolve_action, resolve_v3};
+use super::v5;
 
 impl Host {
     // -- ingress and admission ---------------------------------------------
@@ -120,7 +121,7 @@ impl Host {
                     let seq = self
                         .decode(staged.peer, &staged.bytes)
                         .ok()
-                        .map(|frame| frame.seq);
+                        .map(|frame| frame.header_seq());
                     summary.backpressured = 1;
                     summary.results.push(AdmissionResult {
                         peer: staged.peer,
@@ -158,34 +159,37 @@ impl Host {
     /// `bind_v4_peer`, v3 for `bind_v3_peer`, else the host-wide v1/v2
     /// (T141d D-1, T037b B-2). A peer with no session decodes with the
     /// host-wide codec (and is then `SessionExpired`).
-    fn decode(&self, peer: PeerHandle, bytes: &[u8]) -> Result<Frame, CodecError> {
+    fn decode(&self, peer: PeerHandle, bytes: &[u8]) -> Result<Decoded, CodecError> {
         if let Some(session) = self.sessions.get(&peer) {
             if let Some(v3) = session.v3.as_ref() {
+                if v3.v5 {
+                    return v5::decode(bytes);
+                }
                 if v3.v4.is_some() {
                     let frame = codec_v4::decode_intent(bytes)?;
-                    return Ok(Frame {
+                    return Ok(Decoded::V4(Frame {
                         epoch: frame.epoch,
                         seq: frame.seq,
                         observed_tick: frame.observed_tick,
                         actor: frame.actor,
                         body: frame.body,
-                    });
+                    }));
                 }
                 let frame = codec_v3::decode_intent(bytes)?;
-                return Ok(Frame {
+                return Ok(Decoded::V4(Frame {
                     epoch: frame.epoch,
                     seq: frame.seq,
                     observed_tick: frame.observed_tick,
                     actor: frame.actor,
                     body: frame.body.into(),
-                });
+                }));
             }
         }
         let frame = match self.config.protocol {
             ProtocolSelection::V1 => codec::decode_intent(bytes),
             ProtocolSelection::V2 => codec_v2::decode_intent(bytes),
         }?;
-        Ok(Frame {
+        Ok(Decoded::V4(Frame {
             epoch: frame.epoch,
             seq: frame.seq,
             observed_tick: frame.observed_tick,
@@ -196,7 +200,7 @@ impl Host {
                 }
                 IntentBody::EndTurn => IntentBodyV4::EndTurn,
             },
-        })
+        }))
     }
 
     /// The canonical bytes of `frame` in its session's codec (D-1); the raw
@@ -261,8 +265,8 @@ impl Host {
             dropped: false,
         };
         // 1. Decode with the session's codec; identity code map.
-        let frame = match self.decode(peer, &staged.bytes) {
-            Ok(frame) => frame,
+        let decoded = match self.decode(peer, &staged.bytes) {
+            Ok(decoded) => decoded,
             Err(error) => {
                 return Ok(removed(
                     None,
@@ -271,7 +275,8 @@ impl Host {
                 ));
             }
         };
-        let seq = Some(frame.seq);
+        let frame_seq = decoded.header_seq();
+        let seq = Some(frame_seq);
         // 2. Session epoch of the staged peer.
         let Some(session) = self.sessions.get(&peer) else {
             return Ok(removed(
@@ -280,7 +285,7 @@ impl Host {
                 false,
             ));
         };
-        if frame.epoch != session.epoch {
+        if decoded.header_epoch() != session.epoch {
             return Ok(removed(
                 seq,
                 ReceiptStatus::Rejected(RejectionCode::SessionExpired),
@@ -293,10 +298,14 @@ impl Host {
             .as_ref()
             .is_some_and(|session| session.v4.is_some());
         // 3. Seq/cache, cache-first.
-        let canonical = self.canonical(v3, v4, &frame, &staged.bytes);
-        if let Some(entry) = session.cache.iter().find(|entry| entry.seq == frame.seq) {
+        let canonical = match &decoded {
+            _ if v5::is_v5(session) => v5::canonical(&decoded, &staged.bytes),
+            Decoded::V4(frame) => self.canonical(v3, v4, frame, &staged.bytes),
+            Decoded::Operation(_) => staged.bytes.clone(),
+        };
+        if let Some(entry) = session.cache.iter().find(|entry| entry.seq == frame_seq) {
             if entry.canonical == canonical {
-                return self.cache_hit(peer, frame.seq, now_ms);
+                return self.cache_hit(peer, frame_seq, now_ms);
             }
             self.fence(peer);
             return Ok(removed(
@@ -312,14 +321,14 @@ impl Host {
                 false,
             ));
         }
-        if frame.seq > session.next_new_seq {
+        if frame_seq > session.next_new_seq {
             return Ok(removed(
                 seq,
                 ReceiptStatus::Rejected(RejectionCode::SeqGap),
                 false,
             ));
         }
-        if frame.seq < session.next_new_seq {
+        if frame_seq < session.next_new_seq {
             return Ok(removed(
                 seq,
                 ReceiptStatus::Rejected(RejectionCode::StaleSeq),
@@ -329,23 +338,50 @@ impl Host {
         // 4. Freshness against the server tick.
         let server_tick = self.server_tick();
         let mut terminal: Option<(CodeV3, Option<CombatError>)> = None;
-        if frame.observed_tick > server_tick {
+        let observed_tick = decoded.observed_tick();
+        if observed_tick > server_tick {
             terminal = Some((RejectionCode::FutureTick.into(), None));
-        } else if frame.observed_tick < server_tick.saturating_sub(POLICY_OBSERVED_TICK_WINDOW) {
+        } else if observed_tick < server_tick.saturating_sub(POLICY_OBSERVED_TICK_WINDOW) {
             terminal = Some((RejectionCode::StaleTick.into(), None));
         }
         // 5. Mapping / ownership / disclosure-gated identity (D-2).
         let mut resolved = None;
+        // V-7: the status a refused operation frame answers with, when its
+        // refusal came from the operation's own resolution (Reading 5).
+        let mut answer: Option<OperationStatus> = None;
         if terminal.is_none() {
-            let found = match &session.v3 {
-                Some(v3_session) => resolve_v3(self.held().world(), session, v3_session, &frame),
-                None => resolve_action(session, &frame).ok_or(CodeV3::NotAuthorized),
+            let found = match (&decoded, &session.v3) {
+                (Decoded::V4(frame), Some(v3_session)) => {
+                    resolve_v3(self.held().world(), session, v3_session, frame)
+                }
+                (Decoded::V4(frame), None) => {
+                    resolve_action(session, frame).ok_or(CodeV3::NotAuthorized)
+                }
+                // Reading 4: a preview is answered by the wrapped receipt,
+                // rejected `UnknownMessage`, before anything is resolved.
+                (Decoded::Operation(frame), _) if frame.preview => Err(CodeV3::UnknownMessage),
+                (Decoded::Operation(frame), Some(v3_session)) => v5::resolve(
+                    self.held().world(),
+                    &self.registry,
+                    session,
+                    v3_session,
+                    frame,
+                )
+                .map_err(|status| {
+                    let code = v5::receipt_code(&status);
+                    answer = Some(status);
+                    code
+                }),
+                // An operation frame decodes only on a v5 session.
+                (Decoded::Operation(_), None) => Err(CodeV3::NotAuthorized),
             };
             match found {
                 Ok(found) => resolved = Some(found),
                 Err(code) => terminal = Some((code, None)),
             }
         }
+        // V-5a: a refusal of a resolved combat call is `[1, 7, 0]`.
+        let combat_answer = decoded.header_answers().then(v5::combat_refusal);
         // Gameplay class through sim's single legality source (no copy).
         // B-3 (T166b): a v4 real-time strike whose only failure is
         // `OutOfRange` is an approach, not a refusal (D82a).
@@ -415,7 +451,7 @@ impl Host {
                     self.held().world(),
                     actor,
                     *destination,
-                    RouteTag(frame.seq),
+                    RouteTag(frame_seq),
                 ) {
                     Err(_) => terminal = Some((CodeV3::IllegalAction, None)),
                     Ok(route) => match validate_move(self.held().world(), actor, &route) {
@@ -430,8 +466,9 @@ impl Host {
         }
         // 6. Reservation, then 7–8 execution and commit.
         match (terminal, resolved) {
-            (Some((code, error)), _) => {
-                self.reject(peer, &frame, canonical, code, error, now_ms, !v3)
+            (Some((code, error)), resolved) => {
+                let answer = answer.or_else(|| resolved.and(combat_answer));
+                self.reject(peer, &decoded, canonical, code, error, now_ms, !v3, answer)
             }
             (None, Some(resolved)) => {
                 if !self.accepted_room()? {
@@ -466,12 +503,13 @@ impl Host {
                                 let code = refusal_code(v3, &error);
                                 return self.reject(
                                     peer,
-                                    &frame,
+                                    &decoded,
                                     canonical,
                                     code,
                                     Some(error),
                                     now_ms,
                                     false,
+                                    combat_answer.clone(),
                                 );
                             }
                             Err(_) => return Ok(Step::Blocked),
@@ -489,7 +527,7 @@ impl Host {
                     );
                     self.commit_accepted(
                         peer,
-                        &frame,
+                        &decoded,
                         canonical,
                         &Accepted::from_combat(&action, None),
                         before,
@@ -497,6 +535,33 @@ impl Host {
                     return Ok(removed(seq, ReceiptStatus::Applied, false));
                 }
                 let accepted = match &resolved.intent {
+                    // V-5: a v5 operation that is not a combat built-in. The
+                    // entry's refusal is the one answer; a capacity failure
+                    // commits nothing and stays retryable (V-7).
+                    Intent::Operation(operation) if resolved.combat.is_none() => {
+                        match self.enter_operation(OperationAuthority::Peer(peer), operation) {
+                            Ok(accepted) => accepted,
+                            Err(OperationRejection::Sim(OperationRefusal::Commit(
+                                HistoryError::SequenceExhausted
+                                | HistoryError::EventLimit
+                                | HistoryError::ByteLimit,
+                            ))) => return Ok(Step::Blocked),
+                            Err(rejection) => {
+                                let status = v5::status_of_rejection(&rejection);
+                                let code = v5::receipt_code(&status);
+                                return self.reject(
+                                    peer,
+                                    &decoded,
+                                    canonical,
+                                    code,
+                                    None,
+                                    now_ms,
+                                    false,
+                                    Some(status),
+                                );
+                            }
+                        }
+                    }
                     Intent::Operation(operation) => {
                         let entered =
                             self.enter_operation(OperationAuthority::Peer(peer), operation);
@@ -508,12 +573,13 @@ impl Host {
                                 let code = refusal_code(v3, &error);
                                 return self.reject(
                                     peer,
-                                    &frame,
+                                    &decoded,
                                     canonical,
                                     code,
                                     Some(error),
                                     now_ms,
                                     false,
+                                    combat_answer.clone(),
                                 );
                             }
                             // Sim capacity failures commit nothing: retryable.
@@ -531,12 +597,13 @@ impl Host {
                                 let code = refusal_code(v3, &error);
                                 return self.reject(
                                     peer,
-                                    &frame,
+                                    &decoded,
                                     canonical,
                                     code,
                                     Some(error),
                                     now_ms,
                                     false,
+                                    combat_answer.clone(),
                                 );
                             }
                             Err(_) => return Ok(Step::Blocked),
@@ -556,23 +623,25 @@ impl Host {
                                 let code = code(&error);
                                 return self.reject(
                                     peer,
-                                    &frame,
+                                    &decoded,
                                     canonical,
                                     code,
                                     Some(error),
                                     now_ms,
                                     false,
+                                    combat_answer.clone(),
                                 );
                             }
                             Err(HistoryError::Move(_)) => {
                                 return self.reject(
                                     peer,
-                                    &frame,
+                                    &decoded,
                                     canonical,
                                     CodeV3::IllegalAction,
                                     None,
                                     now_ms,
                                     false,
+                                    combat_answer.clone(),
                                 );
                             }
                             // Sim capacity failures commit nothing: retryable.
@@ -597,7 +666,7 @@ impl Host {
                         }
                     }
                 };
-                self.commit_accepted(peer, &frame, canonical, &accepted, before)?;
+                self.commit_accepted(peer, &decoded, canonical, &accepted, before)?;
                 // E-3 (T166e): the strike follows its move at once as a host
                 // action, with its own record, only when the move brought it
                 // into reach (D82b (a)). The entry cannot have survived the
@@ -634,21 +703,27 @@ impl Host {
     /// receipt must fit its egress room (`block`, else the head stays staged);
     /// a v3 session never blocks: its receipt is logged when it fits and
     /// dropped otherwise, and the client's retry recovers it (Reading 12).
+    /// `answer` is `None` for today's receipt; `Some(status)` sends a v5
+    /// `OperationResult` with that status in the receipt's place (V-7), under
+    /// the same egress gate, failure spend and `last_combat_error`.
     #[allow(clippy::too_many_arguments)]
     fn reject(
         &mut self,
         peer: PeerHandle,
-        frame: &Frame,
+        frame: &impl IntentHeader,
         canonical: Vec<u8>,
         code: CodeV3,
         error: Option<CombatError>,
         now_ms: u64,
         block: bool,
+        answer: Option<OperationStatus>,
     ) -> Result<Step, HostError> {
         let server_tick = self.server_tick();
+        let frame_seq = frame.header_seq();
         let status = ReceiptV3::Rejected(code);
         let session = self.sessions.get(&peer).expect("bound by caller");
-        let receipt = self.receipt_frame(session, frame.seq, server_tick, status)?;
+        let receipt =
+            self.receipt_frame(session, frame_seq, server_tick, status, answer.as_ref())?;
         let fits = self.room(session, std::slice::from_ref(&receipt));
         let receipt = if session.v3.is_some() {
             // The throttle decides too (D-6, E-2): a receipt is one delta
@@ -666,12 +741,19 @@ impl Host {
         if let Some(error) = error {
             self.last_combat_error = Some(error);
         }
-        let dropped =
-            self.commit_rejection(peer, frame, canonical, status, server_tick, receipt, now_ms)?;
+        let dropped = self.commit_rejection(
+            peer,
+            (frame.header_epoch(), frame_seq),
+            canonical,
+            (status, answer),
+            server_tick,
+            receipt,
+            now_ms,
+        )?;
         Ok(Step::Removed {
             result: AdmissionResult {
                 peer,
-                seq: Some(frame.seq),
+                seq: Some(frame_seq),
                 status: trusted_status(status),
                 cached: false,
                 retained_in_ingress: false,
@@ -690,12 +772,14 @@ impl Host {
             .find(|entry| entry.seq == seq)
             .expect("hit by caller");
         let status = entry.status;
+        let answer = entry.answer.clone();
         let deliverable = entry.receipt.is_some_and(|(generation, ordinal)| {
             generation == session.generation && ordinal > session.delivered
         });
         let mut dropped = false;
         if !deliverable && !session.resync_pending {
-            let frame = self.receipt_frame(session, seq, entry.processed_tick, status)?;
+            let frame =
+                self.receipt_frame(session, seq, entry.processed_tick, status, answer.as_ref())?;
             // Best effort under the egress caps: a cache hit reserves nothing,
             // and the sender's next identical retry recovers the receipt.
             // A v3 session's receipt is also a throttled delta frame (E-2).
@@ -750,16 +834,31 @@ impl Host {
         seq: u64,
         processed_tick: u64,
         status: ReceiptV3,
+        answer: Option<&OperationStatus>,
     ) -> Result<LoggedFrame, HostError> {
         let bytes = if session.v3.is_some() {
             let op = receipt_op_v3(session.epoch, seq, processed_tick, status);
             if session.v3.as_ref().is_some_and(|v3| v3.v4.is_some()) {
-                codec_v4::encode_delta(&DeltaFrameV4 {
-                    lane: LANE_COMBAT,
-                    server_tick: self.server_tick(),
-                    event_seq: session.next_event_seq,
-                    ops: vec![DeltaOpV4::V3(op)],
-                })
+                // V-7: an answered operation's one reply is its result.
+                let (ops, result) = match answer {
+                    Some(status) => (
+                        Vec::new(),
+                        Some(OperationResult {
+                            epoch: session.epoch,
+                            seq,
+                            tick: processed_tick,
+                            status: status.clone(),
+                        }),
+                    ),
+                    None => (vec![DeltaOpV4::V3(op)], None),
+                };
+                v5::encode_delta(
+                    v5::is_v5(session),
+                    self.server_tick(),
+                    session.next_event_seq,
+                    ops,
+                    result,
+                )
                 .map_err(|_| HostError::Invariant(V3_ENCODE))?
             } else {
                 codec_v3::encode_delta(&DeltaFrameV3 {
@@ -798,9 +897,9 @@ impl Host {
     fn commit_rejection(
         &mut self,
         peer: PeerHandle,
-        frame: &Frame,
+        header: ([u8; 16], u64),
         canonical: Vec<u8>,
-        status: ReceiptV3,
+        (status, answer): (ReceiptV3, Option<OperationStatus>),
         processed_tick: u64,
         receipt: Option<LoggedFrame>,
         now_ms: u64,
@@ -814,16 +913,25 @@ impl Host {
             .get(&peer)
             .and_then(|session| session.v3.as_ref())
             .is_some_and(|session| session.v4.is_some());
-        let template =
-            self.receipt_template_len(v3, v4, frame.epoch, frame.seq, processed_tick, status)?;
+        let (epoch, seq) = header;
+        let v5 = self.sessions.get(&peer).is_some_and(v5::is_v5);
+        let template = self.receipt_template_len(
+            (v3, v4, v5),
+            epoch,
+            seq,
+            processed_tick,
+            status,
+            answer.as_ref(),
+        )?;
         let session = self.sessions.get_mut(&peer).expect("bound by caller");
-        session.next_new_seq = frame.seq + 1;
+        session.next_new_seq = seq + 1;
         let mut entry = CacheEntry {
-            seq: frame.seq,
+            seq,
             bytes: canonical.len() + template,
             canonical,
             status,
             processed_tick,
+            answer,
             receipt: None,
         };
         // A pending resync stages the fresh state first; the sender's retry

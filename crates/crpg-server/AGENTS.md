@@ -911,6 +911,25 @@ production child file imports by name from the defining module (no glob).
   `authority_hash` is `history_hash` of that area, so every save and hash is
   byte-identical to the one-`HistoryWorld` host.
 
+### Protocol v5 sessions (T204r2)
+
+- `bind_v5_peer` is `bind_v4_peer` with `V3Session.v5` set: test a v5 session
+  with `v3.v5` or `v5::is_v5`, and check it before `v3.v4`, because a v5
+  session has v4 state too (`session_wire` is 5). Any new lane-0 delta a v4
+  session receives must be encoded through `v5::encode_page` or
+  `v5::encode_delta`, or a v5 session gets a v4 frame it cannot decode.
+- An `OperationFrame` never reaches `resolve_v3` or `resolve_action`, and
+  `host/v5.rs::resolve` keeps the order (a) id, (b) target in the view, (c)
+  `admit`, (d) actor in view and control. Do not add a check that answers a
+  hidden, a never-issued or an uncontrolled creature differently from the
+  others, and do not put world text or a count in a status: a refusal is a
+  code and at most a well-formed rule id.
+- A v5 operation's one reply is an `OperationResult` (`reject`'s `answer`, or
+  the accepted page's lead with `IntentHeader::header_answers`); a frame-level
+  refusal stays a `Receipt`. `CacheEntry.answer` is what a resend re-sends.
+- The three combat ids go through `Resolved::combat`, so the approach path is
+  v4's; `tests/host_approach_v5.rs` compares it with a v4 session step by step.
+
 ## Agent log
 
 - 2026-10-04 (UTC) · claude-code + T022 · Opened the crate contract with the host invariants, the D20 dependency boundary, the gate list and the traps found while implementing T022, so later transport and persistence tasks start from the as-built rules.
@@ -968,3 +987,4 @@ production child file imports by name from the defining module (no glob).
 - 2026-12-28 (UTC) · opencode-go/deepseek-v4.1-flash + T196g · Rewrote the T040b binary-surface paragraph for the campaign-directory configuration, `mode`/`seed`, slot invitations, the `ai` flag and the removed keys and F0x guard, and updated the T176 and sidecar notes, so the crate contract matches the binary on a campaign directory.
 - 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T200a · Made invariant 1 name the `Campaign` and added the one-loaded-area trap, so the contract matches a host that holds a `Campaign` with one area.
 - 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T200b · Named `CHECKPOINT_VERSION_CAMPAIGN`, widened the write-version trap to version 3 and the bound rule to campaign state, so the contract matches a host that saves campaign state.
+- 2027-01-02 (UTC) · claude-code/sonnet-5.5 (implementer) + T204r2 · Added "Protocol v5 sessions (T204r2)" to the traps: the `v5` flag, the wrapping helpers, the resolution order that keeps hidden, missing and uncontrolled alike, and the one-answer rule, so the contract matches a host that serves v5 operations.

@@ -171,6 +171,9 @@ pub(crate) struct V3Session {
     /// The v4 state of a session bound with `bind_v4_peer` (T037b Reading 1);
     /// `None` for a v3 session.
     pub(crate) v4: Option<Box<V4State>>,
+    /// Whether the session's lane-0 frames are v5's (T204r2 V-1): set only
+    /// with `v4`, by `bind_v5_peer`.
+    pub(crate) v5: bool,
 }
 
 impl V3Session {
@@ -187,6 +190,7 @@ impl V3Session {
             last_clock_tick: 0,
             throttle: None,
             v4: None,
+            v5: false,
         }
     }
 }
