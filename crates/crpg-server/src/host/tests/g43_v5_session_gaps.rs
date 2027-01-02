@@ -16,9 +16,8 @@ use crpg_net::protocol_v5::{
     OperationResult, OperationStatus, RefusalCode, WireValue,
 };
 use crpg_sim::{
-    CombatAction, CombatError, HandlerBinding, HandlerRefusal, HistoryError, Operation,
-    OperationContext, OperationHandler, OperationRefusal, OperationRegistry, Store, StoreSet,
-    TargetRule, World,
+    CombatError, HandlerBinding, HandlerRefusal, HistoryError, Operation, OperationContext,
+    OperationHandler, OperationRefusal, OperationRegistry, Store, StoreSet, TargetRule, World,
 };
 use serde_json::json;
 
@@ -677,4 +676,31 @@ fn capacity_blocked_operation_answers_nothing_and_applies_once() {
         .expect("pumps")
         .results
         .is_empty());
+}
+
+// -- group 6: V-7 refused result tick ----------------------------------------
+
+/// V-7: a refused `OperationResult` at a server tick above 0 carries that
+/// tick.
+#[test]
+fn refused_operation_result_carries_server_tick() {
+    let mut host = r_host();
+    let peer = bind_v5_with(
+        &mut host,
+        vec![eid(3)],
+        disclosure(&[0, 1, 2, 3]),
+        fact_grants(3),
+    );
+    for _ in 0..5 {
+        host.tick().expect("ticks");
+    }
+    settle(&mut host, peer);
+    let tick = host.server_tick();
+    assert!(tick > 0, "the fixture must have advanced the server tick");
+    let actor = id_of(&host, peer, 3);
+    let (_, frames) = send(&mut host, peer, 1, actor, call("rest.take"));
+    let answer = the_result(&frames);
+    assert_eq!(status_bytes(&answer.status), vec![1, 3, 0]);
+    assert_eq!(answer.tick, tick);
+    assert!(answer.tick > 0);
 }
