@@ -388,3 +388,136 @@ fn hidden_target_precedes_uncontrolled_actor() {
     );
     assert_eq!(status_bytes(&the_result(&frames).status), vec![1, 5, 0]);
 }
+
+// -- group 4: V-5 values reach the handler unchanged -------------------------
+
+fn values_registry() -> OperationRegistry {
+    let parameters = [
+        ("flag", "bool"),
+        ("imin", "integer"),
+        ("imax", "integer"),
+        ("umax", "unsigned"),
+        ("neg_fixed", "fixed"),
+        ("text", "text"),
+        ("oref", "object_ref"),
+        ("list_empty", "list"),
+        ("list_nested", "list"),
+        ("map_empty", "map"),
+        ("map_nested", "map"),
+    ]
+    .into_iter()
+    .map(|(name, value_type)| {
+        json!({"name": name, "value_type": value_type, "required": true})
+    })
+    .collect::<Vec<_>>();
+    let signature = serde_json::from_value(json!({
+        "action_id": "t204.values",
+        "parameters": parameters,
+    }))
+    .expect("signature");
+    OperationRegistry::new(
+        u(0),
+        vec![signature],
+        vec![HandlerBinding {
+            id: "t204.values".to_owned(),
+            handler: OperationHandler {
+                target: TargetRule::Forbidden,
+                changes: StoreSet::EMPTY,
+                precondition: accept_pre,
+                run: accept_run,
+            },
+        }],
+    )
+    .expect("the values registry is valid")
+}
+
+/// V-5: every `WireValue` kind reaches the handler as its `DataValue` of the
+/// same kind, edge literals included, as the journaled canonical call shows.
+#[test]
+fn operation_values_reach_the_handler_exactly() {
+    let mut host = r_host();
+    host.registry = values_registry();
+    let peer = bind_v5_with(
+        &mut host,
+        vec![eid(3)],
+        disclosure(&[0, 1, 2, 3]),
+        fact_grants(3),
+    );
+    let actor = id_of(&host, peer, 3);
+    let list_nested = WireValue::List(vec![
+        WireValue::List(vec![WireValue::Integer(1)]),
+        WireValue::Map(BTreeMap::from([(
+            "k".to_owned(),
+            WireValue::Text("v".to_owned()),
+        )])),
+    ]);
+    let map_nested = WireValue::Map(BTreeMap::from([(
+        "a".to_owned(),
+        WireValue::List(vec![
+            WireValue::Bool(false),
+            WireValue::Map(BTreeMap::from([("b".to_owned(), WireValue::Integer(-2))])),
+        ]),
+    )]));
+    let args = BTreeMap::from([
+        ("flag".to_owned(), WireValue::Bool(true)),
+        ("imin".to_owned(), WireValue::Integer(i64::MIN)),
+        ("imax".to_owned(), WireValue::Integer(i64::MAX)),
+        ("umax".to_owned(), WireValue::Unsigned(u64::MAX)),
+        ("neg_fixed".to_owned(), WireValue::Fixed(-65_536)),
+        ("text".to_owned(), WireValue::Text("hello".to_owned())),
+        ("oref".to_owned(), WireValue::ObjectRef(u(603))),
+        ("list_empty".to_owned(), WireValue::List(Vec::new())),
+        ("list_nested".to_owned(), list_nested),
+        ("map_empty".to_owned(), WireValue::Map(BTreeMap::new())),
+        ("map_nested".to_owned(), map_nested),
+    ]);
+    let (_, frames) = send(
+        &mut host,
+        peer,
+        1,
+        actor,
+        Call {
+            id: "t204.values".to_owned(),
+            target: None,
+            args,
+        },
+    );
+    assert_eq!(status_bytes(&the_result(&frames).status), vec![0]);
+    let Some(CaptureEntry::Command(record)) = host.retained_captures().back() else {
+        panic!("the operation made a command record");
+    };
+    let call = record
+        .events
+        .iter()
+        .find_map(|envelope| match &envelope.payload {
+            HistoryEvent::Operation { id, call, .. } if id == "t204.values" => Some(call.clone()),
+            _ => None,
+        })
+        .expect("the operation journaled its call");
+    let call: serde_json::Value = serde_json::from_str(&call).expect("canonical JSON");
+    assert_eq!(call["action_id"], json!("t204.values"));
+    assert_eq!(
+        call["args"],
+        json!({
+            "flag": {"type": "bool", "value": true},
+            "imin": {"type": "integer", "value": -9223372036854775808i64},
+            "imax": {"type": "integer", "value": 9223372036854775807i64},
+            "umax": {"type": "unsigned", "value": 18446744073709551615u64},
+            "neg_fixed": {"type": "fixed", "value": -65536i64},
+            "text": {"type": "text", "value": "hello"},
+            "oref": {"type": "object_ref", "value": "000000000000000000000000JV"},
+            "list_empty": {"type": "list", "value": []},
+            "list_nested": {"type": "list", "value": [
+                {"type": "list", "value": [{"type": "integer", "value": 1}]},
+                {"type": "map", "value": {"k": {"type": "text", "value": "v"}}},
+            ]},
+            "map_empty": {"type": "map", "value": {}},
+            "map_nested": {"type": "map", "value": {
+                "a": {"type": "list", "value": [
+                    {"type": "bool", "value": false},
+                    {"type": "map", "value": {"b": {"type": "integer", "value": -2}}},
+                ]},
+            }},
+        })
+    );
+}
