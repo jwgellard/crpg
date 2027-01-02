@@ -39,7 +39,7 @@ enum Prompt {
 /// Plays one encounter from `campaign_root` in the terminal.
 ///
 /// Error precedence matches `crpgc replay --campaign`: campaign collection →
-/// engine/load → campaign semantic findings, then the encounter selection.
+/// compile (engine/load/findings), then the encounter selection.
 /// A campaign failure keeps the code and line replay gives it. `--encounter`
 /// naming no encounter document, and `--side` naming no combatant, are usage
 /// errors (exit 2); a campaign with no encounter at all is the domain
@@ -55,28 +55,24 @@ pub(crate) fn run(
         Ok(files) => files,
         Err(diagnostic) => return crate::io_outcome(&diagnostic),
     };
-    let loaded = match crate::load_for_command(&files, engine_text, ENGINE_FAILURE) {
-        Ok(loaded) => loaded,
+    let definition = match crate::compile_for_command(&files, engine_text, ENGINE_FAILURE) {
+        Ok(definition) => definition,
         Err(outcome) => return outcome,
     };
-    let findings = crpg_data::validate(&loaded);
-    if !findings.is_empty() {
-        return crate::combat_findings_outcome(&findings);
-    }
     let encounter_id = match encounter {
         Some(id) => {
-            if !has_encounter(&loaded, id) {
+            if !has_encounter(definition.campaign(), id) {
                 return usage(format!("unknown encounter {id}"));
             }
             id
         }
-        None => match first_encounter(&loaded) {
+        None => match first_encounter(definition.campaign()) {
             Some(id) => id,
             None => return failure("campaign has no encounter"),
         },
     };
-    let mut show = Show::from_loaded(&loaded, Duration::ZERO);
-    let mut adapter = CombatAdapter::new(loaded);
+    let mut show = Show::from_loaded(definition.campaign(), Duration::ZERO);
+    let mut adapter = CombatAdapter::new(definition);
     let mut world = World::new(seed);
     if let Err(message) = adapter.start(&mut world, encounter_id) {
         return failure(&message);

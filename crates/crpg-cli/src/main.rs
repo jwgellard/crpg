@@ -2305,6 +2305,44 @@ fn run_schema(stem: &str) -> Outcome {
     }
 }
 
+/// Compiles the collected files once for the combat commands (T199d,
+/// Reading 7). `CompileError` maps to the command's own output: the engine
+/// version failure is the caller's fixed line, `Load` is the data
+/// diagnostic, `Invalid` is every finding in compile order, and `Pages` is
+/// one diagnostic per page problem. On success the strict `validate` gate
+/// still refuses any `crpg_data::validate` finding, warnings included, while
+/// compile's runnable warnings (such as the implicit seat warning on every
+/// shipped campaign) are tolerated and not printed.
+fn compile_for_command(
+    files: &BTreeMap<SourcePath, Vec<u8>>,
+    engine_text: &str,
+    failure_line: &str,
+) -> Result<crpg_game::GameDefinition, Outcome> {
+    let compiled = match crpg_game::compile(files, engine_text) {
+        Ok(compiled) => compiled,
+        Err(crpg_game::CompileError::EngineVersion { .. }) => {
+            return Err(Outcome {
+                code: 1,
+                stdout: Vec::new(),
+                stderr: failure_line.as_bytes().to_vec(),
+            });
+        }
+        Err(crpg_game::CompileError::Load(error)) => return Err(data_outcome(&error)),
+        Err(crpg_game::CompileError::Invalid(findings)) => {
+            return Err(combat_findings_outcome(&findings));
+        }
+        Err(crpg_game::CompileError::Pages(error)) => {
+            return Err(combat_findings_outcome(&pages_diagnostics(&error)));
+        }
+    };
+    let definition = compiled.definition;
+    let findings = crpg_data::validate(definition.campaign());
+    if !findings.is_empty() {
+        return Err(combat_findings_outcome(&findings));
+    }
+    Ok(definition)
+}
+
 /// Loads the collected files with the supplied engine text, mapping an
 /// unparsable version to the caller-selected fixed failure line. The version
 /// type is inferred from `load_campaign`, exactly as T011b does, so no
@@ -3022,10 +3060,10 @@ fn combat_findings_outcome(findings: &[Diagnostic]) -> Outcome {
 }
 
 /// Runs the parsed combat `replay --campaign` command: collect the supplied
-/// campaign tree, load it once with the supplied engine text, require empty
-/// validation, then verify the replay against the golden through the private
-/// combat adapter. Error precedence is usage (already parsed) → campaign
-/// collection → engine/load → campaign semantic findings → replay
+/// campaign tree, compile it once with the supplied engine text, apply the
+/// strict `validate` gate, then verify the replay against the golden through
+/// the private combat adapter. Error precedence is usage (already parsed) →
+/// campaign collection → engine/load → campaign semantic findings → replay
 /// read/validation → application → golden read/comparison, so a bad campaign
 /// beats a missing replay and an invalid action beats a missing golden.
 fn run_combat_replay_with<W: crpg_persist::WalkFs>(
@@ -3039,15 +3077,11 @@ fn run_combat_replay_with<W: crpg_persist::WalkFs>(
         Ok(files) => files,
         Err(diagnostic) => return io_outcome(&diagnostic),
     };
-    let loaded = match load_for_command(&files, engine_text, REPLAY_ENGINE_FAILURE) {
-        Ok(loaded) => loaded,
+    let definition = match compile_for_command(&files, engine_text, REPLAY_ENGINE_FAILURE) {
+        Ok(definition) => definition,
         Err(outcome) => return outcome,
     };
-    let findings = crpg_data::validate(&loaded);
-    if !findings.is_empty() {
-        return combat_findings_outcome(&findings);
-    }
-    let apply = combat_apply::combat_intents(loaded);
+    let apply = combat_apply::combat_intents(definition);
     match crpg_testkit::play_and_verify(replay_path, golden_path, apply) {
         Ok(_) => Outcome::success(),
         Err(error) => Outcome::cli_error(&CliError::Replay(error)),
@@ -3073,9 +3107,9 @@ fn run_combat_replay(replay_path: &Path, golden_path: &Path, campaign_root: &Pat
 /// the same collector, data-owned writers, the landed introspection report,
 /// the flat package-lock constructor, and the hash-sequence harness to the
 /// process boundary, each owning only its argument, stream, and exit policy.
-/// Combat `replay --campaign` joins the same collector to `load_campaign`,
-/// empty `validate`, and the private combat adapter through the ordinary
-/// `play_and_verify` gate.
+/// Combat `replay --campaign` joins the same collector to `crpg_game::compile`
+/// and the strict `validate` gate through the private combat adapter and the
+/// ordinary `play_and_verify` gate.
 fn run(command: Command) -> Outcome {
     match command {
         Command::Replay {
@@ -3549,6 +3583,30 @@ mod tests {
         assert_eq!(outcome.code, 1);
         assert!(outcome.stdout.is_empty());
         assert_eq!(outcome.stderr, REPLAY_ENGINE_FAILURE.as_bytes());
+    }
+
+    #[test]
+    fn demo_and_play_engine_failures_are_their_own_lines() {
+        let campaign =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/fixtures/combat_basic");
+        let missing_replay = std::env::temp_dir().join(format!(
+            "crpg-demo-play-missing-{}.replay",
+            std::process::id()
+        ));
+        let demo_outcome = demo::run(&missing_replay, &campaign, 0, "not-a-version");
+        assert_eq!(demo_outcome.code, 1);
+        assert!(demo_outcome.stdout.is_empty());
+        assert_eq!(
+            demo_outcome.stderr,
+            b"crpgc demo: internal engine version failure\n".to_vec()
+        );
+        let play_outcome = play::run(&campaign, None, None, 0, "not-a-version");
+        assert_eq!(play_outcome.code, 1);
+        assert!(play_outcome.stdout.is_empty());
+        assert_eq!(
+            play_outcome.stderr,
+            b"crpgc play: internal engine version failure\n".to_vec()
+        );
     }
 
     #[test]

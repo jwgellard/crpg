@@ -151,10 +151,12 @@ fn run_samples_are_independently_reencoded_and_use_index_k_minus_1() {
 /// #18 — a semantically invalid campaign must render the data-owned findings,
 /// in the order `crpg_data::validate` returned them, before any replay work.
 ///
-/// The 14 lines below are the `broken_references` fixture's checked-in
-/// findings as `crpg-data` owns them; the combat replay path must print exactly
-/// these bytes on stderr, in this order, with empty stdout and exit 1. A
-/// dropped, reordered, duplicated or reworded finding changes the bytes.
+/// The 21 lines below are the `broken_references` fixture's compile findings
+/// as `crpg-data` and `crpg-game` own them: the 14 data-owned `validate`
+/// findings first, then the seven compile-owned tail entries. The combat
+/// replay path must print exactly these bytes on stderr, in this order, with
+/// empty stdout and exit 1. A dropped, reordered, duplicated or reworded
+/// finding changes the bytes.
 fn broken_references_findings() -> String {
     const LINES: &[&str] = &[
         "areas/start/area.json/ambience: error[missing_asset]: asset key \"assets/missing.ogg\" is not in assets.lock; suggested fix: add the asset to assets.lock or fix the key",
@@ -171,6 +173,13 @@ fn broken_references_findings() -> String {
         "dialogue/broken.json/nodes/1: error[unreachable_node]: dialogue node 0000000000000000000000000P is unreachable from the entry; suggested fix: connect the node from the entry or remove it",
         "quests/broken.json/entry: error[quest_no_completion_path]: quest has no reachable terminal state; suggested fix: add a transition path to a terminal state",
         "variables/campaign_state.json/variables/0/default: error[value_type_mismatch]: variable \"broken\" declares integer but the default is bool; suggested fix: change the default value or the declared type",
+        "areas/start/area.json/ambience: warning[not_executed]: no client plays ambience; owner: none; suggested fix: keep it for a later engine version, or remove it",
+        "areas/start/area.json/neighbours: warning[not_executed]: no run time travels to a neighbour; owner: F11; suggested fix: keep it for a later engine version, or remove it",
+        "areas/start/triggers.json/graphs/0/entry/kind: error[unsupported_trigger]: page 00000000000000000000000006 has a area_enter trigger; this engine runs only death and quest_state_change pages; suggested fix: set the trigger to death or quest_state_change, or remove the page",
+        "campaign.json/players: error[missing_seat_plan]: no players, and entry area 000000000000000000000000W4 has no encounter to take the party from; suggested fix: set players: the slots and the creature placements each controls",
+        "creatures/creature.json/inventory: warning[not_executed]: no run time reads a creature's inventory; owner: F3; suggested fix: keep it for a later engine version, or remove it",
+        "dialogue/broken.json: warning[not_executed]: no engine plays dialogue; owner: F8; suggested fix: keep it for a later engine version, or remove it",
+        "variables/campaign_state.json/variables/0/scope: warning[not_executed]: campaign variables are not read or written until var.set; owner: F4; suggested fix: keep it for a later engine version, or remove it",
     ];
     let mut out = String::new();
     for line in LINES {
